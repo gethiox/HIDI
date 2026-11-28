@@ -108,6 +108,7 @@ After the review, by the maintainer's word:
 | No renaming of a lowercase `hidi`, no compatibility with builds before the release; a directory that is not HIDI 2's goes to `HIDI-old` | Both usual directories are claimed at the start; one holding anything HIDI 2 does not make there is renamed to `HIDI-old` (`_1`, `_2`…) and made anew. The case rename, the old record and device list in the settings directory, the moving of profiles out of `profiles/`, and the old settings `always_grab`, `toggle_exclusive` and the chord colour are gone. |
 | Linux programs without the window | The tag `headless`; the release has `linux-amd64-headless` and `linux-arm64-headless`, statically linked, needing no library. |
 | Media stop left to the system | In Piano and Chromatic. |
+| Learning mode: a stick of one controller needed twice the way the threshold says; notes and commands of axes not held back | Measured on what the device reports, before the dead zone, as a share of the longest way the source can go from where it stood (a stick from the middle to an end, centered or not; each half from the middle). Buttons of axes are held back too; a first word during learning does nothing; a source held back never acts on another controller or note. |
 | Release | Immutable releases on, no signing, first tag `v2.0.0`; `v2/pre-release` into `dev`, then `dev` into `main` squashed. |
 
 ### Thirteenth round (26 November 2026): what was reported, and what was done
