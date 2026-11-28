@@ -242,8 +242,9 @@ the drawn keyboard shows what the lights would show; the sign is yellow
 meanwhile, and another click ends it. Nothing is sent to the keyboard.
 
 The small switch beside it is learning mode, for teaching a program which
-controller to listen to: every axis stands still until it is moved by more
-than half of its range, so that the program hears only the one you mean.
+controller or note to listen to: every axis stands still until it is moved
+by half of the way it can go, a stick from the middle to an end, so that the
+program hears only the one you mean.
 The icon in the tray blinks green and yellow meanwhile, and its menu has the
 switch too.
 

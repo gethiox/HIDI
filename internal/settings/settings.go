@@ -420,10 +420,11 @@ start_on = %t
 # to /dev/uinput. A toggle of several keys is pressed, whatever this says.
 toggle_tap = %t
 
-# Learning mode makes every axis stand still until it is moved by more
-# than this many hundredths of its range. It is for teaching a program
-# which controller to listen to, when the program takes the first one that
-# changes at all.
+# Learning mode makes every axis stand still until it is moved by this many
+# hundredths of the longest way it can go from where it stands: a stick from
+# the middle to an end, a trigger all its way. It is for teaching a program
+# which controller or note to listen to, when the program takes the first
+# one that changes at all.
 learn_threshold = %d
 
 # The hysteresis of an axis that acts as a button, in hundredths of its

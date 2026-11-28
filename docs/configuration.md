@@ -136,7 +136,7 @@ control_names = false
 | `input.grab_gamepads` | Also keep game controllers from other programs. | `--grab-gamepads` |
 | `input.start_on` | Whether HIDI is on when it starts. | `--on`, `--off` |
 | `input.toggle_tap` | Pass a toggle of one key through to the system when it is held: a tap toggles and is hidden, held longer the key does what it normally does. Off, the key toggles as it is pressed and is HIDI's alone. See below. | `--toggle-tap` |
-| `input.learn_threshold` | How far an axis has to move to get through in learning mode, in hundredths of its range, 1 to 100. See the `learn` command. | |
+| `input.learn_threshold` | How far an axis has to move to get through in learning mode, in hundredths of the longest way it can go from where it stood, 1 to 100. See the `learn` command. | |
 | `devices.mode` | How `devices.list` is read: with `"blacklist"` every keyboard and game controller plays except the listed ones, with `"whitelist"` only the listed ones do. | |
 | `devices.list` | Names of devices, as HIDI shows them. Two devices of one name are treated alike. | |
 | `input.hysteresis` | The hysteresis of an axis that acts as a button, in hundredths of its travel, 0 to 100. An axis that plays a note or runs a command has to pass its trigger point by half of this to count as pressed, and to come back behind the point by half of this to count as let go, so that an axis resting near the point does not trigger over and over. Neither goes past the ends of the travel: with the point at 50 % and a hysteresis of 100, the axis is pressed at its far end and let go at rest. 0 turns it off. | |
@@ -648,18 +648,38 @@ chord stays through `panic` and through turning HIDI off and on; it is
 forgotten when the profile is loaded again.
 
 **`learn`** turns learning mode on, and off again. The mode is for teaching
-a program which controller to listen to ("MIDI learn"). Such a program takes
-the first controller it hears, and a game controller has many axes that are
-touched by accident or do not rest quite still: a change of one step is
-enough to be taken.
+a program which controller or note to listen to ("MIDI learn"). Such a
+program takes the first one it hears, and a game controller has many axes
+that are touched by accident or do not rest quite still: a change of one
+step is enough to be taken.
 
 Learning mode is one for all instruments. When it begins, every axis is
-taken to stand where it stands, and what it sends stays exactly there until
-the axis has moved by more than half of its range (`learn_threshold` in
-the settings). Beyond that it sends where it is, so the program hears just
-the one you mean. Back within that distance it sends the place it stood at
-again. When the mode ends, every axis that is somewhere else by then sends
-where it really is. Keys that send a controller are not held back.
+taken to stand where it stands, and everything it does stays exactly there
+until the axis has moved by half of its way (`learn_threshold` in the
+settings): the controller or the pitch bend it drives, and the note, program
+change or command it plays as a button. Beyond that it acts on where it is,
+so the program hears just the one you mean. Back within that distance it
+acts on the place it stood at again. When the mode ends, every axis that was
+held back acts on where it really is.
+
+How far that is:
+
+- The way is measured on what the device reports, before the dead zone.
+- It is a share of the longest way the axis can go from where it stood. From
+  the middle of a stick that is the way to either end, whether or not the
+  profile says the stick is `centered`; from the rest of a trigger, a pedal
+  or a throttle, all of its way. An axis that stood near one end is measured
+  against the way to the other, so a tremble there does not get through.
+- An axis split into two halves (`ABS_X-`, `ABS_X+`) is measured on each
+  half, from the middle to its end.
+- An axis that first says anything during the mode, or after HIDI was turned
+  off and on in it, only says where it stands and does nothing until it is
+  moved.
+- An axis held back does only what it did: when a modifier key, a layout or
+  a channel gives it another controller or note, it lets go of the old one
+  and waits until it is moved before it touches the new one.
+
+Keys are never held back, also keys that send a controller.
 
 The mode is also turned on and off with the small switch at the top of the
 window and from the menu of the icon in the tray, which blinks between green

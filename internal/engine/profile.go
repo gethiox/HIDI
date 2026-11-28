@@ -78,6 +78,24 @@ func (s *Source) selfCentering() bool {
 // from 0 to 1.
 func (s *Source) bipolar() bool { return s.Range == RangeWhole && s.Centered }
 
+// way returns where a raw control value (0 to 1) stands on the way the
+// source follows, from 0 to 1, before the dead zone: the control's own
+// value for a source of the whole travel, and for one half of an axis how
+// far it is out from the middle, 0 anywhere in the other half. It is what
+// learning mode measures movement on.
+func (s *Source) way(v float64) float64 {
+	if s.Range == RangeWhole {
+		return v // which end is which says nothing of a distance
+	}
+	if s.Range == RangeLower {
+		v = 1 - v
+	}
+	if s.Invert {
+		v = 1 - v
+	}
+	return max(0, 2*v-1)
+}
+
 // Action is what a binding does. The implementations are [Note],
 // [ControlChange], [PitchBend], [ProgramChange], [Command] and
 // [Passthrough] and [Nothing].

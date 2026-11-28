@@ -118,15 +118,25 @@ type sourceState struct {
 	target    target
 	centering bool
 
-	// last is the binding the source last drove with and lastX the
-	// position it had then, as the device reported it: what is sent may
-	// differ while the instrument is learning.
-	last  *Binding
-	lastX float64
-	// base is where the source stood when learning began, or when it
-	// first reported after that; hasBase says that there is one.
-	base    float64
-	hasBase bool
+	// key is the source this state is of.
+	key sourceKey
+	// lastV is where the control last stood, as the device reported it,
+	// from 0 to 1. What was acted on may differ while the instrument is
+	// learning: held says that it was where the source stood before.
+	lastV float64
+	held  bool
+	// baseV is where the control stood when learning began, or when it
+	// first reported after that, as the device reported it; hasBase
+	// says that there is one. fresh says that the source has not acted
+	// since: it first reported during learning, or the instrument was
+	// silenced after.
+	baseV          float64
+	hasBase, fresh bool
+	// actedBy and actedOn are the binding the source last acted under
+	// and the instrument's channel then. Held back while learning, a
+	// source only does again what it did under them.
+	actedBy *Binding
+	actedOn uint8
 }
 
 // State is a snapshot of an instrument, for display. It is comparable, so a
@@ -217,22 +227,27 @@ type Engine struct {
 }
 
 // DefaultLearnThreshold is how far an axis has to be moved to get through
-// in learning mode, unless it is set: half of its range.
+// in learning mode, unless it is set: half of its way (see
+// [Engine.learnGate]).
 const DefaultLearnThreshold = 0.5
 
 // SetLearning turns learning mode on or off and sets how far an axis has
-// to move in it, as a part of its whole range from 0 to 1.
+// to move in it, as a part of its way from 0 to 1: see [Engine.learnGate].
 //
-// Learning mode is for teaching a program which controller to listen to.
-// Such a program takes the first controller it hears, and an axis that
-// trembles by one step, or a stick that is brushed, must not be that one.
-// So when the mode begins, every axis is taken to stand where it stands,
-// and what it sends stays exactly there until the axis has moved by more
-// than the threshold. From then on it sends where it is. When it comes
-// back within the threshold it sends the place it stood at again, and
-// stands still there. Keys are not affected.
+// Learning mode is for teaching a program which controller or note to
+// listen to. Such a program takes the first one it hears, and an axis
+// that trembles by one step, or a stick that is brushed, must not be that
+// one. So when the mode begins, every axis is taken to stand where it
+// stands, and everything it does stays exactly there until it has moved
+// by the threshold: the controller or pitch bend it drives, and the note,
+// program change or command it triggers as a button. From then on it acts
+// on where it is. When it comes back within the threshold it acts on the
+// place it stood at again, and stands still there. An axis that first
+// reports during the mode stands where it says it is, and that first word
+// does nothing. Keys are not held back.
 //
-// When the mode ends, every axis sends where it really is.
+// When the mode ends, every axis that was held back acts on where it
+// really is.
 func (e *Engine) SetLearning(on bool, threshold float64, out []midi.Message) []midi.Message {
 	if !(threshold > 0 && threshold <= 1) {
 		threshold = DefaultLearnThreshold
@@ -242,16 +257,61 @@ func (e *Engine) SetLearning(on bool, threshold float64, out []midi.Message) []m
 		return out
 	}
 	e.learning = on
-	for _, st := range e.stateOrder {
-		switch {
-		case on:
-			st.base, st.hasBase = st.lastX, st.driving && st.last != nil
-		case st.driving && st.last != nil:
-			st.hasBase = false
-			out = e.drive(st, st.last, st.lastX, out)
+	if on {
+		for _, st := range e.stateOrder {
+			st.baseV, st.hasBase, st.held, st.fresh = st.lastV, true, false, false
+		}
+		return out
+	}
+	// What was held back acts on where it is, sources that are busy
+	// first, as for an event (see Handle).
+	for _, busy := range [...]bool{true, false} {
+		for _, st := range e.stateOrder {
+			if st.held && (st.pressed || st.driving) == busy {
+				out = e.handleSource(st.key, st, st.lastV, out)
+			}
 		}
 	}
+	for _, st := range e.stateOrder {
+		st.hasBase, st.held = false, false
+	}
 	return out
+}
+
+// learnGate is what a source acts on while the instrument is learning: v,
+// where the control stands, once it has moved from where it stood by the
+// threshold, and where it stood until then; held says that it is held
+// back. skip says that the source is to do nothing at all: it has not
+// acted since learning began, as one that first reports during learning,
+// whose first word only says where it stands, or one of an instrument
+// that was silenced since. Acting on where it stood would play what it
+// never played: a trigger that first says it is pulled would sound its
+// note at the next tremble.
+//
+// The way is measured on the values the device reports, before the dead
+// zone, in the source's own part of the travel: the whole travel of the
+// control, or for a source that is one half of an axis, the half from the
+// middle out. The threshold is a part of the longest way the source can
+// go from where it stood: from the middle of a stick, to either end; from
+// the end of a trigger or a throttle, all its way; from the middle, the
+// whole of a half. That takes the same distance whether or not a profile
+// says a stick rests in the middle, and a source that stood near an end
+// does not get through by trembling there. Keys are never held back: a
+// key is pressed on purpose.
+func (e *Engine) learnGate(st *sourceState, s *Source, v float64) (act float64, held, skip bool) {
+	if !e.learning || s.Code.Kind != control.KindAxis {
+		return v, false, false
+	}
+	if !st.hasBase {
+		st.baseV, st.hasBase, st.fresh = v, true, true
+		return v, true, true
+	}
+	p, p0 := s.way(v), s.way(st.baseV)
+	if math.Abs(p-p0) >= e.learnThreshold*max(p0, 1-p0) {
+		st.fresh = false
+		return v, false, false
+	}
+	return st.baseV, true, st.fresh
 }
 
 // LearnRequested reports whether the learn command was pressed since the
@@ -371,21 +431,40 @@ func (e *Engine) handleSource(key sourceKey, st *sourceState, v float64, out []m
 		return out
 	}
 	if st == nil {
-		st = &sourceState{}
+		st = &sourceState{key: key}
 		e.states[key] = st
 		e.stateOrder = append(e.stateOrder, st)
 	}
+	act, held, skip := e.learnGate(st, &b.Source, v)
+	st.lastV, st.held = v, held
+	if skip {
+		return out
+	}
+	if held && (b != st.actedBy || e.channel != st.actedOn) {
+		// Acting on where it stood would now be something it never did:
+		// another layout, channel or modifier key gave it another
+		// controller or note. What it drove is let go of, as whenever
+		// a source is pointed elsewhere.
+		if st.driving {
+			out = e.abandon(st, out)
+		}
+		return out
+	}
+	st.actedBy, st.actedOn = b, e.channel
 
-	x := shape(&b.Source, v)
+	// x is where the source is, and at where it acts: the same but while
+	// learning holds it back.
+	x, at := shape(&b.Source, v), shape(&b.Source, act)
 	if !b.Action.momentary() {
-		return e.drive(st, b, x, out)
+		return e.drive(st, b, at, out)
 	}
 
 	if st.driving { // the source followed a position under another binding
 		out = e.abandon(st, out)
 	}
 	// Follow the way from rest to the trigger point, for notes that take
-	// their velocity from how fast it is covered.
+	// their velocity from how fast it is covered: the real way, also
+	// while learning holds the press back.
 	press, release := e.thresholds(&b.Source)
 	if !st.pressed {
 		switch {
@@ -395,6 +474,7 @@ func (e *Engine) handleSource(key sourceKey, st *sourceState, v float64, out []m
 			st.leftRest = e.now // on its way, and not there yet
 		}
 	}
+	x = at
 	switch {
 	case !st.pressed && x >= press:
 		st.travel = 0
@@ -583,22 +663,6 @@ func (e *Engine) noteOff(ref noteRef, out []midi.Message) []midi.Message {
 // drive sends the position x of a source to the target of its
 // position-following action.
 func (e *Engine) drive(st *sourceState, b *Binding, x float64, out []midi.Message) []midi.Message {
-	st.last, st.lastX = b, x
-	// A key that drives a controller is deliberate and always gets
-	// through; so does its release.
-	if e.learning && b.Source.Code.Kind == control.KindAxis {
-		if !st.hasBase {
-			st.base, st.hasBase = x, true // its first word since learning began
-		}
-		// The range of a centered source runs from -1 to 1.
-		span := 1.0
-		if b.Source.bipolar() {
-			span = 2
-		}
-		if math.Abs(x-st.base) <= e.learnThreshold*span {
-			x = st.base
-		}
-	}
 	t, _ := e.targetOf(b.Action)
 	var value, rest uint32
 	switch a := b.Action.(type) {
@@ -904,7 +968,10 @@ func (e *Engine) Silence(rest Rest, out []midi.Message) []midi.Message {
 		if st.pressed {
 			out = e.release(st, out)
 		}
-		st.driving, st.hasBase = false, false
+		st.driving, st.held = false, false
+		// Turned on again while learning, a source stands where it is
+		// now, and does nothing until it is moved.
+		st.baseV, st.hasBase, st.fresh = st.lastV, e.learning, true
 	}
 	for _, t := range e.targetOrder {
 		if t.pitchBend && rest.PitchBend || !t.pitchBend && rest.Controllers {
