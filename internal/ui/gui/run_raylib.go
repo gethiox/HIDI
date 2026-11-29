@@ -864,9 +864,19 @@ func (w *window) drawSign(in ipc.Instrument, right, y float32) {
 	picture := w.signs[look]
 	wide := high * float32(picture.Width) / float32(picture.Height)
 	area := rl.NewRectangle(right-wide, y, wide, high)
+	over := w.hovered(area)
+	// Whatever it shows, the sign lights up under the pointer, as a
+	// button does: a ground behind it, and a grey or turned-off sign
+	// comes up from faint.
 	strength := uint8(255)
-	if look == icon.RGBGrey && !w.hovered(area) {
+	switch {
+	case over:
+		pad := float32(3)
+		rl.DrawRectangleRounded(rl.NewRectangle(area.X-pad, area.Y-pad, area.Width+2*pad, area.Height+2*pad), 0.4, 6, col(colPanelEdge))
+	case look == icon.RGBGrey:
 		strength = 170
+	case look == icon.RGBMuted:
+		strength = 140
 	}
 	w.hint(area, "current: "+now+"\nnext: "+next)
 	if w.clicked(area) {
@@ -1001,15 +1011,17 @@ func (w *window) drawSends(in ipc.Instrument, x, y, inner float32) {
 		cy := y + float32(i/cols)*axisRowH
 		label := ControllerLabel(c, in.Channel)
 		w.text(w.mono, label, cx+labelW-width(w.mono, label, axisSize), cy+3, axisSize, col(colFaint))
-		bar := rl.NewRectangle(float32(int(cx+labelW+8)), cy+(axisRowH-axisBarH)/2, cell-axisGap-labelW-16-valueW, axisBarH)
+		bar := w.span(rl.NewRectangle(cx+labelW+8, cy+(axisRowH-axisBarH)/2, cell-axisGap-labelW-16-valueW, axisBarH), 0, 1)
 		rl.DrawRectangleRounded(bar, 1, 4, col(colBar))
 		from, to := ControllerLevel(c)
-		if filled := bar.Width * float32(to-from); filled >= 1 {
-			rl.DrawRectangleRounded(rl.NewRectangle(bar.X+bar.Width*float32(from), bar.Y, filled, bar.Height), 1, 4, col(colMIDI))
+		if fill := w.span(bar, from, to); fill.Width >= 1 {
+			rl.DrawRectangleRounded(fill, 1, 4, col(colMIDI))
 		}
 		if c.Bend {
-			// No bend is in the middle.
-			rl.DrawRectangleRec(rl.NewRectangle(bar.X+bar.Width/2, bar.Y-2, 1, bar.Height+4), col(colOff))
+			// No bend is in the middle: on the pixel edge the fill of a
+			// bend either way stops at.
+			mid := w.span(bar, 0.5, 0.5).X
+			rl.DrawRectangleRec(rl.NewRectangle(mid, bar.Y-2, 1/w.px(), bar.Height+4), col(colOff))
 		}
 		value := ControllerValue(c)
 		w.text(w.mono, value, bar.X+bar.Width+8+valueW-width(w.mono, value, axisSize), cy+3, axisSize, col(colText))
@@ -1078,11 +1090,10 @@ func (w *window) drawInput(in ipc.Instrument, x, y, inner float32) {
 		ay := cy + float32(i/cols)*axisRowH
 		label := AxisLabel(in, i, w.names)
 		w.text(w.mono, label, ax+labelW-width(w.mono, label, axisSize), ay+3, axisSize, col(colFaint))
-		bar := rl.NewRectangle(float32(int(ax+labelW+8)), ay+(axisRowH-axisBarH)/2, cell-axisGap-labelW-16-valueW, axisBarH)
+		bar := w.span(rl.NewRectangle(ax+labelW+8, ay+(axisRowH-axisBarH)/2, cell-axisGap-labelW-16-valueW, axisBarH), 0, 1)
 		rl.DrawRectangleRounded(bar, 1, 4, col(colBar))
-		value := float32(min(max(a.Value, 0), 1))
-		if filled := bar.Width * value; filled >= 1 && a.Known {
-			rl.DrawRectangleRounded(rl.NewRectangle(bar.X, bar.Y, filled, bar.Height), 1, 4, col(w.pressed()))
+		if fill := w.span(bar, 0, min(max(a.Value, 0), 1)); fill.Width >= 1 && a.Known {
+			rl.DrawRectangleRounded(fill, 1, 4, col(w.pressed()))
 		}
 		// A mark where the axis rests, as the profile reads it.
 		if a.Bound {

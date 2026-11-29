@@ -406,3 +406,33 @@ KEY_A = { cc = 64 }
 		}
 	}
 }
+
+// A combination that ends in a button does not name the button: alone it
+// keeps the part the rule gives it.
+func TestGenerateBesideCombination(t *testing.T) {
+	text := strings.Replace(ruleProfile, `BTN_B = "nothing"`, "BTN_B = \"nothing\"\n\"BTN_WEST+BTN_NORTH\" = \"panic\"", 1)
+	p, err := Parse([]byte(text))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var alone, combo bool
+	for _, l := range p.For(stick()).Layouts {
+		if l.Name != "One" {
+			continue
+		}
+		for _, b := range l.Bindings {
+			if b.Source.Code != control.Key(0x133) { // BTN_NORTH
+				continue
+			}
+			switch n, isNote := b.Action.(engine.Note); {
+			case len(b.Source.Modifiers) == 1 && b.Action == engine.CommandPanic:
+				combo = true
+			case len(b.Source.Modifiers) == 0 && isNote && n.Note.String() == "D1":
+				alone = true
+			}
+		}
+	}
+	if !alone || !combo {
+		t.Errorf("BTN_NORTH alone by the rule: %v, with BTN_WEST held: %v", alone, combo)
+	}
+}

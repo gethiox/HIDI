@@ -105,7 +105,8 @@ requests.
   saved.
 - The profile page: a keyboard drawn and coloured by what its keys do,
   other keys and key combinations in rows of their own, with a builder for
-  combinations; a game controller's buttons, axes and hats; drag to swap,
+  combinations; a game controller's buttons, their combinations, axes and
+  hats; drag to swap,
   Ctrl to copy, undo and redo; generated parts drawn hollow, "Back to the
   rule" and "Reset"; detecting which axes rest in the middle; "Customise
   for specific device". The page runs the profile through the engine, fed
@@ -156,8 +157,8 @@ Everywhere:
   and most GPUs of the 32-bit Raspberry Pi OS lack OpenGL 3.3), so the
   release has no 32-bit programs at all.
 - Changed in the file only: program changes, the options of a note,
-  renaming a layout or a profile, a profile from nothing, and combinations
-  of game controller buttons. A combination cannot be left to the system.
+  renaming a layout or a profile, and a profile from nothing. A
+  combination cannot be left to the system.
 - A profile tried and not saved stays in use if the window ends without a
   word, until its file changes or HIDI starts again.
 - Two keyboards with lights are written one after the other.
@@ -185,7 +186,7 @@ Windows' copy wherever there is one already, so there is no hurry.
   raylib, with raylib-go 0.63.
 - Start at login; the window remembering its size and place.
 - The rest of the profile page: program changes, note options, renaming,
-  new profiles, combinations of buttons.
+  new profiles.
 - Sending to existing ports and MIDI input on Windows.
 - Ports chosen per instrument instead of `--connect` for all.
 - Colours of the lights per profile; an axis on a keyboard's light strip.

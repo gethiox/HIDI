@@ -414,9 +414,16 @@ key pressed while Ctrl, Shift, Alt or Win is held). Each is changed like a
 key, and only counts when its keys are held together: Ctrl+Z can run a
 command while Z alone plays a note. "+ Combination" puts one together
 without pressing it: click its keys on the drawing, or press them on the
-device, in any order, and "Add". The last key picked that is not Ctrl,
-Shift, Alt or Win is the one pressed while the others are held. A
-combination cannot be left to the system; only a key alone can.
+device, in any order, and "Add"; picking a key again takes it out. The
+last key picked that is not Ctrl, Shift, Alt or Win is the one pressed
+while the others are held. A combination cannot be left to the system;
+only a key alone can.
+
+A game controller's buttons make combinations the same way, in a row
+"Combinations" below the buttons: "+ Combination", then the buttons
+clicked or pressed in any order, the last one picked being the one pressed
+while the others are held. A combination does not take a button's part
+from the profile's rule: the button alone plays as before.
 
 A game controller's profile has three groups:
 
@@ -443,11 +450,13 @@ Mappings ringed in yellow send a controller, or bend the pitch, that
 another control sends too. That is allowed, and the two overwrite each
 other.
 
-"Detect axes that rest in the middle", below the axes of a profile of your
-own, looks at where the axes stand at that moment: one within the given
+"Detect axes rest position", below the axes of a profile of your own,
+looks at where the axes stand at that moment: one within the given
 distance of its middle (10 % as it comes) is taken for a stick, the others
-for levers, and "rests in the middle" is set for all of them at once.
-Leave the controller alone when you press it.
+for levers, and "rests in the middle" is set for all of them at once. With
+"reverse if needed" ticked, a lever that stands nearer its upper end is
+also reversed, and one nearer its lower end is not, so that every lever
+starts from its rest. Leave the controller alone when you press it.
 
 Click a control, or press it on the device, and make it play a note, send a
 controller, run a command, or do nothing. Drag one onto another and the

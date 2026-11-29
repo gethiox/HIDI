@@ -232,9 +232,15 @@ func DeviceControls(in *ipc.Instrument) []control.Input {
 // with no device there. A half says which, by a sign behind.
 func SpotLabel(device *ipc.Instrument, at Spot, names bool) string {
 	if at.With != "" {
-		// A combination: the keys as the profile writes them, each
-		// without its "KEY_".
-		return strings.ReplaceAll(strings.TrimPrefix(at.Key(), "KEY_"), "+KEY_", "+")
+		// A combination: its controls joined by "+", each as it is
+		// named alone, by its number where it has one and a key without
+		// its "KEY_": "LEFTCTRL+Z", "4+0".
+		var parts []string
+		for _, code := range append(at.Modifiers(), at.Code) {
+			part := SpotLabel(device, Whole(code), false)
+			parts = append(parts, strings.TrimPrefix(part, "KEY_"))
+		}
+		return strings.Join(parts, "+")
 	}
 	name := at.Code.String()
 	label := name

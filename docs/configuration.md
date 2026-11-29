@@ -463,8 +463,9 @@ device that has no line gets a part by its number:
 - Controllers that mean something of their own are stepped over: 0 and 6,
   32 to 69, 96 to 101, and 120 to 127. From 16 that is room for sixty axes.
 - In each layout, a control is filled in if it has no line in that layout
-  and is not the toggle in `[global]`. A line for one half of an axis, or for a
-  combination that ends in the control, counts as a line.
+  and is not the toggle in `[global]`. A line for one half of an axis counts
+  as a line; a combination that ends in the control does not, so the
+  control alone keeps its part.
 - Only the main part of a device is filled in, not a touchpad or motion
   sensors, which would send all the time. Name those to use them.
 - A device that cannot say what it has gets what the profile names and

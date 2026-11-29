@@ -162,9 +162,8 @@ func (k *kit) applyCursor() {
 
 // text writes s with its upper left corner at x, y.
 func (k *kit) text(font rl.Font, s string, x, y, size float32, c rl.Color) {
-	// Whole pixels keep the letters sharp: those of the screen, which
-	// the size of the interface makes other than the window's own.
-	x, y = float32(int(x*k.scale+0.5))/k.scale, float32(int(y*k.scale+0.5))/k.scale
+	// Whole pixels keep the letters sharp: those of the display.
+	x, y = k.snap(x), k.snap(y)
 	rl.DrawTextEx(font, s, rl.NewVector2(x, y), size, 0, c)
 }
 
@@ -260,17 +259,45 @@ func (k *kit) unclip() {
 	}
 }
 
-// scissor tells raylib to draw inside r only. raylib counts in the points
-// of the window before the size of the interface is laid on.
+// scissor holds drawing to r, counted in the pixels of the display.
 //
 // Each edge is brought to a whole pixel by itself, and the size is what
-// lies between them. Rounding the corner and the size apart lets the far
-// edge move by a pixel as the near one moves, which shows as a tremble
-// where the far edge is meant to stand still: a bar that fills from its
-// middle outwards, for one.
+// lies between them, so that an edge that is meant to stand still stands
+// still while the opposite one moves: the middle of a bar that fills from
+// its middle outwards, for one. raylib's BeginScissorMode is not used:
+// it takes points of the window and multiplies the corner and the size by
+// the scaling of the display each by itself, cutting off what is behind
+// the point, so that at a scaling such as 125 % the far edge moved by a
+// pixel as the near one moved, whatever was rounded before.
 func (k *kit) scissor(r rl.Rectangle) {
-	edge := func(v float32) int32 { return int32(math.Round(float64(v * k.scale))) }
+	p := k.px()
+	edge := func(v float32) int32 { return int32(math.Round(float64(v * p))) }
 	left, top := edge(r.X), edge(r.Y)
 	right, bottom := edge(r.X+max(r.Width, 0)), edge(r.Y+max(r.Height, 0))
-	rl.BeginScissorMode(left, top, right-left, bottom-top)
+	rl.DrawRenderBatchActive() // what was drawn before is not cut
+	rl.EnableScissorTest()
+	// OpenGL counts rows from the bottom of the frame.
+	rl.Scissor(left, int32(rl.GetRenderHeight())-bottom, max(right-left, 0), max(bottom-top, 0))
+}
+
+// px is how many pixels of the display one point of the interface takes:
+// the scaling of the display, which BeginDrawing lays on, times the size
+// of the interface.
+func (k *kit) px() float32 {
+	return max(rl.GetWindowScaleDPI().X, 1) * k.scale
+}
+
+// snap moves a position to the nearest edge between pixels of the display.
+func (k *kit) snap(v float32) float32 {
+	p := k.px()
+	return float32(math.Round(float64(v*p))) / p
+}
+
+// span is the part of r from the share from of its width to the share to,
+// with each end on a pixel edge by itself: what a bar is filled with. An
+// end that stays where it is stays on the same pixel, however the other
+// one moves, which a width added to a moving start would not.
+func (k *kit) span(r rl.Rectangle, from, to float64) rl.Rectangle {
+	left, right := k.snap(r.X+r.Width*float32(from)), k.snap(r.X+r.Width*float32(to))
+	return rl.NewRectangle(left, r.Y, right-left, r.Height)
 }

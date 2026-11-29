@@ -79,6 +79,9 @@ type editor struct {
 	// for one that rests there, in hundredths of its travel; 0 before
 	// it was set.
 	window int
+	// reverse asks the detection of where axes rest to reverse an axis
+	// that rests at its upper end, and not one at its lower end.
+	reverse bool
 	// device names the instrument the page was opened for, as
 	// [EntryKey] does: the page shows what that device has and does.
 	// Empty where it was opened for none, from the list of profiles.
@@ -141,7 +144,14 @@ func (w *window) offerOwn(e *editor, devices []*ipc.Instrument, x, y, left, righ
 	if e.offering {
 		mark = " ▲"
 	}
-	hit, end := w.button("Customise for specific device"+mark, x, y)
+	label := "Customise for specific device" + mark
+	hit, end := w.button(label, x, y)
+	// Where the page was opened for one of these devices, a profile for
+	// it alone is what is suggested: the button wears the tint the device
+	// has in the list.
+	if slices.ContainsFunc(can, func(d *ipc.Instrument) bool { return EntryKey(*d) == e.device }) {
+		w.suggested(rl.NewRectangle(x, y, end-x, 24))
+	}
 	if hit {
 		e.offering = !e.offering
 	}
@@ -155,9 +165,7 @@ func (w *window) offerOwn(e *editor, devices []*ipc.Instrument, x, y, left, righ
 		bx, by := row.put(bw)
 		hit, _ := w.button(label, bx, by)
 		if EntryKey(*device) == e.device {
-			// The device the page was opened for.
-			rl.DrawRectangleRounded(rl.NewRectangle(bx, by, bw, 24), 0.35, 6, colA(colAccent, 60))
-			rl.DrawRectangleRoundedLinesEx(rl.NewRectangle(bx, by, bw, 24), 0.35, 6, 1.5, colA(colAccent, 200))
+			w.suggested(rl.NewRectangle(bx, by, bw, 24)) // the device the page was opened for
 		}
 		if !hit {
 			continue
@@ -605,14 +613,16 @@ func (w *window) editLayouts(e *editor, x, y, right float32) float32 {
 }
 
 // pressed takes a control just pressed on the device, while the controls
-// in down are down. A combination being put together gets the key; else
+// in down are down. A combination being put together gets the key, or
+// loses it where it had it; else
 // the control is chosen, and a key pressed while Ctrl, Shift, Alt or the
 // Windows key is held is chosen with them, as a combination, which the
 // page remembers among its combinations.
 func (e *editor) pressed(code control.Code, down []control.Code) {
 	if e.building {
-		if code.Kind == control.KindKey && !slices.Contains(e.parts, code) {
-			e.parts = append(e.parts, code)
+		// As a click on it: in, or out again.
+		if code.Kind == control.KindKey {
+			e.pick(code)
 		}
 		return
 	}
@@ -646,4 +656,10 @@ func (e *editor) pick(code control.Code) {
 		return
 	}
 	e.parts = append(e.parts, code)
+}
+
+// suggested lays the green tint of what is suggested over a button.
+func (w *window) suggested(r rl.Rectangle) {
+	rl.DrawRectangleRounded(r, 0.35, 6, colA(colAccent, 60))
+	rl.DrawRectangleRoundedLinesEx(r, 0.35, 6, 1.5, colA(colAccent, 200))
 }

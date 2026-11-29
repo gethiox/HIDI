@@ -927,15 +927,15 @@ func TestProfileDocDeadzone(t *testing.T) {
 
 // Axes are told to rest in the middle or not, all in one change: those
 // that send a controller or bend the pitch, as a whole.
-func TestProfileDocSetCentered(t *testing.T) {
+func TestProfileDocSetRests(t *testing.T) {
 	doc, layout := openPad(t)
 	x, y, hat := control.Axis(0), control.Axis(1), control.Axis(0x10)
 	// X stands near its middle: a stick. Y is at an end: a lever. The
 	// hat is no matter for this.
-	if n := doc.CenteredChanges(layout, map[control.Code]bool{x: true, y: false, hat: true}); n != 2 {
+	if n := doc.RestChanges(layout, map[control.Code]Rest{x: {Centered: true}, y: {}, hat: {Centered: true}}); n != 2 {
 		t.Errorf("before: %d would change, want 2", n)
 	}
-	resting, changed, err := doc.SetCentered(layout, map[control.Code]bool{x: true, y: false, hat: true})
+	resting, changed, err := doc.SetRests(layout, map[control.Code]Rest{x: {Centered: true}, y: {}, hat: {Centered: true}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -955,15 +955,49 @@ func TestProfileDocSetCentered(t *testing.T) {
 		t.Errorf("what is played: %v", got)
 	}
 	// The same again changes nothing, and one step takes it all back.
-	if n := doc.CenteredChanges(layout, map[control.Code]bool{x: true, y: false, hat: true}); n != 0 {
+	if n := doc.RestChanges(layout, map[control.Code]Rest{x: {Centered: true}, y: {}, hat: {Centered: true}}); n != 0 {
 		t.Errorf("after: %d would change", n)
 	}
 	before := string(doc.Text())
-	if _, changed, err := doc.SetCentered(layout, map[control.Code]bool{x: true, y: false}); err != nil || changed != 0 || string(doc.Text()) != before {
+	if _, changed, err := doc.SetRests(layout, map[control.Code]Rest{x: {Centered: true}, y: {}}); err != nil || changed != 0 || string(doc.Text()) != before {
 		t.Errorf("the same again: %d changed, %v", changed, err)
 	}
 	if !doc.Undo() || doc.Dirty() {
 		t.Error("one step back did not take all of it back")
+	}
+}
+
+// With "reverse if needed", an axis that rests at its upper end is
+// reversed and one at its lower end is not; one in the middle keeps its
+// direction. Without it the direction is left alone.
+func TestProfileDocRestsReversed(t *testing.T) {
+	doc, layout := openPad(t)
+	x, y := control.Axis(0), control.Axis(1)
+	yWas := doc.Role(layout, y).Shape.Invert
+	if _, _, err := doc.SetRests(layout, map[control.Code]Rest{x: {Upper: true}, y: {Upper: true}}); err != nil {
+		t.Fatal(err)
+	}
+	if doc.Role(layout, x).Shape.Invert || doc.Role(layout, y).Shape.Invert != yWas {
+		t.Error("reversed without being asked to")
+	}
+	if n := doc.RestChanges(layout, map[control.Code]Rest{x: {Upper: true, Reverse: true}, y: {Centered: true, Upper: true, Reverse: true}}); n != 2 {
+		t.Errorf("%d would change, want 2: X reversed, Y back to the middle", n)
+	}
+	if _, _, err := doc.SetRests(layout, map[control.Code]Rest{x: {Upper: true, Reverse: true}, y: {Centered: true, Upper: true, Reverse: true}}); err != nil {
+		t.Fatal(err)
+	}
+	if r := doc.Role(layout, x); !r.Shape.Invert || r.Shape.Centered {
+		t.Errorf("ABS_X at its upper end: %+v", r.Shape)
+	}
+	if r := doc.Role(layout, y); r.Shape.Invert != yWas || !r.Shape.Centered {
+		t.Errorf("ABS_Y in the middle keeps its direction: %+v", r.Shape)
+	}
+	// Back at its lower end, X is read as it is again.
+	if _, _, err := doc.SetRests(layout, map[control.Code]Rest{x: {Reverse: true}}); err != nil {
+		t.Fatal(err)
+	}
+	if doc.Role(layout, x).Shape.Invert {
+		t.Error("ABS_X at its lower end is still reversed")
 	}
 }
 
@@ -1248,5 +1282,37 @@ func TestProfileDocCombos(t *testing.T) {
 	}
 	if r := doc.Role(layout, keyZ); r.Kind != alone.Kind || r.Note != alone.Note {
 		t.Errorf("Z alone changed with its combination: %+v", r)
+	}
+}
+
+// A game controller's buttons make combinations as keys do: the button
+// alone keeps what the rule gives it, and the label names the buttons by
+// their numbers.
+func TestProfileDocPadCombos(t *testing.T) {
+	doc, layout := openPad(t)
+	// Both play by the rule's numbers.
+	tl, south := control.Key(0x121), control.Key(0x120)
+	alone := doc.RoleAt(layout, Whole(south))
+	if !alone.Generated || alone.Kind != RoleNote {
+		t.Fatalf("BTN_TRIGGER alone: %+v", alone)
+	}
+	combo, ok := ComboOf([]control.Code{tl, south})
+	if !ok || combo.Key() != "BTN_THUMB+BTN_TRIGGER" {
+		t.Fatalf("ComboOf = %+v", combo)
+	}
+	if err := doc.SetNoteAt(layout, combo, 72); err != nil {
+		t.Fatal(err)
+	}
+	if r := doc.RoleAt(layout, combo); r.Kind != RoleNote || r.Note != 72 {
+		t.Errorf("the combination: %+v", r)
+	}
+	if r := doc.RoleAt(layout, Whole(south)); r.Kind != alone.Kind || r.Note != alone.Note || r.Generated != alone.Generated {
+		t.Errorf("BTN_TRIGGER alone changed with its combination: %+v, was %+v", r, alone)
+	}
+	if doc.CanToRule(layout, south) {
+		t.Error("a combination is no line of the button alone to take back")
+	}
+	if got := doc.Combos(); len(got) != 1 || got[0] != combo {
+		t.Errorf("Combos = %+v", got)
 	}
 }

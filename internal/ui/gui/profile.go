@@ -478,7 +478,9 @@ func (d *ProfileDoc) find(layout string, at Spot) (b engine.Binding, section con
 			if c.Source.Code != at.Code || c.Source.Part != "" {
 				continue
 			}
-			named = true
+			if len(c.Source.Modifiers) == 0 {
+				named = true // a combination does not name the control alone
+			}
 			if withOf(c.Source.Modifiers) == at.With && c.Source.Range == at.Half && !found {
 				b, found = c, true
 			}
@@ -664,39 +666,64 @@ func (d *ProfileDoc) SetShapeAt(layout string, at Spot, shape Shape) error {
 	return d.PutAt(layout, at, func(r *Role) { r.Shape = shape })
 }
 
-// SetCentered says of each axis given whether it rests in the middle, for
-// what it does as a whole in a layout: an axis that sends a controller or
-// bends the pitch is read accordingly from then on. Axes that do
-// something else, or are bound by their halves, are left as they are. It
-// is one change, taken back in one step, and returns how many of the axes
-// rest in the middle and how many bindings were changed.
-// CenteredChanges counts the axes SetCentered would change: those whose
-// controller or pitch bend is read the other way round now.
-func (d *ProfileDoc) CenteredChanges(layout string, rests map[control.Code]bool) int {
+// Rest is where an axis was found to rest: in the middle, or else at
+// the end Invert says (the upper one where it is true), with Reverse
+// asking for the axis to be read so that its rest is its start.
+type Rest struct {
+	Centered bool
+	// Upper says that an axis that does not rest in the middle rests
+	// nearer its upper end.
+	Upper bool
+	// Reverse asks for an axis that does not rest in the middle to be
+	// reversed where it rests at its upper end, and read as it is where
+	// it rests at its lower end. Without it the direction is left alone.
+	Reverse bool
+}
+
+// shapeFor is what the shape of an axis becomes for where it rests.
+func (r Rest) shapeFor(s Shape) Shape {
+	s.Centered = r.Centered
+	if !r.Centered && r.Reverse {
+		s.Invert = r.Upper
+	}
+	return s
+}
+
+// RestChanges counts the axes SetRests would change: those whose
+// controller or pitch bend is read otherwise now.
+func (d *ProfileDoc) RestChanges(layout string, rests map[control.Code]Rest) int {
 	n := 0
 	for code, rest := range rests {
 		role := d.RoleAt(layout, Whole(code))
-		if (role.Kind == RoleController || role.Kind == RoleBend) && role.Shape.Centered != rest {
+		if (role.Kind == RoleController || role.Kind == RoleBend) && rest.shapeFor(role.Shape) != role.Shape {
 			n++
 		}
 	}
 	return n
 }
 
-func (d *ProfileDoc) SetCentered(layout string, rests map[control.Code]bool) (resting, changed int, err error) {
+// SetRests says of each axis given where it rests, for what it does as a
+// whole in a layout: an axis that sends a controller or bends the pitch
+// is read as resting in the middle or not from then on, and one that
+// rests at an end is reversed or not where the rest asks for it. Axes that
+// do something else, or are bound by their halves, are left as they are.
+// It is one change, taken back in one step, and returns how many of the
+// axes rest in the middle and how many bindings were changed.
+func (d *ProfileDoc) SetRests(layout string, rests map[control.Code]Rest) (resting, changed int, err error) {
 	codes := slices.SortedFunc(maps.Keys(rests), func(a, b control.Code) int { return cmp.Compare(a.Num, b.Num) })
 	err = d.change(func(text []byte) ([]byte, error) {
 		resting, changed = 0, 0
 		for _, code := range codes {
-			if rests[code] {
+			if rests[code].Centered {
 				resting++
 			}
 			at := Whole(code)
 			role := d.RoleAt(layout, at)
-			if role.Kind != RoleController && role.Kind != RoleBend || role.Shape.Centered == rests[code] {
+			shape := rests[code].shapeFor(role.Shape)
+			if role.Kind != RoleController && role.Kind != RoleBend || shape == role.Shape {
 				continue
 			}
-			role.Shape.Centered = rests[code]
+			role.Shape = shape
 			value, err := role.value(at)
 			if err != nil {
 				return nil, err
@@ -998,7 +1025,8 @@ func (d *ProfileDoc) CanToRule(layout string, code control.Code) bool {
 }
 
 // lines returns the keys of the lines of a layout that name a control of
-// the main part: the control, its halves, and combinations ending in it.
+// the main part: the control and its halves. Combinations ending in it
+// are combinations of their own, and stay.
 func (d *ProfileDoc) lines(layout string, code control.Code) []string {
 	var keys []string
 	for _, l := range d.Profile.Engine.Layouts {
@@ -1006,7 +1034,7 @@ func (d *ProfileDoc) lines(layout string, code control.Code) []string {
 			continue
 		}
 		for _, b := range l.Bindings {
-			if b.Source.Code == code && b.Source.Part == "" {
+			if b.Source.Code == code && b.Source.Part == "" && len(b.Source.Modifiers) == 0 {
 				keys = append(keys, config.SourceKey(b.Source))
 			}
 		}
