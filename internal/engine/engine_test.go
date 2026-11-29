@@ -204,34 +204,24 @@ func TestNoteOutOfRangeIsSilent(t *testing.T) {
 	r.press(keyA, "NoteOn ch=1 note=C8 velocity=100")
 }
 
-func TestCollisionModes(t *testing.T) {
+// Two controls bound to one note: every press is heard, the note ended
+// and started again, and it ends when the last of them is let go.
+func TestSameNote(t *testing.T) {
 	const on, off = "NoteOn ch=1 note=C3 velocity=100", "NoteOff ch=1 note=C3 velocity=0"
-	tests := []struct {
-		mode CollisionMode
-		// Output of: press A, press B, release A, release B.
-		want [4]string
-	}{
-		{CollisionInterrupt, [4]string{on, off + "; " + on, "", off}},
-		{CollisionNoRepeat, [4]string{on, "", "", off}},
-		{CollisionRetrigger, [4]string{on, on, "", off}},
-		{CollisionOff, [4]string{on, on, off, off}},
+	r := newRig(t, baseProfile(key(keyA, Note{Note: 60}), key(keyB, Note{Note: 60}), key(keyC, Note{Note: 60})))
+	r.press(keyA, on)
+	r.press(keyB, off+"; "+on)
+	r.press(keyC, off+"; "+on)
+	if got := r.e.State().Sounding; got != 1 {
+		t.Errorf("Sounding = %d, want 1", got)
 	}
-	for _, tt := range tests {
-		t.Run(tt.mode.String(), func(t *testing.T) {
-			p := baseProfile(key(keyA, Note{Note: 60}), key(keyB, Note{Note: 60}))
-			p.Collision = tt.mode
-			r := newRig(t, p)
-			r.press(keyA, tt.want[0])
-			r.press(keyB, tt.want[1])
-			if got := r.e.State().Sounding; got != 1 {
-				t.Errorf("Sounding = %d, want 1", got)
-			}
-			r.release(keyA, tt.want[2])
-			r.release(keyB, tt.want[3])
-			if got := r.e.State().Sounding; got != 0 {
-				t.Errorf("Sounding after release = %d, want 0", got)
-			}
-		})
+	r.release(keyB, "")
+	r.release(keyA, "")
+	r.press(keyA, off+"; "+on) // C still holds it
+	r.release(keyC, "")
+	r.release(keyA, off)
+	if got := r.e.State().Sounding; got != 0 {
+		t.Errorf("Sounding after release = %d, want 0", got)
 	}
 }
 

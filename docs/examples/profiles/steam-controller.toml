@@ -19,7 +19,6 @@ transpose = 0
 channel = 1
 velocity = 64
 layout = "Default"
-collision = "interrupt"
 
 [[layout]]
 name = "Default"

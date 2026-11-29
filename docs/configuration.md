@@ -410,7 +410,6 @@ These are also the values the reset combinations return to.
 | `channel` | `1` | MIDI channel, from 1 to 16. |
 | `velocity` | `100` | Note velocity, from 1 to 127. |
 | `layout` | the first layout | Name of the layout selected at start. |
-| `collision` | `"interrupt"` | What happens when a note that is already sounding is played again, which is possible when two controls are bound to the same note. See below. |
 | `axis_on_change` | `"keep"` | What happens to a controller when a change of channel or layout takes its axis away. See below. |
 | `axis_rate` | `120` | How many positions a second an axis passes on, from 1 to 1000; `0` passes every one. |
 | `axis_threshold` | `0.01` | How far a resting axis has to move before it counts as moved, as a fraction of its travel, from 0 to 0.5; `0` passes everything. See below. |
@@ -440,15 +439,6 @@ it has stayed in one place for a quarter of a second, that place is its new
 rest position. A slow movement is not lost: it leaves the rest position
 behind like a fast one. The two ends of the travel always arrive. Raise the
 value for a worn lever that wanders more; `0` turns this off.
-
-Collision modes:
-
-| Mode | A second press of a sounding note | The note ends when |
-|---|---|---|
-| `interrupt` | ends the note and starts it again | the last control holding it is released |
-| `no_repeat` | does nothing | the last control holding it is released |
-| `retrigger` | starts it again without ending it first | the last control holding it is released |
-| `off` | starts it again without ending it first | any control holding it is released |
 
 ## `[generate]`: the controls the profile does not name
 
@@ -690,6 +680,9 @@ with HIDI has the command on F10.
 
 - A note always ends correctly. Changing octave, transposition, channel or
   layout while holding keys does not leave notes hanging.
+- Several controls can play the same note. Each press is heard: a note
+  that sounds already is ended and started again. It ends when the last
+  control holding it is let go.
 - When you change channel or layout, pitch bend and the controllers driven by
   keys and centered axes return to rest on the old channel, so nothing is left
   bent or modulated. An axis that is not centered, such as a throttle lever,

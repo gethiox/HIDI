@@ -171,7 +171,7 @@ func Parse(data []byte) (*Profile, error) {
 	p.Match = r.match(top.sub("match"))
 	var s settings
 	p.Engine.Defaults, s = r.defaults(top.sub("defaults"))
-	p.Engine.Collision, p.Engine.RestAxes, p.AxisRate, p.AxisThreshold = s.collision, s.restAxes, s.axisRate, s.axisThreshold
+	p.Engine.RestAxes, p.AxisRate, p.AxisThreshold = s.restAxes, s.axisRate, s.axisThreshold
 	p.Deadzone, r.deadzone = s.deadzone, s.deadzone
 	p.Generate = r.generate(top.sub("generate"))
 	p.Engine.Global = r.bindings("global", "", top.sub("global").values)
@@ -248,9 +248,8 @@ const (
 // settings are the values of a [defaults] table that are not part of the
 // instrument's starting state.
 type settings struct {
-	collision engine.CollisionMode
-	restAxes  bool
-	axisRate  int
+	restAxes bool
+	axisRate int
 	// axisThreshold is described at Profile.AxisThreshold.
 	axisThreshold float64
 	// deadzone is described at Profile.Deadzone.
@@ -266,11 +265,7 @@ func (r *reader) defaults(t *table) (engine.Defaults, settings) {
 		Velocity: uint8(t.integer("velocity", DefaultVelocity, 1, 127)),
 		Layout:   t.str("layout", ""),
 	}
-	collision, err := engine.ParseCollisionMode(t.str("collision", engine.CollisionInterrupt.String()))
-	if err != nil {
-		r.failf(t.where, "collision: %v; use interrupt, no_repeat, retrigger or off", err)
-	}
-	s := settings{collision: collision}
+	var s settings
 	switch mode := t.str("axis_on_change", "keep"); mode {
 	case "keep":
 	case "rest":
@@ -289,7 +284,7 @@ func (r *reader) defaults(t *table) (engine.Defaults, settings) {
 		r.failf(t.where, "deadzone must be from 0 to below 1, not %v", s.deadzone)
 		s.deadzone = 0
 	}
-	t.done("octave", "transpose", "channel", "velocity", "layout", "collision", "axis_on_change", "axis_rate", "axis_threshold", "deadzone")
+	t.done("octave", "transpose", "channel", "velocity", "layout", "axis_on_change", "axis_rate", "axis_threshold", "deadzone")
 	return d, s
 }
 

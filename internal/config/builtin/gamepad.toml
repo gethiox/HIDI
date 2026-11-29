@@ -16,7 +16,6 @@ transpose = 0
 channel = 1
 velocity = 64
 layout = "Default"
-collision = "interrupt"
 # The part of an axis's travel next to its rest that is ignored, for every
 # axis that names none of its own: 0.05 for a stick that does not quite
 # come back to the middle.

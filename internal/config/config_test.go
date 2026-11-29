@@ -34,7 +34,6 @@ transpose = -2
 channel = 3
 velocity = 90
 layout = "Second"
-collision = "no_repeat"
 
 [global]
 "KEY_LEFTCTRL+KEY_CAPSLOCK" = "hidi_global_toggle"
@@ -78,9 +77,6 @@ func TestParse(t *testing.T) {
 	wantDefaults := engine.Defaults{Octave: 1, Transpose: -2, Channel: 2, Velocity: 90, Layout: "Second"}
 	if p.Engine.Defaults != wantDefaults {
 		t.Errorf("Defaults = %+v, want %+v", p.Engine.Defaults, wantDefaults)
-	}
-	if p.Engine.Collision != engine.CollisionNoRepeat {
-		t.Errorf("Collision = %v", p.Engine.Collision)
 	}
 	if len(p.Engine.Layouts) != 2 || p.Engine.Layouts[0].Name != "First" || p.Engine.Layouts[1].Name != "Second" {
 		t.Fatalf("Layouts = %+v", p.Engine.Layouts)
@@ -144,8 +140,8 @@ func TestParseMinimal(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := engine.Defaults{Velocity: DefaultVelocity}
-	if p.Engine.Defaults != want || p.Engine.Collision != engine.CollisionInterrupt {
-		t.Errorf("defaults = %+v, collision = %v", p.Engine.Defaults, p.Engine.Collision)
+	if p.Engine.Defaults != want {
+		t.Errorf("defaults = %+v", p.Engine.Defaults)
 	}
 	if p.Match != (Match{}) {
 		t.Errorf("Match = %+v, want the zero value", p.Match)
@@ -191,7 +187,7 @@ func TestParseErrors(t *testing.T) {
 		{"match id range", "schema = 1\n[match]\nvendor = 70000\n[[layout]]\nname = \"L\"", "vendor is 70000"},
 		{"channel range", "schema = 1\n[defaults]\nchannel = 0\n[[layout]]\nname = \"L\"", "channel is 0; it must be from 1 to 16"},
 		{"velocity type", "schema = 1\n[defaults]\nvelocity = \"loud\"\n[[layout]]\nname = \"L\"", "velocity must be a whole number"},
-		{"collision", "schema = 1\n[defaults]\ncollision = \"explode\"\n[[layout]]\nname = \"L\"", "explode"},
+		{"collision", "schema = 1\n[defaults]\ncollision = \"interrupt\"\n[[layout]]\nname = \"L\"", `unknown setting "collision"`},
 		{"axis mode", "schema = 1\n[defaults]\naxis_on_change = \"drop\"\n[[layout]]\nname = \"L\"", "use keep or rest"},
 		{"axis rate", "schema = 1\n[defaults]\naxis_rate = 5000\n[[layout]]\nname = \"L\"", "axis_rate"},
 		{"axis threshold", "schema = 1\n[defaults]\naxis_threshold = 0.9\n[[layout]]\nname = \"L\"", "axis_threshold"},

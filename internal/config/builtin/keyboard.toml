@@ -10,7 +10,6 @@ transpose = 0
 channel = 1
 velocity = 64
 layout = "Piano"
-collision = "interrupt"
 
 [global]
 # Caps Lock turns HIDI off and on, in every layout and while HIDI is off.

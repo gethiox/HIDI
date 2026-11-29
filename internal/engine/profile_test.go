@@ -25,7 +25,6 @@ func TestNewRejectsInvalidProfiles(t *testing.T) {
 		{"channel", func(p *Profile) { p.Defaults.Channel = 16 }, "default channel"},
 		{"velocity zero", func(p *Profile) { p.Defaults.Velocity = 0 }, "default velocity"},
 		{"velocity high", func(p *Profile) { p.Defaults.Velocity = 128 }, "default velocity"},
-		{"collision", func(p *Profile) { p.Collision = 99 }, "collision mode"},
 		{"no control", binding(Binding{Action: Note{}}), "no control"},
 		{"no action", binding(Binding{Source: Source{Code: keyA}}), "no action"},
 		{"range", binding(Binding{Source: Source{Code: keyA, Range: 9}, Action: Note{}}), "invalid range"},
@@ -92,14 +91,5 @@ func TestNames(t *testing.T) {
 	}
 	if _, err := ParseCommand("nope"); err == nil {
 		t.Error("ParseCommand accepted an unknown name")
-	}
-	for m := CollisionInterrupt; m <= CollisionOff; m++ {
-		got, err := ParseCollisionMode(m.String())
-		if err != nil || got != m {
-			t.Errorf("ParseCollisionMode(%q) = %v, %v", m.String(), got, err)
-		}
-	}
-	if _, err := ParseCollisionMode("nope"); err == nil {
-		t.Error("ParseCollisionMode accepted an unknown name")
 	}
 }

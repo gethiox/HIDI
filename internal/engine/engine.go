@@ -627,14 +627,13 @@ func (e *Engine) sound(st *sourceState, ref noteRef, velocity uint8, out []midi.
 		return out
 	}
 
-	on := midi.NoteOn(ref.channel, ref.note, midi.From7(velocity))
-	switch {
-	case *count == 0 || e.profile.Collision == CollisionOff || e.profile.Collision == CollisionRetrigger:
-		out = append(out, on)
-	case e.profile.Collision == CollisionInterrupt:
-		out = append(out, midi.NoteOff(ref.channel, ref.note, 0), on)
+	// A note that sounds already, held by another control, is ended and
+	// started again, so that every press is heard. It ends for good when
+	// the last control holding it is let go (noteOff).
+	if *count > 0 {
+		out = append(out, midi.NoteOff(ref.channel, ref.note, 0))
 	}
-	// CollisionNoRepeat sends nothing for a note that is already sounding.
+	out = append(out, midi.NoteOn(ref.channel, ref.note, midi.From7(velocity)))
 
 	if *count == 0 {
 		e.soundingNotes++
@@ -659,7 +658,7 @@ func (e *Engine) noteOff(ref noteRef, out []midi.Message) []midi.Message {
 			e.noteBits[ref.note/64] &^= 1 << (ref.note % 64)
 		}
 	}
-	if *count == 0 || e.profile.Collision == CollisionOff {
+	if *count == 0 {
 		out = append(out, midi.NoteOff(ref.channel, ref.note, 0))
 	}
 	return out

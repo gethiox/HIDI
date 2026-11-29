@@ -302,50 +302,6 @@ type Layout struct {
 	Bindings []Binding
 }
 
-// CollisionMode decides what happens when a note that is already sounding is
-// played again, which occurs when two sources are bound to the same note.
-type CollisionMode uint8
-
-const (
-	// CollisionInterrupt ends the sounding note and starts it again. The
-	// note ends when the last source holding it is released.
-	CollisionInterrupt CollisionMode = iota
-	// CollisionNoRepeat ignores the second press. The note ends when the
-	// last source holding it is released.
-	CollisionNoRepeat
-	// CollisionRetrigger sends another note on without ending the first.
-	// The note ends when the last source holding it is released.
-	CollisionRetrigger
-	// CollisionOff does not track collisions: every press sends a note on
-	// and every release a note off, so the first release ends the note for
-	// all sources.
-	CollisionOff
-)
-
-var collisionNames = [...]string{
-	CollisionInterrupt: "interrupt", CollisionNoRepeat: "no_repeat",
-	CollisionRetrigger: "retrigger", CollisionOff: "off",
-}
-
-// String returns the name used for the mode in configuration files.
-func (m CollisionMode) String() string {
-	if int(m) < len(collisionNames) {
-		return collisionNames[m]
-	}
-	return fmt.Sprintf("CollisionMode(%d)", uint8(m))
-}
-
-// ParseCollisionMode converts a configuration name such as "interrupt" to a
-// [CollisionMode].
-func ParseCollisionMode(name string) (CollisionMode, error) {
-	for m, n := range collisionNames {
-		if n == name {
-			return CollisionMode(m), nil
-		}
-	}
-	return 0, fmt.Errorf("unknown collision mode %q", name)
-}
-
 // Limits of the instrument state.
 const (
 	// MaxOctave bounds the octave shift in both directions.
@@ -383,8 +339,6 @@ type Profile struct {
 	Global []Binding
 	// Defaults is the initial state.
 	Defaults Defaults
-	// Collision decides how a repeated note is handled.
-	Collision CollisionMode
 	// RestAxes decides what happens to a controller when a change of
 	// channel or layout takes its control away. Pitch bend, and a
 	// controller driven by a control that centres itself, always return to
@@ -413,9 +367,6 @@ func (p *Profile) Validate() error {
 	}
 	if d.Velocity < 1 || d.Velocity > 127 {
 		fail("default velocity %d is outside 1-127", d.Velocity)
-	}
-	if int(p.Collision) >= len(collisionNames) {
-		fail("invalid collision mode %d", p.Collision)
 	}
 
 	if len(p.Layouts) == 0 {
