@@ -9,6 +9,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -37,7 +38,11 @@ func socketFlag(fs *pflag.FlagSet) *string {
 // controlHost is the running HIDI as the control interface sees it.
 func controlHost(manager *instrument.Manager, logs *logging.Log, changes *ipc.Notifier, seen *seenDevices) ipc.Host {
 	return ipc.Host{
-		Snapshot:       func() ipc.Snapshot { return withDevices(snapshot(manager), manager, seen) },
+		Snapshot: func() ipc.Snapshot {
+			s := withDevices(snapshot(manager), manager, seen)
+			s.HeldAsOne = heldAsOne(runtime.GOOS, manager)
+			return s
+		},
 		SetActive:      manager.SetActive,
 		SetLearning:    manager.SetLearning,
 		Toggle:         manager.Toggle,
@@ -62,6 +67,24 @@ func controlHost(manager *instrument.Manager, logs *logging.Log, changes *ipc.No
 		},
 		LogTotal: logs.Total,
 	}
+}
+
+// heldAsOne names the keyboards that are kept from the system as one: on
+// Windows, whose keyboard hook keeps all keyboards or none and does not say
+// which one a key it keeps comes from, two or more keyboards of which one
+// is kept. Elsewhere every keyboard is kept by itself.
+func heldAsOne(system string, manager interface{ KeyboardsHeld() ([]string, bool) }) []string {
+	if system != "windows" {
+		return nil
+	}
+	names, held := manager.KeyboardsHeld()
+	if !held || len(names) < 2 {
+		return nil
+	}
+	for i, name := range names {
+		names[i] = logging.Printable(name)
+	}
+	return names
 }
 
 // withDevices adds the devices to a snapshot: those connected, and those

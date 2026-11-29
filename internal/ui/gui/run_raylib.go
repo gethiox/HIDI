@@ -85,8 +85,10 @@ type window struct {
 	cards       glide   // how far the instruments are scrolled
 	toggling    chan struct{}
 
-	// active says whether HIDI is on, as of the frame being drawn.
-	active bool
+	// active says whether HIDI is on, as of the frame being drawn, and
+	// heldAsOne the keyboards Windows keeps from typing as one.
+	active    bool
+	heldAsOne []string
 	// dt is the time since the frame before, and drawn when that one
 	// was drawn.
 	dt    time.Duration
@@ -541,9 +543,11 @@ func (w *window) drawHeader(state *ipc.Snapshot, sw float32) {
 // follow keeps the window drawing while a curve has something in it:
 // the curves run on between two steps.
 func (w *window) follow(state *ipc.Snapshot) {
+	w.heldAsOne = nil
 	if state == nil {
 		return
 	}
+	w.heldAsOne = state.HeldAsOne
 	for _, in := range state.Instruments {
 		if in.Trail != nil && (slices.Max(in.Trail.Input) > 0 || slices.Max(in.Trail.MIDI) > 0) {
 			w.moving = true
@@ -1351,14 +1355,14 @@ func (n *newest) words() (label string, news bool, page string) {
 // drawUpdate draws what is known of newer releases at the right end of
 // the status bar and returns how much of the bar that takes. A click
 // opens the page of the release.
-func (w *window) drawUpdate(bar rl.Rectangle) float32 {
+func (w *window) drawUpdate(bar rl.Rectangle, right float32) float32 {
 	w.newest.look(w.ctx, time.Now(), w.model.Touch)
 	label, news, page := w.newest.words()
 	if label == "" {
 		return 0
 	}
 	lw := width(w.sans, label, sizeText-1)
-	area := rl.NewRectangle(bar.X+bar.Width-margin-lw-6, bar.Y+4, lw+12, bar.Height-8)
+	area := rl.NewRectangle(right-lw-6, bar.Y+4, lw+12, bar.Height-8)
 	ink := colA(colFaint, 150)
 	if news {
 		ink = col(colUnsaved)
@@ -1380,6 +1384,50 @@ func (w *window) drawUpdate(bar rl.Rectangle) float32 {
 	return area.Width + 10
 }
 
+// warningChip is where the warning about keyboards held as one stands in
+// the status bar, at its right end; empty while there is none.
+func (w *window) warningChip(bar rl.Rectangle) rl.Rectangle {
+	right := bar.X + bar.Width - margin
+	if len(w.heldAsOne) < 2 {
+		return rl.NewRectangle(right, bar.Y, 0, 0)
+	}
+	cw := width(w.sans, w.warningLabel(), sizeText-1) + 32
+	return rl.NewRectangle(right-cw, bar.Y+(barH-22)/2, cw, 22)
+}
+
+func (w *window) warningLabel() string {
+	return fmt.Sprintf("%d keyboards held as one", len(w.heldAsOne))
+}
+
+// drawWarning draws the warning about keyboards held as one, which says
+// all of it when the pointer rests on it: Windows keeps every keyboard
+// from typing while HIDI keeps one, and does not say which one a key
+// comes from.
+func (w *window) drawWarning(chip rl.Rectangle) {
+	if chip.Width == 0 {
+		return
+	}
+	rl.DrawRectangleRounded(chip, 0.5, 8, col(Mix(colBar, colUnsaved, 0.14)))
+	rl.DrawRectangleRoundedLinesEx(chip, 0.5, 8, w.hair(), col(colUnsaved))
+	rl.DrawCircle(int32(chip.X+12), int32(chip.Y+chip.Height/2), 7, col(colUnsaved))
+	w.text(w.bold, "!", chip.X+10, chip.Y+3, sizeText, col(colBar))
+	w.text(w.sans, w.warningLabel(), chip.X+24, chip.Y+3, sizeText-1, col(colUnsaved))
+	w.hint(chip, "Windows cannot tell keyboards apart while HIDI holds them: none of "+
+		joinNames(w.heldAsOne)+" types, and every key plays on the one typed on last. "+
+		"Turn off \"Keyboards do not type while HIDI is on\" in the settings to use them apart.")
+}
+
+// joinNames writes names as a list in words: "A, B and C".
+func joinNames(names []string) string {
+	switch len(names) {
+	case 0:
+		return ""
+	case 1:
+		return names[0]
+	}
+	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
+}
+
 // drawLog draws the status bar with the last line of the log and, above
 // it, the log itself as far as it is pulled up.
 func (w *window) drawLog(area rl.Rectangle) {
@@ -1389,14 +1437,18 @@ func (w *window) drawLog(area rl.Rectangle) {
 
 	// Pulling the bar up and down changes the height of the log; a click
 	// on it opens and closes the log. The pointer stays as it is.
-	// What is known of newer releases has the right end of the bar; a
+	// The warning about keyboards held as one has the right end of the
+	// bar, and what is known of newer releases stands left of it; a
 	// click there is not a pull at the bar.
-	label, _, _ := w.newest.words()
-	corner := rl.NewRectangle(bar.X+bar.Width, bar.Y, 0, bar.Height)
-	if label != "" {
-		cw := width(w.sans, label, sizeText-1) + 12 + margin
-		corner = rl.NewRectangle(bar.X+bar.Width-cw, bar.Y, cw, bar.Height)
+	warning := w.warningChip(bar)
+	cornerX := warning.X
+	if warning.Width > 0 {
+		cornerX -= 10
 	}
+	if label, _, _ := w.newest.words(); label != "" {
+		cornerX -= width(w.sans, label, sizeText-1) + 12
+	}
+	corner := rl.NewRectangle(cornerX, bar.Y, bar.X+bar.Width-cornerX, bar.Height)
 	if w.clicked(bar) && !rl.CheckCollisionPointRec(w.mouse(), corner) {
 		w.dragging, w.dragMoved = true, false
 	}
@@ -1427,7 +1479,13 @@ func (w *window) drawLog(area rl.Rectangle) {
 	// without what follows it, in its colours but faint, so that it
 	// informs without drawing the eye, and what is known of newer
 	// releases. The whole line is in the log above.
-	taken := w.drawUpdate(bar)
+	taken := bar.X + bar.Width - margin - warning.X
+	w.drawWarning(warning)
+	right := bar.X + bar.Width - margin
+	if warning.Width > 0 {
+		right = warning.X - 10
+	}
+	taken += w.drawUpdate(bar, right)
 	if n := len(lines); n > 0 {
 		last := lines[n-1].Brief
 		if last == "" {

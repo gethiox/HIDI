@@ -703,7 +703,11 @@ gives HIDI a console window of its own, which suits a shortcut:
   before HIDI was turned on. With one keyboard this does not matter. With
   two, turn HIDI off, press a key on the one you want to play, and turn it
   on again. With `--no-grab` every keyboard is its own instrument at all
-  times, and types while you play.
+  times, and types while you play. While two or more keyboards are
+  connected and HIDI keeps one from typing, the status bar of the window
+  says "keyboards held as one"; keyboards that do not play, turned off or
+  not among the devices that play, are kept from typing too. Some mice and
+  receivers are keyboards as well, for their extra buttons, and count.
 - **Game controllers always keep working in other programs.**
   `--grab-gamepads` has no effect.
 - **Xbox controllers**, and those that imitate one, are read through XInput

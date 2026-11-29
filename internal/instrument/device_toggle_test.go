@@ -437,3 +437,28 @@ BTN_SOUTH = "C3"
 	pad.set(south, 1)
 	r.expectSent(ep, c3On)
 }
+
+// The keyboards that are connected, playing or not, and whether one of
+// them is kept from the system: what says that Windows keeps them as one.
+func TestKeyboardsHeld(t *testing.T) {
+	r := newRigWith(t, Options{Grab: GrabKeyboards}, twoToggles(t))
+	a := newFakeDevice("Keyboard A", control.DeviceKeyboard)
+	b := newFakeDevice("Keyboard B", control.DeviceKeyboard)
+	pad := newFakeDevice("Pad", control.DeviceGamepad)
+	r.plug(a)
+	r.plug(pad)
+	eventually(t, "keyboard A to be kept", func() bool { _, held := r.manager.KeyboardsHeld(); return held })
+	if names, _ := r.manager.KeyboardsHeld(); !slices.Equal(names, []string{"Keyboard A"}) {
+		t.Errorf("one keyboard: %v", names)
+	}
+	r.plug(b)
+	// B off by itself is still a keyboard that is there, and A keeps it
+	// from typing on Windows.
+	tapF12(b)
+	eventually(t, "keyboard B to be off", func() bool { return r.isOff("Keyboard B") })
+	if names, held := r.manager.KeyboardsHeld(); !held || !slices.Equal(names, []string{"Keyboard A", "Keyboard B"}) {
+		t.Errorf("two keyboards: %v, %v", names, held)
+	}
+	r.manager.SetActive(false)
+	eventually(t, "no keyboard to be kept", func() bool { _, held := r.manager.KeyboardsHeld(); return !held })
+}

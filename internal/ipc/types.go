@@ -19,6 +19,12 @@ type Snapshot struct {
 	// Devices are the devices that are instruments or could be: those
 	// connected, and those HIDI has seen before.
 	Devices []Device `json:"devices,omitempty"`
+	// HeldAsOne names the keyboards that are kept from the rest of the
+	// system as one, where the system cannot tell them apart while it
+	// keeps them (Windows): two or more are connected and one is kept,
+	// so none of them types and every key goes to one instrument. Empty
+	// otherwise.
+	HeldAsOne []string `json:"held_as_one,omitempty"`
 }
 
 // Device is a keyboard, a game controller or another device that a

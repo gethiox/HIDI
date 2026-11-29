@@ -202,6 +202,9 @@ func (s *session) regrab() {
 		}
 	}
 	s.hold, s.shared = want, share
+	if kept := want == holdGrabbed; s.kept.Swap(kept) != kept {
+		s.changed() // what KeyboardsHeld says may be another
+	}
 }
 
 // ungrab turns the instrument off and gives the device back.

@@ -791,6 +791,24 @@ func (m *Manager) SetLights(key string, mode LightMode) {
 	m.changed()
 }
 
+// KeyboardsHeld returns the names of the keyboards that are connected,
+// whether they play or not, ordered by name, and reports whether one of
+// them is kept from the rest of the system. Where the system can keep
+// keyboards from it only all together, as Windows, that is when all of
+// them are, and every key goes to one instrument.
+func (m *Manager) KeyboardsHeld() (names []string, held bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for r := range m.running {
+		if r.info.Type == control.DeviceKeyboard {
+			names = append(names, r.info.Name)
+			held = held || r.kept.Load()
+		}
+	}
+	slices.Sort(names)
+	return names, held
+}
+
 // Status returns the running instruments, in no particular order.
 func (m *Manager) Status() []Status {
 	m.mu.Lock()
@@ -849,6 +867,8 @@ type runner struct {
 	// key names the device for what the user chose for it; see
 	// [DeviceKey].
 	key string
+	// kept says that the device is kept from the rest of the system.
+	kept atomic.Bool
 	// onToggle and onDeviceToggle are what the toggle combinations call,
 	// of HIDI and of the device.
 	onToggle, onDeviceToggle func()
