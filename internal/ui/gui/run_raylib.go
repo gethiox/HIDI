@@ -549,7 +549,7 @@ func (w *window) follow(state *ipc.Snapshot) {
 	}
 	w.heldAsOne = state.HeldAsOne
 	for _, in := range state.Instruments {
-		if in.Trail != nil && (slices.Max(in.Trail.Input) > 0 || slices.Max(in.Trail.MIDI) > 0) {
+		if TrailBusy(in.Trail) {
 			w.moving = true
 			return
 		}
@@ -716,7 +716,7 @@ func (w *window) drawCard(in ipc.Instrument, r rl.Rectangle) {
 	right := r.X + r.Width - cardPad
 	if in.ProfileFile != "" {
 		label := "Edit profile"
-		right -= width(w.sans, label, sizeText) + 20
+		right -= w.buttonWidth(label)
 		if hit, end := w.button(label, right, r.Y+9); hit {
 			w.editProfile(in.ProfileFile, EntryKey(in))
 		} else if w.unsaved(in.ProfileFile) {
@@ -1011,12 +1011,9 @@ func (w *window) drawSends(in ipc.Instrument, x, y, inner float32) {
 		cy := y + float32(i/cols)*axisRowH
 		label := ControllerLabel(c, in.Channel)
 		w.text(w.mono, label, cx+labelW-width(w.mono, label, axisSize), cy+3, axisSize, col(colFaint))
-		bar := w.span(rl.NewRectangle(cx+labelW+8, cy+(axisRowH-axisBarH)/2, cell-axisGap-labelW-16-valueW, axisBarH), 0, 1)
-		rl.DrawRectangleRounded(bar, 1, 4, col(colBar))
+		bar := w.drawBar(rl.NewRectangle(cx+labelW+8, cy+(axisRowH-axisBarH)/2, cell-axisGap-labelW-16-valueW, axisBarH))
 		from, to := ControllerLevel(c)
-		if fill := w.span(bar, from, to); fill.Width >= 1 {
-			rl.DrawRectangleRounded(fill, 1, 4, col(colMIDI))
-		}
+		w.fillBar(bar, from, to, colMIDI)
 		if c.Bend {
 			// No bend is in the middle: on the pixel edge the fill of a
 			// bend either way stops at.
@@ -1054,6 +1051,34 @@ func (w *window) pressed() RGB {
 	return colIdleDown
 }
 
+// downChip draws a control of the device as a chip with its name over r:
+// filled while it is down, an outline while it is not.
+func (w *window) downChip(r rl.Rectangle, label string, down bool) {
+	if down {
+		rl.DrawRectangleRounded(r, 0.4, 6, col(w.pressed()))
+		w.text(w.mono, label, r.X+7, r.Y+3, sizeMono, col(colBar))
+		return
+	}
+	rl.DrawRectangleRoundedLinesEx(r, 0.4, 6, w.hair(), col(colPanelEdge))
+	w.text(w.mono, label, r.X+7, r.Y+3, sizeMono, col(colFaint))
+}
+
+// drawBar draws the ground of a bar over r, with each end on a pixel edge,
+// and returns where it is drawn: what fillBar fills.
+func (w *window) drawBar(r rl.Rectangle) rl.Rectangle {
+	bar := w.span(r, 0, 1)
+	rl.DrawRectangleRounded(bar, 1, 4, col(colBar))
+	return bar
+}
+
+// fillBar fills a bar from the share from of its width to the share to,
+// where that is a pixel wide at least, each end on a pixel edge by itself.
+func (w *window) fillBar(bar rl.Rectangle, from, to float64, c RGB) {
+	if fill := w.span(bar, from, to); fill.Width >= 1 {
+		rl.DrawRectangleRounded(fill, 1, 4, col(c))
+	}
+}
+
 func (w *window) drawInput(in ipc.Instrument, x, y, inner float32) {
 	if isKeyboard(in) {
 		w.drawKeyboard(in, x, y, inner)
@@ -1069,14 +1094,7 @@ func (w *window) drawInput(in ipc.Instrument, x, y, inner float32) {
 		label := ButtonLabel(in, i, w.names)
 		cw := w.chipWidth(label)
 		cx, cy := row.put(cw)
-		chip := rl.NewRectangle(cx, cy, cw, chipH)
-		if b.Down {
-			rl.DrawRectangleRounded(chip, 0.4, 6, col(w.pressed()))
-			w.text(w.mono, label, cx+7, cy+3, sizeMono, col(colBar))
-		} else {
-			rl.DrawRectangleRoundedLinesEx(chip, 0.4, 6, w.hair(), col(colPanelEdge))
-			w.text(w.mono, label, cx+7, cy+3, sizeMono, col(colFaint))
-		}
+		w.downChip(rl.NewRectangle(cx, cy, cw, chipH), label, b.Down)
 	}
 	cy := row.y
 	if !row.empty() {
@@ -1090,10 +1108,9 @@ func (w *window) drawInput(in ipc.Instrument, x, y, inner float32) {
 		ay := cy + float32(i/cols)*axisRowH
 		label := AxisLabel(in, i, w.names)
 		w.text(w.mono, label, ax+labelW-width(w.mono, label, axisSize), ay+3, axisSize, col(colFaint))
-		bar := w.span(rl.NewRectangle(ax+labelW+8, ay+(axisRowH-axisBarH)/2, cell-axisGap-labelW-16-valueW, axisBarH), 0, 1)
-		rl.DrawRectangleRounded(bar, 1, 4, col(colBar))
-		if fill := w.span(bar, 0, min(max(a.Value, 0), 1)); fill.Width >= 1 && a.Known {
-			rl.DrawRectangleRounded(fill, 1, 4, col(w.pressed()))
+		bar := w.drawBar(rl.NewRectangle(ax+labelW+8, ay+(axisRowH-axisBarH)/2, cell-axisGap-labelW-16-valueW, axisBarH))
+		if a.Known {
+			w.fillBar(bar, 0, min(max(a.Value, 0), 1), w.pressed())
 		}
 		// A mark where the axis rests, as the profile reads it.
 		if a.Bound {
@@ -1127,9 +1144,12 @@ func (w *window) drawKeyboard(in ipc.Instrument, x, y, inner float32) {
 	for _, k := range in.Keys {
 		roles[k.Name] = k
 	}
+	// glowing says that the keys glow in the colours of their lights:
+	// those HIDI sets on the keyboard, or shows in the window only.
+	glowing := in.Lit || in.Simulated
 	var lights map[string]RGB
 	var rest RGB
-	if in.Lit || in.Simulated {
+	if glowing {
 		rest = ParseColour(in.LightRest)
 		lights = make(map[string]RGB, len(in.Lights))
 		for _, l := range in.Lights {
@@ -1138,7 +1158,7 @@ func (w *window) drawKeyboard(in ipc.Instrument, x, y, inner float32) {
 	}
 	// light is the colour a key glows in; black for none.
 	light := func(name string) RGB {
-		if !(in.Lit || in.Simulated) {
+		if !glowing {
 			return RGB{}
 		}
 		if c, own := lights[name]; own {
@@ -1161,12 +1181,12 @@ func (w *window) drawKeyboard(in ipc.Instrument, x, y, inner float32) {
 		// What the key does shows at half strength here: the view is of
 		// what is pressed, with the roles as a background to it.
 		fill := Mix(colBar, KeyColour(role.Role, role.Note, in.Octave, in.Transpose, w.caps()), 0.5)
-		if down[key.Name] && !(in.Lit || in.Simulated) {
+		if down[key.Name] && !glowing {
 			fill = pressed
 		}
 		rl.DrawRectangleRounded(rect(key), 0.25, 4, col(fill))
 	}
-	if in.Lit || in.Simulated {
+	if glowing {
 		rl.BeginBlendMode(rl.BlendAdditive)
 		src := rl.NewRectangle(0, 0, float32(w.glow.Width), float32(w.glow.Height))
 		for _, key := range keys {
@@ -1182,10 +1202,10 @@ func (w *window) drawKeyboard(in ipc.Instrument, x, y, inner float32) {
 		drawn[key.Name] = true
 		ink := colFaint
 		switch c := light(key.Name); {
-		case (in.Lit || in.Simulated) && isDown:
+		case glowing && isDown:
 			rl.DrawRectangleRoundedLinesEx(r, 0.25, 4, 2, col(pressed))
 			fallthrough
-		case (in.Lit || in.Simulated):
+		case glowing:
 			// Dark letters on a bright light, bright ones on a dim one.
 			ink = colText
 			if (int(c.R)*299+int(c.G)*587+int(c.B)*114)/1000 > 150 {
@@ -1220,14 +1240,7 @@ func (w *window) drawKeyboard(in ipc.Instrument, x, y, inner float32) {
 		if ox+cw > x+inner {
 			break
 		}
-		chip := rl.NewRectangle(ox, oy-2, cw, chipH)
-		if down[name] {
-			rl.DrawRectangleRounded(chip, 0.4, 6, col(pressed))
-			w.text(w.mono, name, ox+7, oy+1, sizeMono, col(colBar))
-		} else {
-			rl.DrawRectangleRoundedLinesEx(chip, 0.4, 6, w.hair(), col(colPanelEdge))
-			w.text(w.mono, name, ox+7, oy+1, sizeMono, col(colFaint))
-		}
+		w.downChip(rl.NewRectangle(ox, oy-2, cw, chipH), name, down[name])
 		ox += cw + 6
 	}
 }

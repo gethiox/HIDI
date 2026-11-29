@@ -549,8 +549,10 @@ func (sh *sheet) devices(state *ipc.Snapshot) {
 		sh.s.Devices.ByModel = kinds
 		sh.changed()
 	}
-	// How far an axis has to move in learning mode.
-	// Typed, and taken with Enter; out of range, a number is red.
+	// The numbers of the input: how far an axis has to move in learning
+	// mode, the hysteresis of axes that act as buttons, and the step of
+	// the velocity. Typed, and taken with Enter; out of range, a number is
+	// red.
 	for _, n := range []struct {
 		name, label, about string
 		value              *int

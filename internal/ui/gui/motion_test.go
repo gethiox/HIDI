@@ -3,6 +3,8 @@ package gui
 import (
 	"testing"
 	"time"
+
+	"github.com/gethiox/HIDI/internal/ipc"
 )
 
 // The position arrives, quickly, and in the same time whatever the frame
@@ -107,5 +109,24 @@ func TestFrameRate(t *testing.T) {
 	// 33.3, and so always shown with the second.
 	if rate := FrameRate(60, 30, true); 1000.0/float64(rate) <= 1000.0/60 || 1000.0/float64(rate) >= 2000.0/60 {
 		t.Errorf("paced at %d, a frame is not ready between the monitor's first and second picture", rate)
+	}
+}
+
+// A trail is busy while one of its values is not zero, and one without
+// values, which a HIDI may send, is not busy and does not stop the window.
+func TestTrailBusy(t *testing.T) {
+	for _, c := range []struct {
+		trail *ipc.Trail
+		busy  bool
+	}{
+		{nil, false},
+		{&ipc.Trail{}, false},
+		{&ipc.Trail{Input: []int{0, 0}, MIDI: []int{0, 0}}, false},
+		{&ipc.Trail{Input: []int{0, 3}, MIDI: []int{0, 0}}, true},
+		{&ipc.Trail{MIDI: []int{1}}, true},
+	} {
+		if got := TrailBusy(c.trail); got != c.busy {
+			t.Errorf("TrailBusy(%+v) = %v, want %v", c.trail, got, c.busy)
+		}
 	}
 }

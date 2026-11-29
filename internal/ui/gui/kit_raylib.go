@@ -16,8 +16,10 @@ import (
 // interface, the pointer and what it may touch, and the widgets made of
 // those. The window is drawn anew for every frame, from top to bottom, by
 // one goroutine: a widget is a method that draws itself where it is told
-// and reports what the pointer did to it in this frame. Nothing is kept
-// between frames but what a widget's caller keeps.
+// and reports what the pointer did to it in this frame. Little is kept
+// between frames but what a widget's caller keeps: the kit itself keeps
+// only the button held down, the fields of typingOf, the note the pointer
+// rests on and the question asked.
 //
 // Everything is laid out in the window's own points, which are the
 // pixels of an ordinary display at the ordinary size of the interface.
@@ -137,12 +139,13 @@ func (k *kit) begin() (wide, high float32) {
 }
 
 // end ends a frame: what lies over everything is drawn, and the frame
-// shown.
+// shown. The fields that were not drawn in it are typed in no longer.
 func (k *kit) end() {
 	k.drawQuestion()
 	k.drawHint(time.Now())
 	rl.EndDrawing()
 	k.applyCursor()
+	k.forgetTypings()
 }
 
 // setCursor asks for a cursor for the frame being drawn.

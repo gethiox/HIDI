@@ -28,13 +28,13 @@ var colPushed = Mix(colPanelEdge, colAccent, 0.4)
 // button draws a button and reports a click on it. It shows as pressed
 // while the mouse button is held down on it.
 func (k *kit) button(label string, x, y float32) (clickedNow bool, right float32) {
-	return k.pushButton(label, x, y, false)
+	return k.drawButton(label, x, y, false, nil)
 }
 
 // repeatButton is a button that goes on clicking while it is held down,
 // for one that steps a number: see [repeatDelay].
 func (k *kit) repeatButton(label string, x, y float32) (clickedNow bool, right float32) {
-	return k.pushButton(label, x, y, true)
+	return k.drawButton(label, x, y, true, nil)
 }
 
 // tintedButton is a button with a faint tint of its own, which says
@@ -43,12 +43,11 @@ func (k *kit) tintedButton(label string, x, y float32, tint RGB) (clickedNow boo
 	return k.drawButton(label, x, y, false, &tint)
 }
 
-func (k *kit) pushButton(label string, x, y float32, repeat bool) (clickedNow bool, right float32) {
-	return k.drawButton(label, x, y, repeat, nil)
-}
+// buttonWidth is how wide a button is with its label.
+func (k *kit) buttonWidth(label string) float32 { return width(k.sans, label, sizeText) + 20 }
 
 func (k *kit) drawButton(label string, x, y float32, repeat bool, tint *RGB) (clickedNow bool, right float32) {
-	bw := width(k.sans, label, sizeText) + 20
+	bw := k.buttonWidth(label)
 	r := rl.NewRectangle(x, y, bw, 24)
 	fire, lit := k.pushed(pressID{label, x, y}, r, repeat)
 	over := k.hovered(r)
@@ -104,7 +103,7 @@ func (k *kit) dimButton(label string, enabled bool, x, y float32) (clickedNow bo
 	if enabled {
 		return k.button(label, x, y)
 	}
-	bw := width(k.sans, label, sizeText) + 20
+	bw := k.buttonWidth(label)
 	rl.DrawRectangleRoundedLinesEx(rl.NewRectangle(x, y, bw, 24), 0.35, 6, k.hair(), col(colPanelEdge))
 	k.text(k.sans, label, x+10, y+5, sizeText, col(colOff))
 	return false, x + bw
@@ -194,6 +193,9 @@ type typing struct {
 	// scroll is how far a text longer than the field is moved to the
 	// left, so that the cursor stays in view.
 	scroll float32
+	// drawn says that the field was drawn in the frame being drawn; see
+	// [kit.forgetTypings].
+	drawn bool
 }
 
 // start begins the typing in a field, with its whole text selected, as
@@ -308,6 +310,7 @@ func (k *kit) field(state *typing, r rl.Rectangle, value *string, look fieldLook
 
 	// What is shown: the text being typed, or else the value; the hint
 	// while there is neither.
+	state.drawn = true
 	text := *value
 	if state.on {
 		text = state.edit.String()
@@ -494,6 +497,20 @@ func (k *kit) typingOf(name string) *typing {
 		k.typings[name] = t
 	}
 	return t
+}
+
+// forgetTypings ends the typing in every field of typingOf that was not
+// drawn in the frame, and what was typed and not taken is dropped: a field
+// whose page was closed, or that belongs to a control no longer chosen, is
+// gone, and the click that took it away never reached it. Otherwise it
+// would go on holding the keys from out of sight; see typingAny.
+func (k *kit) forgetTypings() {
+	for _, t := range k.typings {
+		if !t.drawn {
+			t.on, t.dragging = false, false
+		}
+		t.drawn = false
+	}
 }
 
 // typingAny reports whether one of the fields of typingOf is being typed

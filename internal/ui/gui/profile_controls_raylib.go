@@ -43,10 +43,11 @@ func liveOf(device *ipc.Instrument) live {
 		}
 	}
 	for _, a := range device.Axes {
-		// An axis that has said nothing yet has no place to show.
 		if code, err := control.ParseCode(a.Name); err == nil && a.Part == "" {
 			now.axes = append(now.axes, code)
 			now.unlisted[code] = a.Unlisted
+			// An axis that has said nothing yet stands nowhere that is
+			// known.
 			if a.Known {
 				now.at[code] = a.Value
 			}
@@ -230,6 +231,16 @@ func (w *window) spotChip(e *editor, at Spot, text string, now live, x, y float3
 	return cw
 }
 
+// putSpot draws a spot as a chip at the next place in a row, with its name
+// and what it does. The place is as wide as the chip: one that fills by
+// the value it sends is wider than its text.
+func (w *window) putSpot(e *editor, row *flow, device *ipc.Instrument, at Spot, now live) {
+	role := e.doc.RoleAt(e.layout, at)
+	text := mapping(w.spotLabel(device, at), role)
+	cx, cy := row.put(w.spotWidth(role, text))
+	w.spotChip(e, at, text, now, cx, cy)
+}
+
 // spotWidth is the width of the chip of a spot: its text, and for one
 // that fills by the value it sends, room for that to show.
 func (w *window) spotWidth(role Role, text string) float32 {
@@ -303,10 +314,7 @@ func (w *window) editKeyboard(e *editor, now live, x, y, inner float32) float32 
 		y = w.heading("Other keys", x, y)
 		row := newFlow(x, x+inner, y, chipH+6, 6)
 		for _, code := range others {
-			at := Whole(code)
-			text := mapping(w.spotLabel(nil, at), e.doc.RoleAt(e.layout, at))
-			cx, cy := row.put(w.spotWidth(e.doc.RoleAt(e.layout, at), text))
-			w.spotChip(e, at, text, now, cx, cy)
+			w.putSpot(e, row, nil, Whole(code), now)
 		}
 		y = row.y + chipH + 6
 	}
@@ -329,13 +337,11 @@ func (w *window) editCombos(e *editor, device *ipc.Instrument, pad bool, now liv
 	y = w.heading("Combinations", x, y)
 	row := newFlow(x, x+inner, y, chipH+6, 6)
 	for _, at := range combos {
-		text := mapping(w.spotLabel(device, at), e.doc.RoleAt(e.layout, at))
-		cx, cy := row.put(w.chipWidth(text))
-		w.spotChip(e, at, text, now, cx, cy)
+		w.putSpot(e, row, device, at, now)
 	}
 	if !e.building {
 		label := "+ Combination"
-		bw := width(w.sans, label, sizeText) + 20
+		bw := w.buttonWidth(label)
 		cx, cy := row.put(bw)
 		// The button is as tall as a button, a little more than a chip.
 		if hit, _ := w.button(label, cx, cy-2); hit {
@@ -380,7 +386,7 @@ func (w *window) editCombos(e *editor, device *ipc.Instrument, pad bool, now liv
 		e.remember(combo)
 		e.at, e.chosen = combo, true
 		e.building, e.parts = false, nil
-	case cancel, rl.IsKeyPressed(rl.KeyEscape):
+	case cancel, e.keys && rl.IsKeyPressed(rl.KeyEscape):
 		e.building, e.parts = false, nil
 	}
 	y += 30
@@ -499,10 +505,7 @@ func (w *window) editControls(e *editor, device *ipc.Instrument, now live, x, y,
 		y = w.heading("Buttons", x, y)
 		row := newFlow(x, x+inner, y, chipH+6, 6)
 		for _, code := range buttons {
-			at := Whole(code)
-			text := mapping(w.spotLabel(device, at), e.doc.RoleAt(e.layout, at))
-			cx, cy := row.put(w.chipWidth(text))
-			w.spotChip(e, at, text, now, cx, cy)
+			w.putSpot(e, row, device, Whole(code), now)
 		}
 		y = row.y + chipH + 8
 		// Buttons held together, as a keyboard's keys are.
@@ -629,12 +632,9 @@ func (w *window) axisLine(e *editor, device *ipc.Instrument, now live, code cont
 	}
 	w.pointAt(e, first, head, 0.3)
 	w.text(w.mono, label, x+labelW-width(w.mono, label, sizeMono), y+3, sizeMono, col(colText))
-	bar := w.span(rl.NewRectangle(x+labelW+10, y+(chipH-axisBarH)/2, axisBar, axisBarH), 0, 1)
-	rl.DrawRectangleRounded(bar, 1, 4, col(colBar))
+	bar := w.drawBar(rl.NewRectangle(x+labelW+10, y+(chipH-axisBarH)/2, axisBar, axisBarH))
 	if v, known := now.at[code]; known {
-		if fill := w.span(bar, 0, min(max(v, 0), 1)); fill.Width >= 1 {
-			rl.DrawRectangleRounded(fill, 1, 4, col(w.pressed()))
-		}
+		w.fillBar(bar, 0, min(max(v, 0), 1), w.pressed())
 	}
 	// The dead zone, faintly red over the bar, with its ends marked: the
 	// part of the travel that is read as rest, as HIDI plays it.

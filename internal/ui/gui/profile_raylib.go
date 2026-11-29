@@ -82,6 +82,9 @@ type editor struct {
 	// reverse asks the detection of where axes rest to reverse an axis
 	// that rests at its upper end, and not one at its lower end.
 	reverse bool
+	// keys says that the keys of the window are the page's in the frame
+	// being drawn: no field is typed in, and nothing lies over the page.
+	keys bool
 	// device names the instrument the page was opened for, as
 	// [EntryKey] does: the page shows what that device has and does.
 	// Empty where it was opened for none, from the list of profiles.
@@ -161,7 +164,7 @@ func (w *window) offerOwn(e *editor, devices []*ipc.Instrument, x, y, left, righ
 	row := newFlow(left, right, y+32, 30, 8)
 	for _, device := range can {
 		label := fit(w.sans, device.Name, sizeText, 260)
-		bw := width(w.sans, label, sizeText) + 20
+		bw := w.buttonWidth(label)
 		bx, by := row.put(bw)
 		hit, _ := w.button(label, bx, by)
 		if EntryKey(*device) == e.device {
@@ -264,9 +267,12 @@ func (w *window) drawEditor(state *ipc.Snapshot, area rl.Rectangle) {
 	}()
 	// The keys that take a change back, make it again, and save. They
 	// reach the window only while the keyboard is not HIDI's alone, and
-	// are a field's while one is typed in.
-	if !w.deaf && !w.blocked && !e.adding && !w.typingAny() && ctrlHeld() {
-		shift := rl.IsKeyDown(rl.KeyLeftShift) || rl.IsKeyDown(rl.KeyRightShift)
+	// are a field's while one is typed in. Whether they are the page's is
+	// told before anything is drawn: a field that Escape ends in this frame
+	// is still typed in.
+	e.keys = !w.deaf && !w.blocked && !e.adding && !w.typingAny()
+	if e.keys && ctrlHeld() {
+		shift := shiftHeld()
 		switch {
 		case rl.IsKeyPressed(rl.KeyZ) && !shift:
 			if doc.Undo() {
@@ -349,18 +355,18 @@ func (w *window) drawEditor(state *ipc.Snapshot, area rl.Rectangle) {
 	}
 	// Back to the profile as it is saved, with nothing left to take
 	// back.
-	revertW := width(w.sans, "Revert", sizeText) + 20
+	revertW := w.buttonWidth("Revert")
 	tools -= revertW + 8
 	if hit, _ := w.dimButton("Revert", doc.Dirty(), tools, y); hit {
 		doc.Revert()
 		e.try(nil)
 	}
-	redoW := width(w.sans, "Redo", sizeText) + 20
+	redoW := w.buttonWidth("Redo")
 	tools -= redoW + 8
 	if hit, _ := w.dimButton("Redo", doc.CanRedo(), tools, y); hit && doc.Redo() {
 		e.try(nil)
 	}
-	undoW := width(w.sans, "Undo", sizeText) + 20
+	undoW := w.buttonWidth("Undo")
 	tools -= undoW + 6
 	if hit, _ := w.dimButton("Undo", doc.CanUndo(), tools, y); hit && doc.Undo() {
 		e.try(nil)
@@ -369,7 +375,7 @@ func (w *window) drawEditor(state *ipc.Snapshot, area rl.Rectangle) {
 	// back; nothing is written until it is saved.
 	if e.resetOK && !doc.ReadOnly {
 		label := "Reset"
-		tools -= width(w.sans, label, sizeText) + 20 + 14
+		tools -= w.buttonWidth(label) + 14
 		if hit, _ := w.button(label, tools, y); hit {
 			if err := doc.Replace(e.reset); err != nil {
 				e.try(err)
@@ -429,25 +435,11 @@ func (w *window) drawEditor(state *ipc.Snapshot, area rl.Rectangle) {
 		if gone {
 			return
 		}
-		status := e.message
-		switch {
-		case status != "":
-		case doc.Elsewhere:
-			status = "Not saved, and the file was changed elsewhere meanwhile: saving writes over that."
-		case doc.Dirty():
-			status = "Not saved. A running HIDI plays with it as it is shown here; the file is as it was."
-		}
+		status := e.status()
 		w.text(w.sans, fit(w.sans, status, sizeText, right-end-12), end+12, y, sizeText, col(colUnsaved))
 		y += 30 + below
 	default:
-		status := e.message
-		switch {
-		case status != "":
-		case doc.Elsewhere:
-			status = "Not saved, and the file was changed elsewhere meanwhile: saving writes over that."
-		case doc.Dirty():
-			status = "Not saved. A running HIDI plays with it as it is shown here; the file is as it was."
-		}
+		status := e.status()
 		w.text(w.sans, status, x, y, sizeText, col(colUnsaved))
 		y += 26
 	}
@@ -512,6 +504,20 @@ func (w *window) drawEditor(state *ipc.Snapshot, area rl.Rectangle) {
 	y = w.editChosen(e, device, x, y, right-x)
 
 	e.content = y + scrolled - area.Y + 12
+}
+
+// status is what the line below the buttons says of a profile that can
+// be changed: the message, or else how things stand with saving.
+func (e *editor) status() string {
+	switch {
+	case e.message != "":
+		return e.message
+	case e.doc.Elsewhere:
+		return "Not saved, and the file was changed elsewhere meanwhile: saving writes over that."
+	case e.doc.Dirty():
+		return "Not saved. A running HIDI plays with it as it is shown here; the file is as it was."
+	}
+	return ""
 }
 
 // save writes the profile and says what came of it.
@@ -587,8 +593,8 @@ func (w *window) editLayouts(e *editor, x, y, right float32) float32 {
 	// field; a click anywhere else drops the new layout, as Escape does.
 	name := e.naming.text()
 	field := rl.NewRectangle(lx, y, max(width(w.mono, name, sizeMono)+24, 140), 24)
-	addAt := rl.NewRectangle(field.X+field.Width+8, y, width(w.sans, "Add", sizeText)+20, 24)
-	cancelAt := rl.NewRectangle(addAt.X+addAt.Width+6, y, width(w.sans, "Cancel", sizeText)+20, 24)
+	addAt := rl.NewRectangle(field.X+field.Width+8, y, w.buttonWidth("Add"), 24)
+	cancelAt := rl.NewRectangle(addAt.X+addAt.Width+6, y, w.buttonWidth("Cancel"), 24)
 	_, ended := w.field(&e.naming, field, &e.newName, fieldLook{rules: fieldRules{most: 32}, with: []rl.Rectangle{addAt, cancelAt}})
 	add, _ := w.button("Add", addAt.X, y)
 	cancel, _ := w.button("Cancel", cancelAt.X, y)
@@ -614,10 +620,9 @@ func (w *window) editLayouts(e *editor, x, y, right float32) float32 {
 
 // pressed takes a control just pressed on the device, while the controls
 // in down are down. A combination being put together gets the key, or
-// loses it where it had it; else
-// the control is chosen, and a key pressed while Ctrl, Shift, Alt or the
-// Windows key is held is chosen with them, as a combination, which the
-// page remembers among its combinations.
+// loses it where it had it; else the control is chosen, and a key pressed
+// while Ctrl, Shift, Alt or the Windows key is held is chosen with them,
+// as a combination, which the page remembers among its combinations.
 func (e *editor) pressed(code control.Code, down []control.Code) {
 	if e.building {
 		// As a click on it: in, or out again.
