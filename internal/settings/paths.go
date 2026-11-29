@@ -37,6 +37,16 @@ type Paths struct {
 // record is the file in which HIDI notes what it wrote into Root.
 func (p Paths) record() string { return filepath.Join(p.State, recordName) }
 
+// Devices is the file in which HIDI keeps what was chosen for single
+// devices: those turned off by themselves, and what is done with their
+// lights. Empty where nothing is kept.
+func (p Paths) Devices() string {
+	if p.State == "" {
+		return ""
+	}
+	return filepath.Join(p.State, devicesName)
+}
+
 // Window is the file in which the window notes how it was left; empty
 // where nothing is kept.
 func (p Paths) Window() string {

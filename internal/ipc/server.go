@@ -217,6 +217,13 @@ func handle(ctx context.Context, conn net.Conn, host Host) {
 		}
 		host.Simulate(req.Name, req.Type, req.Location, req.On)
 		snapshot()
+	case "device_toggle":
+		if host.ToggleDevice == nil {
+			out.Encode(response{Error: "this HIDI cannot turn devices off and on by themselves"})
+			return
+		}
+		host.ToggleDevice(req.ID)
+		snapshot()
 	case "preview":
 		if host.Preview == nil {
 			out.Encode(response{Error: "this HIDI cannot try profiles"})

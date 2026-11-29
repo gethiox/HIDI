@@ -131,7 +131,7 @@ control_names = false
 
 | Setting | Meaning | Option |
 |---|---|---|
-| `input.toggle` | One toggle for every device: a key, or several to be pressed together, that turns HIDI off and on whatever the profiles say. Empty, as HIDI comes, leaves it to the profiles, each of which binds a key to `hidi_toggle`. | `--toggle` |
+| `input.toggle` | One toggle for every device: a key, or several to be pressed together, that turns HIDI off and on whatever the profiles say. Empty, as HIDI comes, leaves it to the profiles, each of which binds a key to `hidi_global_toggle`. The toggle of a device alone is always its profile's. | `--toggle` |
 | `input.grab_keyboards` | Keep keyboards from typing while HIDI is on. A keyboard that has no toggle, by its profile or by the setting above, is left typing all the same: nothing on it could turn HIDI off again. HIDI says so in its log and on the instrument's card. | `--no-grab` |
 | `input.grab_gamepads` | Also keep game controllers from other programs. | `--grab-gamepads` |
 | `input.start_on` | Whether HIDI is on when it starts. | `--on`, `--off` |
@@ -155,7 +155,7 @@ control_names = false
 | `window.scale` | The size of everything the window draws, in hundredths of its ordinary size, 50 to 300. | |
 
 What a fresh HIDI does, then: Caps Lock, which the keyboard profile binds
-to `hidi_toggle`, turns it off and on with a tap and does nothing else any
+to `hidi_global_toggle`, turns it off and on with a tap and does nothing else any
 more, and HIDI starts turned off with its window open, so that the keyboard
 types until it is asked to play.
 
@@ -203,7 +203,7 @@ This is how HIDI comes: the keyboard profile says
 
 ```toml
 [global]
-KEY_CAPSLOCK = "hidi_toggle"
+KEY_CAPSLOCK = "hidi_global_toggle"
 ```
 
 and the settings say
@@ -225,11 +225,24 @@ or off.
 
 Another key is another line in a profile of your own, and several keys
 pressed together are written as a combination:
-`"KEY_LEFTCTRL+KEY_LEFTSHIFT+KEY_LEFTALT" = "hidi_toggle"`. A profile has one
-such line, in `[global]`, since the toggle has to work in every layout and
-while HIDI is off. `toggle = ["KEY_SCROLLLOCK"]` in the settings names one
-toggle for every device instead, and the profiles' are then not looked at.
-A combination is never kept from the system.
+`"KEY_LEFTCTRL+KEY_LEFTSHIFT+KEY_LEFTALT" = "hidi_global_toggle"`. A profile
+has one such line, in `[global]`, since the toggle has to work in every
+layout and while HIDI is off. `toggle = ["KEY_SCROLLLOCK"]` in the settings
+names one toggle for every device instead, and the profiles' are then not
+looked at. A combination is never kept from the system.
+
+`hidi_device_toggle` is the same for one device alone: bound in `[global]`,
+to a key or a combination of keys other than those of `hidi_global_toggle`,
+it turns the device it is pressed on off and on, as the switch on its card
+in the window does. A device that is off plays nothing and is given back to
+the system; it plays only while HIDI is on and it is on, so turning HIDI off
+and on leaves it as it was. A key of one does the same with `toggle_tap` as
+that of HIDI's toggle, and both are kept from the system while the device
+is off. Where both share a key, as Caps Lock and Ctrl+Caps Lock, the
+combination comes first and is no tap of the key alone. Which devices are
+off HIDI keeps in `devices.json` among its notes, by the name of the device,
+its kind and the port it is plugged into: the same keyboard in another port
+is another device.
 
 The key is kept from the system only where keyboards are grabbed
 (`grab_keyboards`, as HIDI comes); otherwise the keyboard is the system's,
@@ -359,7 +372,7 @@ velocity = 100
 layout = "Piano"
 
 [global]
-KEY_CAPSLOCK = "hidi_toggle"
+KEY_CAPSLOCK = "hidi_global_toggle"
 
 [[layout]]
 name = "Piano"
@@ -502,9 +515,10 @@ layout the commands of the one it is made from, and the keys that one
 leaves to the system or keeps silent; they can be changed apart from then
 on.
 
-`[global]` holds one binding, if any: that of `hidi_toggle`, which turns
-HIDI off and on the same way in every layout and while HIDI is off. Nothing
-else may stand there.
+`[global]` holds the bindings of `hidi_global_toggle` and
+`hidi_device_toggle`, one of each at most, which turn HIDI and the device
+off and on the same way in every layout and while they are off. Nothing else
+may stand there.
 
 Profiles written for schema 1 shared the rest of `[global]` among the
 layouts as well. HIDI still reads them so: every layout gets the bindings
@@ -634,7 +648,8 @@ that.
 | `panic` | Silence everything on every channel the instrument has played on. |
 | `chord` | Remember a chord, or forget it. See below. |
 | `learn` | Turn learning mode on, or off: axes stand still until they are moved far. See below. |
-| `hidi_toggle` | Turn HIDI off and on, for all instruments. One for a profile, in `[global]`, on a key or on several pressed together. See "One key that turns HIDI off and on". |
+| `hidi_global_toggle` | Turn HIDI off and on, for all instruments. One for a profile, in `[global]`, on a key or on several pressed together. See "One key that turns HIDI off and on". |
+| `hidi_device_toggle` | Turn the device it is pressed on off and on by itself. One for a profile, in `[global]`, on other keys than `hidi_global_toggle`. |
 
 Holding both commands of an up/down pair at once resets that value to its
 default.

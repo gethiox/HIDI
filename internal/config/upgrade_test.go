@@ -15,7 +15,7 @@ name = "Old"
 
 [global]
 # The toggle stays here.
-KEY_CAPSLOCK = "hidi_toggle"
+KEY_CAPSLOCK = "hidi_global_toggle"
 KEY_F1 = "octave_down" # down an octave
 "KEY_LEFTSHIFT+KEY_F1" = { command = "transpose_down" }
 
@@ -58,7 +58,7 @@ func TestSharedGlobalGoesIntoEveryLayout(t *testing.T) {
 	if p.WrittenFor != 1 {
 		t.Errorf("WrittenFor = %d", p.WrittenFor)
 	}
-	if len(p.Engine.Global) != 1 || p.Engine.Global[0].Action != engine.CommandToggle || len(p.Toggle) != 1 {
+	if len(p.Engine.Global) != 1 || p.Engine.Global[0].Action != engine.CommandGlobalToggle || len(p.Toggle) != 1 {
 		t.Errorf("Global = %+v, Toggle = %v", p.Engine.Global, p.Toggle)
 	}
 	for _, c := range []struct {
@@ -76,14 +76,14 @@ func TestSharedGlobalGoesIntoEveryLayout(t *testing.T) {
 	}
 }
 
-// From schema 2 on, [global] holds the toggle and nothing else.
+// From schema 2 on, [global] holds the toggles and nothing else.
 func TestGlobalHoldsOnlyTheToggle(t *testing.T) {
 	text := strings.Replace(sharedGlobal, "schema = 1", "schema = 2", 1)
 	_, err := Parse([]byte(text))
-	if err == nil || !strings.Contains(err.Error(), "only hidi_toggle belongs in [global]") {
+	if err == nil || !strings.Contains(err.Error(), "only hidi_global_toggle and hidi_device_toggle belong in [global]") {
 		t.Fatalf("Parse: %v", err)
 	}
-	if n := strings.Count(err.Error(), "only hidi_toggle"); n != 2 {
+	if n := strings.Count(err.Error(), "only hidi_global_toggle and"); n != 2 {
 		t.Errorf("%d bindings refused, want 2:\n%v", n, err)
 	}
 }
@@ -112,7 +112,7 @@ func TestUpgrade(t *testing.T) {
 		text := string(out)
 		for _, want := range []string{
 			"schema = 2" + ending,
-			"# The toggle stays here." + ending + `KEY_CAPSLOCK = "hidi_toggle"` + ending + ending + "[[layout]]",
+			"# The toggle stays here." + ending + `KEY_CAPSLOCK = "hidi_global_toggle"` + ending + ending + "[[layout]]",
 			`KEY_F1 = "C1"` + ending + `KEY_Z = "D1"` + ending + `"KEY_LEFTSHIFT+KEY_F1" = { command = "transpose_down" }` + ending,
 			`[layout.bindings]` + ending + `KEY_F1 = "octave_down"` + ending + `"KEY_LEFTSHIFT+KEY_F1" = { command = "transpose_down" }` + ending,
 		} {

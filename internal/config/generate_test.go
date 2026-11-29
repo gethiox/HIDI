@@ -21,7 +21,7 @@ type = "gamepad"
 notes = "C1"
 controllers = 16
 [global]
-BTN_START = "hidi_toggle"
+BTN_START = "hidi_global_toggle"
 [[layout]]
 name = "One"
 [layout.bindings]
@@ -282,7 +282,7 @@ func TestExampleProfiles(t *testing.T) {
 	}
 }
 
-// The toggle of a profile is its binding of hidi_toggle: one, among the
+// The toggle of a profile is its binding of hidi_global_toggle: one, among the
 // bindings for every layout, of a key or of several pressed together.
 func TestProfileToggle(t *testing.T) {
 	profiles, err := Builtin()
@@ -312,7 +312,7 @@ func TestProfileToggle(t *testing.T) {
 	}
 	head := "schema = 1\nname = \"P\"\n"
 	layout := "[[layout]]\nname = \"L\"\n[layout.bindings]\n"
-	p, err := Parse([]byte(head + "[global]\n\"KEY_LEFTCTRL+KEY_LEFTSHIFT+KEY_LEFTALT\" = \"hidi_toggle\"\n" + layout))
+	p, err := Parse([]byte(head + "[global]\n\"KEY_LEFTCTRL+KEY_LEFTSHIFT+KEY_LEFTALT\" = \"hidi_global_toggle\"\n" + layout))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -320,10 +320,10 @@ func TestProfileToggle(t *testing.T) {
 		t.Errorf("a combination: %v, want %v", p.Toggle, want)
 	}
 	for text, want := range map[string]string{
-		head + layout + "KEY_F1 = \"hidi_toggle\"\n":                                     "belongs in [global]",
-		head + "[global]\nKEY_F1 = \"hidi_toggle\"\nKEY_F2 = \"hidi_toggle\"\n" + layout: "has one hidi_toggle",
-		head + "[global]\nABS_X = \"hidi_toggle\"\n" + layout:                            "a key or a button",
-		head + "[global]\n\"Touchpad:BTN_LEFT\" = \"hidi_toggle\"\n" + layout:            "a key or a button",
+		head + layout + "KEY_F1 = \"hidi_global_toggle\"\n":                                            "belongs in [global]",
+		head + "[global]\nKEY_F1 = \"hidi_global_toggle\"\nKEY_F2 = \"hidi_global_toggle\"\n" + layout: "has one hidi_global_toggle",
+		head + "[global]\nABS_X = \"hidi_global_toggle\"\n" + layout:                                   "a key or a button",
+		head + "[global]\n\"Touchpad:BTN_LEFT\" = \"hidi_global_toggle\"\n" + layout:                   "a key or a button",
 	} {
 		if _, err := Parse([]byte(text)); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("error %v, want one that mentions %q, for\n%s", err, want, text)

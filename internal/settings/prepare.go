@@ -250,6 +250,16 @@ func unknown(p Paths, entries []os.DirEntry) string {
 	return ""
 }
 
+// WriteNote writes one of HIDI's notes in its state directory, which is
+// made if it is not there, so that the file is either there complete or
+// not at all.
+func WriteNote(path string, data []byte) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	return writeFile(path, data, 0o644)
+}
+
 // writeFile writes a file so that it is either there complete or not at
 // all, with the given permissions.
 func writeFile(path string, data []byte, mode os.FileMode) error {

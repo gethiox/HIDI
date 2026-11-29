@@ -20,7 +20,7 @@ type holding int
 const (
 	holdFree    holding = iota // the system has the device
 	holdGrabbed                // only HIDI has it
-	holdPassing                // the system has it, except for the toggle key
+	holdPassing                // the system has it, except for the toggle keys
 )
 
 // session is one device being run, from the moment it is plugged in until
@@ -46,8 +46,9 @@ type session struct {
 	// steady drops the trembling of resting axes.
 	steady *steadier
 
-	// held tracks which keys of the toggle combination are down.
-	held map[control.Code]bool
+	// held tracks which keys of each toggle combination are down, by
+	// the kind of toggle.
+	held [toggleKinds]map[control.Code]bool
 
 	// retry fires when a new MIDI device is to be tried for after the old
 	// one broke, and health when the one in use is next asked how it is.
@@ -79,11 +80,8 @@ type session struct {
 	passedLayout   string
 	cannotShare    bool
 
-	// A tapped toggle: tapDown says its key is down, tapTimer fires when
-	// it has been down too long for a tap, and typed says that the key
-	// was then passed on to the system, which still awaits its release.
-	tapDown, tapLong, typed bool
-	tapTimer                <-chan time.Time
+	// The tapped toggles, by kind.
+	taps [toggleKinds]tapState
 
 	// light is the lights of the device while it is an instrument. show
 	// makes them fit the instrument; what every key does is worked out
@@ -115,7 +113,7 @@ func newSession(r *runner) *session {
 		events: r.device.Events(),
 		limit:  newLimiter(0),
 		steady: newSteadier(0),
-		held:   map[control.Code]bool{},
+		held:   [toggleKinds]map[control.Code]bool{{}, {}},
 		rule:   r.rules.Load(),
 	}
 	s.passer, _ = r.device.(input.Passer)
@@ -140,7 +138,7 @@ func (s *session) fail() {
 	// A toggle key that is being held, and passed on to the system,
 	// is let go of there; and what other programs sent to the device
 	// that is gone does not stay lit.
-	s.endTap()
+	s.endTaps()
 	s.heard.clear()
 	s.retryWait = RetryOutput
 	s.retry = time.After(s.retryWait)
@@ -148,7 +146,7 @@ func (s *session) fail() {
 }
 
 // regrab makes the way the device is held fit the rules and the state of
-// the instrument: grabbed while it plays, the toggle key alone kept from
+// the instrument: grabbed while it plays, the toggle keys alone kept from
 // the system where that is asked for, and free otherwise.
 func (s *session) regrab() {
 	want := holdFree
@@ -170,7 +168,7 @@ func (s *session) regrab() {
 		return
 	}
 	if want == holdPassing {
-		if err := s.passer.Pass(s.rule.toggle); err != nil {
+		if err := s.passer.Pass(s.rule.hidden()); err != nil {
 			s.cannotPass = true
 			s.log.Warn("the toggle key cannot be hidden from the system on this device", "error", err)
 			want = holdFree
@@ -210,27 +208,98 @@ func (s *session) ungrab() {
 	s.regrab()
 }
 
-// endTap ends what a tapped toggle key has under way: a key that was
-// passed on to the system is let go of there.
-func (s *session) endTap() {
-	if s.typed && s.passer != nil {
-		s.passer.Type(s.rule.toggle[0], false)
-	}
-	s.tapDown, s.tapLong, s.typed, s.tapTimer = false, false, false, nil
+// tapState is what a tapped toggle has under way: down says its key is
+// down, timer fires when it has been down too long for a tap, and typed
+// says that the key was then passed on to the system, which still awaits
+// its release.
+type tapState struct {
+	down, long, typed bool
+	timer             <-chan time.Time
 }
 
-// tap handles an event of the toggle key and reports whether it was a
-// tap that toggles.
-func (s *session) tap(ev control.Event) bool {
+// endTap ends what the tapped toggle of a kind has under way: a key that
+// was passed on to the system is let go of there.
+func (s *session) endTap(kind int) {
+	t := &s.taps[kind]
+	if t.typed && s.passer != nil {
+		s.passer.Type(s.rule.toggles[kind].keys[0], false)
+	}
+	*t = tapState{}
+}
+
+// endTaps ends what every tapped toggle has under way.
+func (s *session) endTaps() {
+	for kind := range s.taps {
+		if s.taps[kind].down {
+			s.endTap(kind)
+		}
+	}
+}
+
+// tap handles an event of the key of a tapped toggle and reports whether
+// it was a tap that toggles.
+func (s *session) tap(kind int, ev control.Event) bool {
+	t := &s.taps[kind]
 	switch {
-	case ev.Pressed() && !s.tapDown:
-		s.tapDown, s.tapLong, s.tapTimer = true, false, time.After(TapHold)
-	case !ev.Pressed() && s.tapDown:
-		toggles := !s.tapLong
-		s.endTap()
+	case ev.Pressed() && !t.down:
+		*t = tapState{down: true, timer: time.After(TapHold)}
+	case !ev.Pressed() && t.down:
+		toggles := !t.long
+		s.endTap(kind)
 		return toggles
 	}
 	return false
+}
+
+// tapHeld handles the key of a tapped toggle that has been down too long
+// for a tap: it does what it normally does, which takes passing it on
+// where it is hidden.
+func (s *session) tapHeld(kind int) {
+	t := &s.taps[kind]
+	t.timer = nil
+	if t.down {
+		t.long = true
+		if s.rule.hide && s.passer != nil && s.hold != holdFree {
+			t.typed = s.passer.Type(s.rule.toggles[kind].keys[0], true) == nil
+		}
+	}
+}
+
+// toggled handles an event of a toggle key, of either kind, and reports
+// whether it belonged to a toggle and plays nothing for that. A toggle
+// that is complete turns HIDI, or this device, off or on.
+//
+// Combinations come first: Ctrl+Caps Lock may turn the device over where
+// Caps Lock alone, tapped, turns HIDI over, and the press that completes
+// the combination is then no tap.
+func (s *session) toggled(ev control.Event) bool {
+	for kind, t := range s.rule.toggles {
+		if !t.tap && toggled(t.keys, s.held[kind], ev) {
+			s.toggle(kind)
+			return true
+		}
+	}
+	for kind, t := range s.rule.toggles {
+		if t.tap && ev.Code == t.keys[0] {
+			if s.tap(kind, ev) {
+				s.toggle(kind)
+			} else {
+				s.lightDown(ev)
+			}
+			return true // the key of a tapped toggle plays nothing
+		}
+	}
+	return false
+}
+
+// toggle turns HIDI or this device over, and follows at once.
+func (s *session) toggle(kind int) {
+	if kind == toggleDevice {
+		s.onDeviceToggle()
+	} else {
+		s.onToggle()
+	}
+	s.apply()
 }
 
 // lightDown shows a key that went down or up while HIDI is off, where
@@ -353,7 +422,7 @@ func (s *session) reassign() {
 		}
 		s.dark()
 		s.eng, s.endpoint, s.profile = nil, nil, nil
-		clear(s.held)
+		s.clearHeld()
 		s.setStatus(Status{}, false)
 		s.log.Info("instrument stopped", "reason", "no profile selects the device any more")
 		return
@@ -434,10 +503,8 @@ func (s *session) apply() {
 		// grab follows at once; settings of the playing alone leave
 		// the device as it is held.
 		if !now.sameInput(s.rule) {
-			if s.tapDown {
-				s.endTap()
-			}
-			clear(s.held)
+			s.endTaps()
+			s.clearHeld()
 			s.cannotPass, s.cannotShare = false, false
 			if s.hold == holdPassing {
 				// The keys to hide may be others now.
@@ -592,19 +659,7 @@ loop:
 				continue // draining, or parked a moment ago
 			}
 			s.saw(ev)
-			if s.rule.tap {
-				if ev.Code == s.rule.toggle[0] {
-					if s.tap(ev) {
-						s.onToggle()
-						s.apply()
-					} else {
-						s.lightDown(ev)
-					}
-					continue // the key of a tapped toggle plays nothing
-				}
-			} else if toggled(s.rule.toggle, s.held, ev) {
-				s.onToggle()
-				s.apply()
+			if s.toggled(ev) {
 				continue
 			}
 			if !s.active {
@@ -622,16 +677,10 @@ loop:
 				continue
 			}
 			s.play(ev)
-		case <-s.tapTimer:
-			// Held too long for a tap: the key does what it normally
-			// does, which takes passing it on where it is hidden.
-			s.tapTimer = nil
-			if s.tapDown {
-				s.tapLong = true
-				if s.rule.hide && s.passer != nil && s.hold != holdFree {
-					s.typed = s.passer.Type(s.rule.toggle[0], true) == nil
-				}
-			}
+		case <-s.taps[toggleGlobal].timer:
+			s.tapHeld(toggleGlobal)
+		case <-s.taps[toggleDevice].timer:
+			s.tapHeld(toggleDevice)
 		case <-s.release:
 			s.release = nil
 			s.apply()
@@ -670,7 +719,7 @@ loop:
 			}
 			// Whatever was held when the old device broke is forgotten.
 			s.eng.Reset(s.out[:0])
-			clear(s.held)
+			s.clearHeld()
 			s.log.Info("the MIDI device is back")
 			// What the manager asked for meanwhile first: HIDI may have
 			// been turned off, and the device is then not taken again
@@ -683,9 +732,7 @@ loop:
 		}
 	}
 
-	if s.tapDown {
-		s.endTap()
-	}
+	s.endTaps()
 	if s.eng == nil {
 		s.log.Debug("unused device gone", "reason", s.device.Err())
 		return
@@ -702,4 +749,11 @@ loop:
 	s.dark()
 	s.setStatus(Status{}, false)
 	s.log.Info("instrument stopped", "reason", s.device.Err())
+}
+
+// clearHeld forgets which keys of the toggle combinations are down.
+func (s *session) clearHeld() {
+	for _, held := range s.held {
+		clear(held)
+	}
 }

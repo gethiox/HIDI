@@ -329,7 +329,7 @@ func cmdRun(ctx context.Context, args []string, stderr io.Writer, app bool) int 
 	log.Info("HIDI started; press Ctrl+C to stop", "version", buildinfo.Get().String())
 	switch {
 	case len(o.toggle) == 0:
-		log.Info("the toggle that turns HIDI off and on is each profile's own (" + engine.ToggleName + "); the keyboard profile HIDI comes with has it on Caps Lock")
+		log.Info("the toggle that turns HIDI off and on is each profile's own (" + engine.GlobalToggleName + "); the keyboard profile HIDI comes with has it on Caps Lock")
 	case o.toggleTap && len(o.toggle) == 1:
 		log.Info("tap the toggle key to turn HIDI off and on", "key", formatToggle(o.toggle))
 	default:
@@ -388,7 +388,13 @@ func cmdRun(ctx context.Context, args []string, stderr io.Writer, app bool) int 
 	if len(o.connect) > 0 {
 		log.Info("instruments also send to the MIDI ports matching", "ports", strings.Join(o.connect, ", "))
 	}
+	// What was chosen for single devices, kept between runs in the
+	// state directory.
+	prefs := &prefsWriter{path: pl.paths.Devices(), log: configLog}
+	defer prefs.wait()
 	manager := instrument.NewManager(instrument.Options{
+		Prefs:          loadPrefs(prefs.path, configLog),
+		SavePrefs:      prefs.save,
 		Allow:          allowed(pl.settings.Devices),
 		LearnThreshold: float64(pl.settings.Input.LearnThreshold) / 100,
 		Playing:        playingOf(pl.settings),

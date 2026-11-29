@@ -201,12 +201,24 @@ HIDI; see "One key that turns HIDI off and on" in the
 [configuration reference](docs/configuration.md).
 
 The toggle belongs to the profile: the keyboard profile HIDI comes with
-binds Caps Lock to the command `hidi_toggle`, and a profile of your own can
-bind another key, or several pressed together such as left Ctrl, Shift and
-Alt. The settings can name one toggle for every device instead. A keyboard
-that has no toggle either way is not taken away: it plays and keeps typing,
-since nothing on it could turn HIDI off again, and its card in the window
-says so.
+binds Caps Lock to the command `hidi_global_toggle`, and a profile of your
+own can bind another key, or several pressed together such as left Ctrl,
+Shift and Alt. The settings can name one toggle for every device instead. A
+keyboard that has no toggle either way is not taken away: it plays and keeps
+typing, since nothing on it could turn HIDI off again, and its card in the
+window says so.
+
+Every device can also be turned off and on by itself, with the switch at
+the left of its card in the window, or with a key its profile binds to
+`hidi_device_toggle`. A device that is off plays nothing and is given back
+to the system while the others play on; it plays again only when HIDI is
+on and it is on too, so turning HIDI off and on leaves it off. While HIDI
+is off, the switch of a device that is on is half lit. HIDI remembers which
+devices are off, by name and the port they are plugged into, also after a
+restart, in its notes (`devices.json`, see
+[Settings and profiles](#settings-and-profiles)). On Windows, mind that a
+device that is off gives its keys back only where no other keyboard is kept
+from typing: Windows keeps all keyboards or none.
 
 ## The window
 
@@ -391,8 +403,9 @@ Click a control, or press it on the device, and make it play a note, send a
 controller, run a command, or do nothing. Drag one onto another and the
 two swap what they do; hold Ctrl while doing so to copy it instead. The
 right mouse button empties a control; with Ctrl it leaves a key to the
-system. Among the commands of a key is `hidi_toggle`, which makes it the
-key that turns HIDI off and on for devices with this profile.
+system. Among the commands of a key are `hidi_global_toggle`, which makes
+it the key that turns HIDI off and on for devices with this profile, and
+`hidi_device_toggle`, which turns the device alone off and on.
 
 On a game controller's profile, what the profile's rule gives a control by
 its number is drawn hollow; a control with a line of its own is filled.

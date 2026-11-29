@@ -38,8 +38,10 @@ type Profile struct {
 	own map[ownKey]bool
 	// Toggle is the key, or the keys pressed together, that turn HIDI off
 	// and on from a device with this profile: those of the binding of
-	// "hidi_toggle". Empty where the profile has none.
-	Toggle []control.Code
+	// "hidi_global_toggle". DeviceToggle are those that turn the device
+	// alone off and on, of "hidi_device_toggle". Empty where the profile
+	// has none.
+	Toggle, DeviceToggle []control.Code
 	// WrittenFor is the schema version the file declared. It is lower than
 	// [Schema] if the file was upgraded while reading.
 	WrittenFor int
@@ -201,7 +203,8 @@ func Parse(data []byte) (*Profile, error) {
 		})
 	}
 
-	p.Toggle, p.own = r.toggle(&p.Engine), r.own
+	p.Toggle, p.DeviceToggle = r.toggles(&p.Engine)
+	p.own = r.own
 
 	// The engine checks everything that depends on values rather than on
 	// the shape of the file.

@@ -68,6 +68,11 @@ func (h *fakeHost) host() Host {
 			defer h.mu.Unlock()
 			h.reloads++
 		},
+		ToggleDevice: func(id string) {
+			h.mu.Lock()
+			h.simulated = "toggled " + id
+			h.mu.Unlock()
+		},
 		Simulate: func(name, kind, location string, on bool) {
 			h.mu.Lock()
 			h.simulated = fmt.Sprintf("%s|%s|%s|%v", name, kind, location, on)
@@ -547,6 +552,22 @@ func TestSimulate(t *testing.T) {
 	got := h.simulated
 	h.mu.Unlock()
 	if got != "Some Keyboard|keyboard|usb-1/input0|true" {
+		t.Errorf("the host was told %q", got)
+	}
+}
+
+// A device is turned over by the ID a snapshot gives it, whatever it is
+// made of.
+func TestToggleDevice(t *testing.T) {
+	h, client, _ := start(t)
+	id := "Some Keyboard\x00keyboard\x00usb-1/input0"
+	if _, err := client.ToggleDevice(t.Context(), id); err != nil {
+		t.Fatal(err)
+	}
+	h.mu.Lock()
+	got := h.simulated
+	h.mu.Unlock()
+	if got != "toggled "+id {
 		t.Errorf("the host was told %q", got)
 	}
 }

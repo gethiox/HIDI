@@ -424,7 +424,7 @@ func (sh *sheet) onOff(state *ipc.Snapshot) {
 	}
 	// The toggle is each profile's own unless one is named here for
 	// every device.
-	vx := sh.row("One toggle for every device", "otherwise each profile has its own, as hidi_toggle")
+	vx := sh.row("One toggle for every device", "otherwise each profile has its own, as hidi_global_toggle")
 	combination := strings.Join(toggleNames, " + ")
 	if combination == "" {
 		combination = "by profile"

@@ -392,7 +392,7 @@ schema = %d
 [input]
 # What turns HIDI off and on. Left empty, every profile says it for the
 # devices that play with it: a key, or several pressed together, bound to
-# "hidi_toggle". The keyboard profile HIDI comes with uses Caps Lock.
+# "hidi_global_toggle". The keyboard profile HIDI comes with uses Caps Lock.
 # Keys named here are the toggle for every device instead, whatever the
 # profiles say: ["KEY_SCROLLLOCK"], or several to be pressed together.
 toggle = %s

@@ -62,7 +62,7 @@ func parseRunOptions(args []string, stderr io.Writer, app bool) (o runOptions, c
 	fs.BoolVar(&o.logMIDI, "log-midi", false, "also log every MIDI message sent, for finding faults; implies -v")
 	fs.BoolVar(&o.noStatus, "no-status", false, "write the log only, without the lines about HIDI's state at the bottom of the terminal")
 	toggle := fs.String("toggle", "",
-		"keys that, pressed together, turn HIDI off and on from every device, such as KEY_SCROLLLOCK\nor KEY_LEFTCTRL+KEY_RIGHTCTRL; empty leaves it to the profiles (hidi_toggle)")
+		"keys that, pressed together, turn HIDI off and on from every device, such as KEY_SCROLLLOCK\nor KEY_LEFTCTRL+KEY_RIGHTCTRL; empty leaves it to the profiles (hidi_global_toggle)")
 	fs.BoolVar(&o.toggleTap, "toggle-tap", false, "a toggle of one key works by a tap and is passed through to the system when held\nfor longer than half a second; otherwise it toggles as it is pressed and is HIDI's alone")
 	noGrab := fs.Bool("no-grab", false, "leave keyboards usable by the rest of the system while HIDI is on")
 	fs.BoolVar(&o.grabGamepads, "grab-gamepads", false, "also take game controllers away from the rest of the system")

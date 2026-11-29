@@ -538,22 +538,23 @@ func (d *ProfileDoc) SetNoteAt(layout string, at Spot, note midi.Note) error {
 	return d.PutAt(layout, at, func(r *Role) { r.become(RoleNote); r.Note = note })
 }
 
-// SetCommandAt makes a spot run a command in a layout. The command that
-// turns HIDI off and on is one of its kind and works the same in every
-// layout and while HIDI is off, so it is written in [global], in place of
-// the one that was there, and what the spot did in the layout goes.
+// SetCommandAt makes a spot run a command in a layout. The commands that
+// turn HIDI, and the device, off and on are each one of its kind and work
+// the same in every layout and while they are off, so they are written in
+// [global], in place of the one of the kind that was there, and what the
+// spot did in the layout goes.
 func (d *ProfileDoc) SetCommandAt(layout string, at Spot, command engine.Command) error {
-	if command != engine.CommandToggle {
+	if !command.IsToggle() {
 		return d.PutAt(layout, at, func(r *Role) { r.become(RoleCommand); r.Command = command })
 	}
 	if at.Half != engine.RangeWhole || at.Code.Kind != control.KindKey {
-		return fmt.Errorf("%s is for a key or a button", engine.ToggleName)
+		return fmt.Errorf("%s is for a key or a button", command)
 	}
 	return d.change(func(text []byte) ([]byte, error) {
 		out := text
 		var err error
 		for _, b := range d.Profile.Engine.Global {
-			if b.Action != engine.CommandToggle {
+			if b.Action != command {
 				continue
 			}
 			if out, err = config.Remove(out, config.Global, config.SourceKey(b.Source)); err != nil {
@@ -565,7 +566,7 @@ func (d *ProfileDoc) SetCommandAt(layout string, at Spot, command engine.Command
 				return nil, err
 			}
 		}
-		return config.Set(out, config.Global, at.Key(), strconv.Quote(engine.ToggleName))
+		return config.Set(out, config.Global, at.Key(), strconv.Quote(command.String()))
 	})
 }
 
@@ -726,18 +727,18 @@ func (d *ProfileDoc) ClearAt(layout string, at Spot) error {
 // profile writes it. With move the first does nothing afterwards;
 // without, both do the same. It is one change, taken back in one step.
 //
-// The toggle is one for the profile and works in every layout: it can be
+// A toggle is one for the profile and works in every layout: it can be
 // moved to another key, and is then the toggle of that key everywhere,
 // but not copied.
 func (d *ProfileDoc) CarryAt(layout string, from, to Spot, move bool) error {
 	if from == to {
 		return nil
 	}
-	if d.RoleAt(layout, from).Section == config.Global {
+	if role := d.RoleAt(layout, from); role.Section == config.Global {
 		if !move {
-			return fmt.Errorf("a profile has one %s; it can be moved to another key, not copied", engine.ToggleName)
+			return fmt.Errorf("a profile has one %s; it can be moved to another key, not copied", role.Command)
 		}
-		return d.SetCommandAt(layout, to, engine.CommandToggle)
+		return d.SetCommandAt(layout, to, role.Command)
 	}
 	return d.change(func(text []byte) ([]byte, error) {
 		source, target := d.RoleAt(layout, from), d.RoleAt(layout, to)
@@ -796,14 +797,31 @@ func (d *ProfileDoc) written(text []byte, layout string, at Spot) (string, bool,
 
 // SwapAt gives two spots what the other does in a layout, exactly as the
 // profile writes it; one that does nothing leaves the other doing
-// nothing. The toggle, which is one for the profile, goes to the other
-// key, everywhere, as CarryAt moves it. It is one change, taken back in
-// one step.
+// nothing. A toggle, which is one for the profile, goes to the other
+// key, everywhere, as CarryAt moves it; two toggles change keys. It is
+// one change, taken back in one step.
 func (d *ProfileDoc) SwapAt(layout string, a, b Spot) error {
 	if a == b {
 		return nil
 	}
 	ra, rb := d.RoleAt(layout, a), d.RoleAt(layout, b)
+	if ra.Section == config.Global && rb.Section == config.Global {
+		return d.change(func(text []byte) ([]byte, error) {
+			va, _, err := config.Get(text, config.Global, a.Key())
+			if err != nil {
+				return nil, err
+			}
+			vb, _, err := config.Get(text, config.Global, b.Key())
+			if err != nil {
+				return nil, err
+			}
+			out, err := config.Set(text, config.Global, a.Key(), vb)
+			if err != nil {
+				return nil, err
+			}
+			return config.Set(out, config.Global, b.Key(), va)
+		})
+	}
 	if rb.Section == config.Global {
 		a, b, ra, rb = b, a, rb, ra // the toggle is a's from here on
 	}
@@ -1065,7 +1083,8 @@ func (d *ProfileDoc) AddLayout(name, from string) error {
 		return config.CopyBindings(out, from, name, func(a engine.Action) bool {
 			switch a.(type) {
 			case engine.Command, engine.Passthrough, engine.Nothing:
-				return a != engine.CommandToggle
+				c, ok := a.(engine.Command)
+				return !ok || !c.IsToggle()
 			}
 			return false
 		})

@@ -86,6 +86,10 @@ type KeyLight struct {
 
 // Instrument is one running instrument.
 type Instrument struct {
+	// ID names the device for the requests about it alone, such as
+	// "device_toggle": it is what HIDI knows the device by, not to be
+	// shown.
+	ID string `json:"id"`
 	// Name is the name of the input device, which is also the name of the
 	// instrument's MIDI device without its prefix.
 	Name string `json:"name"`
@@ -118,7 +122,12 @@ type Instrument struct {
 	Chord string `json:"chord,omitempty"`
 	// Toggle names the key, or the keys pressed together, that turn
 	// HIDI off and on from this device; none if it has no way to.
-	Toggle []string `json:"toggle,omitempty"`
+	// DeviceToggle names those that turn this device alone off and on.
+	Toggle       []string `json:"toggle,omitempty"`
+	DeviceToggle []string `json:"device_toggle,omitempty"`
+	// Off says that the device is turned off by itself: it plays only
+	// while HIDI is on and it is not off.
+	Off bool `json:"off,omitempty"`
 	// Typing says that the device is a keyboard that keeps typing while
 	// it plays, although keyboards are kept from that: nothing on it
 	// turns HIDI off, so HIDI does not take it.
@@ -229,6 +238,8 @@ type request struct {
 	Type     string `json:"type,omitempty"`
 	Location string `json:"location,omitempty"`
 	On       bool   `json:"on,omitempty"`
+	// ID, for "device_toggle", is the [Instrument.ID] of a device.
+	ID string `json:"id,omitempty"`
 }
 
 // previewHead is how a preview request begins, byte for byte: such a
@@ -266,6 +277,10 @@ type Host struct {
 	// an instrument, named as a snapshot names it. Nil for a host that
 	// cannot.
 	Simulate func(name, kind, location string, on bool)
+	// ToggleDevice turns one device over by itself, named by its
+	// [Instrument.ID], in one step like Toggle. Nil for a host that
+	// cannot.
+	ToggleDevice func(id string)
 	// Reload makes HIDI look at its profile files now, where it would
 	// otherwise notice a change within a second or two. Whoever wrote
 	// one asks for it. Nil for a host that does not follow its files.

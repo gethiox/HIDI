@@ -1491,7 +1491,7 @@ func TestHiddenToggleFallsBack(t *testing.T) {
 }
 
 // The toggle is the profile's own where the settings name none: the key
-// the profile binds to hidi_toggle turns HIDI off and on from a device
+// the profile binds to hidi_global_toggle turns HIDI off and on from a device
 // that plays with it, and a toggle the settings name comes before it.
 func TestToggleOfTheProfile(t *testing.T) {
 	capsLock := control.Key(58)

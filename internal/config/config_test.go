@@ -1,6 +1,7 @@
 package config
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -36,7 +37,7 @@ layout = "Second"
 collision = "no_repeat"
 
 [global]
-"KEY_LEFTCTRL+KEY_CAPSLOCK" = "hidi_toggle"
+"KEY_LEFTCTRL+KEY_CAPSLOCK" = "hidi_global_toggle"
 
 [[layout]]
 name = "First"
@@ -122,7 +123,7 @@ func TestParse(t *testing.T) {
 	}
 
 	capsLock := mustCode(t, "KEY_CAPSLOCK")
-	if g := p.Engine.Global; len(g) != 1 || g[0].Action != engine.CommandToggle || g[0].Source.Code != capsLock {
+	if g := p.Engine.Global; len(g) != 1 || g[0].Action != engine.CommandGlobalToggle || g[0].Source.Code != capsLock {
 		t.Errorf("Global = %+v", g)
 	}
 	if want := []control.Code{mustCode(t, "KEY_LEFTCTRL"), capsLock}; len(p.Toggle) != 2 || p.Toggle[0] != want[0] || p.Toggle[1] != want[1] {
@@ -471,6 +472,37 @@ func TestParsePassthrough(t *testing.T) {
 		_, err := Parse([]byte("schema = 1\nname = \"P\"\n[[layout]]\nname = \"L\"\n[layout.bindings]\n" + bad + "\n"))
 		if err == nil || !strings.Contains(err.Error(), "passed through") {
 			t.Errorf("%s: error = %v", bad, err)
+		}
+	}
+}
+
+// A profile has one toggle of HIDI and one of its device, both in
+// [global], on keys of their own.
+func TestDeviceToggle(t *testing.T) {
+	p, err := Parse([]byte("schema = 2\nname = \"T\"\n[global]\nKEY_CAPSLOCK = \"hidi_global_toggle\"\n\"KEY_LEFTCTRL+KEY_CAPSLOCK\" = \"hidi_device_toggle\"\n[[layout]]\nname = \"main\"\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	capsLock, ctrl := mustCode(t, "KEY_CAPSLOCK"), mustCode(t, "KEY_LEFTCTRL")
+	if !slices.Equal(p.Toggle, []control.Code{capsLock}) || !slices.Equal(p.DeviceToggle, []control.Code{ctrl, capsLock}) {
+		t.Errorf("Toggle = %v, DeviceToggle = %v", p.Toggle, p.DeviceToggle)
+	}
+	only, err := Parse([]byte("schema = 2\nname = \"T\"\n[global]\nKEY_F12 = \"hidi_device_toggle\"\n[[layout]]\nname = \"main\"\n"))
+	if err != nil || len(only.Toggle) != 0 || !slices.Equal(only.DeviceToggle, []control.Code{mustCode(t, "KEY_F12")}) {
+		t.Errorf("a device toggle alone: %v, %v, %v", only.Toggle, only.DeviceToggle, err)
+	}
+	for name, text := range map[string]string{
+		"two of a kind": "[global]\nKEY_F11 = \"hidi_device_toggle\"\nKEY_F12 = \"hidi_device_toggle\"\n[[layout]]\nname = \"main\"\n",
+		"the same keys": "[global]\n\"KEY_LEFTCTRL+KEY_F12\" = \"hidi_device_toggle\"\n\"KEY_F12+KEY_LEFTCTRL\" = \"hidi_global_toggle\"\n[[layout]]\nname = \"main\"\n",
+		"in a layout":   "[[layout]]\nname = \"main\"\n[layout.bindings]\nKEY_F12 = \"hidi_device_toggle\"\n",
+		"not a key":     "[global]\nABS_X = { command = \"hidi_device_toggle\" }\n[[layout]]\nname = \"main\"\n",
+		"the old name":  "[global]\nKEY_CAPSLOCK = \"hidi_toggle\"\n[[layout]]\nname = \"main\"\n",
+	} {
+		_, err := Parse([]byte("schema = 2\nname = \"T\"\n" + text))
+		if err == nil {
+			t.Errorf("%s: no error", name)
+		} else if name == "the same keys" && !strings.Contains(err.Error(), "the same keys") {
+			t.Errorf("%s: %v", name, err)
 		}
 	}
 }

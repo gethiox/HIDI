@@ -11,7 +11,7 @@ import (
 //   - 1: [global] holds bindings that every layout has, unless the layout
 //     binds the key itself.
 //   - 2: every layout holds all of its bindings, commands included, and
-//     [global] holds only the binding of hidi_toggle, which works the same
+//     [global] holds only the bindings of the toggle commands, which work the same
 //     in every layout and while HIDI is off.
 const Schema = 2
 
@@ -25,7 +25,7 @@ type migration func(doc map[string]any) error
 var migrations = map[int]migration{1: layoutsOwnTheirBindings}
 
 // layoutsOwnTheirBindings moves the bindings of [global] into every layout,
-// except that of hidi_toggle. A layout that binds a key itself keeps its
+// except those of the toggle commands. A layout that binds a key itself keeps its
 // own binding, as it did when [global] was shared: a binding of [global]
 // only applied where the layout had none of the same key. A file shaped
 // in some other way is left as it is, for the reader to say what is wrong.
@@ -77,16 +77,15 @@ func bindsAlready(bindings map[string]any, key string) bool {
 	return false
 }
 
-// isToggle reports whether a decoded binding runs hidi_toggle, written
-// either way a command can be.
+// isToggle reports whether a decoded binding runs a toggle command,
+// written either way a command can be.
 func isToggle(value any) bool {
-	switch v := value.(type) {
-	case string:
-		return v == engine.ToggleName
-	case map[string]any:
-		return v["command"] == engine.ToggleName
+	var name any = value
+	if m, ok := value.(map[string]any); ok {
+		name = m["command"]
 	}
-	return false
+	s, _ := name.(string)
+	return s == engine.GlobalToggleName || s == engine.DeviceToggleName
 }
 
 // migrate brings a decoded profile file up to the current schema and returns

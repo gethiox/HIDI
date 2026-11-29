@@ -406,14 +406,18 @@ rule sees nothing but the device's own list, in the order of its codes, the
 same device gets the same instrument on every start, and the window can
 work out for itself what the running HIDI plays.
 
-What turns HIDI off and on is a command of the profile, `hidi_toggle`, and
-the one command the engine does nothing for: the engine does not run while
-HIDI is off, which is when the key matters most. The parser lifts the keys
-of that binding out of the profile (`config.Profile.Toggle`), and the
-manager makes them the rule for each device that plays with the profile,
-unless the settings name one toggle for all. The loop of the device watches
-the keys in both states, as it always did. A keyboard for which the rule
-comes out empty is not grabbed.
+What turns HIDI off and on is a command of the profile, `hidi_global_toggle`,
+and what turns one device off and on another, `hidi_device_toggle`: the two
+commands the engine does nothing for, since the engine does not run while
+the instrument is off, which is when the keys matter most. The parser lifts
+the keys of both bindings out of the profile (`config.Profile.Toggle` and
+`DeviceToggle`), and the manager makes them the rules for each device that
+plays with the profile, the first unless the settings name one toggle for
+all. The loop of the device watches the keys in both states, combinations
+before taps. A device plays while HIDI is on and it is not off by itself
+(`Manager.wants`); which devices are off the manager keeps by `DeviceKey`,
+and hands over to be written to `devices.json` whenever that changes. A
+keyboard for which both rules come out empty is not grabbed.
 
 The settings in use are the running HIDI's (`liveSettings` in `cmd/hidi`),
 not the file's and not the window's. They start as the file's. The window
@@ -474,7 +478,7 @@ HIDI writes in its own directories and nowhere else, as released:
 | What | Windows | Linux |
 |---|---|---|
 | Settings and profiles | `%AppData%\HIDI` | `~/.config/HIDI` |
-| HIDI's own notes (`written.json`, `window.json`), crash reports, the control socket | `%LocalAppData%\HIDI` | `~/.local/state/HIDI`; the socket in `$XDG_RUNTIME_DIR/HIDI` |
+| HIDI's own notes (`written.json`, `window.json`, `devices.json`), crash reports, the control socket | `%LocalAppData%\HIDI` | `~/.local/state/HIDI`; the socket in `$XDG_RUNTIME_DIR/HIDI` |
 
 A directory named with `--config` keeps its notes in `.state` inside it.
 The two usual directories are claimed when HIDI starts, the one of the

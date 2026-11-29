@@ -215,18 +215,27 @@ const (
 	// instruments, so the engine only notes the wish
 	// ([Engine.LearnRequested]).
 	CommandLearn
-	// CommandToggle turns HIDI off and on, for all instruments. The
-	// engine does nothing for it: it does not run while HIDI is off, and
-	// the key has to work then. Whoever holds the device watches the key
-	// or the keys of the binding itself.
-	CommandToggle
+	// CommandGlobalToggle turns HIDI off and on, for all instruments,
+	// and CommandDeviceToggle the instrument of the device it is pressed
+	// on alone. The engine does nothing for either: it does not run while
+	// the instrument is off, and the key has to work then. Whoever holds
+	// the device watches the key or the keys of the binding itself.
+	CommandGlobalToggle
+	CommandDeviceToggle
 
 	commandCount
 )
 
-// ToggleName is how the command that turns HIDI off and on is written in
-// a profile.
-const ToggleName = "hidi_toggle"
+// GlobalToggleName and DeviceToggleName are how the commands that turn
+// HIDI, and one device, off and on are written in a profile.
+const (
+	GlobalToggleName = "hidi_global_toggle"
+	DeviceToggleName = "hidi_device_toggle"
+)
+
+// IsToggle reports whether the command turns HIDI or a device off and
+// on, which a profile binds in [Profile.Global].
+func (c Command) IsToggle() bool { return c == CommandGlobalToggle || c == CommandDeviceToggle }
 
 var commandNames = [commandCount]string{
 	CommandOctaveUp: "octave_up", CommandOctaveDown: "octave_down",
@@ -235,7 +244,7 @@ var commandNames = [commandCount]string{
 	CommandLayoutNext: "layout_next", CommandLayoutPrevious: "layout_previous",
 	CommandVelocityUp: "velocity_up", CommandVelocityDown: "velocity_down",
 	CommandPanic: "panic", CommandChord: "chord", CommandLearn: "learn",
-	CommandToggle: ToggleName,
+	CommandGlobalToggle: GlobalToggleName, CommandDeviceToggle: DeviceToggleName,
 }
 
 // String returns the name used for the command in configuration files, such
@@ -368,8 +377,9 @@ type Profile struct {
 	Layouts []Layout
 	// Global bindings apply in every layout. When a layout binding and a
 	// global binding match equally well, the layout binding wins. The
-	// profiles HIDI reads put the binding of [CommandToggle] here and
-	// nothing else; every layout holds the rest of its bindings itself.
+	// profiles HIDI reads put the bindings of [CommandGlobalToggle] and
+	// [CommandDeviceToggle] here and nothing else; every layout holds the
+	// rest of its bindings itself.
 	Global []Binding
 	// Defaults is the initial state.
 	Defaults Defaults

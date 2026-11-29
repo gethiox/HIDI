@@ -25,6 +25,9 @@ type Controller interface {
 	// Simulate asks HIDI to show, or to stop showing, what the lights of
 	// a keyboard would show where it does not control them.
 	Simulate(ctx context.Context, name, kind, location string, on bool) error
+	// ToggleDevice turns one device off or on by itself, named by its
+	// ID in the snapshot.
+	ToggleDevice(ctx context.Context, id string) (ipc.Snapshot, error)
 	// Preview makes HIDI use text in place of a profile file until the
 	// file changes; an empty text ends that.
 	Preview(ctx context.Context, file, text string) error

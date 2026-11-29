@@ -10,6 +10,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"maps"
 	"slices"
 	"sync"
 	"sync/atomic"
@@ -46,10 +47,12 @@ type Options struct {
 	// HIDI off and on again, whatever the device and its profile. Empty
 	// leaves it to the profiles: each device then goes by the toggle of
 	// its own ([config.Profile.Toggle]), and one whose profile has none
-	// cannot turn HIDI off or on.
+	// cannot turn HIDI off or on. The toggle of a device alone is always
+	// its profile's ([config.Profile.DeviceToggle]).
 	Toggle []control.Code
 	// ToggleTap passes a toggle of one key through to the system when it
-	// is held. A toggle of one key is kept from the rest of the system,
+	// is held, the toggle of HIDI and that of a device alike. A toggle of
+	// one key is kept from the rest of the system,
 	// while HIDI is off too, on a device that is grabbed and can do that
 	// (see [input.Passer]). With ToggleTap it works by tapping: pressed
 	// and let go within [TapHold], it turns HIDI off or on; held for
@@ -83,6 +86,13 @@ type Options struct {
 	// [Manager.Active] report has changed. It is called from several
 	// goroutines and must return quickly.
 	Changed func()
+	// Prefs are what the user chose for single devices, by [DeviceKey],
+	// as SavePrefs last had them. SavePrefs, if set, is given all of
+	// them whenever one changes, to keep them for the next start; it is
+	// called with the manager's lock held, one call at a time, and must
+	// not call the manager.
+	Prefs     map[string]Prefs
+	SavePrefs func(map[string]Prefs)
 }
 
 // Playing is how every instrument plays beside what its profile says.
@@ -116,8 +126,11 @@ type Manager struct {
 	// simulated are the keyboards whose lights are to be shown though
 	// HIDI does not control them, by lightKey.
 	simulated map[string]bool
-	done      sync.WaitGroup
-	quit      chan struct{} // closed when Run ends
+	// prefs are what the user chose for single devices; see
+	// [Options.Prefs].
+	prefs map[string]Prefs
+	done  sync.WaitGroup
+	quit  chan struct{} // closed when Run ends
 }
 
 // NewManager returns a manager with no instruments.
@@ -126,10 +139,16 @@ func NewManager(opts Options) *Manager {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
+	prefs := map[string]Prefs{}
+	for key, p := range opts.Prefs {
+		if p != (Prefs{}) {
+			prefs[key] = p
+		}
+	}
 	return &Manager{
 		opts: opts, log: log, profiles: opts.Profiles,
 		running: map[*runner]struct{}{}, active: !opts.StartInactive,
-		quit: make(chan struct{}),
+		prefs: prefs, quit: make(chan struct{}),
 	}
 }
 
@@ -142,8 +161,9 @@ func (m *Manager) Active() bool {
 
 // SetActive turns HIDI on or off. While it is off, the instruments are
 // silent, their devices are given back to the system, and their input is
-// only watched for the toggle combination. The MIDI devices stay in place,
-// so that connections made in other programs survive.
+// only watched for the toggle combinations. The MIDI devices stay in
+// place, so that connections made in other programs survive. A device
+// that is turned off by itself stays off when HIDI is turned on.
 func (m *Manager) SetActive(active bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -157,7 +177,7 @@ func (m *Manager) setActive(active bool) {
 	}
 	m.active = active
 	for r := range m.running {
-		r.setWanted(active)
+		r.setWanted(m.wants(r))
 	}
 	if active {
 		m.log.Debug("HIDI is on")
@@ -179,6 +199,57 @@ func (m *Manager) Toggle() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.setActive(!m.active)
+}
+
+// wants reports whether a device is to play: HIDI is on, and the device
+// is not turned off by itself. The caller holds m.mu.
+func (m *Manager) wants(r *runner) bool { return m.active && !m.prefs[r.key].Off }
+
+// SetDeviceOn turns one device on or off by itself, named by [DeviceKey],
+// whether or not it is connected: what is chosen for it is kept for when
+// it comes, and for the next start. While HIDI is off the device stays
+// off whatever this says, and plays again when HIDI is turned on.
+func (m *Manager) SetDeviceOn(key string, on bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.setDeviceOn(key, on)
+}
+
+// ToggleDevice turns one device over by itself, in one step like Toggle.
+func (m *Manager) ToggleDevice(key string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.setDeviceOn(key, m.prefs[key].Off)
+}
+
+// setDeviceOn is SetDeviceOn for a caller that holds m.mu.
+func (m *Manager) setDeviceOn(key string, on bool) {
+	if m.prefs[key].Off == !on {
+		return
+	}
+	m.setPrefs(key, func(p *Prefs) { p.Off = !on })
+	for r := range m.running {
+		if r.key == key {
+			r.setWanted(m.wants(r))
+			r.log.Debug("device turned on or off by itself", "on", on)
+		}
+	}
+	m.changed()
+}
+
+// setPrefs changes what is chosen for one device and keeps it. The caller
+// holds m.mu.
+func (m *Manager) setPrefs(key string, change func(*Prefs)) {
+	p := m.prefs[key]
+	change(&p)
+	if p == (Prefs{}) {
+		delete(m.prefs, key) // as HIDI comes: nothing to keep
+	} else {
+		m.prefs[key] = p
+	}
+	if m.opts.SavePrefs != nil {
+		m.opts.SavePrefs(maps.Clone(m.prefs))
+	}
 }
 
 // Learning reports whether learning mode is on: see
@@ -429,22 +500,25 @@ func (m *Manager) add(dev input.Device) {
 	if d, ok := dev.(input.Describer); ok && info.Type != control.DeviceKeyboard {
 		has = d.Controls()
 	}
+	key := DeviceKey(info.Name, info.Type.String(), info.Location)
 	r := &runner{
 		device: dev, info: info, has: has, log: m.log.With("device", info.Name),
-		open:     m.opts.OpenEndpoint,
-		lights:   m.opts.Lights,
-		onToggle: m.Toggle,
-		onLearn:  m.ToggleLearning,
-		wake:     make(chan struct{}, 1),
-		quit:     m.quit,
-		changed:  m.changed,
-		logMIDI:  m.opts.LogMIDI,
+		key:            key,
+		open:           m.opts.OpenEndpoint,
+		lights:         m.opts.Lights,
+		onToggle:       m.Toggle,
+		onDeviceToggle: func() { m.ToggleDevice(key) },
+		onLearn:        m.ToggleLearning,
+		wake:           make(chan struct{}, 1),
+		quit:           m.quit,
+		changed:        m.changed,
+		logMIDI:        m.opts.LogMIDI,
 	}
 	r.input.seed(has)
 	m.mu.Lock()
 	m.running[r] = struct{}{}
 	r.endpointName = m.takeName(EndpointPrefix + info.Name)
-	r.wanted.Store(m.active)
+	r.wanted.Store(m.wants(r))
 	r.learn.Store(&learnWish{m.learning, m.opts.LearnThreshold})
 	r.simulate = m.simulated[lightKey(info.Name, info.Type.String(), info.Location)]
 	m.assign(r, m.choose(info, r.has, r.log))
@@ -465,46 +539,100 @@ func (m *Manager) add(dev input.Device) {
 // count as a tap.
 var TapHold = 500 * time.Millisecond
 
+// The kinds of toggle, which index [inputRules.toggles]: the one that
+// turns HIDI off and on, and the one that turns the device alone.
+const (
+	toggleGlobal = iota
+	toggleDevice
+	toggleKinds
+)
+
+// toggleBinding are the keys of one toggle: one key, or several pressed
+// together; none where there is no such toggle. tap says that it is one
+// key that works by a tap, and is passed on when held.
+type toggleBinding struct {
+	keys []control.Code
+	tap  bool
+}
+
 // inputRules is what the settings and its profile say about one device.
 type inputRules struct {
-	grab   bool
-	toggle []control.Code
-	// tap says that the toggle is one key and works by a tap, and is
-	// passed on when held; hide that the toggle is one key, which is
-	// kept from the system.
-	tap, hide bool
+	grab bool
+	// toggles are those of HIDI and of the device, by kind.
+	toggles [toggleKinds]toggleBinding
+	// hide says that a toggle is one key, which is kept from the system.
+	hide bool
 	// left says that the device would be kept from the system and is
-	// not, because nothing on it turns HIDI off again.
+	// not, because nothing on it turns it off again.
 	left    bool
 	playing Playing
 }
 
-// sameInput reports whether two rules take the device and its toggle
+// hidden returns the keys kept from the system while the device is off:
+// those of the toggles of one key.
+func (r *inputRules) hidden() []control.Code {
+	var out []control.Code
+	for _, t := range r.toggles {
+		if len(t.keys) == 1 {
+			out = append(out, t.keys[0])
+		}
+	}
+	return out
+}
+
+// sameInput reports whether two rules take the device and its toggles
 // alike, whatever else differs.
 func (r *inputRules) sameInput(o *inputRules) bool {
-	return r != nil && o != nil && r.grab == o.grab && r.tap == o.tap && r.hide == o.hide && slices.Equal(r.toggle, o.toggle)
+	if r == nil || o == nil || r.grab != o.grab || r.hide != o.hide {
+		return false
+	}
+	for kind := range r.toggles {
+		if r.toggles[kind].tap != o.toggles[kind].tap || !slices.Equal(r.toggles[kind].keys, o.toggles[kind].keys) {
+			return false
+		}
+	}
+	return true
 }
 
 // rulesFor works out the rules for a device that plays with a profile, or
-// with none. The toggle is the one the settings name for every device, or
-// else the profile's own. A keyboard without either is not kept from the
-// system, whatever the settings say: with nothing on it to turn HIDI off,
-// whoever has only that keyboard could not type again.
+// with none. The toggle of HIDI is the one the settings name for every
+// device, or else the profile's own; that of the device is the profile's,
+// unless it is the same keys as the toggle of HIDI. A keyboard without
+// either is not kept from the system, whatever the settings say: with
+// nothing on it to turn it off, whoever has only that keyboard could not
+// type again.
 func (m *Manager) rulesFor(info control.DeviceInfo, profile *config.Profile) *inputRules {
-	toggle := m.opts.Toggle
-	if len(toggle) == 0 && profile != nil {
-		toggle = profile.Toggle
+	global := m.opts.Toggle
+	if len(global) == 0 && profile != nil {
+		global = profile.Toggle
 	}
-	tap := m.opts.ToggleTap && len(toggle) == 1
-	r := &inputRules{
-		grab: m.opts.Grab != nil && m.opts.Grab(info), toggle: toggle,
-		tap: tap, hide: len(toggle) == 1,
-		playing: m.opts.Playing,
+	var device []control.Code
+	if profile != nil && !sameKeys(profile.DeviceToggle, global) {
+		device = profile.DeviceToggle
 	}
-	if r.grab && len(toggle) == 0 && info.Type == control.DeviceKeyboard {
+	r := &inputRules{grab: m.opts.Grab != nil && m.opts.Grab(info), playing: m.opts.Playing}
+	for kind, keys := range [toggleKinds][]control.Code{global, device} {
+		r.toggles[kind] = toggleBinding{keys: keys, tap: m.opts.ToggleTap && len(keys) == 1}
+		r.hide = r.hide || len(keys) == 1
+	}
+	if r.grab && len(global) == 0 && len(device) == 0 && info.Type == control.DeviceKeyboard {
 		r.grab, r.left = false, profile != nil
 	}
 	return r
+}
+
+// sameKeys reports whether two sets of keys pressed together are the same,
+// in whatever order.
+func sameKeys(a, b []control.Code) bool {
+	if len(a) != len(b) || len(a) == 0 {
+		return false
+	}
+	for _, c := range a {
+		if !slices.Contains(b, c) {
+			return false
+		}
+	}
+	return true
 }
 
 // rule gives a device the rules that go with a profile, and says so when
@@ -513,7 +641,7 @@ func (m *Manager) rulesFor(info control.DeviceInfo, profile *config.Profile) *in
 func (m *Manager) rule(r *runner, profile *config.Profile) {
 	rules := m.rulesFor(r.info, profile)
 	if was := r.rules.Load(); rules.left && (was == nil || !was.left) {
-		r.log.Warn("this keyboard keeps typing while it plays: its profile has no "+engine.ToggleName+" and the settings name no toggle, so nothing on it could turn HIDI off again",
+		r.log.Warn("this keyboard keeps typing while it plays: its profile has no "+engine.GlobalToggleName+" or "+engine.DeviceToggleName+" and the settings name no toggle, so nothing on it could turn it off again",
 			"profile", profile.Name)
 	}
 	r.rules.Store(rules)
@@ -627,8 +755,12 @@ type Status struct {
 	// show, as [Manager.SetSimulated] asked for.
 	Simulated bool
 	// Toggle is the key, or the keys pressed together, that turn HIDI
-	// off and on from this device; none if it has no way to.
-	Toggle []control.Code
+	// off and on from this device, and DeviceToggle those that turn the
+	// device alone; none if it has no way to.
+	Toggle, DeviceToggle []control.Code
+	// Off says that the device is turned off by itself: it plays only
+	// when HIDI is on and the device is not off.
+	Off bool
 	// Left says that the device would be kept from the rest of the
 	// system while it plays and is not, because it has no toggle: a
 	// keyboard that keeps typing.
@@ -672,8 +804,10 @@ func (m *Manager) Status() []Status {
 	for r := range m.running {
 		if status, ok := r.snapshot(); ok {
 			if rules := r.rules.Load(); rules != nil {
-				status.Toggle, status.Left = rules.toggle, rules.left
+				status.Toggle, status.DeviceToggle = rules.toggles[toggleGlobal].keys, rules.toggles[toggleDevice].keys
+				status.Left = rules.left
 			}
+			status.Off = m.prefs[r.key].Off
 			out = append(out, status)
 		}
 	}
@@ -717,8 +851,12 @@ type runner struct {
 	rules atomic.Pointer[inputRules]
 	// endpointName is the name of the instrument's MIDI device.
 	endpointName string
-	// onToggle is what the toggle combination calls.
-	onToggle func()
+	// key names the device for what the user chose for it; see
+	// [DeviceKey].
+	key string
+	// onToggle and onDeviceToggle are what the toggle combinations call,
+	// of HIDI and of the device.
+	onToggle, onDeviceToggle func()
 	// onLearn is what the learn command calls, and learn what the
 	// manager wants of learning mode.
 	onLearn func()

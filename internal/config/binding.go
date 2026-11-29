@@ -244,34 +244,57 @@ func (r *reader) actionTable(at string, source *engine.Source, values map[string
 	return action, len(r.errs) == before
 }
 
-// toggle finds the keys that turn HIDI off and on with a profile: those of
-// its binding of the toggle command. HIDI is turned off and on for every
-// instrument and in whatever layout, also while nothing else of the
-// profile is in force, so the binding is one, stands among those for
-// every layout, and names keys of the main part and nothing else.
-func (r *reader) toggle(p *engine.Profile) []control.Code {
-	var keys []control.Code
+// toggles finds the keys that turn HIDI, and the device, off and on with
+// a profile: those of its bindings of the two toggle commands. They work
+// in whatever layout, also while nothing else of the profile is in force,
+// so each binding is one, stands among those for every layout, and names
+// keys of the main part and nothing else; and the two are not the same
+// keys.
+func (r *reader) toggles(p *engine.Profile) (global, device []control.Code) {
 	for _, l := range p.Layouts {
 		for _, b := range l.Bindings {
-			if b.Action == engine.CommandToggle {
-				r.failf(fmt.Sprintf("layout %q, %s", l.Name, b.Source.Code), "%s belongs in [global]: it has to work in every layout", engine.ToggleName)
+			if c, ok := b.Action.(engine.Command); ok && c.IsToggle() {
+				r.failf(fmt.Sprintf("layout %q, %s", l.Name, b.Source.Code), "%s belongs in [global]: it has to work in every layout", c)
 			}
 		}
 	}
 	for _, b := range p.Global {
 		at := "global, " + b.Source.Code.String()
-		if b.Action != engine.CommandToggle {
-			r.failf(at, "only %s belongs in [global]; every other binding is written in the layouts it works in, each of which has its own", engine.ToggleName)
+		c, ok := b.Action.(engine.Command)
+		if !ok || !c.IsToggle() {
+			r.failf(at, "only %s and %s belong in [global]; every other binding is written in the layouts it works in, each of which has its own", engine.GlobalToggleName, engine.DeviceToggleName)
 			continue
 		}
+		keys := &global
+		if c == engine.CommandDeviceToggle {
+			keys = &device
+		}
 		switch {
-		case keys != nil:
-			r.failf(at, "a profile has one %s; this is another", engine.ToggleName)
+		case *keys != nil:
+			r.failf(at, "a profile has one %s; this is another", c)
 		case b.Source.Part != "" || b.Source.Range != engine.RangeWhole || b.Source.Code.Kind != control.KindKey:
-			r.failf(at, "%s is bound to a key or a button of the main part, or to several pressed together", engine.ToggleName)
+			r.failf(at, "%s is bound to a key or a button of the main part, or to several pressed together", c)
 		default:
-			keys = append(slices.Clone(b.Source.Modifiers), b.Source.Code)
+			*keys = append(slices.Clone(b.Source.Modifiers), b.Source.Code)
 		}
 	}
-	return keys
+	if global != nil && device != nil && sameKeys(global, device) {
+		r.failf("global", "%s and %s are bound to the same keys", engine.GlobalToggleName, engine.DeviceToggleName)
+		device = nil
+	}
+	return global, device
+}
+
+// sameKeys reports whether two sets of keys pressed together are the same,
+// in whatever order.
+func sameKeys(a, b []control.Code) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for _, c := range a {
+		if !slices.Contains(b, c) {
+			return false
+		}
+	}
+	return true
 }

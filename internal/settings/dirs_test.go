@@ -30,7 +30,7 @@ func TestClaimState(t *testing.T) {
 	if err := os.Mkdir(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	for _, name := range []string{"written.json", "window.json", "crash.log", "crash-20261127-101010.log", ".tmp-123", "control.sock.lock"} {
+	for _, name := range []string{"written.json", "window.json", "devices.json", "crash.log", "crash-20261127-101010.log", ".tmp-123", "control.sock.lock"} {
 		if err := os.WriteFile(filepath.Join(dir, name), nil, 0o644); err != nil {
 			t.Fatal(err)
 		}

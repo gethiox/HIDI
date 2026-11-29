@@ -169,6 +169,13 @@ func (c *Client) Simulate(ctx context.Context, name, kind, location string, on b
 	return err
 }
 
+// ToggleDevice turns one device off if it is on by itself and on if it is
+// off, and returns the state afterwards. The device is named by its
+// [Instrument.ID]; it may be one that is not connected.
+func (c *Client) ToggleDevice(ctx context.Context, id string) (Snapshot, error) {
+	return c.send(ctx, request{Op: "device_toggle", ID: id})
+}
+
 // Status returns the current state.
 func (c *Client) Status(ctx context.Context) (Snapshot, error) { return c.ask(ctx, "status") }
 

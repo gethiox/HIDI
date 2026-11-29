@@ -32,7 +32,7 @@ func Upgrade(text []byte) ([]byte, error) {
 	return setTop(out, "schema", strconv.Itoa(Schema))
 }
 
-// spreadGlobal moves the bindings of [global], except that of hidi_toggle,
+// spreadGlobal moves the bindings of [global], except that of hidi_global_toggle,
 // into every layout that does not bind the key itself, in the order the
 // file has them, as layoutsOwnTheirBindings does with what was decoded.
 func spreadGlobal(text []byte, p *Profile) ([]byte, error) {
@@ -81,7 +81,7 @@ func spreadGlobal(text []byte, p *Profile) ([]byte, error) {
 }
 
 // toggleValue reports whether a binding, as it is written, runs
-// hidi_toggle.
+// hidi_global_toggle.
 func toggleValue(value string) bool {
 	var v map[string]any
 	if toml.Unmarshal([]byte("v = "+value), &v) != nil {

@@ -693,6 +693,20 @@ func (w *window) drawCard(in ipc.Instrument, r rl.Rectangle) {
 	rl.DrawRectangleRoundedLinesEx(r, 16/r.Height, 8, w.hair(), col(colPanelEdge))
 	x, y := r.X+cardPad, r.Y+12
 
+	// First, the switch of the device alone: on while the device is not
+	// turned off by itself, half lit while HIDI is off and the device
+	// waits for it.
+	lit := colOn
+	if !w.active {
+		lit = Mix(colOn, colOff, 0.55)
+	}
+	own := rl.NewRectangle(x, y+1, 36, 20)
+	if w.toggle(own, !in.Off, lit, own) {
+		id := in.ID
+		w.ask(func(ctx context.Context) { w.hidi.ToggleDevice(ctx, id) })
+	}
+	x += own.Width + 12
+
 	// In the corner of the card: the way to the instrument's profile,
 	// and the switches for what is drawn of the instrument.
 	right := r.X + r.Width - cardPad
@@ -737,7 +751,7 @@ func (w *window) drawCard(in ipc.Instrument, r rl.Rectangle) {
 		w.text(w.sans, about, ax, y+3, sizeText, col(colFaint))
 		if left -= width(w.sans, about, sizeText) + 12; in.Typing && left > 60 {
 			// A keyboard HIDI does not take from the system, and why.
-			note := fit(w.sans, "types while it plays: its profile has no hidi_toggle", sizeText, left)
+			note := fit(w.sans, "types while it plays: its profile has no toggle", sizeText, left)
 			w.text(w.sans, note, ax+width(w.sans, about, sizeText)+12, y+3, sizeText, col(colUnsaved))
 		}
 	}

@@ -832,13 +832,13 @@ func TestProfileDocToggle(t *testing.T) {
 	}
 	layout := doc.DefaultLayout()
 	capsLock, keyZ := control.Key(58), control.Key(44)
-	if r := doc.Role(layout, capsLock); r.Kind != RoleCommand || r.Command != engine.CommandToggle || r.Section != config.Global {
+	if r := doc.Role(layout, capsLock); r.Kind != RoleCommand || r.Command != engine.CommandGlobalToggle || r.Section != config.Global {
 		t.Fatalf("Caps Lock: %+v", r)
 	}
 	if r := doc.Role(layout, keyZ); r.Kind != RoleNote || r.Section.Layout != layout {
 		t.Fatalf("Z: %+v", r)
 	}
-	if err := doc.SetCommand(layout, keyZ, engine.CommandToggle); err != nil {
+	if err := doc.SetCommand(layout, keyZ, engine.CommandGlobalToggle); err != nil {
 		t.Fatal(err)
 	}
 	p, err := config.Parse(doc.Text())
@@ -851,7 +851,7 @@ func TestProfileDocToggle(t *testing.T) {
 	if r := doc.Role(layout, capsLock); r.Kind != RoleNone {
 		t.Errorf("Caps Lock afterwards: %+v", r)
 	}
-	if r := doc.Role(layout, keyZ); r.Kind != RoleCommand || r.Command != engine.CommandToggle || r.Section != config.Global {
+	if r := doc.Role(layout, keyZ); r.Kind != RoleCommand || r.Command != engine.CommandGlobalToggle || r.Section != config.Global {
 		t.Errorf("Z afterwards: %+v", r)
 	}
 	// One step back, and it is as it was.
@@ -859,7 +859,7 @@ func TestProfileDocToggle(t *testing.T) {
 		t.Error("taking it back did not leave the profile as saved")
 	}
 	// An axis cannot be the toggle.
-	if err := doc.SetCommandAt(layout, Whole(control.Axis(0)), engine.CommandToggle); err == nil {
+	if err := doc.SetCommandAt(layout, Whole(control.Axis(0)), engine.CommandGlobalToggle); err == nil {
 		t.Error("an axis was made the toggle")
 	}
 }
@@ -996,7 +996,7 @@ const oldShared = `schema = 1
 name = "Old"
 
 [global]
-KEY_CAPSLOCK = "hidi_toggle"
+KEY_CAPSLOCK = "hidi_global_toggle"
 KEY_F1 = "octave_down"
 KEY_F2 = "layout_next"
 
@@ -1058,7 +1058,7 @@ func TestProfileDocToggleInLayouts(t *testing.T) {
 	caps, keyX, keyQ := control.Key(58), control.Key(45), control.Key(16)
 
 	doc := openText(t, text)
-	if r := doc.Role("B", caps); r.Command != engine.CommandToggle || r.Section != config.Global {
+	if r := doc.Role("B", caps); r.Command != engine.CommandGlobalToggle || r.Section != config.Global {
 		t.Fatalf("Caps Lock: %+v", r)
 	}
 	if err := doc.CarryAt("A", Whole(caps), Whole(keyX), false); err == nil {
@@ -1067,7 +1067,7 @@ func TestProfileDocToggleInLayouts(t *testing.T) {
 	if err := doc.CarryAt("A", Whole(caps), Whole(keyX), true); err != nil {
 		t.Fatal(err)
 	}
-	if r := doc.Role("B", keyX); r.Command != engine.CommandToggle || doc.Role("B", caps).Kind != RoleNone {
+	if r := doc.Role("B", keyX); r.Command != engine.CommandGlobalToggle || doc.Role("B", caps).Kind != RoleNone {
 		t.Errorf("after the move, X: %+v", r)
 	}
 	if err := doc.SetNote("A", keyX, 60); err != nil {
@@ -1079,11 +1079,11 @@ func TestProfileDocToggleInLayouts(t *testing.T) {
 	if r := doc.Role("B", keyX); r.Kind != RoleNone {
 		t.Errorf("X in B is still %+v", r)
 	}
-	if len(doc.Profile.Toggle) != 0 || strings.Contains(string(doc.Text()), "hidi_toggle") {
+	if len(doc.Profile.Toggle) != 0 || strings.Contains(string(doc.Text()), "hidi_global_toggle") {
 		t.Errorf("a toggle is left:\n%s", doc.Text())
 	}
 	// A note carried onto the toggle takes its place in the layout.
-	if err := doc.SetCommand("B", keyQ, engine.CommandToggle); err != nil {
+	if err := doc.SetCommand("B", keyQ, engine.CommandGlobalToggle); err != nil {
 		t.Fatal(err)
 	}
 	if err := doc.CarryAt("A", Whole(keyX), Whole(keyQ), false); err != nil {
@@ -1102,7 +1102,7 @@ func TestProfileDocNewLayoutCopiesCommands(t *testing.T) {
 name = "Mine"
 
 [global]
-KEY_CAPSLOCK = "hidi_toggle"
+KEY_CAPSLOCK = "hidi_global_toggle"
 
 [[layout]]
 name = "A"
@@ -1141,7 +1141,7 @@ func TestProfileDocSwap(t *testing.T) {
 name = "Mine"
 
 [global]
-KEY_CAPSLOCK = "hidi_toggle"
+KEY_CAPSLOCK = "hidi_global_toggle"
 
 [[layout]]
 name = "A"
@@ -1171,7 +1171,7 @@ KEY_X = { note = "D3", velocity = 90 }
 	if err := doc.SwapAt("A", keyX, caps); err != nil {
 		t.Fatal(err)
 	}
-	if x, c := doc.RoleAt("A", keyX), doc.RoleAt("A", caps); x.Command != engine.CommandToggle || x.Section != config.Global || c.Note != 62 {
+	if x, c := doc.RoleAt("A", keyX), doc.RoleAt("A", caps); x.Command != engine.CommandGlobalToggle || x.Section != config.Global || c.Note != 62 {
 		t.Errorf("after swapping X with the toggle: X %+v, Caps Lock %+v", x, c)
 	}
 	if !slices.Equal(doc.Profile.Toggle, []control.Code{control.Key(45)}) {
