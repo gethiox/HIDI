@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/hidi-logo.png" alt="HIDI logo" width="160">
+</p>
+
 # HIDI
 
 HIDI turns computer keyboards and game controllers into MIDI instruments.
@@ -5,23 +9,31 @@ Play notes on the letter keys, bend pitch with a stick, send control changes
 from a throttle: every input device becomes a MIDI device of its own that a
 DAW or a synthesizer can listen to.
 
-![HIDI logo](./docs/hidi-logo.png)
+It runs on Linux and on Windows 11, with a window and an icon in the tray,
+or in a terminal on a machine without a screen. On Windows it rests on
+Windows MIDI Services, which Microsoft still has in preview; see
+[Windows](#windows).
 
-> **This is HIDI 2.0 before its release.** It runs on Linux and on
-> Windows 11, where it is a preview. The released version is 1.x, on the
-> [`main` branch](https://github.com/gethiox/HIDI/tree/main) and the
-> [releases page](https://github.com/gethiox/HIDI/releases). Configuration
-> files from HIDI 1.x do not work with 2.0.
+[![Latest release](https://img.shields.io/github/v/release/gethiox/HIDI)](https://github.com/gethiox/HIDI/releases/latest)
+![Platforms](https://img.shields.io/badge/platform-Linux%20%7C%20Windows%2011-blue)
+![Go version](https://img.shields.io/github/go-mod/go-version/gethiox/HIDI)
+[![License](https://img.shields.io/github/license/gethiox/HIDI)](LICENSE)
 
-![The window with a keyboard and two game controllers](docs/images/gui-bar.png)
+**[Download HIDI](https://github.com/gethiox/HIDI/releases/latest)** ·
+[Installing](#installing) ·
+[Configuration reference](docs/configuration.md) ·
+[Coming from HIDI 1.x](#coming-from-hidi-1x)
+
+![The window with a keyboard lit through OpenRGB and a flight stick, both showing what comes in and what goes out](docs/images/gui.png)
 
 ## What it does
 
 - Every keyboard and game controller becomes one MIDI device, named `HIDI`
   followed by the device's name. It appears when the device is plugged in
   and goes when it is unplugged.
-- Keyboards do not type while you play them. A key combination turns HIDI
-  off and gives them back, and on again.
+- Keyboards do not type while you play them. A tap of Caps Lock turns HIDI
+  off and gives them back, and on again; every device can also be turned
+  off by itself.
 - What each key, button and axis does is written in a profile, a text file
   for each kind of device. HIDI follows changes to it while it runs, and the
   window can change it for you.
@@ -30,8 +42,18 @@ DAW or a synthesizer can listen to.
 - It can send to a hardware MIDI interface directly, and light the keys of a
   keyboard by what they play.
 
+### Coming from HIDI 1.x
+
+HIDI 2.0 is written anew. It runs without root, on Windows too, has a
+window that shows and changes everything, and keeps its settings and
+profiles in a directory of its own. The configuration files of HIDI 1.x
+are not read: start from the profiles HIDI 2.0 comes with and change them
+in the window. HIDI 1.x stays on its
+[releases page](https://github.com/gethiox/HIDI/releases).
+
 ## Contents
 
+- [Coming from HIDI 1.x](#coming-from-hidi-1x)
 - [Installing](#installing)
 - [Starting HIDI](#starting-hidi)
 - [Playing](#playing)
@@ -284,8 +306,6 @@ program hears only the one you mean.
 The icon in the tray blinks green and yellow meanwhile, and its menu has the
 switch too.
 
-![The instruments as they are first shown, in two lines each](docs/images/gui-compact.png)
-
 The switch at the top turns HIDI on and off.
 
 The log lives in the bar at the bottom, which shows its last line, faint.
@@ -295,14 +315,10 @@ played, a changed octave or channel, a chord, and HIDI being turned on and
 off, is logged at the lowest level, DEBUG, and shows when that is chosen.
 The window always opens with the log folded away.
 
-![The window with the log pulled up](docs/images/gui.png)
-
 ### Settings
 
 The gear in the upper right corner opens the settings as a sheet over the
 instruments. A click beside the sheet closes it.
-
-![The settings](docs/images/gui-settings.png)
 
 What is in `settings.toml` can be changed there, in sections: state
 control, the window, the devices, MIDI, the lights, and the profiles.
@@ -481,7 +497,7 @@ green; a click on one makes a profile of your own for that product alone,
 out of what the page shows, and opens it. The device plays with it from
 then on; the others stay as they were.
 
-![Changing a keyboard's profile](docs/images/gui-profile.png)
+![Changing a keyboard's profile](docs/images/gui-keyboard.png)
 
 Nothing is written until you save, with the disk in the corner or Ctrl+S.
 The disk is yellow while what is shown differs from the file: a key dragged
@@ -502,9 +518,8 @@ The keys for all this reach the window only while the keyboard is not
 HIDI's alone: turn HIDI off, or use the buttons.
 
 Saving changes the lines that changed and nothing else: notes you wrote into
-the file by hand stay. Program changes, keys that need a modifier and the
-options of a note are shown where they apply and changed in the file. So is
-making a new profile.
+the file by hand stay. Program changes and the options of a note are shown
+where they apply and changed in the file. So is making a new profile.
 
 The window needs 64-bit Linux or Windows with OpenGL 3.3.
 
@@ -521,7 +536,7 @@ octave, the notes that sound, and how many events came in from the device
 and how many MIDI messages went out in the last second. The log runs above
 them.
 
-![The log with the state of HIDI below it](docs/images/run-status.png)
+![The log of hidi --headless, with the state of HIDI and its instruments below it](docs/images/headless.png)
 
 HIDI starts turned off here too, and says so in its log. Tap Caps Lock, or
 run `hidi on` from elsewhere, to turn it on; `hidi --headless --on` starts
@@ -586,8 +601,6 @@ nothing, and they wait for a HIDI that is not running yet. The icon of
 `hidi tray` turns HIDI on and off with a click, and removing it leaves HIDI
 running. It is for a HIDI started with `--headless`, by a service for
 instance.
-
-![The icon while HIDI is on, in the other half of the blinking of learning mode, off, and not running](docs/images/tray.png)
 
 ## Settings and profiles
 
@@ -784,7 +797,7 @@ Windows MIDI Services.
 | What you see | What to try |
 |---|---|
 | No instruments | `hidi devices` lists what HIDI finds. On Linux, see [the access to input devices](#linux). |
-| The keyboard does nothing | HIDI is on and has it. Press Left Ctrl + Left Shift + Left Alt together. |
+| The keyboard does not type | HIDI is on and has it. Tap Caps Lock, the toggle of the keyboard profile HIDI comes with, or turn HIDI off in the window or with `hidi off`. |
 | A device plays the wrong things | `hidi devices` names the profile it uses; change it, or write one for the device. |
 | A profile is ignored | `hidi profiles` says what is wrong with it, line by line. |
 | Nothing arrives in the DAW | Look for a MIDI input named `HIDI` and the device's name. On Linux, `aconnect -l` lists them. |

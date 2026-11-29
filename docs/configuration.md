@@ -16,8 +16,10 @@ HIDI/
 ```
 
 What HIDI notes for itself is not in this directory: which files it wrote
-there, and how the window was left (which instruments show their input and
-output). That is state, not something you set, and it stays on the machine:
+there (`written.json`), which devices are turned off and what HIDI does
+with their lights (`devices.json`), and how the window was left, such as
+which instruments show their input and output (`window.json`). That is
+state, not something you set, and it stays on the machine:
 
 | System | Directory |
 |---|---|
@@ -166,17 +168,6 @@ toggle of several keys is pressed, and it does not apply.
 A setting that only one system has, `grab_gamepads` for one, is shown on
 the sheet of the other system too, greyed out and not to be changed there.
 
-`always_grab` and `toggle_exclusive` were settings of earlier HIDI 2
-builds, about how a toggle of one key is kept from the system, which
-`toggle_tap` alone says now. A file that still has them is read without
-complaint, and the lines are gone the next time the file is saved.
-
-`window.log_height`, `window.show_input` and `window.show_output` were
-settings of earlier HIDI 2 builds. A file that still has them is read
-without complaint, and the lines are gone the next time the file is saved:
-the window always opens with the log folded away, and which instruments
-show their input and output is kept with HIDI's state.
-
 #### The colours of the lights
 
 | Colour | What it lights |
@@ -277,8 +268,7 @@ controllers does not name plays by a rule (see `[generate]` below), so a
 pad of ten buttons and a stick of forty are both instruments from the
 start.
 
-Profiles written for single products, which earlier HIDI 2 builds came
-with, are kept as examples in
+Profiles written for single products are kept as examples in
 [`docs/examples/profiles`](examples/profiles): a PS4 controller with its
 touchpad, the two halves of a Saitek X-56, the Steam Controller. Copy one
 into `profiles/user` to use it.
