@@ -30,13 +30,19 @@ type place struct {
 
 // placeFlags adds the options that say where HIDI's files are.
 func placeFlags(fs *pflag.FlagSet) (root, profiles *string) {
+	root = configFlag(fs)
+	profiles = fs.String("profiles", "", "read profiles from this `directory` instead, beside the built-in ones")
+	return root, profiles
+}
+
+// configFlag adds the option that names HIDI's directory, alone, for a
+// command that reads no profiles of its own.
+func configFlag(fs *pflag.FlagSet) *string {
 	dir, err := settings.DefaultRoot()
 	if err != nil {
 		dir = "" // no home directory: what HIDI comes with only
 	}
-	root = fs.String("config", dir, "HIDI's `directory`, with its settings and profiles; empty uses what HIDI comes with only")
-	profiles = fs.String("profiles", "", "read profiles from this `directory` instead, beside the built-in ones")
-	return root, profiles
+	return fs.String("config", dir, "HIDI's `directory`, with its settings and profiles; empty uses what HIDI comes with only")
 }
 
 // findPlace reads HIDI's directory. With prepare it also makes the

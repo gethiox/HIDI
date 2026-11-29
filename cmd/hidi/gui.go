@@ -26,11 +26,11 @@ func cmdGui(ctx context.Context, args []string, stderr io.Writer) int {
 	fs.IntVar(&opts.FPS, "fps", 0, "draw at most this many times a second; 0 keeps to the monitor's refresh rate")
 	fs.IntVar(&opts.BackgroundFPS, "background-fps", 0, "draw at most this many times a second while another window has the focus; 0 sets no limit of its own")
 	fs.IntVar(&opts.LogHeight, "log-height", 0, "open the window with the log pulled up this many pixels")
-	fs.StringVar(&opts.Screenshot, "screenshot", "", "save a picture of the window to this file after a moment, then close it")
+	fs.StringVar(&opts.Screenshot, "screenshot", "", "save a picture of the window to this `file` after a moment, then close it")
 	fs.BoolVar(&opts.ShowSettings, "settings", false, "open the window with the settings showing")
 	fs.BoolVar(&opts.ShowAll, "show-all", false, "draw the input and the notes of every instrument, whatever the settings say")
 	fs.StringVar(&opts.EditProfile, "edit", "", "open the window with this profile `file`, ready to be changed")
-	root, _ := placeFlags(fs)
+	root := configFlag(fs)
 	if ok, code := parseFlags(fs, args, stderr); !ok {
 		return code
 	}

@@ -39,7 +39,7 @@ func (w *windowProcess) broke() bool {
 	return w.failed
 }
 
-// start is what runs the window; tests replace it.
+// startWindow runs the window until it closes; tests replace it.
 var startWindow = func(ctx context.Context, args []string) error {
 	exe, err := os.Executable()
 	if err != nil {
@@ -110,13 +110,24 @@ func (l localHIDI) Watch(ctx context.Context, logs int, onSnapshot func(ipc.Snap
 	}
 }
 
+// Toggle and ToggleLearning turn over in one step where the host can, as
+// the control socket does: a click on the icon and the toggle of a device
+// at the same moment then both count.
 func (l localHIDI) Toggle(ctx context.Context) (ipc.Snapshot, error) {
-	l.host.SetActive(!l.host.Snapshot().Active)
+	if l.host.Toggle != nil {
+		l.host.Toggle()
+	} else {
+		l.host.SetActive(!l.host.Snapshot().Active)
+	}
 	return l.host.Snapshot(), nil
 }
 
 func (l localHIDI) ToggleLearning(ctx context.Context) (ipc.Snapshot, error) {
-	if l.host.SetLearning != nil {
+	switch {
+	case l.host.SetLearning == nil:
+	case l.host.ToggleLearning != nil:
+		l.host.ToggleLearning()
+	default:
 		l.host.SetLearning(!l.host.Snapshot().Learning)
 	}
 	return l.host.Snapshot(), nil

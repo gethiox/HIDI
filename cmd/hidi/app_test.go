@@ -182,6 +182,25 @@ func TestLocalHIDI(t *testing.T) {
 	}
 }
 
+// Where the host turns over in one step, the icon has it do so: reading
+// the state and setting the other would lose a toggle from a device that
+// comes in between.
+func TestLocalHIDITogglesInOneStep(t *testing.T) {
+	var toggles, learnToggles int
+	l := localHIDI{ipc.Host{
+		Snapshot:       func() ipc.Snapshot { return ipc.Snapshot{} },
+		SetActive:      func(bool) { t.Error("HIDI was set, not toggled") },
+		SetLearning:    func(bool) { t.Error("learning mode was set, not toggled") },
+		Toggle:         func() { toggles++ },
+		ToggleLearning: func() { learnToggles++ },
+	}}
+	l.Toggle(t.Context())
+	l.ToggleLearning(t.Context())
+	if toggles != 1 || learnToggles != 1 {
+		t.Errorf("toggled %d times and learning mode %d times, want once each", toggles, learnToggles)
+	}
+}
+
 // absentTray is a tray whose icon no desktop shows.
 type absentTray struct{ fakeTray }
 

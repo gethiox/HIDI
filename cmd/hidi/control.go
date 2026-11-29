@@ -235,8 +235,9 @@ func snapshot(manager *instrument.Manager) ipc.Snapshot {
 	return s
 }
 
-// describe writes a snapshot as text: a line for HIDI and two for each
-// instrument.
+// describe writes a snapshot as text: a line for HIDI, and for each
+// instrument its name and two lines of numbers, with its chord and
+// learning mode where those are set.
 func describe(w io.Writer, s ipc.Snapshot) {
 	state := "on"
 	if !s.Active {

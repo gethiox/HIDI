@@ -575,6 +575,7 @@ same for `hidi` and `hidi --headless`, and each overrides its setting in
 | `--openrgb ADDRESS` | Light the keys through OpenRGB; see below. |
 | `--config DIR` | Use another directory for HIDI's settings and profiles. |
 | `--profiles DIR` | Read profiles from another directory, beside the built-in ones. |
+| `--socket PATH` | Use another control socket, the one `hidi status`, the window and the icon reach HIDI by; they take the same option. |
 | `-v`, `--verbose` | Also log details, such as every ignored device. |
 | `--log-midi` | Also log every MIDI message sent. It is for finding faults: an instrument sends hundreds a second. |
 | `--no-status` | Write the log only, without the lines about HIDI's state. |
