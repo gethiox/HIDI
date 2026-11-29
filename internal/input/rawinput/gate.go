@@ -15,8 +15,9 @@ import (
 // grab ended in between, so that no program sees a release without a
 // press.
 type gate struct {
-	// grabs counts the grabbed keyboards. It is the only field other
-	// threads touch.
+	// grabs counts the grabbed keyboards. It, hides, hidden, open and
+	// keys are set from other threads than the hook's; passed and held
+	// belong to the hook's thread alone.
 	grabs atomic.Int32
 	// hides counts the keyboards that are passed on except for some keys,
 	// and hidden holds those keys by their Linux code. A hidden key is

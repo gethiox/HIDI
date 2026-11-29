@@ -1,8 +1,10 @@
 //go:build linux
 
 // Package uinput creates input devices in software, through the kernel's
-// uinput driver. HIDI's tests use it to get keyboards and game controllers
-// to read from on a machine that has none.
+// uinput driver. HIDI types on such a keyboard the keys it passes on to
+// the system while it holds a device for the sake of some of its keys, and
+// its tests use them to get keyboards and game controllers to read from on
+// a machine that has none.
 package uinput
 
 import (

@@ -190,8 +190,8 @@ func partNames(infos []Info) []string {
 	return parts
 }
 
-// describe builds the description of a device from its nodes, which must be
-// sorted.
+// describeDevice builds the description of a device from its nodes, which
+// must be sorted.
 func describeDevice(infos []Info) control.DeviceInfo {
 	d := control.DeviceInfo{Name: deviceName(infos), Type: deviceType(infos)}
 	if len(infos) > 0 {

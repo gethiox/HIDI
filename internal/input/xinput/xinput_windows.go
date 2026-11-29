@@ -11,6 +11,7 @@ import (
 	"golang.org/x/sys/windows"
 
 	"github.com/gethiox/HIDI/internal/control"
+	"github.com/gethiox/HIDI/internal/input"
 )
 
 const (
@@ -259,7 +260,13 @@ func (w *Watcher) newDevice(slot int) *Device {
 	}
 }
 
-// Device is one controller. It implements input.Device.
+var (
+	_ input.Device    = (*Device)(nil)
+	_ input.Describer = (*Device)(nil)
+)
+
+// Device is one controller. It implements [input.Device] and
+// [input.Describer].
 type Device struct {
 	info   control.DeviceInfo
 	events chan control.Event

@@ -14,6 +14,7 @@ import (
 	"golang.org/x/sys/windows"
 
 	"github.com/gethiox/HIDI/internal/control"
+	"github.com/gethiox/HIDI/internal/input"
 )
 
 var (
@@ -151,13 +152,13 @@ type (
 	}
 	// hidpCaps is HIDP_CAPS, which is made of 16-bit numbers only.
 	hidpCaps struct {
-		usage, usagePage  uint16
-		inputReportLength uint16
-		_                 [19]uint16
-		linkNodes         uint16
-		inputButtonCaps   uint16
-		inputValueCaps    uint16
-		_                 [7]uint16
+		usage, usagePage                                           uint16
+		inputReportLength, outputReportLength, featureReportLength uint16
+		_                                                          [17]uint16
+		linkNodes                                                  uint16
+		inputButtonCaps                                            uint16
+		inputValueCaps                                             uint16
+		_                                                          [7]uint16
 	}
 	// hidpButtonCaps is HIDP_BUTTON_CAPS.
 	hidpButtonCaps struct {
@@ -401,7 +402,8 @@ func (w *Watcher) run(ready chan<- error) {
 	// Asking for notifications makes Windows announce the devices that
 	// are there already; listing them as well covers a Windows that does
 	// not, and add ignores what it has seen.
-	for _, handle := range deviceHandles() {
+	handles, _ := deviceHandles()
+	for _, handle := range handles {
 		w.add(handle)
 	}
 	ready <- nil
@@ -559,26 +561,34 @@ func keyboardHook(code int32, wParam, lParam uintptr) uintptr {
 }
 
 // deviceHandles lists the interfaces of keyboards and of other HID devices
-// that are present; add tells the game controllers among the latter.
-func deviceHandles() []uintptr {
-	var count uint32
+// that are present; add tells the game controllers among the latter. ok is
+// false when Windows gave no list, which is not the same as an empty one.
+func deviceHandles() (handles []uintptr, ok bool) {
 	size := unsafe.Sizeof(rawInputDeviceList{})
-	procGetRawInputDeviceList.Call(0, uintptr(unsafe.Pointer(&count)), size)
-	if count == 0 {
-		return nil
-	}
-	list := make([]rawInputDeviceList, count)
-	n, _, _ := procGetRawInputDeviceList.Call(uintptr(unsafe.Pointer(&list[0])), uintptr(unsafe.Pointer(&count)), size)
-	if int32(n) <= 0 {
-		return nil
-	}
-	var handles []uintptr
-	for _, entry := range list[:n] {
-		if entry.typ == rimTypeKeyboard || entry.typ == rimTypeHID {
-			handles = append(handles, entry.device)
+	// A device that arrives between the question for the number and the
+	// one for the list makes the list too short for Windows, which then
+	// fails. The question is asked again.
+	for range 3 {
+		var count uint32
+		if r, _, _ := procGetRawInputDeviceList.Call(0, uintptr(unsafe.Pointer(&count)), size); int32(r) < 0 {
+			return nil, false
 		}
+		if count == 0 {
+			return nil, true
+		}
+		list := make([]rawInputDeviceList, count)
+		n, _, _ := procGetRawInputDeviceList.Call(uintptr(unsafe.Pointer(&list[0])), uintptr(unsafe.Pointer(&count)), size)
+		if int32(n) < 0 {
+			continue
+		}
+		for _, entry := range list[:min(int(n), len(list))] {
+			if entry.typ == rimTypeKeyboard || entry.typ == rimTypeHID {
+				handles = append(handles, entry.device)
+			}
+		}
+		return handles, true
 	}
-	return handles
+	return nil, false
 }
 
 // devicePath returns the interface path of a raw input device.
@@ -711,8 +721,14 @@ const scanTimer = 1
 // scan takes in the devices that have appeared and lets go of those that
 // are gone, by the list Windows keeps of all input devices.
 func (w *Watcher) scan() {
+	handles, ok := deviceHandles()
+	if !ok {
+		// Without the list, every device would look gone. The next look
+		// is a second away.
+		return
+	}
 	there := map[uintptr]bool{}
-	for _, handle := range deviceHandles() {
+	for _, handle := range handles {
 		there[handle] = true
 		w.add(handle)
 	}
@@ -764,13 +780,8 @@ func (w *Watcher) follow(path string, deliver func(report []byte), stop windows.
 	defer windows.CloseHandle(h)
 	// A report has the length the device declares.
 	length := 0
-	var preparsed uintptr
-	if r, _, _ := procHidGetPreparsedData.Call(uintptr(h), uintptr(unsafe.Pointer(&preparsed))); r&0xff != 0 && preparsed != 0 {
-		var caps hidpCapsLengths
-		if status, _, _ := procHidGetCaps.Call(preparsed, uintptr(unsafe.Pointer(&caps))); uint32(status) == hidpStatusSuccess {
-			length = int(caps.input)
-		}
-		procHidFreePreparsedData.Call(preparsed)
+	if caps, ok := openCaps(h); ok {
+		length = int(caps.inputReportLength)
 	}
 	if length <= 0 {
 		problem(errors.New("the device does not say how long its reports are"))
@@ -1129,16 +1140,26 @@ type consumerReader struct {
 }
 
 func newConsumerReader(handle uintptr) (*consumerReader, error) {
+	preparsed, err := preparsedData(handle)
+	if err != nil {
+		return nil, err
+	}
+	return &consumerReader{preparsed: preparsed, usages: make([]uint16, 32)}, nil
+}
+
+// preparsedData returns the description Windows prepared of an interface
+// from the device's own, which the functions of hid.dll read reports with.
+func preparsedData(handle uintptr) ([]byte, error) {
 	var n uint32
 	procGetRawInputDeviceInfo.Call(handle, ridiPreparsedData, 0, uintptr(unsafe.Pointer(&n)))
 	if n == 0 {
 		return nil, errors.New("the interface has no description")
 	}
-	r := &consumerReader{preparsed: make([]byte, n), usages: make([]uint16, 32)}
-	if got, _, err := procGetRawInputDeviceInfo.Call(handle, ridiPreparsedData, uintptr(unsafe.Pointer(&r.preparsed[0])), uintptr(unsafe.Pointer(&n))); int32(got) <= 0 {
+	buf := make([]byte, n)
+	if got, _, err := procGetRawInputDeviceInfo.Call(handle, ridiPreparsedData, uintptr(unsafe.Pointer(&buf[0])), uintptr(unsafe.Pointer(&n))); int32(got) <= 0 {
 		return nil, fmt.Errorf("reading the description of the interface: %w", err)
 	}
-	return r, nil
+	return buf, nil
 }
 
 // read returns the keys a report presses and lets go of.
@@ -1184,15 +1205,11 @@ type valueArray struct {
 }
 
 func newPadReader(handle uintptr, l layout, joystick bool) (*padReader, error) {
-	var n uint32
-	procGetRawInputDeviceInfo.Call(handle, ridiPreparsedData, 0, uintptr(unsafe.Pointer(&n)))
-	if n == 0 {
-		return nil, errors.New("the controller has no description")
+	preparsed, err := preparsedData(handle)
+	if err != nil {
+		return nil, err
 	}
-	r := &padReader{preparsed: make([]byte, n), pad: newPad(l, joystick), usages: make([]uint16, 256), byIndex: map[uint16]int{}}
-	if got, _, _ := procGetRawInputDeviceInfo.Call(handle, ridiPreparsedData, r.data(), uintptr(unsafe.Pointer(&n))); int32(got) <= 0 {
-		return nil, errors.New("the controller's description could not be read")
-	}
+	r := &padReader{preparsed: preparsed, pad: newPad(l, joystick), usages: make([]uint16, 256), byIndex: map[uint16]int{}}
 	var caps hidpCaps
 	if status, _, _ := procHidGetCaps.Call(r.data(), uintptr(unsafe.Pointer(&caps))); uint32(status) != hidpStatusSuccess {
 		return nil, errors.New("the controller's description was not understood")
@@ -1316,7 +1333,14 @@ func (r *padReader) read(report []byte, at time.Time) []control.Event {
 	return events
 }
 
-// Device is one keyboard or game controller. It implements input.Device.
+var (
+	_ input.Device    = (*Device)(nil)
+	_ input.Passer    = (*Device)(nil)
+	_ input.Describer = (*Device)(nil)
+)
+
+// Device is one keyboard or game controller. It implements [input.Device],
+// [input.Passer] and [input.Describer].
 type Device struct {
 	watcher *Watcher
 	info    control.DeviceInfo
@@ -1382,13 +1406,7 @@ func (d *Device) Pass(hidden []control.Code) error {
 	if d.controller {
 		return errors.New("a game controller has no keys to hide")
 	}
-	set := make(map[uint16]bool, len(hidden))
-	for _, code := range hidden {
-		if code.Kind == control.KindKey {
-			set[code.Num] = true
-		}
-	}
-	d.watcher.gate.hide(d, set)
+	d.watcher.gate.hide(d, keySet(hidden))
 	if !d.passing {
 		d.passing = true
 		d.watcher.gate.hides.Add(1)
@@ -1406,23 +1424,27 @@ func (d *Device) Pass(hidden []control.Code) error {
 // the open keys are let through whichever keyboard they are pressed on,
 // and the keys every sharing keyboard opens are open together.
 func (d *Device) Share(open []control.Code) error {
-	if err := d.Grab(); err != nil {
+	// The grab and the open keys are one step: a Release or an end that
+	// came in between would not find the keys to take them back.
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if err := d.grab(); err != nil || d.controller {
 		return err
 	}
-	if d.controller {
-		return nil
-	}
-	set := make(map[uint16]bool, len(open))
-	for _, code := range open {
+	d.sharing = true
+	d.watcher.gate.letThrough(d, keySet(open))
+	return nil
+}
+
+// keySet returns the numbers of the keys among codes.
+func keySet(codes []control.Code) map[uint16]bool {
+	set := make(map[uint16]bool, len(codes))
+	for _, code := range codes {
 		if code.Kind == control.KindKey {
 			set[code.Num] = true
 		}
 	}
-	d.mu.Lock()
-	d.sharing = true
-	d.mu.Unlock()
-	d.watcher.gate.letThrough(d, set)
-	return nil
+	return set
 }
 
 // unshare ends what Share added to a grab. The caller holds d.mu.
@@ -1484,6 +1506,11 @@ func (d *Device) Err() error {
 func (d *Device) Grab() error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	return d.grab()
+}
+
+// grab is Grab for a caller that holds d.mu.
+func (d *Device) grab() error {
 	if d.err != nil {
 		return d.err
 	}
@@ -1540,11 +1567,17 @@ func (d *Device) end(reason error) {
 	}
 }
 
-// hidpCapsLengths is the start of HIDP_CAPS, for the lengths of reports.
-type hidpCapsLengths struct {
-	usage, usagePage       uint16
-	input, output, feature uint16
-	_                      [27]uint16
+// openCaps asks a device opened as a file what it declares, for the
+// lengths of its reports.
+func openCaps(h windows.Handle) (hidpCaps, bool) {
+	var caps hidpCaps
+	var preparsed uintptr
+	if r, _, _ := procHidGetPreparsedData.Call(uintptr(h), uintptr(unsafe.Pointer(&preparsed))); r&0xff == 0 || preparsed == 0 {
+		return caps, false
+	}
+	defer procHidFreePreparsedData.Call(preparsed)
+	status, _, _ := procHidGetCaps.Call(preparsed, uintptr(unsafe.Pointer(&caps)))
+	return caps, uint32(status) == hidpStatusSuccess
 }
 
 // steamCommand sends commands to a Steam Controller, each in a feature
@@ -1573,13 +1606,8 @@ func (w *Watcher) steamCommand(path string, commands [][]byte) {
 	defer windows.CloseHandle(h)
 	// The report has the length the device declares.
 	length := 0
-	var preparsed uintptr
-	if r, _, _ := procHidGetPreparsedData.Call(uintptr(h), uintptr(unsafe.Pointer(&preparsed))); r&0xff != 0 && preparsed != 0 {
-		var caps hidpCapsLengths
-		if status, _, _ := procHidGetCaps.Call(preparsed, uintptr(unsafe.Pointer(&caps))); uint32(status) == hidpStatusSuccess {
-			length = int(caps.feature)
-		}
-		procHidFreePreparsedData.Call(preparsed)
+	if caps, ok := openCaps(h); ok {
+		length = int(caps.featureReportLength)
 	}
 	for _, command := range commands {
 		report := steamFeature(command, length)
