@@ -331,6 +331,12 @@ func (sh *sheet) switches(items ...toggleItem) {
 // choices draws a row of buttons of which one is chosen, beginning at
 // vx, and reports the one that was clicked.
 func (sh *sheet) choices(vx float32, chosen int, values []int, label func(int) string) (int, bool) {
+	picked, hit, _ := sh.choicesTo(vx, chosen, values, label)
+	return picked, hit
+}
+
+// choicesTo is choices that also says where the row ends.
+func (sh *sheet) choicesTo(vx float32, chosen int, values []int, label func(int) string) (int, bool, float32) {
 	picked, hit := 0, false
 	for _, value := range values {
 		text := label(value)
@@ -342,7 +348,30 @@ func (sh *sheet) choices(vx float32, chosen int, values []int, label func(int) s
 		}
 		vx += sh.chipWidth(text) + 6
 	}
-	return picked, hit
+	return picked, hit, vx
+}
+
+// choicesOrTyped is a row of choices with a field behind it, "custom",
+// for a number that is not among them: the field shows the number in
+// use, and one typed there, within spec, is taken with Enter.
+func (sh *sheet) choicesOrTyped(name string, vx float32, value *int, values []int, label func(int) string, spec numberSpec) {
+	picked, hit, end := sh.choicesTo(vx, *value, values, label)
+	if hit {
+		*value = picked
+		sh.changed()
+	}
+	w := sh.window
+	ink := colFaint
+	if !slices.Contains(values, *value) {
+		ink = colText // the number in use is this one
+	}
+	end += 8
+	w.text(w.sans, "custom", end, sh.y+2, sizeText-1, col(ink))
+	end += width(w.sans, "custom", sizeText-1) + 8
+	if typed, ok, _ := w.numberField("settings "+name, float64(*value), spec, !sh.editable, end, sh.y-2); ok && int(typed) != *value {
+		*value = int(typed)
+		sh.changed()
+	}
 }
 
 func percent(n int) string { return fmt.Sprintf("%d%%", n) }
@@ -531,7 +560,7 @@ func (sh *sheet) devices(state *ipc.Snapshot) {
 			&sh.s.Input.LearnThreshold, numberSpec{lo: 1, hi: settings.MaxLearnThreshold, whole: true, unit: "%"}},
 		{"hysteresis", "Hysteresis of axes that act as buttons", "pressed half of this past the trigger point, let go half of it before; 0 to 100",
 			&sh.s.Input.Hysteresis, numberSpec{lo: 0, hi: 100, whole: true, unit: "%"}},
-		{"velocity step", "Velocity up and down move by", "1 to 127, from the profile's velocity, stopping at 1 and 127",
+		{"velocity step", "Velocity increment value", "1 to 127, from the profile's velocity, stopping at 1 and 127",
 			&sh.s.Input.VelocityStep, numberSpec{lo: 1, hi: 127, whole: true}},
 	} {
 		vx := sh.row(n.label, n.about)
@@ -627,17 +656,13 @@ func (sh *sheet) windowSettings() {
 		}
 		return fmt.Sprintf("%d", n)
 	}
-	vx = sh.row("Frame limit", "none keeps to the monitor's refresh rate")
-	if picked, hit := sh.choices(vx, sh.s.Window.FPS, []int{0, 30, 60, 120, 144, 240}, fps); hit {
-		sh.s.Window.FPS = picked
-		sh.changed()
-	}
+	// Any number can be typed as well; 0 is none.
+	frames := numberSpec{lo: 0, hi: 1000, whole: true}
+	vx = sh.row("Frame limit", "none (0) keeps to the monitor's refresh rate")
+	sh.choicesOrTyped("fps", vx, &sh.s.Window.FPS, []int{0, 30, 60, 120, 144, 240}, fps, frames)
 	sh.y += 46
-	vx = sh.row("Frame limit while unfocused", "for less work while another window is in use")
-	if picked, hit := sh.choices(vx, sh.s.Window.BackgroundFPS, []int{10, 15, 30, 60}, fps); hit {
-		sh.s.Window.BackgroundFPS = picked
-		sh.changed()
-	}
+	vx = sh.row("Frame limit while unfocused", "for less work while another window is in use; 0 sets none")
+	sh.choicesOrTyped("background fps", vx, &sh.s.Window.BackgroundFPS, []int{10, 15, 30, 60}, fps, frames)
 	sh.y += 46
 }
 
@@ -660,16 +685,27 @@ func (sh *sheet) profiles() {
 	w.drawPath(p.Root, bx, sh.y+6, sh.right-bx)
 	sh.y += 44
 
-	var own, factory []*config.Profile
+	// Yours: those that stand in for a factory profile first, then those
+	// for single products, each group in the order it comes in.
+	var overrides, own, factory []*config.Profile
 	mine := map[string]bool{}
 	for _, profile := range v.profiles {
-		if profile.Kind == config.KindUser {
-			own = append(own, profile)
-			mine[filepath.Base(profile.Source)] = true
-		} else {
+		switch {
+		case profile.Kind != config.KindUser:
 			factory = append(factory, profile)
+			continue
+		case Overrides(profile, v.profiles):
+			overrides = append(overrides, profile)
+		default:
+			own = append(own, profile)
 		}
+		mine[filepath.Base(profile.Source)] = true
 	}
+	gapAfter := len(overrides) - 1 // a little room between the two groups
+	if len(overrides) == 0 || len(own) == 0 {
+		gapAfter = -1
+	}
+	own = append(overrides, own...)
 	// about writes what is said of a profile after its name, cut off at
 	// its end where the sheet is too narrow.
 	about := func(profile *config.Profile, from float32, ink RGB) {
@@ -699,7 +735,10 @@ func (sh *sheet) profiles() {
 		w.text(w.sans, "None yet. \"Customise\" makes one of a factory profile.", sh.x, sh.y, sizeText, col(colFaint))
 		sh.y += 26
 	}
-	for _, profile := range own {
+	for i, profile := range own {
+		if i == gapAfter+1 && gapAfter >= 0 {
+			sh.y += 10
+		}
 		// The switch says whether the profile is used; it is written
 		// into the profile at once.
 		lit := colOn

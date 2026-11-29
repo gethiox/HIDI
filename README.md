@@ -374,17 +374,18 @@ Below them is HIDI's directory, with a button that opens it in the file
 manager, and every profile, also those of devices that are not connected,
 in two groups. "Yours" are your own: each has a switch that turns it off
 without removing it, "Edit", "Show in folder", and "Delete", which asks
-before it removes the file. One that stands in for a factory profile, for
-every device of a kind, says "(factory override)" in yellow and has a
-yellow switch; one for a single product looks like any other. "Factory"
-are the ones
-HIDI comes with, which it keeps as they are: "View" shows one, and
-"Customise" makes a copy of your own, used in its place, and opens it.
+before it removes the file. Those that stand in for a factory profile,
+for every device of a kind, come first, say "(factory override)" in
+yellow and have a yellow switch; those for a single product follow,
+a little apart. "Factory" are the ones HIDI comes with, which it keeps as
+they are: "View" shows one, and "Customise" makes a copy of your own,
+used in its place, and opens it.
 
 The window is drawn at the refresh rate of the monitor it is on, and only
 when something it shows has changed, so an idle window costs next to
-nothing. "Frame limit" lowers that rate, and "Frame limit while the window
-is unfocused" lowers it only while another window is in use.
+nothing. "Frame limit" lowers that rate, and "Frame limit while
+unfocused" lowers it only while another window is in use. Besides the
+choices, any number can be typed under "custom" and taken with Enter.
 
 ### Changing a profile
 
