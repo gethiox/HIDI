@@ -136,7 +136,7 @@ control_names = false
 | `input.grab_gamepads` | Also keep game controllers from other programs. | `--grab-gamepads` |
 | `input.start_on` | Whether HIDI is on when it starts. | `--on`, `--off` |
 | `input.toggle_tap` | Pass a toggle of one key through to the system when it is held: a tap toggles and is hidden, held longer the key does what it normally does. Off, the key toggles as it is pressed and is HIDI's alone. See below. | `--toggle-tap` |
-| `input.learn_threshold` | How far an axis has to move to get through in learning mode, in hundredths of the longest way it can go from where it stood, 1 to 100. See the `learn` command. | |
+| `input.learn_threshold` | How far an axis has to move to get through in learning mode, in hundredths of the longest way it can go from where it stood, 1 to 75. See the `learn` command. | |
 | `devices.mode` | How `devices.list` is read: with `"blacklist"` every keyboard and game controller plays except the listed ones, with `"whitelist"` only the listed ones do. | |
 | `devices.list` | Names of devices, as HIDI shows them. Two devices of one name are treated alike. | |
 | `input.hysteresis` | The hysteresis of an axis that acts as a button, in hundredths of its travel, 0 to 100. An axis that plays a note or runs a command has to pass its trigger point by half of this to count as pressed, and to come back behind the point by half of this to count as let go, so that an axis resting near the point does not trigger over and over. Neither goes past the ends of the travel: with the point at 50 % and a hysteresis of 100, the axis is pressed at its far end and let go at rest. 0 turns it off. | |

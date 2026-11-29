@@ -18,6 +18,12 @@ import (
 	"github.com/gethiox/HIDI/internal/light"
 )
 
+// MaxLearnThreshold is the most learn_threshold may be, in hundredths: of
+// the longest way from where an axis stood, three quarters can be gone
+// either way by a stick that stood near its middle, which all of it
+// could not quite, the middle being a step off for most sticks.
+const MaxLearnThreshold = 75
+
 // Schema is the version of the settings file this HIDI writes.
 const Schema = 1
 
@@ -251,8 +257,8 @@ func Parse(data []byte) (Settings, error) {
 	set(&s.Input.StartOn, f.Input.StartOn)
 	set(&s.Input.ToggleTap, f.Input.ToggleTap)
 	set(&s.Input.LearnThreshold, f.Input.LearnThreshold)
-	if s.Input.LearnThreshold < 1 || s.Input.LearnThreshold > 100 {
-		problems = append(problems, fmt.Sprintf("input.learn_threshold: %d is not a number of hundredths from 1 to 100", s.Input.LearnThreshold))
+	if s.Input.LearnThreshold < 1 || s.Input.LearnThreshold > MaxLearnThreshold {
+		problems = append(problems, fmt.Sprintf("input.learn_threshold: %d is not a number of hundredths from 1 to %d", s.Input.LearnThreshold, MaxLearnThreshold))
 	}
 	set(&s.Devices.Mode, f.Devices.Mode)
 	set(&s.Devices.List, f.Devices.List)
@@ -417,7 +423,7 @@ toggle_tap = %t
 # hundredths of the longest way it can go from where it stands: a stick from
 # the middle to an end, a trigger all its way. It is for teaching a program
 # which controller or note to listen to, when the program takes the first
-# one that changes at all.
+# one that changes at all. 1 to 75.
 learn_threshold = %d
 
 # The hysteresis of an axis that acts as a button, in hundredths of its

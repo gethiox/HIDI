@@ -1570,3 +1570,14 @@ func TestDeadRange(t *testing.T) {
 		t.Errorf("the halves: %v", got)
 	}
 }
+
+// More than three quarters is three quarters: a stick that stood a step
+// off its middle still gets through either way.
+func TestLearnThresholdAtMost(t *testing.T) {
+	r := newRig(t, baseProfile(Binding{Source: Source{Code: stickX, Centered: true}, Action: ControlChange{Controller: 10}}))
+	r.set(stickX, 128.0/255, "ControlChange ch=1 controller=10 value=64")
+	r.expect("on", r.e.SetLearning(true, 1, nil), "")
+	r.set(stickX, 1, "ControlChange ch=1 controller=10 value=127")
+	r.set(stickX, 128.0/255, "ControlChange ch=1 controller=10 value=64")
+	r.set(stickX, 0, "ControlChange ch=1 controller=10 value=0")
+}

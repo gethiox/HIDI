@@ -231,6 +231,9 @@ type Engine struct {
 // [Engine.learnGate]).
 const DefaultLearnThreshold = 0.5
 
+// MaxLearnThreshold is the most the threshold is.
+const MaxLearnThreshold = 0.75
+
 // SetLearning turns learning mode on or off and sets how far an axis has
 // to move in it, as a part of its way from 0 to 1: see [Engine.learnGate].
 //
@@ -252,7 +255,9 @@ func (e *Engine) SetLearning(on bool, threshold float64, out []midi.Message) []m
 	if !(threshold > 0 && threshold <= 1) {
 		threshold = DefaultLearnThreshold
 	}
-	e.learnThreshold = threshold
+	// Three quarters at the most: a stick that stood near its middle
+	// gets that far either way, and all of the way not quite.
+	e.learnThreshold = min(threshold, MaxLearnThreshold)
 	if on == e.learning {
 		return out
 	}

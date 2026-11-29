@@ -506,8 +506,8 @@ func (sh *sheet) devices(state *ipc.Snapshot) {
 		value              *int
 		spec               numberSpec
 	}{
-		{"learn threshold", "Learning mode lets an axis through", "moved this share of its way, a stick's middle to end; 1 to 100",
-			&sh.s.Input.LearnThreshold, numberSpec{lo: 1, hi: 100, whole: true, unit: "%"}},
+		{"learn threshold", "Learning mode lets an axis through", "moved this share of its way, a stick's middle to end; 1 to 75",
+			&sh.s.Input.LearnThreshold, numberSpec{lo: 1, hi: settings.MaxLearnThreshold, whole: true, unit: "%"}},
 		{"hysteresis", "Hysteresis of axes that act as buttons", "pressed half of this past the trigger point, let go half of it before; 0 to 100",
 			&sh.s.Input.Hysteresis, numberSpec{lo: 0, hi: 100, whole: true, unit: "%"}},
 		{"velocity step", "Velocity up and down move by", "1 to 127, from the profile's velocity, stopping at 1 and 127",
