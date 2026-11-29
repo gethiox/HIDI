@@ -676,22 +676,32 @@ func (e *Endpoint) Send(msgs []midi.Message) error {
 	if e.trace.stuck.Load() {
 		return errStuck
 	}
-	// A timestamp of zero means now.
-	var hr hresult
-	words := e.words
-	if !within(sendTimeout, func() {
-		hr = e.raw.call(slotConnectionRawSendMessage, 0, uintptr(len(words)), uintptr(unsafe.Pointer(&words[0])))
-	}) {
-		e.trace.stuck.Store(true)
-		e.words = nil // the call that did not return still reads the old ones
-		return fmt.Errorf("sending to Windows MIDI Services: %w", errStuck)
-	}
-	e.used.Store(time.Now().UnixNano())
-	if hr.failed() {
-		return fmt.Errorf("sending to Windows MIDI Services: %w", hr)
+	// A timestamp of zero means now. A long burst, a panic on every
+	// channel for one, goes in parts: nothing says how many words one
+	// call may carry, and a call that is refused would cost the device.
+	// Every message is one word, so no part cuts one.
+	for words := e.words; len(words) > 0; {
+		part := words[:min(len(words), sendPart)]
+		words = words[len(part):]
+		var hr hresult
+		if !within(sendTimeout, func() {
+			hr = e.raw.call(slotConnectionRawSendMessage, 0, uintptr(len(part)), uintptr(unsafe.Pointer(&part[0])))
+		}) {
+			e.trace.stuck.Store(true)
+			e.words = nil // the call that did not return still reads the old ones
+			return fmt.Errorf("sending to Windows MIDI Services: %w", errStuck)
+		}
+		e.used.Store(time.Now().UnixNano())
+		if hr.failed() {
+			return fmt.Errorf("sending to Windows MIDI Services: %w", hr)
+		}
 	}
 	return nil
 }
+
+// sendPart is the most words one call to Windows carries: far more than
+// an instrument sends for an event, and a few calls for a panic.
+const sendPart = 256
 
 // Close removes the device. Closing an endpoint twice is not an error. If
 // Windows does not finish within a few seconds, Close returns an error and
