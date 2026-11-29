@@ -9,6 +9,34 @@ type Prefs struct {
 	// switch or its profile's hidi_device_toggle: it plays nothing, and
 	// is given back to the system, also while HIDI is on.
 	Off bool `json:"off,omitempty"`
+	// Lights is what HIDI does with the lights of the keyboard.
+	Lights LightMode `json:"lights,omitempty"`
+}
+
+// LightMode is what HIDI does with the lights of a keyboard.
+type LightMode string
+
+const (
+	// LightsOn lights the keys through OpenRGB, where OpenRGB has the
+	// keyboard: as HIDI comes.
+	LightsOn LightMode = ""
+	// LightsOff leaves the lights of the keyboard alone.
+	LightsOff LightMode = "off"
+	// LightsSimulated leaves them alone too, and shows in the window
+	// what they would show.
+	LightsSimulated LightMode = "simulated"
+)
+
+// ParseLightMode reads a light mode as it is written: "on" or empty,
+// "off" or "simulated".
+func ParseLightMode(s string) (LightMode, bool) {
+	switch LightMode(s) {
+	case LightsOn, "on":
+		return LightsOn, true
+	case LightsOff, LightsSimulated:
+		return LightMode(s), true
+	}
+	return LightsOn, false
 }
 
 // DeviceKey names a device for what is chosen for it: by its name, its

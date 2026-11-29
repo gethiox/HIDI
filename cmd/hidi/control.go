@@ -41,9 +41,16 @@ func controlHost(manager *instrument.Manager, logs *logging.Log, changes *ipc.No
 		SetLearning:    manager.SetLearning,
 		Toggle:         manager.Toggle,
 		ToggleLearning: manager.ToggleLearning,
-		Simulate:       manager.SetSimulated,
-		ToggleDevice:   manager.ToggleDevice,
-		Changes:        changes,
+		SetLights: func(id, mode string) error {
+			m, ok := instrument.ParseLightMode(mode)
+			if !ok {
+				return fmt.Errorf("no light mode %q; it is on, off or simulated", mode)
+			}
+			manager.SetLights(id, m)
+			return nil
+		},
+		ToggleDevice: manager.ToggleDevice,
+		Changes:      changes,
 		LogLines: func(from, to int) []ipc.LogLine {
 			lines, first := logs.Lines(from, to)
 			out := make([]ipc.LogLine, len(lines))
@@ -161,6 +168,8 @@ func snapshot(manager *instrument.Manager) ipc.Snapshot {
 			Lights:       lights,
 			LightRest:    rest,
 			Simulated:    st.Simulated,
+			LightMode:    string(st.LightMode),
+			LightNote:    st.LightNote,
 			Complete:     st.Input.Complete,
 			Buttons:      buttons,
 			Axes:         axes,

@@ -83,10 +83,12 @@ type session struct {
 	// The tapped toggles, by kind.
 	taps [toggleKinds]tapState
 
-	// light is the lights of the device while it is an instrument. show
-	// makes them fit the instrument; what every key does is worked out
-	// anew only for another engine or layout.
+	// light is the lights of the device while it is an instrument, and
+	// lightFor the mode they are for. show makes them fit the instrument;
+	// what every key does is worked out anew only for another engine or
+	// layout.
 	light       Light
+	lightFor    LightMode
 	shownFor    *engine.Engine
 	shownName   string
 	keys        []engine.KeyRole
@@ -333,6 +335,12 @@ func (s *session) show() {
 
 // dark gives the lights back, and forgets what other programs played.
 func (s *session) dark() {
+	s.unlight()
+	s.heard.clear()
+}
+
+// unlight gives the lights back.
+func (s *session) unlight() {
 	if s.light != nil {
 		s.light.Close()
 		s.light = nil
@@ -340,7 +348,22 @@ func (s *session) dark() {
 		s.lamp = nil
 		s.mu.Unlock()
 	}
-	s.heard.clear()
+}
+
+// attachLight takes the lights of a keyboard as the user wants them: the
+// keyboard's own, lights that only say what they would show, or none.
+func (s *session) attachLight() {
+	s.mu.Lock()
+	mode := s.lightMode
+	s.mu.Unlock()
+	s.lightFor = mode
+	if s.lights == nil || s.info.Type != control.DeviceKeyboard || mode == LightsOff {
+		return
+	}
+	s.light = s.lights(s.info, mode == LightsSimulated)
+	s.mu.Lock()
+	s.lamp = s.light
+	s.mu.Unlock()
 }
 
 // roles records what the keys do, for [Manager.Status], when the engine
@@ -454,12 +477,7 @@ func (s *session) reassign() {
 		s.openFailed, s.retry = nil, nil
 		s.endpoint = e
 		s.health = time.After(healthPeriod)
-		if s.lights != nil && s.info.Type == control.DeviceKeyboard {
-			s.light = s.lights(s.info)
-			s.mu.Lock()
-			s.lamp = s.light
-			s.mu.Unlock()
-		}
+		s.attachLight()
 		if receiver, ok := e.(output.Receiver); ok {
 			go s.listen(receiver)
 		}
@@ -489,6 +507,14 @@ func (s *session) apply() {
 	defer s.show() // whatever changed, the lights follow
 	defer s.sends(true, nil)
 	s.reassign()
+	s.mu.Lock()
+	mode := s.lightMode
+	s.mu.Unlock()
+	if s.endpoint != nil && mode != s.lightFor {
+		// Other lights: the keyboard's own are given back, or taken.
+		s.unlight()
+		s.attachLight()
+	}
 	if wish := s.learn.Load(); s.eng != nil && !s.failed && (wish != s.learnt || s.learntFor != s.eng) {
 		s.learnt, s.learntFor = wish, s.eng
 		// Leaving the mode, the axes say where they really are.

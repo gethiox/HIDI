@@ -37,10 +37,6 @@ func (k *kit) hint(r rl.Rectangle, text string) {
 	}
 }
 
-// Nothing in the window has a note yet: that is to come, and this keeps
-// the tools that look for code nobody calls from taking hint for some.
-var _ = (*kit).hint
-
 // drawHint draws the note the frame asked for, once the pointer has
 // rested long enough.
 func (k *kit) drawHint(now time.Time) {

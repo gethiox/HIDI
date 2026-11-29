@@ -159,9 +159,16 @@ type Instrument struct {
 	Lights    []KeyLight `json:"lights,omitempty"`
 	LightRest string     `json:"light_rest,omitempty"`
 	// Simulated says that HIDI does not control the lights and that
-	// Lights and LightRest are what they would show; a "simulate" request
-	// asked for it.
+	// Lights and LightRest are what they would show, as LightMode
+	// "simulated" asks for.
 	Simulated bool `json:"simulated,omitempty"`
+	// LightMode is what HIDI does with the lights of a keyboard: empty
+	// to light them where OpenRGB has the keyboard, "off" or
+	// "simulated"; see the "device_lights" request. LightNote says why
+	// they are not lit where they are to be, such as "unsupported
+	// device".
+	LightMode string `json:"light_mode,omitempty"`
+	LightNote string `json:"light_note,omitempty"`
 	// Complete says that Buttons and Axes list every control the device
 	// has; the place of a control in its list is then its number.
 	Complete bool `json:"complete,omitempty"`
@@ -231,15 +238,11 @@ type request struct {
 	// Text ends that.
 	File string `json:"file,omitempty"`
 	Text string `json:"text,omitempty"`
-	// Name, Type and Location, for "simulate", name an instrument as a
-	// snapshot does, and On says whether the lights of its keyboard are
-	// to be shown though HIDI does not control them.
-	Name     string `json:"name,omitempty"`
-	Type     string `json:"type,omitempty"`
-	Location string `json:"location,omitempty"`
-	On       bool   `json:"on,omitempty"`
-	// ID, for "device_toggle", is the [Instrument.ID] of a device.
-	ID string `json:"id,omitempty"`
+	// ID, for "device_toggle" and "device_lights", is the
+	// [Instrument.ID] of a device, and Mode, for "device_lights", what
+	// is to be done with its lights: "on", "off" or "simulated".
+	ID   string `json:"id,omitempty"`
+	Mode string `json:"mode,omitempty"`
 }
 
 // previewHead is how a preview request begins, byte for byte: such a
@@ -273,10 +276,10 @@ type Host struct {
 	// same moment both count. Nil for a host that cannot: the state is
 	// then read and set the other way.
 	Toggle, ToggleLearning func()
-	// Simulate turns the showing of a keyboard's lights on or off for
-	// an instrument, named as a snapshot names it. Nil for a host that
-	// cannot.
-	Simulate func(name, kind, location string, on bool)
+	// SetLights sets what is done with the lights of one keyboard,
+	// named by its [Instrument.ID]: "on", "off" or "simulated". Nil for
+	// a host that cannot.
+	SetLights func(id, mode string) error
 	// ToggleDevice turns one device over by itself, named by its
 	// [Instrument.ID], in one step like Toggle. Nil for a host that
 	// cannot.

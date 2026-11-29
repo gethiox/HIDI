@@ -159,7 +159,7 @@ func TestHeardNotesGoWithTheDevice(t *testing.T) {
 	shortRetry(t)
 	var mu sync.Mutex
 	var lamp *fakeLight
-	r := newRigWith(t, Options{Lights: func(info control.DeviceInfo) Light {
+	r := newRigWith(t, Options{Lights: func(info control.DeviceInfo, _ bool) Light {
 		mu.Lock()
 		defer mu.Unlock()
 		lamp = &fakeLight{}

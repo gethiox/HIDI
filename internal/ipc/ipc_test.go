@@ -73,10 +73,14 @@ func (h *fakeHost) host() Host {
 			h.simulated = "toggled " + id
 			h.mu.Unlock()
 		},
-		Simulate: func(name, kind, location string, on bool) {
+		SetLights: func(id, mode string) error {
+			if mode == "bright" {
+				return errors.New("no such mode")
+			}
 			h.mu.Lock()
-			h.simulated = fmt.Sprintf("%s|%s|%s|%v", name, kind, location, on)
+			h.simulated = id + "|" + mode
 			h.mu.Unlock()
+			return nil
 		},
 		Preview: func(file, text string) error {
 			if text == "broken" {
@@ -543,16 +547,19 @@ func TestLearningSwitch(t *testing.T) {
 	}
 }
 
-func TestSimulate(t *testing.T) {
+func TestSetLights(t *testing.T) {
 	h, client, _ := start(t)
-	if err := client.Simulate(t.Context(), "Some Keyboard", "keyboard", "usb-1/input0", true); err != nil {
+	if err := client.SetLights(t.Context(), "Some Keyboard\x00keyboard\x00usb-1/input0", "simulated"); err != nil {
 		t.Fatal(err)
 	}
 	h.mu.Lock()
 	got := h.simulated
 	h.mu.Unlock()
-	if got != "Some Keyboard|keyboard|usb-1/input0|true" {
+	if got != "Some Keyboard\x00keyboard\x00usb-1/input0|simulated" {
 		t.Errorf("the host was told %q", got)
+	}
+	if err := client.SetLights(t.Context(), "x", "bright"); err == nil || !strings.Contains(err.Error(), "no such mode") {
+		t.Errorf("a mode the host does not know: %v", err)
 	}
 }
 

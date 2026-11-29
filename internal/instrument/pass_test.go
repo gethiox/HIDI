@@ -4,6 +4,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -153,7 +154,7 @@ func TestAllowedDevices(t *testing.T) {
 // tells what the lights show.
 func TestLightsShowPressedKeysWhileOff(t *testing.T) {
 	lamp := &fakeLight{}
-	r := newRigWith(t, Options{Toggle: toggleKeys, StartInactive: true, Lights: func(control.DeviceInfo) Light { return lamp }})
+	r := newRigWith(t, Options{Toggle: toggleKeys, StartInactive: true, Lights: func(control.DeviceInfo, bool) Light { return lamp }})
 	kbd := newFakeDevice("Test Keyboard", control.DeviceKeyboard)
 	r.plug(kbd)
 	kbd.set(keyZ, 1)
@@ -178,7 +179,7 @@ func TestLightsShowHeldToggleWhileOff(t *testing.T) {
 	t.Cleanup(func() { TapHold = old })
 
 	lamp := &fakeLight{}
-	r := newRigWith(t, Options{Toggle: []control.Code{keyZ}, ToggleTap: true, StartInactive: true, Lights: func(control.DeviceInfo) Light { return lamp }})
+	r := newRigWith(t, Options{Toggle: []control.Code{keyZ}, ToggleTap: true, StartInactive: true, Lights: func(control.DeviceInfo, bool) Light { return lamp }})
 	kbd := newFakeDevice("Test Keyboard", control.DeviceKeyboard)
 	r.plug(kbd)
 	kbd.set(keyZ, 1)
@@ -277,40 +278,78 @@ func TestOwnToggle(t *testing.T) {
 	eventually(t, "the keyboard to be released", func() bool { return !kbd.isPassing() && !kbd.isGrabbed() })
 }
 
-func TestSimulatedLights(t *testing.T) {
-	// A keyboard whose lights HIDI does not control: its status carries
-	// no colours until they are asked for, and then what the lights
-	// would show.
-	r := newRigWith(t, Options{Toggle: toggleKeys, Lights: func(control.DeviceInfo) Light { return &fakeLight{dark: true} }})
+// What is done with the lights of a keyboard: its own while on, as HIDI
+// comes, with a word of why they stay dark; none while off; lights that
+// only say what they would show while simulated. The choice is kept while
+// the keyboard is away, and handed over to be saved.
+func TestLightModes(t *testing.T) {
+	var mu sync.Mutex
+	var made []*fakeLight
+	var previews []bool
+	store := &prefsStore{}
+	r := newRigWith(t, Options{Toggle: toggleKeys, SavePrefs: store.save, Lights: func(_ control.DeviceInfo, preview bool) Light {
+		mu.Lock()
+		defer mu.Unlock()
+		l := &fakeLight{dark: true}
+		made, previews = append(made, l), append(previews, preview)
+		return l
+	}})
+	lamps := func() ([]*fakeLight, []bool) {
+		mu.Lock()
+		defer mu.Unlock()
+		return slices.Clone(made), slices.Clone(previews)
+	}
 	kbd := newFakeDevice("Test Keyboard", control.DeviceKeyboard)
 	r.plug(kbd)
-	one := func() Status {
-		for _, s := range r.manager.Status() {
-			if s.Device.Name == "Test Keyboard" {
-				return s
-			}
-		}
-		t.Fatal("no status for the keyboard")
-		return Status{}
+	one := func() Status { s, _ := r.statusOf("Test Keyboard"); return s }
+	if s := one(); s.Lit || s.Simulated || s.Lights != nil || s.LightMode != LightsOn || s.LightNote != "unsupported device" {
+		t.Fatalf("as HIDI comes: %+v", s)
 	}
-	if s := one(); s.Lit || s.Simulated || s.Lights != nil {
-		t.Fatalf("before asking: lit %v, simulated %v, %d lights", s.Lit, s.Simulated, len(s.Lights))
+	if got, preview := lamps(); len(got) != 1 || preview[0] {
+		t.Fatalf("the keyboard's own lights were not taken: %v", preview)
 	}
-	info := kbd.Info()
-	// Another device of the same name is not meant.
-	r.manager.SetSimulated(info.Name, "gamepad", info.Location, true)
+	key := DeviceKey("Test Keyboard", "keyboard", "")
+
+	// Another device is not meant.
+	r.manager.SetLights(DeviceKey("Test Keyboard", "gamepad", ""), LightsSimulated)
 	if one().Simulated {
 		t.Fatal("a device of another kind was meant, and this one shows lights")
 	}
-	r.manager.SetSimulated(info.Name, info.Type.String(), info.Location, true)
-	s := one()
-	if !s.Simulated || s.Lit || len(s.Lights) != 1 || s.LightRest != (light.RGB{R: 9}) {
-		t.Fatalf("asked for: %+v, rest %v, simulated %v", s.Lights, s.LightRest, s.Simulated)
+
+	r.manager.SetLights(key, LightsSimulated)
+	eventually(t, "lights that only show", func() bool { got, _ := lamps(); return len(got) == 2 })
+	got, preview := lamps()
+	if !preview[1] || !got[0].isClosed() {
+		t.Fatalf("simulated: preview %v, the keyboard's own given back %v", preview, got[0].isClosed())
 	}
-	r.manager.SetSimulated(info.Name, info.Type.String(), info.Location, false)
-	if s := one(); s.Simulated || s.Lights != nil {
-		t.Errorf("after ending it: simulated %v, %d lights", s.Simulated, len(s.Lights))
+	if s := one(); !s.Simulated || s.Lit || len(s.Lights) != 1 || s.LightRest != (light.RGB{R: 9}) || s.LightMode != LightsSimulated {
+		t.Fatalf("simulated: %+v", s)
 	}
+
+	r.manager.SetLights(key, LightsOff)
+	eventually(t, "no lights at all", func() bool { got, _ := lamps(); return got[1].isClosed() })
+	if s := one(); s.Simulated || s.Lit || s.Lights != nil || s.LightMode != LightsOff || s.LightNote != "" {
+		t.Fatalf("off: %+v", s)
+	}
+	if got, _ := lamps(); len(got) != 2 {
+		t.Fatalf("lights were taken while off: %d", len(got))
+	}
+	if m, _ := store.last(); m[key].Lights != LightsOff {
+		t.Errorf("handed over to be saved: %+v", m)
+	}
+
+	// Away and back: still off.
+	kbd.stop(errUnplugged)
+	eventually(t, "the keyboard to be gone", func() bool { _, there := r.statusOf("Test Keyboard"); return !there })
+	r.plug(newFakeDevice("Test Keyboard", control.DeviceKeyboard))
+	if s := one(); s.LightMode != LightsOff {
+		t.Fatalf("back again: %+v", s)
+	}
+	r.manager.SetLights(key, LightsOn)
+	eventually(t, "the keyboard's own lights again", func() bool {
+		got, preview := lamps()
+		return len(got) == 3 && !preview[2] && one().LightMode == LightsOn
+	})
 }
 
 func TestSeededControls(t *testing.T) {

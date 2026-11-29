@@ -363,7 +363,12 @@ func cmdRun(ctx context.Context, args []string, stderr io.Writer, app bool) int 
 		defer close(lightsDone)
 		hub.Run(ctx)
 	}()
-	lights := func(info control.DeviceInfo) instrument.Light { return hub.Attach(info) }
+	lights := func(info control.DeviceInfo, preview bool) instrument.Light {
+		if preview {
+			return hub.Preview(info)
+		}
+		return hub.Attach(info)
+	}
 	// Two-way MIDI devices, so that the notes other programs send show on
 	// the keys when the lights are on.
 	openEndpoint := backend.OpenDuplexEndpoint

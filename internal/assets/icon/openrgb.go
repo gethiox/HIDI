@@ -31,6 +31,9 @@ const (
 	RGBGrey
 	// RGBYellow: the ring yellow, for lights that are only shown.
 	RGBYellow
+	// RGBMuted: the ring in its colours, faded halfway to the grey, for
+	// lights the user turned off.
+	RGBMuted
 )
 
 // Hue returns the colour of the ring at an angle, in degrees clockwise
@@ -79,6 +82,10 @@ func rgbAt(x, y float64, look RGBLook) color.NRGBA {
 		return color.NRGBA{0x6b, 0x72, 0x7e, 255}
 	case RGBYellow:
 		return color.NRGBA{0xf2, 0xc9, 0x4c, 255}
+	case RGBMuted:
+		c := Hue(math.Atan2(-(y-wheelY), -(x-wheelX)) * 180 / math.Pi)
+		mix := func(a, b uint8) uint8 { return uint8((float64(a)*0.45 + float64(b)*0.55) + 0.5) }
+		return color.NRGBA{mix(c.R, 0x6b), mix(c.G, 0x72), mix(c.B, 0x7e), 255}
 	}
 	return Hue(math.Atan2(-(y-wheelY), -(x-wheelX)) * 180 / math.Pi)
 }

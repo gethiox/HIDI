@@ -210,12 +210,15 @@ func handle(ctx context.Context, conn net.Conn, host Host) {
 		}
 		host.Reload()
 		snapshot()
-	case "simulate":
-		if host.Simulate == nil {
-			out.Encode(response{Error: "this HIDI cannot show lights it does not control"})
+	case "device_lights":
+		if host.SetLights == nil {
+			out.Encode(response{Error: "this HIDI does not light keys"})
 			return
 		}
-		host.Simulate(req.Name, req.Type, req.Location, req.On)
+		if err := host.SetLights(req.ID, req.Mode); err != nil {
+			out.Encode(response{Error: err.Error()})
+			return
+		}
 		snapshot()
 	case "device_toggle":
 		if host.ToggleDevice == nil {

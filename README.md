@@ -247,11 +247,24 @@ controller that cannot say what it has shows its controls by name as they
 are used.
 While HIDI is off, what is pressed shows in grey.
 
-Every keyboard has the sign of OpenRGB, a ring of colours, beside "show". It is
-in colour where HIDI drives the keyboard's lights and grey where it does
-not: no OpenRGB, or a keyboard OpenRGB does not know. Click a grey one and
-the drawn keyboard shows what the lights would show; the sign is yellow
-meanwhile, and another click ends it. Nothing is sent to the keyboard.
+Every keyboard has the sign of OpenRGB, a ring of colours, beside "show". A
+click on it goes round what HIDI does with the keyboard's lights:
+
+- **Enabled**, as HIDI comes: the sign is in colour where HIDI drives the
+  lights, and grey where it cannot: OpenRGB is off in the settings, no
+  OpenRGB server runs, or OpenRGB does not know the keyboard.
+- **Disabled**: HIDI leaves the lights alone, and the sign is faded.
+- **Simulated**: HIDI leaves the lights alone too, and the drawn keyboard
+  shows what they would show; the sign is yellow. Nothing is sent to the
+  keyboard.
+
+A keyboard HIDI cannot light goes from Enabled to Simulated at once. With the
+pointer resting on the sign, a note says what it is now and what a click
+makes it. HIDI remembers the choice for each keyboard, also after a restart,
+with the devices that are turned off.
+
+Every card has a switch at its left end, which turns the device off and on
+by itself; see [Turning HIDI off and on](#turning-hidi-off-and-on).
 
 The small switch beside it is learning mode, for teaching a program which
 controller or note to listen to: every axis stands still until it is moved

@@ -1075,6 +1075,15 @@ func (l *fakeLight) Show(s light.Scene) {
 	l.mu.Unlock()
 }
 
+func (l *fakeLight) Why() string {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.dark {
+		return "unsupported device"
+	}
+	return ""
+}
+
 func (l *fakeLight) Preview() (map[control.Code]light.RGB, light.RGB) {
 	return map[control.Code]light.RGB{control.Key(30): {R: 1, G: 2, B: 3}}, light.RGB{R: 9}
 }
@@ -1100,6 +1109,12 @@ func (l *fakeLight) Close() {
 	l.mu.Unlock()
 }
 
+func (l *fakeLight) isClosed() bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.closed
+}
+
 func (l *fakeLight) last() (light.Scene, bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -1111,7 +1126,7 @@ func (l *fakeLight) last() (light.Scene, bool) {
 func TestLights(t *testing.T) {
 	var mu sync.Mutex
 	lamps := map[string]*fakeLight{}
-	r := newRigWith(t, Options{Toggle: toggleKeys, Lights: func(info control.DeviceInfo) Light {
+	r := newRigWith(t, Options{Toggle: toggleKeys, Lights: func(info control.DeviceInfo, _ bool) Light {
 		mu.Lock()
 		defer mu.Unlock()
 		l := &fakeLight{}

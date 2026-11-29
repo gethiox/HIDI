@@ -161,11 +161,12 @@ func (c *Client) Reload(ctx context.Context) error {
 	return err
 }
 
-// Simulate asks HIDI to show, or to stop showing, what the lights of an
-// instrument's keyboard would show, for a keyboard whose lights HIDI does
-// not control. The instrument is named as a snapshot names it.
-func (c *Client) Simulate(ctx context.Context, name, kind, location string, on bool) error {
-	_, err := c.send(ctx, request{Op: "simulate", Name: name, Type: kind, Location: location, On: on})
+// SetLights sets what HIDI does with the lights of one keyboard, named by
+// its [Instrument.ID]: "on" lights them where OpenRGB has the keyboard,
+// "off" leaves them alone, and "simulated" leaves them alone and says in
+// the snapshot what they would show.
+func (c *Client) SetLights(ctx context.Context, id, mode string) error {
+	_, err := c.send(ctx, request{Op: "device_lights", ID: id, Mode: mode})
 	return err
 }
 

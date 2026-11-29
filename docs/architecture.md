@@ -165,6 +165,15 @@ also what the window draws as the glow of the keys. OpenRGB says where it reache
 input device that is, so the two are matched by model and, on Linux, by the
 port the system reports for both.
 
+What is done with one keyboard's lights is the user's choice, kept with
+the devices that are turned off (`instrument.Prefs.Lights`): lit, as HIDI
+comes; left alone, for which the instrument closes its lamp and the hub
+leaves the keyboard evenly lit and lets go of it; or simulated, for which
+the instrument takes a lamp of `Hub.Preview`, which never binds a keyboard
+and only paints what it would show, for the window. A lamp that should
+light its keyboard and does not says why (`Lamp.Why`): the hub is off, it
+has no server, or the server has no lights for the keyboard.
+
 HIDI does not talk to keyboards' lights itself. OpenRGB knows hundreds of
 them and is what people who care about their lights run already; it stays a
 separate program, reached over its network protocol.

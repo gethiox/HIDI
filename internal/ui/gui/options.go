@@ -22,9 +22,9 @@ type Controller interface {
 	// Settings returns the settings HIDI goes by, which may hold what
 	// was changed and not saved.
 	Settings(ctx context.Context) (string, error)
-	// Simulate asks HIDI to show, or to stop showing, what the lights of
-	// a keyboard would show where it does not control them.
-	Simulate(ctx context.Context, name, kind, location string, on bool) error
+	// SetLights sets what HIDI does with the lights of a keyboard, named
+	// by its ID in the snapshot: "on", "off" or "simulated".
+	SetLights(ctx context.Context, id, mode string) error
 	// ToggleDevice turns one device off or on by itself, named by its
 	// ID in the snapshot.
 	ToggleDevice(ctx context.Context, id string) (ipc.Snapshot, error)

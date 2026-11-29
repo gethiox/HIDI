@@ -76,8 +76,10 @@ type Options struct {
 	// it while the manager runs.
 	LearnThreshold float64
 	// Lights, if set, returns the lights of a keyboard that became an
-	// instrument, or nil if it has none to offer.
-	Lights func(control.DeviceInfo) Light
+	// instrument, or nil if it has none to offer. With preview they are
+	// lights that never light the keyboard and only say what it would
+	// show; see [LightsSimulated].
+	Lights func(info control.DeviceInfo, preview bool) Light
 	// LogMIDI writes every MIDI message an instrument sends to the log,
 	// at debug level. It is for finding faults: an instrument sends
 	// hundreds of messages a second.
@@ -123,9 +125,6 @@ type Manager struct {
 	names    map[string]bool      // the names of MIDI devices in use
 	active   bool
 	learning bool
-	// simulated are the keyboards whose lights are to be shown though
-	// HIDI does not control them, by lightKey.
-	simulated map[string]bool
 	// prefs are what the user chose for single devices; see
 	// [Options.Prefs].
 	prefs map[string]Prefs
@@ -520,7 +519,7 @@ func (m *Manager) add(dev input.Device) {
 	r.endpointName = m.takeName(EndpointPrefix + info.Name)
 	r.wanted.Store(m.wants(r))
 	r.learn.Store(&learnWish{m.learning, m.opts.LearnThreshold})
-	r.simulate = m.simulated[lightKey(info.Name, info.Type.String(), info.Location)]
+	r.lightMode = m.prefs[key].Lights
 	m.assign(r, m.choose(info, r.has, r.log))
 	m.mu.Unlock()
 
@@ -752,8 +751,12 @@ type Status struct {
 	LightRest light.RGB
 	// Simulated says that the lights are not the keyboard's own: HIDI
 	// does not control them, and Lights and LightRest are what it would
-	// show, as [Manager.SetSimulated] asked for.
+	// show, as [LightsSimulated] asks for.
 	Simulated bool
+	// LightMode is what is to be done with the lights of a keyboard, and
+	// LightNote why they are not lit where they are to be.
+	LightMode LightMode
+	LightNote string
 	// Toggle is the key, or the keys pressed together, that turn HIDI
 	// off and on from this device, and DeviceToggle those that turn the
 	// device alone; none if it has no way to.
@@ -767,32 +770,24 @@ type Status struct {
 	Left bool
 }
 
-// lightKey names a device for [Manager.SetSimulated].
-func lightKey(name, kind, location string) string { return name + "\x00" + kind + "\x00" + location }
-
-// SetSimulated turns the showing of lights on or off for a keyboard whose
-// lights HIDI does not control: its status then carries what the lights
-// would show. The device is named as its status names it. It lasts while
-// HIDI runs, also while the device is away.
-func (m *Manager) SetSimulated(name, kind, location string, on bool) {
-	key := lightKey(name, kind, location)
+// SetLights sets what HIDI does with the lights of one keyboard, named by
+// [DeviceKey], whether or not it is connected; it is kept like
+// [Manager.SetDeviceOn].
+func (m *Manager) SetLights(key string, mode LightMode) {
 	m.mu.Lock()
-	if m.simulated == nil {
-		m.simulated = map[string]bool{}
+	defer m.mu.Unlock()
+	if m.prefs[key].Lights == mode {
+		return
 	}
-	if on {
-		m.simulated[key] = true
-	} else {
-		delete(m.simulated, key)
-	}
+	m.setPrefs(key, func(p *Prefs) { p.Lights = mode })
 	for r := range m.running {
-		if lightKey(r.info.Name, r.info.Type.String(), r.info.Location) == key {
+		if r.key == key {
 			r.mu.Lock()
-			r.simulate = on
+			r.lightMode = mode
 			r.mu.Unlock()
+			r.poke()
 		}
 	}
-	m.mu.Unlock()
 	m.changed()
 }
 
@@ -863,7 +858,7 @@ type runner struct {
 	learn   atomic.Pointer[learnWish]
 	// lights gives the lights of the device, and heard holds the notes
 	// other programs send to the instrument, which the lights show.
-	lights func(control.DeviceInfo) Light
+	lights func(info control.DeviceInfo, preview bool) Light
 	heard  external
 
 	// assigned is the profile the manager last asked for; the manager
@@ -903,7 +898,9 @@ type runner struct {
 	instrument bool // whether status describes a running instrument
 	input      inputTracker
 	lamp       Light // the lights in use, if any
-	simulate   bool  // show what the lights would show; see SetSimulated
+	// lightMode is what is to be done with the lights of the keyboard;
+	// lamp follows it when the runner's goroutine gets to it.
+	lightMode LightMode
 }
 
 // learnWish is what the manager wants of learning mode.
@@ -965,11 +962,16 @@ func (r *runner) snapshot() (Status, bool) {
 			Seq: r.trailSeq, Step: ratePeriod / rateSteps, Age: time.Since(r.trailAt),
 			Input: slices.Clone(r.trail[0][:]), MIDI: slices.Clone(r.trail[1][:]),
 		}
-		if r.lamp != nil {
+		status.LightMode = r.lightMode
+		switch {
+		case r.lamp == nil:
+		case r.lightMode == LightsSimulated:
+			status.Lights, status.LightRest = r.lamp.Preview()
+			status.Simulated = true
+		default:
 			status.Lights, status.LightRest, status.Lit = r.lamp.Painted()
-			if !status.Lit && r.simulate {
-				status.Lights, status.LightRest = r.lamp.Preview()
-				status.Simulated = true
+			if !status.Lit {
+				status.LightNote = r.lamp.Why()
 			}
 		}
 	}

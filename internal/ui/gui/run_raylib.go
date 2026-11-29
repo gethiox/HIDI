@@ -115,8 +115,8 @@ type window struct {
 	glow  rl.Texture2D
 	cog   rl.Texture2D
 	icons [3]rl.Texture2D
-	// signs are the logo of OpenRGB in its three looks, by icon.RGBLook.
-	signs [3]rl.Texture2D
+	// signs are the logo of OpenRGB in its looks, by icon.RGBLook.
+	signs [4]rl.Texture2D
 	// version is the version of this HIDI and newest what is known of
 	// newer ones.
 	version string
@@ -218,7 +218,7 @@ func Run(ctx context.Context, hidi Controller, opts Options) error {
 		w.icons[i] = loadIcon(colours)
 		defer rl.UnloadTexture(w.icons[i])
 	}
-	for i, look := range []icon.RGBLook{icon.RGBColour, icon.RGBGrey, icon.RGBYellow} {
+	for i, look := range []icon.RGBLook{icon.RGBColour, icon.RGBGrey, icon.RGBYellow, icon.RGBMuted} {
 		drawn := icon.OpenRGB(96, look)
 		w.signs[i] = loadPictureSize(drawn.Bounds().Dx(), drawn.Bounds().Dy(), func(x, y int) rl.Color {
 			c := drawn.NRGBAAt(x, y)
@@ -802,38 +802,40 @@ func (w *window) drawCard(in ipc.Instrument, r rl.Rectangle) {
 }
 
 // drawSign draws the sign of the lights of a keyboard, the logo of
-// OpenRGB, with its right edge at right. It is in colour where HIDI
-// drives the keyboard's lights through OpenRGB and grey where it does
-// not. A click on a grey one shows the lights in the window all the same,
-// as they would be: the sign is yellow then, and a second click ends it.
+// OpenRGB, with its right edge at right, and turns what is done with the
+// lights over when it is clicked: on, off, shown in the window only, and
+// on again. On, it is in colour where HIDI lights the keyboard and grey
+// where it cannot; off, faded halfway to grey; shown only, yellow. The
+// pointer resting on it says what it is now and what a click makes it.
 func (w *window) drawSign(in ipc.Instrument, right, y float32) {
 	const high = 21
-	picture := w.signs[icon.RGBGrey]
+	now, next := LightStates(in)
+	look := icon.RGBGrey
 	switch {
+	case in.LightMode == LightsSimulated:
+		look = icon.RGBYellow
+	case in.LightMode == LightsOff:
+		look = icon.RGBMuted
 	case in.Lit:
-		picture = w.signs[icon.RGBColour]
-	case in.Simulated:
-		picture = w.signs[icon.RGBYellow]
+		look = icon.RGBColour
 	}
+	picture := w.signs[look]
 	wide := high * float32(picture.Width) / float32(picture.Height)
 	area := rl.NewRectangle(right-wide, y, wide, high)
 	strength := uint8(255)
-	if !in.Lit {
-		if w.hovered(area) {
-			w.setCursor(rl.MouseCursorPointingHand)
-		} else if !in.Simulated {
-			strength = 170
+	if look == icon.RGBGrey && !w.hovered(area) {
+		strength = 170
+	}
+	w.hint(area, "current: "+now+"\nnext: "+next)
+	if w.clicked(area) {
+		id, mode := in.ID, NextLightMode(in)
+		// Lights that are only shown are shown on the drawn keyboard, so
+		// that is brought into view with them.
+		if key := EntryKey(in); mode == LightsSimulated && !slices.Contains(w.shown.ShowInput, key) {
+			w.shown.ShowInput = append(slices.Clone(w.shown.ShowInput), key)
+			w.saveShown()
 		}
-		if w.clicked(area) {
-			name, kind, location, on := in.Name, in.Type, in.Location, !in.Simulated
-			// The lights are shown on the drawn keyboard, so that is
-			// brought into view with them.
-			if key := EntryKey(in); on && !slices.Contains(w.shown.ShowInput, key) {
-				w.shown.ShowInput = append(slices.Clone(w.shown.ShowInput), key)
-				w.saveShown()
-			}
-			w.ask(func(ctx context.Context) { w.hidi.Simulate(ctx, name, kind, location, on) })
-		}
+		w.ask(func(ctx context.Context) { w.hidi.SetLights(ctx, id, mode) })
 	}
 	rl.DrawTexturePro(picture, rl.NewRectangle(0, 0, float32(picture.Width), float32(picture.Height)), area, rl.NewVector2(0, 0), 0, rl.NewColor(255, 255, 255, strength))
 }

@@ -74,7 +74,8 @@ type Hub struct {
 	wake chan struct{}
 	// disabled says that the hub is turned off, and renew that the
 	// connection is to be made anew, to another server for one.
-	disabled, renew atomic.Bool
+	// connected says that it has a server.
+	disabled, renew, connected atomic.Bool
 
 	mu    sync.Mutex
 	lamps []*Lamp
@@ -103,6 +104,9 @@ type Lamp struct {
 	lit     bool
 	painted map[control.Code]RGB
 	rest    RGB
+	// absent says that the server has no lights for the keyboard, and
+	// preview that the lamp is one of [Hub.Preview], which never has.
+	absent, preview bool
 
 	// The fields below belong to the hub's goroutine.
 	bound    bool
@@ -184,6 +188,7 @@ func NewHub(opts Options) *Hub {
 func (h *Hub) SetEnabled(on bool) {
 	if h.disabled.Swap(!on) != !on {
 		h.poke()
+		h.opts.Changed() // what a lamp says of why it is dark is another
 	}
 }
 
@@ -212,6 +217,34 @@ func (h *Hub) poke() {
 	case h.wake <- struct{}{}:
 	default: // the hub is about to look anyway
 	}
+}
+
+// Preview returns a lamp for an instrument's device that never lights the
+// keyboard: it only says, by [Lamp.Preview], what the keyboard would show.
+// The caller closes it.
+func (h *Hub) Preview(info control.DeviceInfo) *Lamp {
+	return &Lamp{hub: h, info: info, preview: true}
+}
+
+// Why says why the keyboard of a lamp does not show what the lamp is
+// given: the hub is turned off, it has no server, or the server has no
+// lights for the keyboard. It is empty while the keyboard is lit or is
+// still being looked for, and for a lamp of [Hub.Preview].
+func (l *Lamp) Why() string {
+	l.mu.Lock()
+	lit, absent, preview := l.lit, l.absent, l.preview
+	l.mu.Unlock()
+	switch {
+	case lit, preview:
+		return ""
+	case l.hub.disabled.Load():
+		return "OpenRGB is off in the settings"
+	case !l.hub.connected.Load():
+		return "no OpenRGB server"
+	case absent:
+		return "unsupported device"
+	}
+	return ""
 }
 
 // Attach returns the lamp for an instrument's device. It lights up when
@@ -256,6 +289,8 @@ func (h *Hub) Run(ctx context.Context) {
 		h.log.Warn("the connection to OpenRGB is lost; the lights stay as they are", "error", err)
 		server.Close()
 		server = nil
+		h.connected.Store(false)
+		h.opts.Changed()
 		nextTry = time.Now().Add(h.opts.Retry)
 		open, _ := h.current()
 		for _, l := range open {
@@ -300,6 +335,7 @@ func (h *Hub) Run(ctx context.Context) {
 				}
 				server.Close()
 				server = nil
+				h.connected.Store(false)
 				h.log.Info("the connection to OpenRGB is closed")
 			}
 			nextTry, announced = time.Time{}, false
@@ -325,6 +361,7 @@ func (h *Hub) Run(ctx context.Context) {
 				continue
 			}
 			server, announced = s, false
+			h.connected.Store(true)
 			h.log.Info("connected to OpenRGB")
 		}
 		// Lamps without lights look for them: at once after connecting,
@@ -442,7 +479,7 @@ func (h *Hub) bind(server Server, lamps []*Lamp) error {
 				}
 			}
 			l.mu.Lock()
-			l.dirty = true
+			l.dirty, l.absent = true, false
 			l.mu.Unlock()
 			taken[c.Index] = true
 			h.log.Info("lighting the keys", "device", l.info.Name, "openrgb", c.Name, "lights", len(c.LEDs), "keys", keys)
@@ -450,6 +487,10 @@ func (h *Hub) bind(server Server, lamps []*Lamp) error {
 		}
 		if !l.bound && !l.missed {
 			l.missed = true
+			l.mu.Lock()
+			l.absent = true
+			l.mu.Unlock()
+			h.opts.Changed()
 			h.log.Info("OpenRGB has no lights for this device", "device", l.info.Name)
 		}
 	}

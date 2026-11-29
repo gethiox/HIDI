@@ -476,3 +476,53 @@ func TestHubBlinksTheLearningKey(t *testing.T) {
 		t.Errorf("the key was sent %d more times with learning off", now-sends)
 	}
 }
+
+// A lamp says why its keyboard is not lit: the hub is turned off, there is
+// no server, or the server has no lights for it. A lamp of Preview never
+// lights the keyboard and has nothing to say.
+func TestHubSaysWhy(t *testing.T) {
+	var mu sync.Mutex
+	up := false
+	opts := Options{Repeats: []time.Duration{}, Disabled: true, Interval: time.Millisecond, Retry: 5 * time.Millisecond}
+	opts.Connect = func() (Server, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		if !up {
+			return nil, errors.New("connection refused")
+		}
+		return &fakeServer{}, nil
+	}
+	opts.Matches = func(location string, info control.DeviceInfo) bool {
+		return location == "keyboard" && info.Name == "Kbd"
+	}
+	hub := NewHub(opts)
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { hub.Run(ctx); close(done) }()
+	t.Cleanup(func() { cancel(); <-done })
+
+	lamp := hub.Attach(control.DeviceInfo{Name: "Kbd"})
+	other := hub.Attach(control.DeviceInfo{Name: "No lights"})
+	shown := hub.Preview(control.DeviceInfo{Name: "Kbd"})
+	if got := lamp.Why(); got != "OpenRGB is off in the settings" {
+		t.Errorf("turned off: %q", got)
+	}
+	hub.SetEnabled(true)
+	eventually(t, "no server to be said", func() bool { return lamp.Why() == "no OpenRGB server" })
+	mu.Lock()
+	up = true
+	mu.Unlock()
+	eventually(t, "the keyboard to be lit", func() bool { _, _, lit := lamp.Painted(); return lit && lamp.Why() == "" })
+	eventually(t, "the other keyboard to be unsupported", func() bool { return other.Why() == "unsupported device" })
+	if got := shown.Why(); got != "" {
+		t.Errorf("a lamp that only shows: %q", got)
+	}
+	time.Sleep(20 * time.Millisecond)
+	if _, _, lit := shown.Painted(); lit {
+		t.Error("a lamp that only shows lit the keyboard")
+	}
+	shown.Show(Scene{Active: false, Pressed: []control.Code{control.Key(30)}})
+	if keys, _ := shown.Preview(); keys[control.Key(30)] != DefaultColours().Pressed {
+		t.Errorf("a lamp that only shows: %v", keys)
+	}
+}
