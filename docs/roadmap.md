@@ -42,7 +42,7 @@ requests.
 | Window | Draws at the monitor's refresh rate, only when something it shows has changed, with optional lower limits. It never keeps the system or the display awake. |
 | Fonts | DejaVu Sans, and DejaVu Sans Mono for the log and for every text that changes while it is watched, padded to a fixed width so that nothing around it moves. |
 | Releases | Immutable releases, reproducible builds, build provenance attestations. The programs are not signed. A tag with a suffix, such as `v2.0.0-beta.1`, is published as a pre-release. |
-| Linux programs | With the window for 64-bit desktops, carrying `libraylib.so.6.2.0` beside `hidi`; `-headless` without it for machines without a desktop, which need no library of the system; 32-bit ARM without a window. |
+| Linux programs | With the window for 64-bit desktops, carrying `libraylib.so.6.2.0` beside `hidi`; `-headless` without it for machines without a desktop, which need no library of the system. No 32-bit programs. |
 | Logging | Structured, coloured log lines: time, level, component, message, and `key='value'` fields. HIDI logs little, since the interfaces show its state. |
 | OpenRGB | Supported through a server the user runs. HIDI does not bundle one. |
 
@@ -126,7 +126,7 @@ requests.
 
 - `scripts/release.sh` builds every archive reproducibly; the workflow
   builds twice, compares, attests and makes a draft release. Archives for
-  Linux (amd64 and arm64 with and without the window, armv6, armv7) and
+  Linux (amd64 and arm64, with and without the window) and
   Windows (amd64, arm64). A udev rule, so HIDI needs no root, and a desktop
   entry.
 
@@ -150,10 +150,11 @@ Windows:
 
 Everywhere:
 
-- The window needs 64-bit Linux or Windows with OpenGL 3.3. 32-bit ARM has
-  no window: the ffi library HIDI calls raylib through has no 32-bit ARM
-  support, raylib-go ships no library for it, and most GPUs of 32-bit
-  Raspberry Pi OS lack OpenGL 3.3.
+- 64-bit only. The window needs 64-bit Linux or Windows with OpenGL 3.3;
+  on 32-bit ARM it could not be had (the ffi library HIDI calls raylib
+  through has no 32-bit ARM support, raylib-go ships no library for it,
+  and most GPUs of the 32-bit Raspberry Pi OS lack OpenGL 3.3), so the
+  release has no 32-bit programs at all.
 - Changed in the file only: program changes, the options of a note,
   renaming a layout or a profile, a profile from nothing, and combinations
   of game controller buttons. A combination cannot be left to the system.
@@ -194,6 +195,24 @@ Windows' copy wherever there is one already, so there is no hurry.
 - The Steam Controller of 2015 and the Steam Deck on Windows.
 - Bluetooth and network MIDI, analog keyboards through their vendors'
   SDKs, MIDI 2.0 messages, macOS, an arpeggiator and a sequencer.
+
+### Another toolkit for the window
+
+raylib draws the window well enough for 2.0, at the cost of placing every
+rectangle by hand, a text field of HIDI's own, and on Windows a window
+that stands still while moved. Two candidates if that starts to hurt:
+
+- [gogpu/ui](https://github.com/gogpu/ui): pure Go, no cgo, drawn
+  through WebGPU, with layout and widgets of its own. The likelier way: the
+  window stays Go and keeps running the engine for the profile page. Very
+  young (0.1.x at the end of 2026); worth a trial of one card first, for
+  the size of the program, what it needs of the system, and how it runs
+  on Windows.
+- [GPUI](https://github.com/zed-industries/zed/tree/main/crates/gpui),
+  Zed's Rust toolkit: proper text, layout and widgets
+  ([gpui-component](https://github.com/longbridge/gpui-component)). It has
+  no Go bindings and no C interface, and its API does not lend itself to
+  one, so it only makes sense if HIDI moves away from Go altogether.
 
 ## Not yet checked on real hardware
 

@@ -131,9 +131,9 @@ window. On Wayland the window runs through XWayland.
 
 For a machine without a desktop, a server or Raspberry Pi OS Lite, take
 `linux-amd64-headless` or `linux-arm64-headless`: HIDI without the window,
-which needs no library at all and runs in a terminal or as a service. So
-does HIDI for 32-bit ARM (`linux-armv6`, `linux-armv7`, the 32-bit
-Raspberry Pi OS), which has no window either.
+which needs no library at all and runs in a terminal or as a service.
+There are no programs for 32-bit systems, such as the 32-bit Raspberry Pi
+OS; take the 64-bit one.
 
 ### Windows
 

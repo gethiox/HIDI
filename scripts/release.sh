@@ -121,26 +121,24 @@ fi
 raylib_dir=$(go list -m -f '{{.Dir}}' github.com/gen2brain/raylib-go/raylib)
 ffi_dir=$(go list -m -f '{{.Dir}}' github.com/jupiterrider/ffi)
 
-# system/architecture[/ARM version], the name it has in a file name, and
-# build tags. The 64-bit Linux programs load libX11 and libffi for their
-# window when they start, and do not start without them; those built with
-# the tag headless have no window and need no library of the system, for
-# machines without a desktop. The 32-bit ARM programs have no window
-# anyway.
+# system/architecture, the name it has in a file name, and build tags.
+# The Linux programs load libX11 and libffi for their window when they
+# start, and do not start without them; those built with the tag headless
+# have no window and need no library of the system, for machines without a
+# desktop. There are no 32-bit programs: the window cannot be had there,
+# and the Windows MIDI API has no 32-bit build.
 targets="
 linux/amd64      linux-amd64             extlib
 linux/amd64      linux-amd64-headless    headless
 linux/arm64      linux-arm64             extlib
 linux/arm64      linux-arm64-headless    headless
-linux/arm/7      linux-armv7
-linux/arm/6      linux-armv6
 windows/amd64    windows-amd64           extlib,ffi_no_embed
 windows/arm64    windows-arm64           extlib,ffi_no_embed
 "
 
 echo "$targets" | while read -r target name buildtags; do
     [ -n "$target" ] || continue
-    IFS=/ read -r goos goarch goarm <<<"$target"
+    IFS=/ read -r goos goarch <<<"$target"
     dir="hidi-$version-$name"
     mkdir "$work/$dir"
     exe=hidi
@@ -156,7 +154,7 @@ echo "$targets" | while read -r target name buildtags; do
     # when it is started through a link.
     [ "$goos" = linux ] && [ "$buildtags" = extlib ] && kind='-r $ORIGIN'
     [ -n "$buildtags" ] && tags="-tags=$buildtags"
-    GOOS=$goos GOARCH=$goarch GOARM=$goarm go build -trimpath -buildvcs=true $tags \
+    GOOS=$goos GOARCH=$goarch go build -trimpath -buildvcs=true $tags \
         -ldflags "-s -w -buildid= $kind -X github.com/gethiox/HIDI/internal/buildinfo.Version=$version" \
         -o "$work/$dir/$exe" ./cmd/hidi
 
