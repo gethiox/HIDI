@@ -173,3 +173,21 @@ func TestKeyboard(t *testing.T) {
 		t.Error("the rows of the main block do not end together")
 	}
 }
+
+// With more room than its keys want, the keyboard keeps its width; with
+// less, it is squeezed into the room there is.
+func TestPianoIsNotStretched(t *testing.T) {
+	end := func(keys []Key) float32 {
+		last := float32(0)
+		for _, k := range keys {
+			last = max(last, k.X+k.W)
+		}
+		return last
+	}
+	if got := end(Piano(0, 127, 0, 0, 2000, 44)); got != 75*MaxWhiteKey {
+		t.Errorf("with room to spare the keyboard ends at %v, want %v", got, 75*MaxWhiteKey)
+	}
+	if got := end(Piano(0, 127, 0, 0, 300, 44)); got != 300 {
+		t.Errorf("squeezed, the keyboard ends at %v, want 300", got)
+	}
+}
