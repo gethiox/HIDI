@@ -1315,8 +1315,10 @@ func (w *window) drawUpdate(bar rl.Rectangle) float32 {
 	if news {
 		ink = col(colUnsaved)
 	}
+	// The pointer stays as it is on the whole bar; the note says what
+	// a click does.
+	w.hint(area, "Open GitHub releases")
 	if w.hovered(area) {
-		w.setCursor(rl.MouseCursorPointingHand)
 		if !news {
 			ink = col(colFaint)
 		}
@@ -1338,10 +1340,7 @@ func (w *window) drawLog(area rl.Rectangle) {
 	open := w.logHeight > 0
 
 	// Pulling the bar up and down changes the height of the log; a click
-	// on it opens and closes the log.
-	if w.hovered(bar) || w.dragging {
-		w.setCursor(rl.MouseCursorResizeNS)
-	}
+	// on it opens and closes the log. The pointer stays as it is.
 	// What is known of newer releases has the right end of the bar; a
 	// click there is not a pull at the bar.
 	label, _, _ := w.newest.words()
@@ -1443,9 +1442,6 @@ func (w *window) drawFilter(bar rl.Rectangle) {
 	label := "show from"
 	w.text(w.sans, label, buttons[0].X-width(w.sans, label, sizeText)-10, bar.Y+9, sizeText, col(colFaint))
 	for i, b := range buttons {
-		if w.hovered(b) {
-			w.setCursor(rl.MouseCursorPointingHand)
-		}
 		if w.clicked(b) {
 			w.model.SetMinLevel(i)
 			w.logScroll = 0
