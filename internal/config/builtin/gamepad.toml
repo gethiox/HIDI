@@ -21,8 +21,8 @@ layout = "Default"
 # come back to the middle.
 deadzone = 0
 
-# A button or an axis that has no line in a layout, nor in [global], gets
-# its part by the number the window shows it by:
+# A button or an axis that has no line of its own in a layout, nor in
+# [global], gets its part by the number the window shows it by:
 #
 #   - button n plays the n-th note from the one named here;
 #   - the directions of a hat are buttons after the last button;
@@ -30,7 +30,9 @@ deadzone = 0
 #     over the controllers that mean something of their own (the choice of
 #     a bank, the pedals and so on).
 #
-# A control that is to stay silent says so: BTN_TL = "nothing".
+# A combination that ends in a button is no line of the button's: the
+# button alone keeps its part. A control that is to stay silent says so:
+# BTN_TL = "nothing".
 [generate]
 notes = "C1"
 controllers = 16

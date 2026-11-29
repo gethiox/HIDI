@@ -28,11 +28,13 @@ state, not something you set, and it stays on the machine:
 
 A directory named with `--config` that is not the usual one keeps its state
 in a directory `.state` inside itself. HIDI keeps no list of the devices it
-has met: the settings offer the devices seen since it started.
+has met beyond those turned off: the settings offer the devices seen since
+it started.
 
-`hidi config` prints these places. The `--config DIR` option of every command
-names another directory, and `--config ""` uses no directory at all: HIDI then
-runs with what it comes with.
+`hidi config` prints these places. The `--config DIR` option of the commands
+that read the directory (`hidi`, `hidi run`, `gui`, `devices`, `profiles`
+and `config`) names another directory, and `--config ""` uses no directory
+at all: HIDI then runs with what it comes with.
 
 On its first start HIDI creates the directory and fills it: the
 settings with their defaults, and the profiles HIDI comes with in
@@ -96,6 +98,7 @@ velocity_step = 16
 [devices]
 mode = "blacklist"
 list = []
+by_model = []
 
 [output]
 connect = []
@@ -104,7 +107,7 @@ reset_controllers = false
 
 [lights]
 openrgb = false
-address = "127.0.0.1:6742"
+address = ""
 
 [lights.colours]
 white = "#005500"
@@ -138,12 +141,12 @@ control_names = false
 | `input.grab_gamepads` | Also keep game controllers from other programs. | `--grab-gamepads` |
 | `input.start_on` | Whether HIDI is on when it starts. | `--on`, `--off` |
 | `input.toggle_tap` | Pass a toggle of one key through to the system when it is held: a tap toggles and is hidden, held longer the key does what it normally does. Off, the key toggles as it is pressed and is HIDI's alone. See below. | `--toggle-tap` |
-| `input.learn_threshold` | How far an axis has to move to get through in learning mode, in hundredths of the longest way it can go from where it stood, 1 to 75. See the `learn` command. | |
+| `input.learn_threshold` | How far an axis has to move to get through in learning mode, in hundredths of the longest way it can go from where it stood, 1 to 75; 50 as HIDI comes. See the `learn` command. | |
 | `devices.mode` | How `devices.list` is read: with `"blacklist"` every keyboard and game controller plays except the listed ones, with `"whitelist"` only the listed ones do. | |
 | `devices.list` | Names of devices, as HIDI shows them. Two devices of one name are treated alike. | |
 | `devices.by_model` | The kinds of device, `"keyboard"` and `"gamepad"`, that HIDI remembers by their model rather than by the port they are plugged into: whether one is turned off by itself, and what is done with its lights. Such a device keeps that in any port, and every device of one model shares it: two keyboards of one model are turned off and on together. Empty as HIDI comes. | |
-| `input.hysteresis` | The hysteresis of an axis that acts as a button, in hundredths of its travel, 0 to 100. An axis that plays a note or runs a command has to pass its trigger point by half of this to count as pressed, and to come back behind the point by half of this to count as let go, so that an axis resting near the point does not trigger over and over. Neither goes past the ends of the travel: with the point at 50 % and a hysteresis of 100, the axis is pressed at its far end and let go at rest. 0 turns it off. | |
-| `input.velocity_step` | How far `velocity_up` and `velocity_down` move the velocity, 1 to 127. The velocity goes along the values this far apart from the velocity the profile starts with, and stops at 127 and 1; the step back from either end goes to the value before, so the velocity of the profile is always reached again. With 16, as HIDI comes, and a profile at 64: 80, 96, 112, 127 up, and 48, 32, 16, 1 down. | |
+| `input.hysteresis` | The hysteresis of an axis that acts as a button, in hundredths of its travel, 0 to 100; 2 as HIDI comes. An axis that plays a note or runs a command has to pass its trigger point by half of this to count as pressed, and to come back behind the point by half of this to count as let go, so that an axis resting near the point does not trigger over and over. Neither goes past the ends of the travel: with the point at 50 % and a hysteresis of 100, the axis is pressed at its far end and let go at rest. 0 turns it off. | |
+| `input.velocity_step` | How far `velocity_up` and `velocity_down` move the velocity, 1 to 127 ("Velocity increment value" in the window). The velocity goes along the values this far apart from the velocity the profile starts with, and stops at 127 and 1; the step back from either end goes to the value before, so the velocity of the profile is always reached again. With 16, as HIDI comes, and a profile at 64: 80, 96, 112, 127 up, and 48, 32, 16, 1 down. | |
 | `output.connect` | Existing MIDI ports every instrument also sends to. | `--connect` |
 | `output.reset_pitch_bend` | Turning HIDI off puts the pitch bend back to no bend. `true` as HIDI comes. | |
 | `output.reset_controllers` | Turning HIDI off puts every controller back to its rest. `false` as HIDI comes: a controller stays as it was last sent, and is not sent again on turning on while its axis is where it was. | |
@@ -153,9 +156,9 @@ control_names = false
 | `window.show_at_start` | Open the window when HIDI starts; without it HIDI starts as an icon in the tray. | |
 | `window.check_updates` | Let the window ask GitHub, once when it opens and once a day after, whether a newer HIDI has been released. The answer is shown in the lower right corner; a click opens the release. Nothing is installed, and the request says nothing but the version of HIDI that asks. Off unless turned on. | |
 | `window.control_names` | The window numbers the buttons and axes of game controllers from 0, in an order that is the same whenever a controller of that kind is plugged in. With this the names profiles use, such as `BTN_SOUTH`, stand beside the numbers. | |
-| `window.fps` | The most the window is drawn per second; 0 sets no limit, and the window keeps to the monitor's refresh rate. | `--fps` |
-| `window.background_fps` | The same limit for while another window has the focus: 60 as HIDI comes; the window offers 10, 15, 30 and 60, and 0 in the file sets none of its own. | `--background-fps` |
-| `window.scale` | The size of everything the window draws, in hundredths of its ordinary size, 50 to 300. | |
+| `window.fps` | The most the window is drawn per second; 0 sets no limit, and the window keeps to the monitor's refresh rate. The window offers none, 30, 60, 120, 144 and 240, and takes any number from 0 to 1000 typed beside "custom". | `hidi gui --fps` |
+| `window.background_fps` | The same limit for while another window has the focus: 60 as HIDI comes; 0 sets none of its own. The window offers 10, 15, 30 and 60, and takes any number from 0 to 1000 typed beside "custom". | `hidi gui --background-fps` |
+| `window.scale` | The size of everything the window draws, in hundredths of its ordinary size, 50 to 300; the window offers 85 to 200. | |
 
 What a fresh HIDI does, then: Caps Lock, which the keyboard profile binds
 to `hidi_global_toggle`, turns it off and on with a tap and does nothing else any
@@ -219,7 +222,10 @@ Another key is another line in a profile of your own, and several keys
 pressed together are written as a combination:
 `"KEY_LEFTCTRL+KEY_LEFTSHIFT+KEY_LEFTALT" = "hidi_global_toggle"`. A profile
 has one such line, in `[global]`, since the toggle has to work in every
-layout and while HIDI is off. `toggle = ["KEY_SCROLLLOCK"]` in the settings
+layout and while HIDI is off. The window writes it there when you give a
+key or a button that command, also in a profile that has no `[global]` yet,
+such as the one for game controllers HIDI comes with.
+`toggle = ["KEY_SCROLLLOCK"]` in the settings
 names one toggle for every device instead, and the profiles' are then not
 looked at. A combination is never kept from the system.
 
@@ -520,7 +526,7 @@ underscores must be put in quotes.
 | Form | Meaning |
 |---|---|
 | `KEY_A` | The control itself. |
-| `"KEY_LEFTSHIFT+KEY_A"` | A combination: `KEY_A` while `KEY_LEFTSHIFT` is held. Any number of keys can be required. When several bindings fit, the one requiring the most held keys is used. |
+| `"KEY_LEFTSHIFT+KEY_A"` | A combination: `KEY_A` while `KEY_LEFTSHIFT` is held. Any number of keys can be required, and the buttons of a game controller combine the same way, `"BTN_TL+BTN_SOUTH"`. When several bindings fit, the one requiring the most held keys is used. A combination cannot be `"passthrough"`. |
 | `"ABS_Y+"`, `"ABS_Y-"` | The upper or lower half of an axis, starting from its middle. This lets the two directions of a stick or a hat do different things. |
 | `"Touchpad:ABS_X"` | A control on a named part of a device that has several, such as the touchpad of a game controller. |
 

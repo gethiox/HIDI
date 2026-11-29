@@ -71,8 +71,9 @@ requests.
   layouts, and one for game controllers that names the stick for the pitch
   bend and gives everything else a part by its number (`[generate]`).
 - Notes, controllers, the pitch bend, program changes, commands, keys left
-  to the system, and silence; key combinations; layouts with commands of
-  their own; axes bound whole or by halves, centred or not, reversed, with
+  to the system, and silence; combinations of keys and of buttons; several
+  controls on one note, each press ending and starting it again; layouts
+  with commands of their own; axes bound whole or by halves, centred or not, reversed, with
   dead zones and trigger points; velocity from how fast a control is
   pressed; chord memory; what happens to a controller on a change of
   channel or layout.
@@ -102,19 +103,24 @@ requests.
   and on request the device's input (a drawn keyboard, or every button and
   axis) and what goes out (notes, controllers, the pitch bend).
 - The settings as a sheet, in use as they are changed and written when
-  saved.
+  saved: among them frame limits of one's own, from 0 to 1000, and the
+  step of the velocity. Profiles of the user that stand in for a factory
+  profile are listed first.
 - The profile page: a keyboard drawn and coloured by what its keys do,
   other keys and key combinations in rows of their own, with a builder for
   combinations; a game controller's buttons, their combinations, axes and
   hats; drag to swap,
   Ctrl to copy, undo and redo; generated parts drawn hollow, "Back to the
-  rule" and "Reset"; detecting which axes rest in the middle; "Customise
+  rule" and "Reset"; detecting which axes rest in the middle, within a
+  distance that can be set, and reversing levers that rest at their upper
+  end; the toggles on any profile, also one without `[global]`; "Customise
   for specific device". The page runs the profile through the engine, fed
   by the device, so what lights up is what plays.
 - The log in a bar at the bottom, with a level filter. A check for newer
   releases, when turned on. A warning on Windows while two or more
   keyboards are held as one.
-- The icon in the tray, on Linux (StatusNotifierItem) and Windows.
+- The icon in the tray, on Linux (StatusNotifierItem), also on a panel
+  that starts after HIDI, and on Windows.
 
 ### The terminal
 
@@ -169,8 +175,10 @@ Everywhere:
 
 - The maintainer's tests on Windows and Linux of the last changes: the
   per-device switch and its key, remembering by model, OpenRGB per
-  keyboard, combinations on the profile page, the libraries beside the
-  program on Linux, and the archives the workflow builds.
+  keyboard, combinations of keys and of game controller buttons on the
+  profile page, detecting the rest of axes with reversing, frame limits of
+  one's own, the icon on a Linux panel that starts late, the libraries
+  beside the program on Linux, and the archives the workflow builds.
 - The tag, which is also the first run of the release workflow; the text
   of the release, edited from the draft.
 - The pull request from `v2/pre-release` into `dev`, then `dev` into

@@ -1,9 +1,7 @@
 # HIDI 2.0 architecture
 
-This document describes the structure HIDI 2.0 is being built towards. It is
-the reference for where new code belongs. Sections marked *planned* describe
-packages that do not exist yet; update this file in the same pull request that
-changes the design.
+This document describes how HIDI 2.0 is built. It is the reference for where
+new code belongs; update it in the same change that changes the design.
 
 ## Goals
 
@@ -74,8 +72,10 @@ All packages live under `internal/`; HIDI does not offer a Go API.
 - Platform-specific code is confined to subpackages of `input`, `output` and
   `ui`. `backend` chooses among them with build constraints and is the only
   other package that may use `//go:build` or import a platform package. The
-  one exception is `logging`, which has to switch on colour support in the
-  Windows console.
+  exceptions are `logging`, which has to switch on colour support in the
+  Windows console, `ipc`, which locks the file beside its socket the way
+  each system does, and `cmd/hidi`, which joins or opens a console on
+  Windows.
 - `instrument` is the only package that wires devices to engines and
   outputs. It sees them through the interfaces of `input` and `output`.
 
@@ -98,8 +98,9 @@ names in the input backend.
 A binding is resolved when a control is pressed, and the release always undoes
 exactly what the press did. Changing octave, channel, mapping or layer while
 controls are held therefore never leaves a note hanging. The same rule applies
-to continuous controllers: the engine remembers what it last sent and resets it
-when the instrument is disabled or its device disconnects.
+to continuous controllers: the engine remembers what it last sent and returns
+it to rest when its device disconnects or its profile changes, and, as far as
+the settings say so, when HIDI or the device is turned off.
 
 ### MIDI messages
 
@@ -239,9 +240,10 @@ controller, so that one profile fits both systems: by the kernel's generic
 rules for most, and by a table for Xbox and PlayStation controllers, which
 have drivers of their own on Linux.
 
-A global key combination, handled inside HIDI's own input path, toggles this
-state so that a user with a single keyboard can always get it back. HIDI
-refuses to grab keyboards when no combination is set.
+The toggle, a key or several pressed together, named by the profile or by
+the settings, is watched inside HIDI's own input path, so that a user with a
+single keyboard can always get it back. A keyboard that has no toggle is not
+grabbed.
 
 A grab takes effect only once no key of the device is down. A program that
 saw a key go down and then loses the device never sees it come up and treats
@@ -271,9 +273,10 @@ settings say how HIDI behaves.
 
 What HIDI notes for itself is kept apart from both, in a state directory
 (`%LocalAppData%\HIDI`, `$XDG_STATE_HOME/HIDI`): the record of the files
-it wrote, by which it knows a directory for its own, and how the window
-was left. On Windows the settings follow the user between machines and
-this does not. Nothing is kept about the devices HIDI has met.
+it wrote, by which it knows a directory for its own, which devices are
+turned off and what is done with their lights, and how the window was
+left. On Windows the settings follow the user between machines and this
+does not. Nothing else is kept about the devices HIDI has met.
 
 HIDI carries its default settings and profiles inside the binary. The
 profiles are written into `profiles/factory` and kept there exactly as the
@@ -347,7 +350,8 @@ The window is a process of its own for two reasons: whatever a graphics
 driver does stays away from the instruments, and a closed window gives all
 its memory back. Started while HIDI runs, `hidi` finds the socket answered
 and opens the window of the HIDI that runs. Where the desktop shows no
-icons, the window is opened in place of the icon and closing it ends HIDI.
+icons, the window is opened in place of the icon, and closing it ends HIDI
+unless the icon has appeared meanwhile.
 On Windows a release is built as a program without a console
 (`-H windowsgui`), so that a double click opens no console window. Such a
 program starts with nowhere to write; `findConsole` joins the console of
@@ -365,23 +369,26 @@ protocol is one JSON object per line and is described in the `ipc` package. A
 client asks for the state once, switches HIDI on or off, or watches: it then
 receives a snapshot after every change, at most twenty a second unless it
 asks for another pace, and the log lines as they are written. The window
-asks for one every four milliseconds, so that an axis moves as smoothly as
-the monitor can show.
+asks for one as often as its monitor shows a picture, or its frame limit
+allows, and no more than every two milliseconds, so that an axis moves as
+smoothly as the monitor can show.
 
 The icon is the same code in two places. In the application it follows the
 HIDI of its own process, offers the window and ends HIDI. `hidi tray` is a
 client like the others: an icon for a HIDI that runs headless, which can
 say "not running" and whose removal leaves HIDI running. On Linux it speaks the StatusNotifierItem protocol and
 offers its menu as a `com.canonical.dbusmenu` object, both over D-Bus, with
-the pure Go library `godbus`. On Windows it uses `Shell_NotifyIcon`. The
+the pure Go library `godbus`. It registers again with every notification
+area that appears and asks whether anything shows the icons, so that a
+panel that starts after HIDI, or starts again, shows the icon too. On Windows it uses `Shell_NotifyIcon`. The
 icon is drawn by the program in every size asked for, so there are no image
 files to install.
 
 `hidi gui` is the window, also a client. It is drawn with raylib through
 the binding `raylib-go`, which loads raylib as a shared library it carries
-with it, without cgo. That works on 64-bit Linux and Windows; elsewhere, and
-in a build with cgo turned on, which would compile raylib from C instead,
-`hidi gui` says that there is no window. The rest of HIDI is the same in
+with it, without cgo. That works on 64-bit Linux and Windows; elsewhere, in
+a build with cgo turned on, which would compile raylib from C instead, and
+in a build with the tag `headless`, `hidi gui` says that there is no window. The rest of HIDI is the same in
 every build.
 
 The window follows the decisions on the roadmap:
@@ -451,7 +458,10 @@ they come at even distances (`FrameRate`).
 A profile is changed from the window in its text. `config.Set` and
 `config.Remove` find the line of one key in one section and change that
 line; everything else in the file stays byte for byte, the notes a person
-wrote there among it. They know the shapes a profile has, not all of TOML:
+wrote there among it. A table of the profile itself that the file does not
+have, such as `[global]` in the factory profile for game controllers,
+`config.Set` writes before the first table, so that a toggle can be given
+to any profile. They know the shapes a profile has, not all of TOML:
 text written in a way they do not follow is left alone and the window says
 so. The result is parsed as a profile before it is written, so the window
 cannot write a file HIDI would refuse. The running HIDI learns of the
@@ -479,7 +489,10 @@ buttons, switches, fields and steppers that take the pointer and the scale
 of the interface from one place, a layout helper that wraps rows, an
 overlay for a question that has to be answered before anything else is
 touched, and a hint that appears beside a widget the pointer rests on. The
-hint is there for any widget to use; no text has been given to one yet.
+sign of OpenRGB on a keyboard's card has one, what is done with the
+lights now and what a click makes of it, and so have the answer of the
+check for a newer HIDI in the status bar and the warning on Windows about
+keyboards held as one.
 
 The socket also makes HIDI a single instance. A second HIDI finds the first
 one answering and stops before it opens any device, or opens the first
