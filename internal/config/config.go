@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -339,7 +340,7 @@ func (r *reader) table(where string, values map[string]any, allowed ...string) *
 func (t *table) done(allowed ...string) {
 	var unknown []string
 	for key := range t.values {
-		if !contains(allowed, key) {
+		if !slices.Contains(allowed, key) {
 			unknown = append(unknown, key)
 		}
 	}
@@ -347,15 +348,6 @@ func (t *table) done(allowed ...string) {
 	for _, key := range unknown {
 		t.r.failf(t.where, "unknown setting %q; the settings here are %s", key, strings.Join(allowed, ", "))
 	}
-}
-
-func contains(list []string, s string) bool {
-	for _, v := range list {
-		if v == s {
-			return true
-		}
-	}
-	return false
 }
 
 func (t *table) has(key string) bool {

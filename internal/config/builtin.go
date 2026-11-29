@@ -11,15 +11,22 @@ import (
 //go:embed builtin/*.toml
 var builtinFiles embed.FS
 
+// builtinNames returns the paths of the built-in profiles inside
+// builtinFiles, in file name order.
+func builtinNames() ([]string, error) {
+	names, err := fs.Glob(builtinFiles, "builtin/*.toml")
+	sort.Strings(names)
+	return names, err
+}
+
 // Builtin returns the profiles that ship inside HIDI, in file name order.
 // They give every keyboard and game controller a working instrument without
 // any configuration, and serve as examples to copy from.
 func Builtin() ([]*Profile, error) {
-	names, err := fs.Glob(builtinFiles, "builtin/*.toml")
+	names, err := builtinNames()
 	if err != nil {
 		return nil, err
 	}
-	sort.Strings(names)
 
 	profiles := make([]*Profile, 0, len(names))
 	for _, name := range names {
@@ -40,7 +47,7 @@ func Builtin() ([]*Profile, error) {
 // BuiltinFiles returns the built-in profiles as the files they are, by
 // file name, for writing them out.
 func BuiltinFiles() (map[string][]byte, error) {
-	names, err := fs.Glob(builtinFiles, "builtin/*.toml")
+	names, err := builtinNames()
 	if err != nil {
 		return nil, err
 	}

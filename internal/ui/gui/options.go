@@ -42,8 +42,8 @@ type Options struct {
 	// window keeps to the monitor's refresh rate.
 	FPS int
 	// BackgroundFPS limits how often the window is drawn while another
-	// window has the focus. Zero means no limit of its own: the window
-	// then keeps to the monitor's refresh rate, as it does in front.
+	// window has the focus. Zero means no limit of its own: FPS still
+	// applies, as it does in front.
 	BackgroundFPS int
 	// Scale is the size of everything the window draws, in hundredths
 	// of its ordinary size; zero means the ordinary size.

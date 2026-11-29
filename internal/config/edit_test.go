@@ -256,3 +256,40 @@ func TestGet(t *testing.T) {
 		t.Errorf("a key that is not there: %v, %v", found, err)
 	}
 }
+
+// A profile without toggles has no [global]. A toggle set from the window
+// writes the section, and asking about it, or taking a key out of it, is
+// not an error.
+func TestSetWritesAMissingSection(t *testing.T) {
+	files, err := BuiltinFiles()
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(files["gamepad.toml"])
+	if _, found, err := Get([]byte(text), Global, "BTN_SOUTH"); found || err != nil {
+		t.Errorf("Get from a profile without [global]: %v, %v", found, err)
+	}
+	if out := mustEdit(t, text, func(b []byte) ([]byte, error) { return Remove(b, Global, "BTN_SOUTH") }); out != text {
+		t.Error("removing from a profile without [global] changed the text")
+	}
+	out := mustEdit(t, text, func(b []byte) ([]byte, error) { return Set(b, Global, "BTN_SOUTH", `"hidi_device_toggle"`) })
+	// Before the first table, with the line endings of the file.
+	if !strings.Contains(strings.ReplaceAll(out, "\r\n", "\n"), "[global]\nBTN_SOUTH = \"hidi_device_toggle\"\n\n[match]\n") ||
+		strings.Contains(text, "\r\n") && strings.Count(out, "\n") != strings.Count(out, "\r\n") {
+		t.Errorf("the new section:\n%s", out)
+	}
+	p, err := Parse([]byte(out))
+	if err != nil || len(p.DeviceToggle) != 1 || p.DeviceToggle[0].String() != "BTN_SOUTH" {
+		t.Errorf("the result: %v", err)
+	}
+	if removed, added := diff(text, out); len(removed) != 0 || len(added) != 3 {
+		t.Errorf("removed %q, added %q", removed, added)
+	}
+
+	// A note directly above the first table stays with it.
+	noted := "schema = 1\nname = \"P\"\n# Which devices.\n[match]\ntype = \"gamepad\"\n[[layout]]\nname = \"L\"\n"
+	out = mustEdit(t, noted, func(b []byte) ([]byte, error) { return Set(b, Global, "BTN_SOUTH", `"hidi_global_toggle"`) })
+	if !strings.Contains(out, "name = \"P\"\n[global]\nBTN_SOUTH = \"hidi_global_toggle\"\n\n# Which devices.\n[match]\n") {
+		t.Errorf("the new section beside a note:\n%s", out)
+	}
+}

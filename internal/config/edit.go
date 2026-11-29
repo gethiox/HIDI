@@ -50,15 +50,16 @@ var ErrNotEditable = errors.New("the file has to be changed by hand")
 
 // Set gives a key in a section a value, written as TOML, such as `"C3"`
 // or `{ cc = 1, deadzone = 0.1 }`. A key that is there keeps its place
-// and the note behind it; a new one goes to the end of the section. The
-// result is checked: text that is no longer a valid profile is not
-// returned.
+// and the note behind it; a new one goes to the end of the section. A
+// table of the profile itself that the file does not have yet, such as
+// [global], is written before its first table. The result is checked:
+// text that is no longer a valid profile is not returned.
 func Set(text []byte, section Section, key, value string) ([]byte, error) {
 	return edit(text, section, key, &value)
 }
 
 // Remove takes a key out of a section, with its line. A key that is not
-// there is not an error.
+// there, in a section that is there or not, is not an error.
 func Remove(text []byte, section Section, key string) ([]byte, error) {
 	return edit(text, section, key, nil)
 }
@@ -69,6 +70,9 @@ func Get(text []byte, section Section, key string) (value string, found bool, er
 	lines := strings.SplitAfter(string(text), "\n")
 	start, end, err := findSection(lines, section)
 	if err != nil {
+		if missing(text, section) {
+			return "", false, nil
+		}
 		return "", false, err
 	}
 	for i := start; i < end; i++ {
@@ -89,6 +93,18 @@ func edit(text []byte, section Section, key string, value *string) ([]byte, erro
 	}
 	lines := strings.SplitAfter(string(text), "\n")
 	start, end, err := findSection(lines, section)
+	if err != nil && missing(text, section) {
+		// A table the profile does not have at all holds no key to
+		// take out, and is written for a key to go into.
+		if value == nil {
+			return text, nil
+		}
+		if text, err = addSection(text, section.Table); err != nil {
+			return nil, err
+		}
+		lines = strings.SplitAfter(string(text), "\n")
+		start, end, err = findSection(lines, section)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -123,17 +139,9 @@ func edit(text []byte, section Section, key string, value *string) ([]byte, erro
 			}
 		}
 		ending := lineEnding(text) // as the lines of the file do
-		if at > 0 && !strings.HasSuffix(lines[at-1], "\n") {
-			lines[at-1] += ending // the file ended without a line break
-		}
-		line := writeKey(key) + " = " + *value + ending
-		lines = append(lines[:at], append([]string{line}, lines[at:]...)...)
+		lines = insert(lines, at, ending, writeKey(key)+" = "+*value+ending)
 	}
-	out := []byte(strings.Join(lines, ""))
-	if _, err := Parse(out); err != nil {
-		return nil, fmt.Errorf("the change would not leave a valid profile:\n%w", err)
-	}
-	return out, nil
+	return checked(lines)
 }
 
 // writeKey writes a key as TOML: bare where that is allowed, quoted
@@ -148,7 +156,14 @@ func writeKey(key string) string {
 	if bare {
 		return key
 	}
-	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(key) + `"`
+	return basicString(key)
+}
+
+// basicString writes text in double quotes, with what TOML reads as the
+// end of the string or as an escape escaped. Control characters are left
+// as they are, for the caller to keep out.
+func basicString(text string) string {
+	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(text) + `"`
 }
 
 // findSection returns the lines of a section: from the one after its
@@ -182,6 +197,22 @@ func findSection(lines []string, section Section) (start, end int, err error) {
 		return start, len(lines), nil
 	}
 	return 0, 0, fmt.Errorf("%s is not in the file as a section of its own: %w", section, ErrNotEditable)
+}
+
+// missing reports whether a table of the profile itself, such as
+// [global], is not in the text in any way, as a profile without toggles
+// has none. One that is there but not as a section of its own, written
+// on one line for instance, is not missing: it has to be changed by hand.
+func missing(text []byte, section Section) bool {
+	if section.Layout != "" || strings.Contains(section.Table, ".") {
+		return false
+	}
+	var doc map[string]any
+	if toml.Unmarshal(text, &doc) != nil {
+		return false
+	}
+	_, there := doc[section.Table]
+	return !there
 }
 
 // parseHeader reads a line like "[defaults]" or "[[layout]]".

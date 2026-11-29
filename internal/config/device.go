@@ -62,7 +62,7 @@ func quote(s string) string {
 		}
 		return r
 	}, s)
-	return `"` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(s) + `"`
+	return basicString(s)
 }
 
 // setTop writes a setting of the profile itself, one of those that stand
@@ -94,15 +94,12 @@ func setTop(text []byte, key, value string, after ...string) ([]byte, error) {
 		}
 	}
 	ending := lineEnding(text)
-	if at > 0 && !strings.HasSuffix(lines[at-1], "\n") {
-		lines[at-1] += ending
-	}
-	lines = append(lines[:at], append([]string{key + " = " + value + ending}, lines[at:]...)...)
-	return checked(lines)
+	return checked(insert(lines, at, ending, key+" = "+value+ending))
 }
 
 // addSection gives a profile an empty table, before the first table it
-// has: after the settings of the profile itself.
+// has: after the settings of the profile itself, and above the note that
+// stands directly above that table, which stays with it.
 func addSection(text []byte, name string) ([]byte, error) {
 	lines := strings.SplitAfter(string(text), "\n")
 	ending := lineEnding(text)
@@ -113,12 +110,10 @@ func addSection(text []byte, name string) ([]byte, error) {
 			break
 		}
 	}
-	if at > 0 && !strings.HasSuffix(lines[at-1], "\n") {
-		lines[at-1] += ending
+	for at > 0 && at < len(lines) && strings.HasPrefix(strings.TrimSpace(lines[at-1]), "#") {
+		at--
 	}
-	block := []string{"[" + name + "]" + ending, ending}
-	lines = append(lines[:at], append(block, lines[at:]...)...)
-	return checked(lines)
+	return checked(insert(lines, at, ending, "["+name+"]"+ending, ending))
 }
 
 // DeviceFile returns the name of the file a profile for one product is

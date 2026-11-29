@@ -73,6 +73,7 @@ func TestParse(t *testing.T) {
 	for _, tt := range []struct{ name, text, want string }{
 		{"no schema", "[input]\n", "schema"},
 		{"future schema", "schema = 9\n", "schema 9"},
+		{"negative schema", "schema = -1\n", "schema -1"},
 		{"unknown setting", "schema = 1\n[input]\ngrab = true\n", `unknown setting "input.grab"`},
 		{"unknown table", "schema = 1\n[colours]\nx = 1\n", "unknown setting"},
 		{"bad key", "schema = 1\n[input]\ntoggle = [\"KEY_NOPE\"]\n", `"KEY_NOPE" is not the name of a key`},

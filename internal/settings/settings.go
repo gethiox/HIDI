@@ -24,7 +24,8 @@ import (
 // could not quite, the middle being a step off for most sticks.
 const MaxLearnThreshold = 75
 
-// Schema is the version of the settings file this HIDI writes.
+// Schema is the version of the settings file this HIDI writes, and the
+// only one it reads.
 const Schema = 1
 
 // Settings are HIDI's own settings.
@@ -62,13 +63,7 @@ var ByModelKinds = []string{"keyboard", "gamepad"}
 
 // Allowed reports whether the device with this name may be an instrument.
 func (d Devices) Allowed(name string) bool {
-	listed := false
-	for _, entry := range d.List {
-		if entry == name {
-			listed = true
-		}
-	}
-	return listed == (d.Mode == Whitelist)
+	return slices.Contains(d.List, name) == (d.Mode == Whitelist)
 }
 
 // Lights says whether and how HIDI lights the keys of keyboards.
@@ -104,7 +99,8 @@ const (
 // Input says how HIDI treats input devices.
 type Input struct {
 	// Toggle is the keys that, pressed together on one device, turn HIDI
-	// off and on. Empty means there is no such combination.
+	// off and on, whatever the profiles say. Empty leaves it to them: each
+	// device has the toggle of its profile, its hidi_global_toggle.
 	Toggle []control.Code
 	// GrabKeyboards keeps keyboards from typing while HIDI is on.
 	GrabKeyboards bool
@@ -152,7 +148,8 @@ type Window struct {
 	// refresh rate, which is also the most it is ever drawn.
 	FPS int
 	// BackgroundFPS limits how often the window is drawn while it is not
-	// in front: 60 as HIDI comes; 0 keeps to the monitor's refresh rate.
+	// in front: 60 as HIDI comes; 0 sets no limit of its own, and FPS
+	// holds then as it does in front.
 	BackgroundFPS int
 	// Scale is the size of everything the window draws, in hundredths
 	// of its ordinary size.
@@ -245,10 +242,13 @@ func Parse(data []byte) (Settings, error) {
 		return s, err
 	}
 	var problems []string
-	if f.Schema == 0 {
+	switch {
+	case f.Schema == 0:
 		problems = append(problems, "the file does not say which schema it is written for; add \"schema = 1\"")
-	} else if f.Schema > Schema {
+	case f.Schema > Schema:
 		problems = append(problems, fmt.Sprintf("the file is written for schema %d, this HIDI knows up to %d", f.Schema, Schema))
+	case f.Schema != Schema:
+		problems = append(problems, fmt.Sprintf("the file is written for schema %d; this HIDI reads schema %d", f.Schema, Schema))
 	}
 	if f.Input.Toggle != nil {
 		s.Input.Toggle = nil
