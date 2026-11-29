@@ -215,3 +215,21 @@ func TestMonitorRedraw(t *testing.T) {
 		t.Errorf("a new log line did not redraw the screen once: %q", got)
 	}
 }
+
+// HIDI keeps the details of its log for the window; the monitor shows them
+// only with --verbose.
+func TestMonitorDetails(t *testing.T) {
+	var out bytes.Buffer
+	plain := &monitorView{out: &out}
+	plain.log(ipc.LogLine{Level: "DEBUG", Text: "a detail"})
+	plain.log(ipc.LogLine{Level: "INFO", Text: "news"})
+	if got := out.String(); got != "news\n" {
+		t.Errorf("without --verbose: %q", got)
+	}
+	out.Reset()
+	verbose := &monitorView{out: &out, details: true}
+	verbose.log(ipc.LogLine{Level: "DEBUG", Text: "a detail"})
+	if got := out.String(); got != "a detail\n" {
+		t.Errorf("with --verbose: %q", got)
+	}
+}

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"github.com/spf13/pflag"
 	"io"
+	"log/slog"
 	"os"
 	"slices"
 	"strings"
@@ -286,11 +287,12 @@ const monitorLogLines = 12
 func cmdMonitor(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	fs := pflag.NewFlagSet("monitor", pflag.ContinueOnError)
 	socket := socketFlag(fs)
+	verbose := fs.BoolP("verbose", "v", false, "also show the details HIDI logs, such as every ignored device")
 	if ok, code := parseFlags(fs, args, stderr); !ok {
 		return code
 	}
 	file, isFile := stdout.(*os.File)
-	view := &monitorView{out: stdout, redraw: isFile && logging.TerminalColour(file)}
+	view := &monitorView{out: stdout, redraw: isFile && logging.TerminalColour(file), details: *verbose}
 
 	err := ipc.NewClient(*socket).Watch(ctx, monitorLogLines, view.snapshot, view.log)
 	if view.redraw {
@@ -313,6 +315,9 @@ const (
 type monitorView struct {
 	out    io.Writer
 	redraw bool
+	// details shows the lines of the debug level, which HIDI keeps
+	// whatever it writes.
+	details bool
 
 	mu    sync.Mutex
 	state ipc.Snapshot
@@ -333,6 +338,9 @@ func (v *monitorView) snapshot(s ipc.Snapshot) {
 }
 
 func (v *monitorView) log(l ipc.LogLine) {
+	if l.Level == slog.LevelDebug.String() && !v.details {
+		return
+	}
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	if !v.redraw {

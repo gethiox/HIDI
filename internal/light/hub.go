@@ -491,7 +491,7 @@ func (h *Hub) bind(server Server, lamps []*Lamp) error {
 			l.absent = true
 			l.mu.Unlock()
 			h.opts.Changed()
-			h.log.Info("OpenRGB has no lights for this device", "device", l.info.Name)
+			h.log.Debug("OpenRGB has no lights for this device", "device", l.info.Name)
 		}
 	}
 	return nil

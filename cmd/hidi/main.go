@@ -254,11 +254,16 @@ func cmdRun(ctx context.Context, args []string, stderr io.Writer, app bool) int 
 		footer.Rows = func() int { return logging.TerminalRows(file) }
 		logOutput = footer
 	}
+	// What is written follows --verbose; what is kept for the window and
+	// the monitor is everything, details too, so that the window's log
+	// can show them when asked, whatever HIDI was started with. None of
+	// the details comes with every event, but for --log-midi, which is
+	// asked for.
 	logs := logging.New(logging.Options{
 		Output:    logOutput,
 		Colour:    colour,
 		Level:     level,
-		KeepLevel: level,
+		KeepLevel: slog.LevelDebug,
 		// Writing the log must never hold up an instrument.
 		Queue: 4096,
 	})

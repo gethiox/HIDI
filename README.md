@@ -546,7 +546,7 @@ From another terminal, or from a script:
 | Command | What it does |
 |---|---|
 | `hidi status` | Show the instruments and their state. |
-| `hidi monitor` | The same, kept up to date, with the end of the log. |
+| `hidi monitor` | The same, kept up to date, with the end of the log; `--verbose` shows its details too. |
 | `hidi off`, `hidi on`, `hidi toggle` | Turn HIDI off or on, like the toggle. |
 | `hidi gui` | Open the window. |
 | `hidi tray` | Show an icon for a HIDI that runs without one. |
