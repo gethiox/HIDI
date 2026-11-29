@@ -70,6 +70,17 @@ func TestCheck(t *testing.T) {
 	if _, err := Check(ctx, server.Client(), server.URL, "2.0.0"); err == nil {
 		t.Error("a release that is no version is accepted")
 	}
+	// A list, as a pre-release asks for: the newest by version, drafts
+	// and tags that are no version left out.
+	answer = `[{"tag_name":"v2.0.0-beta.2","html_url":"https://github.com/gethiox/HIDI/releases/tag/v2.0.0-beta.2"},` +
+		`{"tag_name":"v2.0.0-beta.3","draft":true},{"tag_name":"nightly"},{"tag_name":"v1.3.0"},{"tag_name":"v2.0.0-beta.1"}]`
+	if got, err := Check(ctx, server.Client(), server.URL, "2.0.0-beta.1"); err != nil || !got.Newer || got.Newest != "2.0.0-beta.2" ||
+		got.Page != "https://github.com/gethiox/HIDI/releases/tag/v2.0.0-beta.2" {
+		t.Errorf("a list of releases: %+v, %v", got, err)
+	}
+	if URLFor("2.0.0-beta.1") != Releases || URLFor("2.0.0") != Latest || URLFor("dev") != Latest {
+		t.Error("the place a version asks is wrong")
+	}
 	answer, status = `{"message":"rate limit"}`, 403
 	if _, err := Check(ctx, server.Client(), server.URL, "2.0.0"); err == nil {
 		t.Error("a refusal is taken for an answer")

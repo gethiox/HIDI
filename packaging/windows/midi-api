@@ -14,5 +14,5 @@
 # preview API is in use (README.md does), keep up with new previews, drop
 # the files once Windows has them, and do not ship to Windows before 11
 # 25H2.
-url =
-sha256 =
+url = https://github.com/microsoft/MIDI/releases/download/inbox-preview-11/Windows.Devices.Midi2.0.99.92-preview.11.nupkg
+sha256 = 13afc6e6da2adac309ab8c174352f46f1c0ebe2d79e65475bd6274defb73df74

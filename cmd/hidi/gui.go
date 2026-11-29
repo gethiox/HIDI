@@ -52,7 +52,7 @@ func cmdGui(ctx context.Context, args []string, stderr io.Writer) int {
 	version := buildinfo.Get().Version
 	opts.Version = version
 	opts.CheckUpdate = func(ctx context.Context) (update.Result, error) {
-		url := update.Latest
+		url := update.URLFor(version)
 		if other := os.Getenv("HIDI_UPDATE_URL"); other != "" {
 			url = other
 		}

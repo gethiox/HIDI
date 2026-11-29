@@ -666,9 +666,11 @@ rough edges, and please report what you find.
 - The Windows MIDI Services API, which Microsoft is to make part of
   Windows from 2027. Until then `Windows.Devices.Midi2.dll` has to lie in
   the same folder as `hidi.exe`, with the `.pri` file of the same name. The
-  zip archive of a release has both, Microsoft's preview of the API under
-  its own licence, so keep the files of the archive together. `hidi doctor`
-  says whether the API was found. If you build HIDI yourself, take the two
+  zip archive of a release has both, Microsoft's preview of the API
+  ("In-box Preview 11", 0.99.92-preview.11) under its own licence, so keep
+  the files of the archive together. Where Windows has the API itself, HIDI
+  uses Windows' copy and not the one beside it. `hidi doctor` says whether
+  the API was found, and where. If you build HIDI yourself, take the two
   files from the NuGet package `Windows.Devices.Midi2.<version>.nupkg` on
   the releases page of [microsoft/MIDI](https://github.com/microsoft/MIDI/releases);
   the package is a zip archive. Do not use the copy that Microsoft's Tools
