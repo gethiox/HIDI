@@ -1133,6 +1133,51 @@ func TestLearnAtRestAndThroughReset(t *testing.T) {
 	r.expect("off", r.e.SetLearning(false, 0, nil), "PitchBend ch=1 bend=+4915")
 }
 
+// A trigger that stands pulled when HIDI is turned off and on plays
+// nothing when learning begins after that and it trembles: its note was
+// ended, and sounding it again would be news a learning program takes.
+func TestLearnAfterReset(t *testing.T) {
+	r := newRig(t, baseProfile(Binding{Source: Source{Code: trigger}, Action: Note{Note: 60}}))
+	r.set(trigger, 1, "NoteOn ch=1 note=C3 velocity=100")
+	r.reset("NoteOff ch=1 note=C3 velocity=0")
+	r.expect("on", r.e.SetLearning(true, 0.5, nil), "")
+	r.set(trigger, 0.99, "")
+	r.set(trigger, 0.98, "")
+	r.expect("off", r.e.SetLearning(false, 0.5, nil), "NoteOn ch=1 note=C3 velocity=100")
+
+	// Once it has played again, it is held back as any other.
+	r.expect("on again", r.e.SetLearning(true, 0.5, nil), "")
+	r.set(trigger, 0.99, "")
+	r.set(trigger, 0.4, "NoteOff ch=1 note=C3 velocity=0")
+}
+
+// An axis that moved while the selected layout did not read it stands,
+// when learning begins, where it is then, and not where it last acted.
+func TestLearnWhereUnboundAxisStands(t *testing.T) {
+	r := newRig(t, Profile{
+		Layouts: []Layout{
+			{Name: "one", Bindings: []Binding{
+				key(keyUp, CommandLayoutNext),
+				{Source: Source{Code: trigger}, Action: ControlChange{Controller: 10}},
+			}},
+			{Name: "two", Bindings: []Binding{key(keyDown, CommandLayoutPrevious)}},
+		},
+		Defaults: Defaults{Velocity: 100},
+	})
+	r.set(trigger, 0.1, "ControlChange ch=1 controller=10 value=12")
+	r.press(keyUp, "")
+	r.release(keyUp, "")
+	r.set(trigger, 0.9, "")
+	r.expect("on", r.e.SetLearning(true, 0.5, nil), "")
+	r.press(keyDown, "")
+	r.release(keyDown, "")
+	// It acts on where it stood, once, and then stands still.
+	r.set(trigger, 0.91, "ControlChange ch=1 controller=10 value=115")
+	r.set(trigger, 0.89, "")
+	r.set(trigger, 0.92, "")
+	r.expect("off", r.e.SetLearning(false, 0.5, nil), "ControlChange ch=1 controller=10 value=117")
+}
+
 // A passed key sends nothing, and the engine tells which keys are passed
 // in the layout that is selected.
 func TestPassthrough(t *testing.T) {

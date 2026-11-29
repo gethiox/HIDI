@@ -18,20 +18,10 @@ type KeyRole struct {
 // ordered by code, and which of the profile's layouts that is. It is for
 // showing the instrument, on the keyboard's own lights for one.
 func (e *Engine) Keys() (keys []KeyRole, layout, layouts int) {
-	for key, bindings := range e.index[e.layout] {
-		if key.part != "" || key.code.Kind != control.KindKey {
-			continue
-		}
-		// The layout's own bindings come first in the index, so the first
-		// binding without modifiers is the one a lone press gets.
-		for _, b := range bindings {
-			if len(b.Source.Modifiers) == 0 && b.Source.Range == RangeWhole {
-				// A key that is to do nothing has no part to show.
-				if _, none := b.Action.(Nothing); !none {
-					keys = append(keys, KeyRole{Code: key.code, Action: b.Action})
-				}
-				break
-			}
+	for code, b := range e.alone {
+		// A key that is to do nothing has no part to show.
+		if _, none := b.Action.(Nothing); !none {
+			keys = append(keys, KeyRole{Code: code, Action: b.Action})
 		}
 	}
 	slices.SortFunc(keys, func(a, b KeyRole) int { return cmp.Compare(a.Code.Num, b.Code.Num) })
@@ -42,21 +32,33 @@ func (e *Engine) Keys() (keys []KeyRole, layout, layouts int) {
 // system (see [Passthrough]), ordered by code.
 func (e *Engine) Passed() []control.Code {
 	var out []control.Code
+	for code, b := range e.alone {
+		if _, passed := b.Action.(Passthrough); passed {
+			out = append(out, code)
+		}
+	}
+	slices.SortFunc(out, func(a, b control.Code) int { return cmp.Compare(a.Num, b.Num) })
+	return out
+}
+
+// alone yields every key of the main part that the selected layout binds,
+// with the binding a press of it alone gets, in no particular order. The
+// layout's own bindings come first in the index, so that is the first
+// binding without modifiers.
+func (e *Engine) alone(yield func(control.Code, *Binding) bool) {
 	for key, bindings := range e.index[e.layout] {
 		if key.part != "" || key.code.Kind != control.KindKey {
 			continue
 		}
 		for _, b := range bindings {
 			if len(b.Source.Modifiers) == 0 && b.Source.Range == RangeWhole {
-				if _, passed := b.Action.(Passthrough); passed {
-					out = append(out, key.code)
+				if !yield(key.code, b) {
+					return
 				}
 				break
 			}
 		}
 	}
-	slices.SortFunc(out, func(a, b control.Code) int { return cmp.Compare(a.Num, b.Num) })
-	return out
 }
 
 // Sent is something the selected layout sends by the position of a
@@ -73,9 +75,9 @@ type Sent struct {
 	PitchBend  bool
 	Controller uint8
 	Channel    uint8
-	// Value is what was last sent, in MIDI's own units (see
-	// [midi.To7] and [midi.To14]), if Known; nothing was sent yet
-	// otherwise.
+	// Value is what was last sent, if Known, over the full range a
+	// [midi.Message] carries: [midi.To7] or [midi.To14] reduce it to
+	// what went out. Nothing was sent yet otherwise.
 	Value uint32
 	Known bool
 }

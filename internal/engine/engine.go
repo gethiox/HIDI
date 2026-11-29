@@ -29,8 +29,9 @@ const DefaultHysteresis = 0.02
 // half the hysteresis to count as pressed, and to come back behind it by
 // as much to count as let go, so that an axis that rests near the point,
 // or trembles there, does not trigger over and over. Neither end leaves
-// the travel of the axis: a hysteresis of the whole travel means pressed
-// at the far end and let go at rest, wherever the point is.
+// the travel of the axis: with the usual point at half of the way, a
+// hysteresis of the whole travel means pressed at the far end and let go
+// at rest.
 func (e *Engine) thresholds(s *Source) (press, release float64) {
 	if s.Code.Kind == control.KindKey {
 		return pressThreshold, releaseThreshold
@@ -128,8 +129,8 @@ type sourceState struct {
 	// baseV is where the control stood when learning began, or when it
 	// first reported after that, as the device reported it; hasBase
 	// says that there is one. fresh says that the source has not acted
-	// since: it first reported during learning, or the instrument was
-	// silenced after.
+	// since it first reported during learning, or since the instrument
+	// was silenced.
 	baseV          float64
 	hasBase, fresh bool
 	// actedBy and actedOn are the binding the source last acted under
@@ -236,6 +237,9 @@ const MaxLearnThreshold = 0.75
 
 // SetLearning turns learning mode on or off and sets how far an axis has
 // to move in it, as a part of its way from 0 to 1: see [Engine.learnGate].
+// A threshold that is not above 0 and at most 1 means
+// [DefaultLearnThreshold], and one above [MaxLearnThreshold] is taken as
+// [MaxLearnThreshold].
 //
 // Learning mode is for teaching a program which controller or note to
 // listen to. Such a program takes the first one it hears, and an axis
@@ -264,7 +268,10 @@ func (e *Engine) SetLearning(on bool, threshold float64, out []midi.Message) []m
 	e.learning = on
 	if on {
 		for _, st := range e.stateOrder {
-			st.baseV, st.hasBase, st.held, st.fresh = st.lastV, true, false, false
+			// A source that has not acted since the instrument was
+			// silenced stays fresh: what it would do where it stands, it
+			// never did.
+			st.baseV, st.hasBase, st.held = st.lastV, true, false
 		}
 		return out
 	}
@@ -287,9 +294,9 @@ func (e *Engine) SetLearning(on bool, threshold float64, out []midi.Message) []m
 // where the control stands, once it has moved from where it stood by the
 // threshold, and where it stood until then; held says that it is held
 // back. skip says that the source is to do nothing at all: it has not
-// acted since learning began, as one that first reports during learning,
-// whose first word only says where it stands, or one of an instrument
-// that was silenced since. Acting on where it stood would play what it
+// acted since it first reported during learning, whose first word only
+// says where it stands, or since the instrument was silenced, before
+// learning began or after. Acting on where it stood would play what it
 // never played: a trigger that first says it is pulled would sound its
 // note at the next tremble.
 //
@@ -430,8 +437,13 @@ func (e *Engine) handleSource(key sourceKey, st *sourceState, v float64, out []m
 		b = e.resolve(key)
 	}
 	if b == nil {
-		if st != nil && st.driving {
-			out = e.abandon(st, out)
+		if st != nil {
+			// Where the control stands counts while nothing reads it too:
+			// learning takes it to stand there when it begins.
+			st.lastV = v
+			if st.driving {
+				out = e.abandon(st, out)
+			}
 		}
 		return out
 	}
@@ -455,7 +467,7 @@ func (e *Engine) handleSource(key sourceKey, st *sourceState, v float64, out []m
 		}
 		return out
 	}
-	st.actedBy, st.actedOn = b, e.channel
+	st.actedBy, st.actedOn, st.fresh = b, e.channel, false
 
 	// x is where the source is, and at where it acts: the same but while
 	// learning holds it back.
@@ -531,29 +543,23 @@ candidates:
 // shape reduces a raw control value (0 to 1) to what the action sees: -1 to
 // 1 for a centered whole-range source, 0 to 1 for every other source.
 func shape(s *Source, v float64) float64 {
-	switch s.Range {
-	case RangeWhole:
-		if !s.Centered {
-			if s.Invert {
-				v = 1 - v
-			}
-			return deadzone(v, s.Deadzone)
-		}
-		x := 2*v - 1
+	switch {
+	case s.Range != RangeWhole:
+		return deadzone(s.half(v), s.Deadzone)
+	case !s.Centered:
 		if s.Invert {
-			x = -x
+			v = 1 - v
 		}
-		if x < 0 {
-			return -deadzone(-x, s.Deadzone)
-		}
-		return deadzone(x, s.Deadzone)
-	case RangeLower:
-		v = 1 - v
+		return deadzone(v, s.Deadzone)
 	}
+	x := 2*v - 1
 	if s.Invert {
-		v = 1 - v
+		x = -x
 	}
-	return deadzone(2*v-1, s.Deadzone)
+	if x < 0 {
+		return -deadzone(-x, s.Deadzone)
+	}
+	return deadzone(x, s.Deadzone)
 }
 
 // deadzone maps x from the range zone-1 onto 0-1 and everything below the
@@ -651,17 +657,14 @@ func (e *Engine) noteOff(ref noteRef, out []midi.Message) []midi.Message {
 	if *count == 0 {
 		return out // already silenced by a panic
 	}
-	*count--
-	if *count == 0 {
-		e.soundingNotes--
-		if e.pitches[ref.note]--; e.pitches[ref.note] == 0 {
-			e.noteBits[ref.note/64] &^= 1 << (ref.note % 64)
-		}
+	if *count--; *count > 0 {
+		return out // another control still holds it
 	}
-	if *count == 0 {
-		out = append(out, midi.NoteOff(ref.channel, ref.note, 0))
+	e.soundingNotes--
+	if e.pitches[ref.note]--; e.pitches[ref.note] == 0 {
+		e.noteBits[ref.note/64] &^= 1 << (ref.note % 64)
 	}
-	return out
+	return append(out, midi.NoteOff(ref.channel, ref.note, 0))
 }
 
 // drive sends the position x of a source to the target of its
@@ -973,8 +976,9 @@ func (e *Engine) Silence(rest Rest, out []midi.Message) []midi.Message {
 			out = e.release(st, out)
 		}
 		st.driving, st.held = false, false
-		// Turned on again while learning, a source stands where it is
-		// now, and does nothing until it is moved.
+		// Turned on again while learning, or when learning begins later,
+		// a source stands where it is now, and does nothing until it is
+		// moved.
 		st.baseV, st.hasBase, st.fresh = st.lastV, e.learning, true
 	}
 	for _, t := range e.targetOrder {

@@ -87,18 +87,25 @@ func (s *Source) way(v float64) float64 {
 	if s.Range == RangeWhole {
 		return v // which end is which says nothing of a distance
 	}
+	return max(0, s.half(v))
+}
+
+// half returns how far a raw control value (0 to 1) is out from the
+// middle into the half a source of [RangeUpper] or [RangeLower] reads,
+// from -1 to 1: negative in the other half.
+func (s *Source) half(v float64) float64 {
 	if s.Range == RangeLower {
 		v = 1 - v
 	}
 	if s.Invert {
 		v = 1 - v
 	}
-	return max(0, 2*v-1)
+	return 2*v - 1
 }
 
 // Action is what a binding does. The implementations are [Note],
-// [ControlChange], [PitchBend], [ProgramChange], [Command] and
-// [Passthrough] and [Nothing].
+// [ControlChange], [PitchBend], [ProgramChange], [Command], [Passthrough]
+// and [Nothing].
 type Action interface {
 	// momentary reports whether the action reads its source as pressed or
 	// released, as opposed to following its position.
