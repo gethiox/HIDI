@@ -210,7 +210,7 @@ func (t *inputTracker) keysDown() []control.Code {
 }
 
 // axesNow returns the axes the device has reported, with where each
-// stands, ordered by part and code. An axis the device listed and has
+// stands, in the order of the list. An axis the device listed and has
 // said nothing of is left out: nobody knows where it stands.
 func (t *inputTracker) axesNow() []Axis {
 	var out []Axis

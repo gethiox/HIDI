@@ -48,18 +48,19 @@ type Options struct {
 	// leaves it to the profiles: each device then goes by the toggle of
 	// its own ([config.Profile.Toggle]), and one whose profile has none
 	// cannot turn HIDI off or on. The toggle of a device alone is always
-	// its profile's ([config.Profile.DeviceToggle]).
+	// its profile's ([config.Profile.DeviceToggle]), unless it is the same
+	// keys as the toggle of HIDI.
 	Toggle []control.Code
 	// ToggleTap passes a toggle of one key through to the system when it
 	// is held, the toggle of HIDI and that of a device alike. A toggle of
-	// one key is kept from the rest of the system,
-	// while HIDI is off too, on a device that is grabbed and can do that
-	// (see [input.Passer]). With ToggleTap it works by tapping: pressed
-	// and let go within [TapHold], it turns HIDI off or on; held for
-	// longer, it does not toggle and is passed on to the system, so that
-	// it still does what it normally does. Without, it turns HIDI off or
-	// on as it is pressed and is HIDI's alone: Caps Lock as the toggle
-	// then never changes the keyboard's state.
+	// one key is kept from the rest of the system, while HIDI is off too,
+	// on a device that is grabbed and can do that (see [input.Passer]).
+	// With ToggleTap it works by tapping: pressed and let go within
+	// [TapHold], it turns HIDI off or on; held for longer, it does not
+	// toggle and is passed on to the system, so that it still does what
+	// it normally does. Without, it turns HIDI off or on as it is pressed
+	// and is HIDI's alone: Caps Lock as the toggle then never changes the
+	// keyboard's state.
 	ToggleTap bool
 	// StartInactive makes the manager start turned off.
 	StartInactive bool
@@ -86,7 +87,8 @@ type Options struct {
 	LogMIDI bool
 	// Changed, if set, is called whenever what [Manager.Status] or
 	// [Manager.Active] report has changed. It is called from several
-	// goroutines and must return quickly.
+	// goroutines, at times with the manager's lock held: it must return
+	// quickly and must not call the manager.
 	Changed func()
 	// Prefs are what the user chose for single devices, by [DeviceKey],
 	// as SavePrefs last had them. SavePrefs, if set, is given all of
@@ -493,10 +495,9 @@ func (m *Manager) Devices() []Device {
 	defer m.mu.Unlock()
 	out := make([]Device, 0, len(m.running))
 	for r := range m.running {
-		if profile := config.Select(m.profiles, r.info); profile == nil || !usable(r.info, profile) {
-			continue
+		if m.selected(r.info) != nil {
+			out = append(out, Device{Info: r.info, Allowed: m.opts.Allow == nil || m.opts.Allow(r.info)})
 		}
-		out = append(out, Device{Info: r.info, Allowed: m.opts.Allow == nil || m.opts.Allow(r.info)})
 	}
 	return out
 }
@@ -504,8 +505,8 @@ func (m *Manager) Devices() []Device {
 // choose decides what a device with these controls is to be with the
 // current profiles. The caller holds m.mu.
 func (m *Manager) choose(info control.DeviceInfo, has []control.Input, log *slog.Logger) assignment {
-	profile := config.Select(m.profiles, info)
-	if profile == nil || !usable(info, profile) {
+	profile := m.selected(info)
+	if profile == nil {
 		return assignment{}
 	}
 	if m.opts.Allow != nil && !m.opts.Allow(info) {
@@ -520,6 +521,16 @@ func (m *Manager) choose(info control.DeviceInfo, has []control.Input, log *slog
 		return assignment{}
 	}
 	return assignment{profile: profile, engine: eng}
+}
+
+// selected returns the profile that makes a device an instrument, if it
+// were allowed to be one, or nil. The caller holds m.mu.
+func (m *Manager) selected(info control.DeviceInfo) *config.Profile {
+	profile := config.Select(m.profiles, info)
+	if profile == nil || !usable(info, profile) {
+		return nil
+	}
+	return profile
 }
 
 // usable reports whether a device with this profile should become an
@@ -560,12 +571,11 @@ func (m *Manager) add(dev input.Device) {
 	r.input.seed(has)
 	m.mu.Lock()
 	r.key = m.keyOf(info)
-	key := r.key
 	m.running[r] = struct{}{}
 	r.endpointName = m.takeName(EndpointPrefix + info.Name)
 	r.wanted.Store(m.wants(r))
 	r.learn.Store(&learnWish{m.learning, m.opts.LearnThreshold})
-	r.lightMode = m.prefs[key].Lights
+	r.lightMode = m.prefs[r.key].Lights
 	m.assign(r, m.choose(info, r.has, r.log))
 	m.mu.Unlock()
 
@@ -907,8 +917,8 @@ type runner struct {
 	open func(name string) (output.Endpoint, error)
 
 	// rules says whether the device is grabbed while the instrument is on,
-	// and which keys turn HIDI off and on. The manager replaces it when
-	// the settings change.
+	// which keys turn HIDI and the device off and on, and how it plays.
+	// The manager replaces it when the settings or the profile change.
 	rules atomic.Pointer[inputRules]
 	// endpointName is the name of the instrument's MIDI device.
 	endpointName string

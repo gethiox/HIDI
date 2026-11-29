@@ -169,8 +169,8 @@ func third(c RGB) RGB { return RGB{c.R / 3, c.G / 3, c.B / 3} }
 
 func has(set [2]uint64, note int) bool { return set[note/64]&(1<<(note%64)) != 0 }
 
-// steps picks a white for one of a pair of keys that move a value up and
-// down: brighter the further the value has gone in the key's direction.
+// steps picks the brightness of one of a pair of keys that move a value up
+// and down: brighter the further the value has gone in the key's direction.
 func steps(value int) int {
 	switch {
 	case value >= 2:
@@ -205,6 +205,15 @@ func Paint(s Scene, c Colours) map[control.Code]RGB {
 		}
 	}
 	return out
+}
+
+// restColour returns the colour of the keys that [Paint] gives none of their
+// own: unbound, or idle while HIDI is off.
+func restColour(s Scene, c Colours) RGB {
+	if !s.Active {
+		return c.Idle
+	}
+	return c.Unbound
 }
 
 func paintNote(s Scene, c Colours, a engine.Note) RGB {

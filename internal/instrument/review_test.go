@@ -506,3 +506,26 @@ func TestRecoveryAfterTurningOff(t *testing.T) {
 		t.Errorf("the keyboard was taken %d times after HIDI was turned off", kbd.grabs-grabs)
 	}
 }
+
+// A toggle key that is held long, and so typed for the system, is let go
+// of there when the device stops being an instrument while it is down:
+// the release that follows reaches a parked device, which plays nothing.
+func TestTapHeldWhenTheInstrumentStops(t *testing.T) {
+	old := TapHold
+	TapHold = 40 * time.Millisecond
+	t.Cleanup(func() { TapHold = old })
+
+	r := newRigWith(t, Options{Grab: GrabKeyboards, Toggle: []control.Code{keyZ}, ToggleTap: true})
+	kbd := &passingDevice{fakeDevice: newFakeDevice("Test Keyboard", control.DeviceKeyboard)}
+	r.devices <- kbd
+	eventually(t, "the keyboard to be grabbed", kbd.isGrabbed)
+
+	kbd.set(keyZ, 1)
+	eventually(t, "the long press to be passed on", func() bool { return kbd.typedKeys() == keyZ.String()+"=true" })
+	r.manager.SetAllow(func(control.DeviceInfo) bool { return false })
+	eventually(t, "the instrument to stop", func() bool { return len(r.manager.Status()) == 0 })
+	eventually(t, "the system to see the key come up", func() bool {
+		return kbd.typedKeys() == keyZ.String()+"=true "+keyZ.String()+"=false"
+	})
+	kbd.set(keyZ, 0)
+}

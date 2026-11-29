@@ -214,9 +214,9 @@ func (s *session) ungrab() {
 }
 
 // tapState is what a tapped toggle has under way: down says its key is
-// down, timer fires when it has been down too long for a tap, and typed
-// says that the key was then passed on to the system, which still awaits
-// its release.
+// down, timer fires when it has been down too long for a tap and long says
+// that it has, and typed says that the key was then passed on to the
+// system, which still awaits its release.
 type tapState struct {
 	down, long, typed bool
 	timer             <-chan time.Time
@@ -439,6 +439,10 @@ func (s *session) reassign() {
 			s.log.Debug("device not used", "type", s.info.Type.String(), "hardware", s.info.Hardware.String())
 			return
 		}
+		// A toggle key passed on to the system is let go of there: the
+		// device is parked from now on, and its release would come to
+		// nothing.
+		s.endTaps()
 		if s.active {
 			s.ungrab()
 		}

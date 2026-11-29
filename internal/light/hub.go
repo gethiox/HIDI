@@ -2,13 +2,13 @@ package light
 
 import (
 	"context"
-	"github.com/gethiox/HIDI/internal/blink"
 	"log/slog"
 	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	"github.com/gethiox/HIDI/internal/blink"
 	"github.com/gethiox/HIDI/internal/control"
 	"github.com/gethiox/HIDI/internal/light/openrgb"
 )
@@ -40,8 +40,8 @@ type Options struct {
 	// Disabled makes the hub start turned off: it reaches for no server
 	// until [Hub.SetEnabled] turns it on.
 	Disabled bool
-	// Changed, if set, is called when what a lamp shows has changed. It
-	// must return quickly.
+	// Changed, if set, is called when what a lamp shows, or what it says
+	// of why its keyboard is dark, has changed. It must return quickly.
 	Changed func()
 	// Interval is how often the hub looks after what is not a change of
 	// the lights: the server, keyboards that show up, and the repeats of
@@ -140,11 +140,7 @@ func (l *Lamp) Preview() (keys map[control.Code]RGB, rest RGB) {
 	l.mu.Unlock()
 	scene.Blink = blink.Lit(time.Now())
 	c := *l.hub.colours.Load()
-	rest = c.Unbound
-	if !scene.Active {
-		rest = c.Idle
-	}
-	return Paint(scene, c), rest
+	return Paint(scene, c), restColour(scene, c)
 }
 
 type ledKey struct {
@@ -522,11 +518,7 @@ func (h *Hub) send(server Server, l *Lamp, now time.Time) error {
 		return server.Sync(l.index)
 	}
 	c := *h.colours.Load()
-	painted := Paint(scene, c)
-	rest := c.Unbound
-	if !scene.Active {
-		rest = c.Idle
-	}
+	painted, rest := Paint(scene, c), restColour(scene, c)
 	l.blinked = scene.Blink
 	colours := make([]openrgb.RGB, len(l.keys))
 	for i, key := range l.keys {
