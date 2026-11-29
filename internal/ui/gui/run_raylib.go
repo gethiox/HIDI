@@ -521,7 +521,7 @@ func (w *window) drawHeader(state *ipc.Snapshot, sw float32) {
 		label string
 		value int
 		busy  RGB
-	}{{"MIDI", out, colMIDIText}, {"input", in, colInputText}} {
+	}{{"output", out, colMIDIText}, {"input", in, colInputText}} {
 		number := fmt.Sprintf("%5d/s", rate.value)
 		if rx-width(w.mono, number, sizeMono)-width(w.sans, rate.label, sizeText)-4 < leftEnd {
 			break
@@ -758,34 +758,43 @@ func (w *window) drawCard(in ipc.Instrument, r rl.Rectangle) {
 
 	// The numbers are set in the fixed-width font with a fixed number of
 	// places, so that nothing moves sideways when one of them changes.
+	// Where the line does not fit, the labels are shortened and the notes
+	// left out; where even that does not fit, the card's edge cuts it.
 	y += 30
-	for _, field := range []struct {
-		label, value string
-		busy         *RGB // something is going on: the number is tinted
-	}{
-		{"octave", fmt.Sprintf("%+3d", in.Octave), nil},
-		{"transpose", fmt.Sprintf("%+4d", in.Transpose), nil},
-		{"channel", fmt.Sprintf("%2d", in.Channel), nil},
-		{"velocity", fmt.Sprintf("%3d", in.Velocity), nil},
-		{"notes", fmt.Sprintf("%2d", in.Sounding), nil},
-		{"input", fmt.Sprintf("%4d/s", in.InputRate), tint(in.InputRate, &colInputText)},
-		{"MIDI", fmt.Sprintf("%4d/s", in.MIDIRate), tint(in.MIDIRate, &colMIDIText)},
-		{"layout", in.Layout, nil},
-		{"chord", in.Chord, nil},
-		{"", map[bool]string{true: "learning"}[in.Learning], nil},
-	} {
-		if field.value == "" {
-			continue // no chord remembered, not learning
+	fields := []statusField{
+		{"octave", "oct", fmt.Sprintf("%+3d", in.Octave), nil, false},
+		{"transpose", "tr", fmt.Sprintf("%+4d", in.Transpose), nil, false},
+		{"channel", "ch", fmt.Sprintf("%2d", in.Channel), nil, false},
+		{"velocity", "vel", fmt.Sprintf("%3d", in.Velocity), nil, false},
+		{"notes", "", fmt.Sprintf("%2d", in.Sounding), nil, true},
+		{"input", "in", fmt.Sprintf("%4d/s", in.InputRate), tint(in.InputRate, &colInputText), false},
+		{"output", "out", fmt.Sprintf("%4d/s", in.MIDIRate), tint(in.MIDIRate, &colMIDIText), false},
+		{"layout", "", in.Layout, nil, false},
+		{"chord", "chord", in.Chord, nil, false},
+	}
+	room = r.X + r.Width - cardPad - x
+	short := w.statusWidth(fields, false) > room
+	w.clip(rl.NewRectangle(r.X, y-4, r.Width-cardPad+6, 30))
+	for _, field := range fields {
+		label, gap := field.label, float32(20)
+		if short {
+			label, gap = field.short, 12
 		}
-		w.text(w.sans, field.label, x, y, sizeText, col(colFaint))
-		x += width(w.sans, field.label, sizeText) + 6
+		if field.value == "" || short && field.long {
+			continue // no chord remembered; the notes in the short form
+		}
+		if label != "" {
+			w.text(w.sans, label, x, y, sizeText, col(colFaint))
+			x += width(w.sans, label, sizeText) + 6
+		}
 		ink := colText
 		if field.busy != nil {
 			ink = *field.busy
 		}
 		w.text(w.mono, field.value, x, y+1, sizeMono, col(ink))
-		x += width(w.mono, field.value, sizeMono) + 20
+		x += width(w.mono, field.value, sizeMono) + gap
 	}
+	w.unclip()
 
 	// What the device itself reports, then what is played because of it.
 	inner := r.Width - 2*cardPad
@@ -799,6 +808,35 @@ func (w *window) drawCard(in ipc.Instrument, r rl.Rectangle) {
 		y += w.sendsHeight(in, inner)
 		w.drawPiano(in, rl.NewRectangle(r.X+cardPad, y, inner, pianoH))
 	}
+}
+
+// statusField is one item of the line of an instrument's state: its
+// label, the label of the short form, where an empty one leaves the value
+// alone, and the value, tinted where busy says so. long says that the
+// short form leaves the item out.
+type statusField struct {
+	label, short, value string
+	busy                *RGB
+	long                bool
+}
+
+// statusWidth is how wide the line of fields is, in full or short.
+func (w *window) statusWidth(fields []statusField, short bool) float32 {
+	total := float32(0)
+	for _, f := range fields {
+		if f.value == "" || short && f.long {
+			continue
+		}
+		label, gap := f.label, float32(20)
+		if short {
+			label, gap = f.short, 12
+		}
+		if label != "" {
+			total += width(w.sans, label, sizeText) + 6
+		}
+		total += width(w.mono, f.value, sizeMono) + gap
+	}
+	return total - 20
 }
 
 // drawSign draws the sign of the lights of a keyboard, the logo of
