@@ -50,8 +50,8 @@ type Result struct {
 	Page string
 }
 
-// Check asks url, which is [Latest] outside of tests, for the newest
-// release and compares it with current, the version of this HIDI. A HIDI
+// Check asks url, which is [URLFor] current outside of tests, for the
+// newest release and compares it with current, the version of this HIDI. A HIDI
 // that was not built as a release has no version to compare; for it the
 // newest release is reported and never called newer.
 func Check(ctx context.Context, client *http.Client, url, current string) (Result, error) {

@@ -137,7 +137,9 @@ func (r *Router) Run(ctx context.Context, interval time.Duration) {
 	}
 }
 
-// Sync connects every endpoint to every chosen port that exists now.
+// Sync connects every endpoint to every chosen port that exists now, and
+// disconnects it from the ports that are no longer chosen where the
+// endpoint can end a connection.
 func (r *Router) Sync() {
 	r.mu.Lock()
 	defer r.mu.Unlock()

@@ -288,11 +288,12 @@ func (h *handler) Handle(_ context.Context, r slog.Record) error {
 		attrs = append(attrs, a)
 		return true
 	})
+	text, brief := format(t, r.Level, component, r.Message, attrs)
 	return h.log.add(Line{
 		Time:      t,
 		Level:     r.Level,
 		Component: component,
-		Text:      format(t, r.Level, component, r.Message, attrs),
-		Brief:     brief(t, r.Level, component, r.Message),
+		Text:      text,
+		Brief:     brief,
 	})
 }

@@ -36,24 +36,18 @@ var componentColours = []string{
 	brightGreen, brightYellow, brightBlue, brightMagenta, brightCyan,
 }
 
-// format builds one line, with colours.
-func format(t time.Time, level slog.Level, component, message string, attrs []slog.Attr) string {
+// format builds one line, with colours, and its brief form: the line up
+// to its message and no further, without what the caller gave beside it.
+// The brief one is for where there is room for one sentence, the bar at
+// the bottom of the window.
+func format(t time.Time, level slog.Level, component, message string, attrs []slog.Attr) (text, brief string) {
 	var b strings.Builder
 	head(&b, t, level, component, message)
+	brief = b.String() // what is written after it does not change it
 	for _, a := range attrs {
 		writeAttr(&b, a)
 	}
-	return b.String()
-}
-
-// brief formats a line up to its message and no further: the time, the
-// level, the component and the message, in colour, without what the
-// caller gave beside them. It is the line for where there is room for one
-// sentence, the bar at the bottom of the window.
-func brief(t time.Time, level slog.Level, component, message string) string {
-	var b strings.Builder
-	head(&b, t, level, component, message)
-	return b.String()
+	return b.String(), brief
 }
 
 // head writes what every line begins with: the time, the level, the
@@ -171,7 +165,7 @@ func writeQuoted(b *strings.Builder, s string) {
 }
 
 // writeEscaped writes s with everything that is not printable text escaped
-// the way Go writes it in a string (\n, \x1b, ‎ ...). Line breaks would
+// the way Go writes it in a string (\n, \x1b, \u200e ...). Line breaks would
 // let logged text pass for a line of its own, and an escape character would
 // let it control the terminal.
 func writeEscaped(b *strings.Builder, s string) {

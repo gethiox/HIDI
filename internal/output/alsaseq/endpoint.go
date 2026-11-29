@@ -37,15 +37,8 @@ type Endpoint struct {
 // client that accepts events must also read them; [OpenDuplex] makes one
 // that does.
 func Open(name string) (*Endpoint, error) {
-	c, err := openClient(name, unix.O_WRONLY)
+	c, port, err := openDevice(name, unix.O_WRONLY, portCapRead|portCapSubsRead)
 	if err != nil {
-		return nil, err
-	}
-	port, err := c.createPort(name,
-		portCapRead|portCapSubsRead,
-		portTypeMIDIGeneric|portTypeSoftware|portTypeApplication)
-	if err != nil {
-		c.close()
 		return nil, err
 	}
 	return &Endpoint{client: c, port: port}, nil
@@ -55,15 +48,8 @@ func Open(name string) (*Endpoint, error) {
 // from and also send to. What they send is read with [Endpoint.Receive],
 // and has to be: the sequencer keeps what is not read, up to a limit.
 func OpenDuplex(name string) (*Endpoint, error) {
-	c, err := openClient(name, unix.O_RDWR)
+	c, port, err := openDevice(name, unix.O_RDWR, portCapRead|portCapSubsRead|portCapWrite|portCapSubsWrite)
 	if err != nil {
-		return nil, err
-	}
-	port, err := c.createPort(name,
-		portCapRead|portCapSubsRead|portCapWrite|portCapSubsWrite,
-		portTypeMIDIGeneric|portTypeSoftware|portTypeApplication)
-	if err != nil {
-		c.close()
 		return nil, err
 	}
 	e := &Endpoint{client: c, port: port, duplex: true, inbuf: make([]byte, 64*eventSize)}
@@ -125,7 +111,8 @@ func (e *Endpoint) Receive(out []midi.Message) ([]midi.Message, error) {
 	}
 }
 
-// ErrClosed is returned by [Endpoint.Send] after the endpoint was closed.
+// ErrClosed is returned by the methods of an [Endpoint] or an [Input]
+// after it was closed.
 var ErrClosed = errors.New("MIDI endpoint is closed")
 
 // Send delivers the messages, in order, to every program connected to the

@@ -59,26 +59,36 @@ func (c *Client) ask(ctx context.Context, op string) (Snapshot, error) {
 
 // send makes one request and returns the state HIDI answers with.
 func (c *Client) send(ctx context.Context, req request) (Snapshot, error) {
-	conn, err := c.dial(ctx)
+	resp, err := c.exchange(ctx, func(w io.Writer) error { return json.NewEncoder(w).Encode(req) })
 	if err != nil {
 		return Snapshot{}, err
 	}
-	defer conn.Close()
-	defer bound(ctx, conn)()
-	if err := json.NewEncoder(conn).Encode(req); err != nil {
-		return Snapshot{}, fmt.Errorf("asking HIDI: %w", err)
-	}
-	var resp response
-	if err := json.NewDecoder(conn).Decode(&resp); err != nil {
-		return Snapshot{}, fmt.Errorf("reading HIDI's answer: %w", err)
-	}
-	switch {
-	case resp.Error != "":
-		return Snapshot{}, errors.New("HIDI answered: " + resp.Error)
-	case resp.Snapshot == nil:
+	if resp.Snapshot == nil {
 		return Snapshot{}, errors.New("HIDI's answer has no state in it")
 	}
 	return *resp.Snapshot, nil
+}
+
+// exchange makes one request, which write puts on the connection, and
+// returns the answer. An answer that is an error is returned as one.
+func (c *Client) exchange(ctx context.Context, write func(io.Writer) error) (response, error) {
+	conn, err := c.dial(ctx)
+	if err != nil {
+		return response{}, err
+	}
+	defer conn.Close()
+	defer bound(ctx, conn)()
+	if err := write(conn); err != nil {
+		return response{}, fmt.Errorf("asking HIDI: %w", err)
+	}
+	var resp response
+	if err := json.NewDecoder(conn).Decode(&resp); err != nil {
+		return response{}, fmt.Errorf("reading HIDI's answer: %w", err)
+	}
+	if resp.Error != "" {
+		return response{}, errors.New("HIDI answered: " + resp.Error)
+	}
+	return resp, nil
 }
 
 // Preview makes the running HIDI use text in place of a profile file,
@@ -103,51 +113,25 @@ func (c *Client) TrySettings(ctx context.Context, text string) error {
 // settings file is. They are the file's unless something was changed
 // since and not saved.
 func (c *Client) Settings(ctx context.Context) (string, error) {
-	conn, err := c.dial(ctx)
-	if err != nil {
-		return "", err
-	}
-	defer conn.Close()
-	defer bound(ctx, conn)()
-	if err := json.NewEncoder(conn).Encode(request{Op: "current_settings"}); err != nil {
-		return "", fmt.Errorf("asking HIDI: %w", err)
-	}
-	var resp response
-	if err := json.NewDecoder(conn).Decode(&resp); err != nil {
-		return "", fmt.Errorf("reading HIDI's answer: %w", err)
-	}
-	if resp.Error != "" {
-		return "", errors.New("HIDI answered: " + resp.Error)
-	}
-	return resp.Settings, nil
+	resp, err := c.exchange(ctx, func(w io.Writer) error { return json.NewEncoder(w).Encode(request{Op: "current_settings"}) })
+	return resp.Settings, err
 }
 
 // long makes a request that may be longer than a line of the ordinary
 // kind: it begins with head, by which the server tells, and goes on with
 // the fields.
 func (c *Client) long(ctx context.Context, head string, fields any) error {
-	conn, err := c.dial(ctx)
-	if err != nil {
-		return err
-	}
-	defer conn.Close()
-	defer bound(ctx, conn)()
 	// Written by hand so that it begins the way the server tells it by.
 	rest, err := json.Marshal(fields)
 	if err != nil {
 		return err
 	}
-	if _, err := conn.Write(append([]byte(head+","), append(rest[1:], '\n')...)); err != nil {
-		return fmt.Errorf("asking HIDI: %w", err)
-	}
-	var resp response
-	if err := json.NewDecoder(conn).Decode(&resp); err != nil {
-		return fmt.Errorf("reading HIDI's answer: %w", err)
-	}
-	if resp.Error != "" {
-		return errors.New("HIDI answered: " + resp.Error)
-	}
-	return nil
+	line := append([]byte(head+","), append(rest[1:], '\n')...)
+	_, err = c.exchange(ctx, func(w io.Writer) error {
+		_, err := w.Write(line)
+		return err
+	})
+	return err
 }
 
 // ToggleLearning turns learning mode on if it is off and off if it is on,

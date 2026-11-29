@@ -31,8 +31,9 @@ type Checker interface {
 // Receiver is an endpoint that other programs can also send to.
 type Receiver interface {
 	// Receive waits for MIDI sent to the endpoint and appends the
-	// messages to out. It returns an error once the endpoint is closed.
-	// It must be called from one goroutine at a time, and be kept
+	// messages to out. It returns an error once the endpoint is closed,
+	// and at once for an endpoint of a type that can receive but was
+	// opened to send only. It must be called from one goroutine at a time, and be kept
 	// called: what is not read piles up.
 	Receive(out []midi.Message) ([]midi.Message, error)
 }

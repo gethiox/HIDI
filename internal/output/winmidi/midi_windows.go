@@ -98,14 +98,13 @@ const (
 	slotConnectionRawSendMessage = 5 // not a WinRT interface: starts at 3
 )
 
-// step runs one stage of setting a device up, reporting it to trace if
-// there is one. The stage is announced before it runs, so that a crash in
-// it still shows where it happened.
+// tracer runs the stages of setting a device up and of removing it, and
+// reports each to w if there is one.
 type tracer struct {
 	w io.Writer
-	// stuck is set when a stage did not return in time. Its call into
-	// Windows is then still running, and nothing it may be using can be
-	// released or reused.
+	// stuck is set when a call into Windows for the device did not return
+	// in time: a stage, a send or the removal. The call is then still
+	// running, and nothing it may be using can be released or reused.
 	stuck atomic.Bool
 }
 
@@ -158,6 +157,9 @@ func (t *tracer) note(what string) {
 	}
 }
 
+// step runs one stage, waits for it at most stepTimeout, and puts what
+// the stage was in front of its error. The stage is announced before it runs, so that a crash in
+// it still shows where it happened.
 func (t *tracer) step(what string, do func() error) error {
 	if t.stuck.Load() || stuck.is(time.Now()) {
 		return errStuck

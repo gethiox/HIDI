@@ -30,15 +30,8 @@ type Input struct {
 // until it is connected to a source, by [Input.Connect] or by another
 // program.
 func OpenInput(name string) (*Input, error) {
-	c, err := openClient(name, unix.O_RDWR|unix.O_NONBLOCK)
+	c, port, err := openDevice(name, unix.O_RDWR|unix.O_NONBLOCK, portCapWrite|portCapSubsWrite)
 	if err != nil {
-		return nil, err
-	}
-	port, err := c.createPort(name,
-		portCapWrite|portCapSubsWrite,
-		portTypeMIDIGeneric|portTypeSoftware|portTypeApplication)
-	if err != nil {
-		c.close()
 		return nil, err
 	}
 	return &Input{

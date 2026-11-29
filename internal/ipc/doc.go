@@ -12,12 +12,32 @@
 //	{"op":"on"}                turn HIDI on; answered with a snapshot
 //	{"op":"off"}               turn HIDI off; answered with a snapshot
 //	{"op":"toggle"}            the other state; answered with a snapshot
-//	{"op":"watch","logs":20}   a snapshot now and after every change, and
-//	                           with "logs" the last so many log lines
-//	                           followed by every new one, until the
-//	                           client closes the connection
+//	{"op":"learn"}             learning mode the other way; a snapshot
+//	{"op":"device_toggle","id":"..."}
+//	                           one device the other way; a snapshot
+//	{"op":"device_lights","id":"...","mode":"off"}
+//	                           what is done with a keyboard's lights:
+//	                           "on", "off" or "simulated"; a snapshot
+//	{"op":"reload"}            look at the profile files now; a snapshot
+//	{"op":"preview","file":"...","text":"..."}
+//	                           use the text in place of a profile file
+//	                           until the file changes; a snapshot
+//	{"op":"settings","text":"..."}
+//	                           go by these settings without saving them;
+//	                           a snapshot
+//	{"op":"current_settings"}  answered with the settings HIDI goes by
+//	{"op":"watch","logs":20,"every_ms":16}
+//	                           a snapshot now and after every change, at
+//	                           most one per "every_ms", and with "logs"
+//	                           the last so many log lines followed by
+//	                           every new one, until the client closes
+//	                           the connection
 //
-// Every answer is an object with one of "snapshot", "log" or "error" set.
-// Fields may be added to the objects; a reader ignores what it does not
-// know.
+// A request line is at most 4096 bytes long, except for "preview" and
+// "settings", which carry a file's text: the server tells them by their
+// first bytes, so their "op" comes first and is written without spaces.
+//
+// Every answer is an object with one of "snapshot", "settings", "log" or
+// "error" set. Fields may be added to the objects; a reader ignores what
+// it does not know.
 package ipc
