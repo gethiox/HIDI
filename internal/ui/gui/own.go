@@ -152,6 +152,7 @@ func (p *pending) drop() { p.shown = clone(p.disk) }
 func clone(s settings.Settings) settings.Settings {
 	s.Input.Toggle = slices.Clone(s.Input.Toggle)
 	s.Devices.List = slices.Clone(s.Devices.List)
+	s.Devices.ByModel = slices.Clone(s.Devices.ByModel)
 	s.Output.Connect = slices.Clone(s.Output.Connect)
 	return s
 }
@@ -160,7 +161,7 @@ func clone(s settings.Settings) settings.Settings {
 // whether it is there or not.
 func normal(s settings.Settings) settings.Settings {
 	s = clone(s)
-	for _, list := range []*[]string{&s.Devices.List, &s.Output.Connect} {
+	for _, list := range []*[]string{&s.Devices.List, &s.Devices.ByModel, &s.Output.Connect} {
 		if len(*list) == 0 {
 			*list = nil
 		}

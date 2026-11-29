@@ -139,6 +139,7 @@ control_names = false
 | `input.learn_threshold` | How far an axis has to move to get through in learning mode, in hundredths of the longest way it can go from where it stood, 1 to 75. See the `learn` command. | |
 | `devices.mode` | How `devices.list` is read: with `"blacklist"` every keyboard and game controller plays except the listed ones, with `"whitelist"` only the listed ones do. | |
 | `devices.list` | Names of devices, as HIDI shows them. Two devices of one name are treated alike. | |
+| `devices.by_model` | The kinds of device, `"keyboard"` and `"gamepad"`, that HIDI remembers by their model rather than by the port they are plugged into: whether one is turned off by itself, and what is done with its lights. Such a device keeps that in any port, and every device of one model shares it: two keyboards of one model are turned off and on together. Empty as HIDI comes. | |
 | `input.hysteresis` | The hysteresis of an axis that acts as a button, in hundredths of its travel, 0 to 100. An axis that plays a note or runs a command has to pass its trigger point by half of this to count as pressed, and to come back behind the point by half of this to count as let go, so that an axis resting near the point does not trigger over and over. Neither goes past the ends of the travel: with the point at 50 % and a hysteresis of 100, the axis is pressed at its far end and let go at rest. 0 turns it off. | |
 | `input.velocity_step` | How far `velocity_up` and `velocity_down` move the velocity, 1 to 127. The velocity goes along the values this far apart from the velocity the profile starts with, and stops at 127 and 1; the step back from either end goes to the value before, so the velocity of the profile is always reached again. With 16, as HIDI comes, and a profile at 64: 80, 96, 112, 127 up, and 48, 32, 16, 1 down. | |
 | `output.connect` | Existing MIDI ports every instrument also sends to. | `--connect` |
@@ -242,7 +243,7 @@ is off. Where both share a key, as Caps Lock and Ctrl+Caps Lock, the
 combination comes first and is no tap of the key alone. Which devices are
 off HIDI keeps in `devices.json` among its notes, by the name of the device,
 its kind and the port it is plugged into: the same keyboard in another port
-is another device.
+is another device, unless `devices.by_model` names its kind.
 
 The key is kept from the system only where keyboards are grabbed
 (`grab_keyboards`, as HIDI comes); otherwise the keyboard is the system's,

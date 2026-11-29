@@ -225,7 +225,9 @@ on and it is on too, so turning HIDI off and on leaves it off. While HIDI
 is off, the switch of a device that is on is half lit. HIDI remembers which
 devices are off, by name and the port they are plugged into, also after a
 restart, in its notes (`devices.json`, see
-[Settings and profiles](#settings-and-profiles)). On Windows, mind that a
+[Settings and profiles](#settings-and-profiles)). The settings can have
+keyboards or game controllers remembered by model instead, in any port;
+every device of one model then shares one switch. On Windows, mind that a
 device that is off gives its keys back only where no other keyboard is kept
 from typing: Windows keeps all keyboards or none.
 

@@ -95,6 +95,11 @@ type Options struct {
 	// not call the manager.
 	Prefs     map[string]Prefs
 	SavePrefs func(map[string]Prefs)
+	// ByModel, if set, says which kinds of device are remembered by their
+	// model alone, not by where they are plugged in: every device of one
+	// model then shares what is chosen for it. [Manager.SetByModel]
+	// changes it while the manager runs.
+	ByModel func(control.DeviceType) bool
 }
 
 // Playing is how every instrument plays beside what its profile says.
@@ -219,6 +224,47 @@ func (m *Manager) ToggleDevice(key string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.setDeviceOn(key, m.prefs[key].Off)
+}
+
+// toggleRunner turns the device of a runner over by itself: what its own
+// toggle does. Its key is the manager's to change, so it is read under
+// the manager's lock.
+func (m *Manager) toggleRunner(r *runner) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.setDeviceOn(r.key, m.prefs[r.key].Off)
+}
+
+// keyOf names a device for what is chosen for it: by [DeviceKey], with
+// the place it is plugged into left out for a kind [Options.ByModel] says
+// is remembered by its model. The caller holds m.mu.
+func (m *Manager) keyOf(info control.DeviceInfo) string {
+	location := info.Location
+	if m.opts.ByModel != nil && m.opts.ByModel(info.Type) {
+		location = ""
+	}
+	return DeviceKey(info.Name, info.Type.String(), location)
+}
+
+// SetByModel changes which kinds of device are remembered by their model,
+// while the manager runs: a device then goes by what is chosen for its
+// model, or for its port, at once.
+func (m *Manager) SetByModel(byModel func(control.DeviceType) bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.opts.ByModel = byModel
+	for r := range m.running {
+		key := m.keyOf(r.info)
+		if key == r.key {
+			continue
+		}
+		r.key = key
+		r.mu.Lock()
+		r.lightMode = m.prefs[key].Lights
+		r.mu.Unlock()
+		r.setWanted(m.wants(r))
+	}
+	m.changed()
 }
 
 // setDeviceOn is SetDeviceOn for a caller that holds m.mu.
@@ -499,22 +545,22 @@ func (m *Manager) add(dev input.Device) {
 	if d, ok := dev.(input.Describer); ok && info.Type != control.DeviceKeyboard {
 		has = d.Controls()
 	}
-	key := DeviceKey(info.Name, info.Type.String(), info.Location)
 	r := &runner{
 		device: dev, info: info, has: has, log: m.log.With("device", info.Name),
-		key:            key,
-		open:           m.opts.OpenEndpoint,
-		lights:         m.opts.Lights,
-		onToggle:       m.Toggle,
-		onDeviceToggle: func() { m.ToggleDevice(key) },
-		onLearn:        m.ToggleLearning,
-		wake:           make(chan struct{}, 1),
-		quit:           m.quit,
-		changed:        m.changed,
-		logMIDI:        m.opts.LogMIDI,
+		open:     m.opts.OpenEndpoint,
+		lights:   m.opts.Lights,
+		onToggle: m.Toggle,
+		onLearn:  m.ToggleLearning,
+		wake:     make(chan struct{}, 1),
+		quit:     m.quit,
+		changed:  m.changed,
+		logMIDI:  m.opts.LogMIDI,
 	}
+	r.onDeviceToggle = func() { m.toggleRunner(r) }
 	r.input.seed(has)
 	m.mu.Lock()
+	r.key = m.keyOf(info)
+	key := r.key
 	m.running[r] = struct{}{}
 	r.endpointName = m.takeName(EndpointPrefix + info.Name)
 	r.wanted.Store(m.wants(r))
@@ -762,8 +808,10 @@ type Status struct {
 	// device alone; none if it has no way to.
 	Toggle, DeviceToggle []control.Code
 	// Off says that the device is turned off by itself: it plays only
-	// when HIDI is on and the device is not off.
+	// when HIDI is on and the device is not off. Key names the device for
+	// what is chosen for it, as [Manager.SetDeviceOn] takes it.
 	Off bool
+	Key string
 	// Left says that the device would be kept from the rest of the
 	// system while it plays and is not, because it has no toggle: a
 	// keyboard that keeps typing.
@@ -820,7 +868,7 @@ func (m *Manager) Status() []Status {
 				status.Toggle, status.DeviceToggle = rules.toggles[toggleGlobal].keys, rules.toggles[toggleDevice].keys
 				status.Left = rules.left
 			}
-			status.Off = m.prefs[r.key].Off
+			status.Off, status.Key = m.prefs[r.key].Off, r.key
 			out = append(out, status)
 		}
 	}
@@ -865,7 +913,7 @@ type runner struct {
 	// endpointName is the name of the instrument's MIDI device.
 	endpointName string
 	// key names the device for what the user chose for it; see
-	// [DeviceKey].
+	// [Manager.keyOf]. The manager's lock guards it.
 	key string
 	// kept says that the device is kept from the rest of the system.
 	kept atomic.Bool

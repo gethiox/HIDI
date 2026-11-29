@@ -666,3 +666,19 @@ func TestPrepareMovesOtherUsualDirectoriesAside(t *testing.T) {
 		t.Errorf("a later start: %+v, %v", report, err)
 	}
 }
+
+// The kinds of device remembered by model are keyboards and game
+// controllers, written and read again; another word is a mistake.
+func TestByModel(t *testing.T) {
+	d := Default()
+	if len(d.Devices.ByModel) != 0 {
+		t.Errorf("as HIDI comes: %v", d.Devices.ByModel)
+	}
+	d.Devices.ByModel = []string{"keyboard", "gamepad"}
+	if got, err := Parse(d.Text()); err != nil || !slices.Equal(got.Devices.ByModel, d.Devices.ByModel) {
+		t.Errorf("written and read again: %v, %v", got.Devices.ByModel, err)
+	}
+	if _, err := Parse([]byte("schema = 1\n[devices]\nby_model = [\"mouse\"]\n")); err == nil || !strings.Contains(err.Error(), "by_model") {
+		t.Errorf("a mouse: %v", err)
+	}
+}

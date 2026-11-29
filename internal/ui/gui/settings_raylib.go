@@ -499,6 +499,27 @@ func (sh *sheet) devices(state *ipc.Snapshot) {
 		toggleItem{"Game controllers are kept from other programs", "Linux only: Windows cannot", &sh.s.Input.GrabGamepads, "linux"},
 	)
 	sh.y = w.drawDeviceList(state, sh.s, sh.editable, sh.x, sh.y, sh.right)
+	// Devices remembered by their model rather than their port, kind by
+	// kind: two of one model then share their switch and their lights.
+	keyboards := slices.Contains(sh.s.Devices.ByModel, "keyboard")
+	gamepads := slices.Contains(sh.s.Devices.ByModel, "gamepad")
+	sh.switches(
+		toggleItem{"Keyboards are remembered by model", "not by port: all of one model share their switch and lights", &keyboards, ""},
+		toggleItem{"Game controllers are remembered by model", "not by port: all of one model share their switch", &gamepads, ""},
+	)
+	var kinds []string
+	for _, k := range []struct {
+		on   bool
+		kind string
+	}{{keyboards, "keyboard"}, {gamepads, "gamepad"}} {
+		if k.on {
+			kinds = append(kinds, k.kind)
+		}
+	}
+	if !slices.Equal(kinds, sh.s.Devices.ByModel) && (len(kinds) > 0 || len(sh.s.Devices.ByModel) > 0) {
+		sh.s.Devices.ByModel = kinds
+		sh.changed()
+	}
 	// How far an axis has to move in learning mode.
 	// Typed, and taken with Enter; out of range, a number is red.
 	for _, n := range []struct {

@@ -197,7 +197,7 @@ func snapshot(manager *instrument.Manager) ipc.Snapshot {
 			Complete:     st.Input.Complete,
 			Buttons:      buttons,
 			Axes:         axes,
-			ID:           instrument.DeviceKey(st.Device.Name, st.Device.Type.String(), st.Device.Location),
+			ID:           st.Key,
 			Name:         logging.Printable(st.Device.Name),
 			Type:         st.Device.Type.String(),
 			Hardware:     st.Device.Hardware.String(),

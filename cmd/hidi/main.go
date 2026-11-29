@@ -415,6 +415,7 @@ func cmdRun(ctx context.Context, args []string, stderr io.Writer, app bool) int 
 	defer prefs.wait()
 	manager := instrument.NewManager(instrument.Options{
 		Prefs:          loadPrefs(prefs.path, configLog),
+		ByModel:        byModel(pl.settings.Devices.ByModel),
 		SavePrefs:      prefs.save,
 		Allow:          allowed(pl.settings.Devices),
 		LearnThreshold: float64(pl.settings.Input.LearnThreshold) / 100,

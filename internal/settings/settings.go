@@ -50,7 +50,15 @@ type Devices struct {
 	Mode string
 	// List holds the names of devices, as HIDI shows them.
 	List []string
+	// ByModel holds the kinds of device, "keyboard" and "gamepad", whose
+	// own switch and lights HIDI remembers by their model alone, not by
+	// the port they are plugged into: such a device keeps what was chosen
+	// for it in any port, and every device of one model shares it.
+	ByModel []string
 }
+
+// The kinds of device [Devices.ByModel] may name.
+var ByModelKinds = []string{"keyboard", "gamepad"}
 
 // Allowed reports whether the device with this name may be an instrument.
 func (d Devices) Allowed(name string) bool {
@@ -194,8 +202,9 @@ type file struct {
 		VelocityStep   *int      `toml:"velocity_step"`
 	} `toml:"input"`
 	Devices struct {
-		Mode *string   `toml:"mode"`
-		List *[]string `toml:"list"`
+		Mode    *string   `toml:"mode"`
+		List    *[]string `toml:"list"`
+		ByModel *[]string `toml:"by_model"`
 	} `toml:"devices"`
 	Output struct {
 		Connect          *[]string `toml:"connect"`
@@ -262,6 +271,12 @@ func Parse(data []byte) (Settings, error) {
 	}
 	set(&s.Devices.Mode, f.Devices.Mode)
 	set(&s.Devices.List, f.Devices.List)
+	set(&s.Devices.ByModel, f.Devices.ByModel)
+	for _, kind := range s.Devices.ByModel {
+		if !slices.Contains(ByModelKinds, kind) {
+			problems = append(problems, fmt.Sprintf("devices.by_model: %q is not one of %q", kind, ByModelKinds))
+		}
+	}
 	if s.Devices.Mode != Blacklist && s.Devices.Mode != Whitelist {
 		problems = append(problems, fmt.Sprintf("devices.mode: %q is neither %q nor %q", s.Devices.Mode, Blacklist, Whitelist))
 	}
@@ -450,6 +465,13 @@ velocity_step = %d
 mode = %s
 list = %s
 
+# Which kinds of device, "keyboard" and "gamepad", HIDI remembers by their
+# model rather than by the port they are plugged into: whether one is
+# turned off by itself, and what is done with its lights. Such a device
+# keeps that in any port, and every device of one model shares it: two
+# keyboards of one model are turned off and on together.
+by_model = %s
+
 [output]
 # Existing MIDI ports that every instrument also sends to, by a part of
 # their name or by their ID as "hidi ports" lists them.
@@ -507,7 +529,7 @@ check_updates = %t
 # BTN_SOUTH and ABS_X, stand beside the numbers.
 control_names = %t
 `, Schema, list(toggle), s.Input.GrabKeyboards, s.Input.GrabGamepads, s.Input.StartOn, s.Input.ToggleTap, s.Input.LearnThreshold, s.Input.Hysteresis, s.Input.VelocityStep,
-		tomlString(s.Devices.Mode), list(s.Devices.List),
+		tomlString(s.Devices.Mode), list(s.Devices.List), list(s.Devices.ByModel),
 		list(s.Output.Connect), s.Output.ResetPitchBend, s.Output.ResetControllers, s.Lights.OpenRGB, tomlString(s.Lights.Address), colours.String(),
 		s.Window.ShowAtStart, s.Window.FPS, s.Window.BackgroundFPS, s.Window.Scale,
 		s.Window.CheckUpdates, s.Window.ControlNames)

@@ -462,3 +462,37 @@ func TestKeyboardsHeld(t *testing.T) {
 	r.manager.SetActive(false)
 	eventually(t, "no keyboard to be kept", func() bool { _, held := r.manager.KeyboardsHeld(); return !held })
 }
+
+// Keyboards remembered by their model share what is chosen for them: two of
+// one model in two ports are turned off together, and one of them comes
+// back off in another port. Remembered by port again, each goes by its own.
+func TestDevicesByModel(t *testing.T) {
+	keyboards := func(d control.DeviceType) bool { return d == control.DeviceKeyboard }
+	r := newRigWith(t, Options{Grab: GrabKeyboards, ByModel: keyboards}, twoToggles(t))
+	a := newFakeDevice("Twin", control.DeviceKeyboard)
+	a.info.Location = "usb-1"
+	b := newFakeDevice("Twin", control.DeviceKeyboard)
+	b.info.Location = "usb-2"
+	r.plug(a)
+	r.devices <- b
+	eventually(t, "both twins to be grabbed", func() bool { return a.isGrabbed() && b.isGrabbed() })
+	tapF12(a)
+	eventually(t, "both twins to be off", func() bool { return !a.isGrabbed() && !b.isGrabbed() })
+	for _, s := range r.manager.Status() {
+		if !s.Off || s.Key != DeviceKey("Twin", "keyboard", "") {
+			t.Errorf("%s: off %v, key %q", s.Device.Location, s.Off, s.Key)
+		}
+	}
+	// By port again: neither port was turned off by itself.
+	r.manager.SetByModel(nil)
+	eventually(t, "both twins to be on again", func() bool { return a.isGrabbed() && b.isGrabbed() })
+	tapF12(a)
+	eventually(t, "the first twin alone to be off", func() bool { return !a.isGrabbed() })
+	b.drain(t)
+	if !b.isGrabbed() {
+		t.Error("the second twin went off with the first")
+	}
+	// By model once more: what was chosen for the model counts.
+	r.manager.SetByModel(keyboards)
+	eventually(t, "both twins off by their model", func() bool { return !a.isGrabbed() && !b.isGrabbed() })
+}
