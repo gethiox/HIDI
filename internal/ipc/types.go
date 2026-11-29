@@ -170,7 +170,9 @@ type Instrument struct {
 	LightMode string `json:"light_mode,omitempty"`
 	LightNote string `json:"light_note,omitempty"`
 	// Complete says that Buttons and Axes list every control the device
-	// has; the place of a control in its list is then its number.
+	// has; the place of a control in its list is then its number. They
+	// are in the order of their codes, and after them, unlisted, those the
+	// device used beside them, in the order they first came.
 	Complete bool `json:"complete,omitempty"`
 	// Buttons and Axes are the controls of the device, all of them or
 	// those it has reported so far, and where each stands: its raw
@@ -187,6 +189,9 @@ type Button struct {
 	// device with several, such as "Touchpad"; empty for the main part.
 	Part string `json:"part,omitempty"`
 	Down bool   `json:"down"`
+	// Unlisted says that the device did not say it has the control; it
+	// came with an event, and has no number.
+	Unlisted bool `json:"unlisted,omitempty"`
 }
 
 // Axis is an axis of an input device, as the device reports it.
@@ -207,6 +212,8 @@ type Axis struct {
 	// at an end for a lever.
 	Bound bool    `json:"bound,omitempty"`
 	Rest  float64 `json:"rest,omitempty"`
+	// Unlisted is as for [Button].
+	Unlisted bool `json:"unlisted,omitempty"`
 }
 
 // LogLine is one line of the running HIDI's log.

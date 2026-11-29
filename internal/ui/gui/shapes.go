@@ -116,18 +116,19 @@ func idOf(in ipc.Instrument) entryID { return entryID{in.Name, in.Type, in.Locat
 // grow as it is used, and a number would not stay with its button.
 func ButtonLabel(in ipc.Instrument, i int, names bool) string {
 	b := in.Buttons[i]
-	return numbered(in, i, names, controlName(b.Part, b.Name))
+	return numbered(in, i, b.Unlisted, names, controlName(b.Part, b.Name))
 }
 
 func AxisLabel(in ipc.Instrument, i int, names bool) string {
 	a := in.Axes[i]
-	return numbered(in, i, names, controlName(a.Part, strings.TrimPrefix(a.Name, "ABS_")))
+	return numbered(in, i, a.Unlisted, names, controlName(a.Part, strings.TrimPrefix(a.Name, "ABS_")))
 }
 
-// numbered is the label of the control at place i of its list.
-func numbered(in ipc.Instrument, i int, names bool, name string) string {
+// numbered is the label of the control at place i of its list. One the
+// device did not list has no number, and goes by its name.
+func numbered(in ipc.Instrument, i int, unlisted, names bool, name string) string {
 	switch {
-	case !in.Complete:
+	case !in.Complete || unlisted:
 		return name
 	case names:
 		return strconv.Itoa(i) + " · " + name
@@ -144,12 +145,12 @@ func ControlNumber(in *ipc.Instrument, name string) (int, bool) {
 		return 0, false
 	}
 	for i, b := range in.Buttons {
-		if b.Name == name && b.Part == "" {
+		if b.Name == name && b.Part == "" && !b.Unlisted {
 			return i, true
 		}
 	}
 	for i, a := range in.Axes {
-		if a.Name == name && a.Part == "" {
+		if a.Name == name && a.Part == "" && !a.Unlisted {
 			return i, true
 		}
 	}

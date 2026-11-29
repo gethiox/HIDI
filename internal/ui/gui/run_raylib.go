@@ -1101,6 +1101,7 @@ func (w *window) drawInput(in ipc.Instrument, x, y, inner float32) {
 // shows what the keyboard shows. Keys that are down stand out, and those
 // that are not on the drawing are named in a line below it.
 func (w *window) drawKeyboard(in ipc.Instrument, x, y, inner float32) {
+	drawn := map[string]bool{}
 	down := map[string]bool{}
 	for _, b := range in.Buttons {
 		if b.Down {
@@ -1163,7 +1164,7 @@ func (w *window) drawKeyboard(in ipc.Instrument, x, y, inner float32) {
 	for _, key := range keys {
 		r := rect(key)
 		isDown := down[key.Name]
-		delete(down, key.Name)
+		drawn[key.Name] = true
 		ink := colFaint
 		switch c := light(key.Name); {
 		case (in.Lit || in.Simulated) && isDown:
@@ -1184,15 +1185,18 @@ func (w *window) drawKeyboard(in ipc.Instrument, x, y, inner float32) {
 			w.text(w.mono, key.Label, r.X+(r.Width-width(w.mono, key.Label, labelSize))/2, r.Y+(r.Height-labelSize)/2, labelSize, col(ink))
 		}
 	}
-	// What is left is down and has no key on the drawing.
-	if len(down) == 0 {
+	// The keys the device sent that have no place on the drawing, in
+	// the order they first came: they stay, lit while they are down, so
+	// that nothing comes and goes and nothing moves.
+	var others []string
+	for _, b := range in.Buttons {
+		if name := controlName(b.Part, b.Name); !drawn[name] {
+			others = append(others, name)
+		}
+	}
+	if len(others) == 0 {
 		return
 	}
-	others := make([]string, 0, len(down))
-	for name := range down {
-		others = append(others, name)
-	}
-	slices.Sort(others)
 	oy := y + unit*KeyboardUnitsH + 5
 	w.text(w.sans, "other keys", x, oy, sizeText, col(colFaint))
 	ox := x + width(w.sans, "other keys", sizeText) + 10
@@ -1201,8 +1205,14 @@ func (w *window) drawKeyboard(in ipc.Instrument, x, y, inner float32) {
 		if ox+cw > x+inner {
 			break
 		}
-		rl.DrawRectangleRounded(rl.NewRectangle(ox, oy-2, cw, chipH), 0.4, 6, col(pressed))
-		w.text(w.mono, name, ox+7, oy+1, sizeMono, col(colBar))
+		chip := rl.NewRectangle(ox, oy-2, cw, chipH)
+		if down[name] {
+			rl.DrawRectangleRounded(chip, 0.4, 6, col(pressed))
+			w.text(w.mono, name, ox+7, oy+1, sizeMono, col(colBar))
+		} else {
+			rl.DrawRectangleRoundedLinesEx(chip, 0.4, 6, w.hair(), col(colPanelEdge))
+			w.text(w.mono, name, ox+7, oy+1, sizeMono, col(colFaint))
+		}
 		ox += cw + 6
 	}
 }

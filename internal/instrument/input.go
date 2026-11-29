@@ -12,10 +12,13 @@ import (
 // button and axis it has reported so far, and where each stands now. A
 // control appears once the device has reported it.
 type Input struct {
-	// Buttons are the keys and buttons, ordered by part and code.
+	// Buttons are the keys and buttons, and Axes the absolute axes:
+	// those the device says it has, ordered by part and code, and after
+	// them those it used besides, in the order they first came. A list
+	// never changes its order, so nothing moves on a screen that shows
+	// it.
 	Buttons []Button
-	// Axes are the absolute axes, ordered by part and code.
-	Axes []Axis
+	Axes    []Axis
 	// Complete says that the lists hold every control the device has,
 	// used or not: the place of a control in its list is then its
 	// number, the same whenever a device of that kind is plugged in.
@@ -29,6 +32,9 @@ type Button struct {
 	// Part names the part of the device, as in [control.Event].
 	Part string
 	Down bool
+	// Unlisted says that the device did not say it has the control: it
+	// came with an event. It has no number.
+	Unlisted bool
 }
 
 // Axis is an absolute axis of a device.
@@ -42,6 +48,8 @@ type Axis struct {
 	// Said says that the device has reported where the axis stands. An
 	// axis the device only listed has not, and its Value means nothing.
 	Said bool
+	// Unlisted is as for [Button].
+	Unlisted bool
 }
 
 type inputKey struct {
@@ -50,7 +58,8 @@ type inputKey struct {
 }
 
 // inputTracker follows the events of a device. Both lists are kept in
-// order, by part and code, and the maps say where in them a control is: a
+// order, by part and code for the controls the device lists, then in the
+// order the others came, and the maps say where in them a control is: a
 // control is new once and reports thousands of times, and the lists are
 // asked for many times a second while a window is open.
 type inputTracker struct {
@@ -87,21 +96,48 @@ func (t *inputTracker) seed(controls []control.Input) {
 			t.axisAt = nil
 		}
 	}
+	// What is listed comes first, in order; anything used before it was
+	// listed keeps its place after.
+	slices.SortStableFunc(t.buttons, func(a, b Button) int {
+		return cmp.Or(compareUnlisted(a.Unlisted, b.Unlisted), orderButtons(a, b)*unlistedLast(a.Unlisted))
+	})
+	slices.SortStableFunc(t.axes, func(a, b Axis) int {
+		return cmp.Or(compareUnlisted(a.Unlisted, b.Unlisted), orderAxes(a, b)*unlistedLast(a.Unlisted))
+	})
+	t.buttonAt, t.axisAt = nil, nil
 	t.index()
 	t.complete = len(controls) > 0
 }
 
-// index puts the lists in order and notes where everything is.
+// compareUnlisted puts the listed controls before the unlisted ones, and
+// unlistedLast keeps the order of the unlisted ones among themselves: 0
+// for them, so that the stable sort leaves them as they came.
+func compareUnlisted(a, b bool) int {
+	switch {
+	case a == b:
+		return 0
+	case a:
+		return 1
+	}
+	return -1
+}
+
+func unlistedLast(unlisted bool) int {
+	if unlisted {
+		return 0
+	}
+	return 1
+}
+
+// index notes where everything is in the lists.
 func (t *inputTracker) index() {
 	if t.buttonAt == nil {
-		slices.SortFunc(t.buttons, orderButtons)
 		t.buttonAt = make(map[inputKey]int, len(t.buttons))
 		for i, b := range t.buttons {
 			t.buttonAt[inputKey{b.Part, b.Code}] = i
 		}
 	}
 	if t.axisAt == nil {
-		slices.SortFunc(t.axes, orderAxes)
 		t.axisAt = make(map[inputKey]int, len(t.axes))
 		for i, a := range t.axes {
 			t.axisAt[inputKey{a.Part, a.Code}] = i
@@ -128,6 +164,7 @@ const axisStep = 0.001
 // changed. Relative axes, such as the movement of a mouse, have no
 // position to show.
 func (t *inputTracker) record(ev control.Event) bool {
+	t.index()
 	key := inputKey{ev.Part, ev.Code}
 	switch ev.Code.Kind {
 	case control.KindKey:
@@ -139,10 +176,9 @@ func (t *inputTracker) record(ev control.Event) bool {
 			t.buttons[i].Down = down
 			return true
 		}
-		// A new control: put in its place, and the places counted anew.
-		t.buttons = append(t.buttons, Button{Code: ev.Code, Part: ev.Part, Down: down})
-		t.buttonAt = nil
-		t.index()
+		// A new control: after the others, where it stays.
+		t.buttons = append(t.buttons, Button{Code: ev.Code, Part: ev.Part, Down: down, Unlisted: true})
+		t.buttonAt[key] = len(t.buttons) - 1
 		return true
 	case control.KindAxis:
 		value := math.Round(ev.Value/axisStep) * axisStep
@@ -153,9 +189,8 @@ func (t *inputTracker) record(ev control.Event) bool {
 			t.axes[i].Value, t.axes[i].Said = value, true
 			return true
 		}
-		t.axes = append(t.axes, Axis{Code: ev.Code, Part: ev.Part, Value: value, Said: true})
-		t.axisAt = nil
-		t.index()
+		t.axes = append(t.axes, Axis{Code: ev.Code, Part: ev.Part, Value: value, Said: true, Unlisted: true})
+		t.axisAt[key] = len(t.axes) - 1
 		return true
 	}
 	return false
@@ -170,6 +205,7 @@ func (t *inputTracker) keysDown() []control.Code {
 			out = append(out, b.Code)
 		}
 	}
+	slices.SortFunc(out, func(a, b control.Code) int { return cmp.Compare(a.Num, b.Num) })
 	return out
 }
 

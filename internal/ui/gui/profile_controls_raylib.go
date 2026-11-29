@@ -21,15 +21,17 @@ import (
 // far as the page shows it: the controls of its main part.
 type live struct {
 	// seen are the keys and buttons the device has, or has used so far,
-	// and axes its axes.
+	// and axes its axes, in the order the device's lists have them.
+	// unlisted are those the device did not say it has.
 	seen, axes []control.Code
+	unlisted   map[control.Code]bool
 	down       map[control.Code]bool
 	// at is where each axis stands, from 0 to 1.
 	at map[control.Code]float64
 }
 
 func liveOf(device *ipc.Instrument) live {
-	now := live{down: map[control.Code]bool{}, at: map[control.Code]float64{}}
+	now := live{down: map[control.Code]bool{}, at: map[control.Code]float64{}, unlisted: map[control.Code]bool{}}
 	if device == nil {
 		return now
 	}
@@ -37,12 +39,14 @@ func liveOf(device *ipc.Instrument) live {
 		if code, err := control.ParseCode(b.Name); err == nil && b.Part == "" {
 			now.seen = append(now.seen, code)
 			now.down[code] = b.Down
+			now.unlisted[code] = b.Unlisted
 		}
 	}
 	for _, a := range device.Axes {
 		// An axis that has said nothing yet has no place to show.
 		if code, err := control.ParseCode(a.Name); err == nil && a.Part == "" {
 			now.axes = append(now.axes, code)
+			now.unlisted[code] = a.Unlisted
 			if a.Known {
 				now.at[code] = a.Value
 			}
@@ -271,7 +275,7 @@ func (w *window) editKeyboard(e *editor, now live, x, y, inner float32) float32 
 	y += unit*KeyboardUnitsH + 6
 
 	// The keys the drawing has no place for.
-	others := slices.DeleteFunc(e.named(control.KindKey, now.seen), func(c control.Code) bool { return drawn[c] })
+	others := slices.DeleteFunc(e.named(control.KindKey, now), func(c control.Code) bool { return drawn[c] })
 	if len(others) == 0 {
 		return y
 	}
@@ -287,9 +291,15 @@ func (w *window) editKeyboard(e *editor, now live, x, y, inner float32) float32 
 }
 
 // named returns the controls of one kind that the profile names in any
-// layout or for all of them, with those given beside them, each once, in
-// the order of their codes.
-func (e *editor) named(kind control.Kind, more []control.Code) []control.Code {
+// layout or for all of them, with those the device has beside them, each
+// once: in the order of their codes, and after them those the device used
+// without listing them, in the order they came, so that a control that
+// turns up does not move the others.
+func (e *editor) named(kind control.Kind, now live) []control.Code {
+	more := now.seen
+	if kind == control.KindAxis {
+		more = now.axes
+	}
 	var out []control.Code
 	add := func(bindings []engine.Binding) {
 		for _, b := range bindings {
@@ -303,12 +313,18 @@ func (e *editor) named(kind control.Kind, more []control.Code) []control.Code {
 	}
 	add(e.doc.Profile.Engine.Global)
 	for _, c := range more {
-		if c.Kind == kind {
+		if c.Kind == kind && !now.unlisted[c] {
 			out = append(out, c)
 		}
 	}
 	slices.SortFunc(out, func(a, b control.Code) int { return cmp.Compare(a.Num, b.Num) })
-	return slices.Compact(out)
+	out = slices.Compact(out)
+	for _, c := range more {
+		if c.Kind == kind && now.unlisted[c] && !slices.Contains(out, c) {
+			out = append(out, c)
+		}
+	}
+	return out
 }
 
 // isHat reports whether an axis is one of a hat: by what the device says
@@ -337,9 +353,9 @@ const (
 // whose directions are buttons. What the device does at this moment
 // shows on all of them.
 func (w *window) editControls(e *editor, device *ipc.Instrument, now live, x, y, inner float32) float32 {
-	buttons := e.named(control.KindKey, now.seen)
+	buttons := e.named(control.KindKey, now)
 	var axes, hats []control.Code
-	for _, code := range e.named(control.KindAxis, now.axes) {
+	for _, code := range e.named(control.KindAxis, now) {
 		if e.isHat(code) {
 			hats = append(hats, code)
 		} else {

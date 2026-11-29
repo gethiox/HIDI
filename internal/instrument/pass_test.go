@@ -377,9 +377,19 @@ func TestSeededControls(t *testing.T) {
 	if len(in.Buttons) != 3 || !in.Buttons[1].Down || in.Axes[1].Value != 0.25 {
 		t.Errorf("after use: %+v", in)
 	}
-	// A control the device did not announce still finds its place.
+	// A control the device did not announce comes after those it did,
+	// where it stays, and has no number: the listed ones keep theirs.
 	tr.record(control.Event{Code: control.Key(0x132), Value: 1})
-	if in = tr.snapshot(); len(in.Buttons) != 4 || in.Buttons[2].Code != control.Key(0x132) {
-		t.Errorf("an unannounced control: %+v", in.Buttons)
+	tr.record(control.Event{Code: control.Key(0x12f), Value: 1})
+	in = tr.snapshot()
+	if len(in.Buttons) != 5 || in.Buttons[2].Code != b2 || in.Buttons[3].Code != control.Key(0x132) || in.Buttons[4].Code != control.Key(0x12f) ||
+		!in.Buttons[3].Unlisted || in.Buttons[2].Unlisted {
+		t.Errorf("unannounced controls: %+v", in.Buttons)
+	}
+	// Told again what the device has, the listed ones are in order and
+	// the others stay after them as they came.
+	tr.seed([]control.Input{{Code: b0}, {Code: b1}, {Code: b2}, {Code: x}, {Code: y}})
+	if again := tr.snapshot(); !slices.Equal(again.Buttons, in.Buttons) {
+		t.Errorf("seeded again: %+v", again.Buttons)
 	}
 }
