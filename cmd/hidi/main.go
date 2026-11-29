@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	_ "embed"
 	"errors"
 	"fmt"
 	"io"
@@ -123,6 +124,12 @@ func guarded(ctx context.Context, args []string) (code int) {
 	return run(ctx, args, os.Stdout, os.Stderr)
 }
 
+// pony says goodbye when HIDI stops, as it did in HIDI 1; --no-pony
+// leaves it out.
+//
+//go:embed pony.txt
+var pony string
+
 // startNote is the key of what the start found before the log ran and
 // the log is to say: that HIDI's state directory was moved aside.
 type startNote struct{}
@@ -231,6 +238,10 @@ func cmdRun(ctx context.Context, args []string, stderr io.Writer, app bool) int 
 	o, code, ok := parseRunOptions(args, stderr, app)
 	if !ok {
 		return code
+	}
+	if !o.noPony {
+		// When HIDI has stopped, the pony of HIDI 1 says goodbye.
+		defer fmt.Fprint(os.Stdout, pony)
 	}
 	if !o.headless {
 		// Started by a double click on Windows, HIDI has a console

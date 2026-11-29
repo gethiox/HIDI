@@ -19,6 +19,8 @@ type runOptions struct {
 
 	verbose, logMIDI   bool
 	noStatus, noColour bool
+	// noPony leaves out the pony that says goodbye.
+	noPony bool
 
 	// toggle are the keys that turn HIDI off and on.
 	toggle    []control.Code
@@ -67,6 +69,7 @@ func parseRunOptions(args []string, stderr io.Writer, app bool) (o runOptions, c
 	noGrab := fs.Bool("no-grab", false, "leave keyboards usable by the rest of the system while HIDI is on")
 	fs.BoolVar(&o.grabGamepads, "grab-gamepads", false, "also take game controllers away from the rest of the system")
 	fs.BoolVar(&o.noColour, "no-color", false, "write the log without colours")
+	fs.BoolVar(&o.noPony, "no-pony", false, "oh my... You can disable me if you want to, I.. I don't really mind. I'm fine")
 	root, profilesDir := placeFlags(fs)
 	var connect listFlag
 	fs.Var(&connect, "connect", "also send to the existing MIDI `port` with this name or ID, as listed by \"hidi ports\"; may be repeated")

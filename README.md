@@ -533,6 +533,7 @@ same for `hidi` and `hidi --headless`, and each overrides its setting in
 | `--log-midi` | Also log every MIDI message sent. It is for finding faults: an instrument sends hundreds a second. |
 | `--no-status` | Write the log only, without the lines about HIDI's state. |
 | `--no-color` | Write the log without colours. |
+| `--no-pony` | When HIDI stops, no pony says goodbye. |
 
 The log is coloured when it goes to a terminal, and plain when it goes to a
 file or a pipe; then the lines about the state are left out too. Setting the
