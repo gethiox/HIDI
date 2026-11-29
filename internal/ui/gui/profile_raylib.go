@@ -44,6 +44,14 @@ type editor struct {
 	// held are the controls that were down at the last look, to notice a
 	// new press: pressing a control of the device chooses it.
 	held map[string]bool
+	// combos are the combinations of keys this page met besides those
+	// the profile binds: pressed on the device, or put together with
+	// "+ Combination", in the order they came.
+	combos []Spot
+	// building says that a combination is being put together, of the
+	// keys in parts, in the order they were picked.
+	building bool
+	parts    []control.Code
 	// looked is when the file was last compared with what is shown.
 	looked time.Time
 	// A control that is pressed and carried to another: pressing says
@@ -302,14 +310,18 @@ func (w *window) drawEditor(state *ipc.Snapshot, area rl.Rectangle) {
 	doc.ShowFor(DeviceControls(device))
 	if device != nil {
 		now := map[string]bool{}
+		var down []control.Code
 		for _, b := range device.Buttons {
 			if b.Down && b.Part == "" {
 				now[b.Name] = true
-				if !e.held[b.Name] {
-					if code, err := control.ParseCode(b.Name); err == nil {
-						e.at, e.chosen = Whole(code), true
-					}
+				if code, err := control.ParseCode(b.Name); err == nil {
+					down = append(down, code)
 				}
+			}
+		}
+		for _, code := range down {
+			if !e.held[code.String()] {
+				e.pressed(code, down)
 			}
 		}
 		e.held = now
@@ -590,4 +602,48 @@ func (w *window) editLayouts(e *editor, x, y, right float32) float32 {
 		e.adding, e.naming.on = false, false
 	}
 	return y + 38
+}
+
+// pressed takes a control just pressed on the device, while the controls
+// in down are down. A combination being put together gets the key; else
+// the control is chosen, and a key pressed while Ctrl, Shift, Alt or the
+// Windows key is held is chosen with them, as a combination, which the
+// page remembers among its combinations.
+func (e *editor) pressed(code control.Code, down []control.Code) {
+	if e.building {
+		if code.Kind == control.KindKey && !slices.Contains(e.parts, code) {
+			e.parts = append(e.parts, code)
+		}
+		return
+	}
+	var with []control.Code
+	if code.Kind == control.KindKey && !IsModifier(code) {
+		for _, c := range down {
+			if IsModifier(c) {
+				with = append(with, c)
+			}
+		}
+	}
+	at := Combo(code, with)
+	if at.With != "" {
+		e.remember(at)
+	}
+	e.at, e.chosen = at, true
+}
+
+// remember adds a combination to those the page shows, once.
+func (e *editor) remember(at Spot) {
+	if !slices.Contains(e.combos, at) {
+		e.combos = append(e.combos, at)
+	}
+}
+
+// pick adds a key to the combination being put together, or takes it out
+// again.
+func (e *editor) pick(code control.Code) {
+	if i := slices.Index(e.parts, code); i >= 0 {
+		e.parts = slices.Delete(e.parts, i, i+1)
+		return
+	}
+	e.parts = append(e.parts, code)
 }

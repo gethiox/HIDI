@@ -66,6 +66,13 @@ func (w *window) pointAt(e *editor, at Spot, r rl.Rectangle, roundness float32) 
 	e.over, e.overAny = at, true
 	w.setCursor(rl.MouseCursorPointingHand)
 	rl.DrawRectangleRounded(r, roundness, 6, rl.NewColor(255, 255, 255, 30))
+	if e.building {
+		// Keys are picked for the combination, and nothing else.
+		if at.With == "" && at.Code.Kind == control.KindKey && rl.IsMouseButtonPressed(rl.MouseButtonLeft) {
+			e.pick(at.Code)
+		}
+		return
+	}
 	if e.carrying && at != e.press {
 		rl.DrawRectangleRoundedLinesEx(r, roundness, 6, 2, col(colAccent))
 	}
@@ -75,7 +82,11 @@ func (w *window) pointAt(e *editor, at Spot, r rl.Rectangle, roundness float32) 
 		e.pressing, e.carrying, e.press, e.pressAt = true, false, at, w.mouse()
 	case rl.IsMouseButtonPressed(rl.MouseButtonRight) && ctrlHeld():
 		e.at, e.chosen = at, true
-		e.try(e.doc.SetPassthrough(e.layout, at.Code))
+		if at.With != "" {
+			e.try(fmt.Errorf("only a key pressed alone can be left to the system, not a combination"))
+		} else {
+			e.try(e.doc.SetPassthrough(e.layout, at.Code))
+		}
 	case rl.IsMouseButtonPressed(rl.MouseButtonRight):
 		e.at, e.chosen = at, true
 		if role := e.doc.RoleAt(e.layout, at); role.Kind != RoleNone {
@@ -176,7 +187,11 @@ func (w *window) spotChip(e *editor, at Spot, text string, now live, x, y float3
 	// what it does counts as held.
 	held := e.shadow.Held(at) && !follows
 	if at.Code.Kind != control.KindAxis && now.down[at.Code] {
+		// A combination, when its other keys are down with it.
 		held = true
+		for _, m := range at.Modifiers() {
+			held = held && now.down[m]
+		}
 	}
 	ink := col(colText)
 	switch {
@@ -202,7 +217,10 @@ func (w *window) spotChip(e *editor, at Spot, text string, now live, x, y float3
 		rl.DrawRectangleRoundedLinesEx(chip, 0.4, 6, 1.5, col(back))
 	}
 	switch {
-	case e.chosen && e.at == at:
+	case e.building && at.With == "" && slices.Contains(e.parts, at.Code):
+		rl.DrawRectangleRounded(chip, 0.4, 6, rl.NewColor(255, 255, 255, 110))
+		rl.DrawRectangleRoundedLinesEx(chip, 0.4, 6, 3, col(colText))
+	case e.chosen && e.at == at && !e.building:
 		rl.DrawRectangleRoundedLinesEx(chip, 0.4, 6, 2, col(colText))
 	case e.doubled[at]:
 		rl.DrawRectangleRoundedLinesEx(chip, 0.4, 6, 2, col(colUnsaved))
@@ -254,10 +272,15 @@ func (w *window) editKeyboard(e *editor, now live, x, y, inner float32) float32 
 		rect := rl.NewRectangle(x+key.X*unit+1, y+key.Y*unit+1, key.W*unit-2, key.H*unit-2)
 		rl.DrawRectangleRounded(rect, 0.2, 4, col(RoleColour(role, w.caps())))
 		switch {
+		case e.building && slices.Contains(e.parts, code):
+			// Picked for the combination: lit white, unlike a key that
+			// is down.
+			rl.DrawRectangleRounded(rect, 0.2, 4, rl.NewColor(255, 255, 255, 110))
+			rl.DrawRectangleRoundedLinesEx(rect, 0.2, 4, 3, col(colText))
 		case now.down[code]:
 			rl.DrawRectangleRounded(rect, 0.2, 4, rl.NewColor(255, 255, 255, 70))
 			rl.DrawRectangleRoundedLinesEx(rect, 0.2, 4, 2, col(w.pressed()))
-		case e.chosen && e.at == at:
+		case e.chosen && e.at == at && !e.building:
 			rl.DrawRectangleRoundedLinesEx(rect, 0.2, 4, 2, col(colText))
 		}
 		w.pointAt(e, at, rect, 0.2)
@@ -276,18 +299,93 @@ func (w *window) editKeyboard(e *editor, now live, x, y, inner float32) float32 
 
 	// The keys the drawing has no place for.
 	others := slices.DeleteFunc(e.named(control.KindKey, now), func(c control.Code) bool { return drawn[c] })
-	if len(others) == 0 {
-		return y
+	if len(others) > 0 {
+		y = w.heading("Other keys", x, y)
+		row := newFlow(x, x+inner, y, chipH+6, 6)
+		for _, code := range others {
+			at := Whole(code)
+			text := mapping(w.spotLabel(nil, at), e.doc.RoleAt(e.layout, at))
+			cx, cy := row.put(w.spotWidth(e.doc.RoleAt(e.layout, at), text))
+			w.spotChip(e, at, text, now, cx, cy)
+		}
+		y = row.y + chipH + 6
 	}
-	y = w.heading("Other keys", x, y)
+	return w.editCombos(e, now, x, y, inner)
+}
+
+// editCombos draws the combinations of keys: those the profile binds,
+// and those the page met, pressed on the device or put together here,
+// each a chip that is changed like a key. "+ Combination" puts a new one
+// together, of keys clicked on the drawing or pressed on the device.
+func (w *window) editCombos(e *editor, now live, x, y, inner float32) float32 {
+	combos := e.doc.Combos()
+	for _, at := range e.combos {
+		if !slices.Contains(combos, at) {
+			combos = append(combos, at)
+		}
+	}
+	y = w.heading("Combinations", x, y)
 	row := newFlow(x, x+inner, y, chipH+6, 6)
-	for _, code := range others {
-		at := Whole(code)
+	for _, at := range combos {
 		text := mapping(w.spotLabel(nil, at), e.doc.RoleAt(e.layout, at))
 		cx, cy := row.put(w.chipWidth(text))
 		w.spotChip(e, at, text, now, cx, cy)
 	}
-	return row.y + chipH + 6
+	if !e.building {
+		label := "+ Combination"
+		bw := width(w.sans, label, sizeText) + 20
+		cx, cy := row.put(bw)
+		// The button is as tall as a button, a little more than a chip.
+		if hit, _ := w.button(label, cx, cy-2); hit {
+			e.building, e.parts = true, nil
+		}
+		y = row.y + chipH + 10
+		if len(combos) == 0 {
+			line := "Press a key on the device while Ctrl, Shift, Alt or Win is held, and the combination shows here."
+			w.text(w.sans, fit(w.sans, line, sizeText-1, inner), x, y, sizeText-1, col(colFaint))
+			y += 20
+		}
+		return y
+	}
+	y = row.y + chipH + 10
+
+	// The combination being put together, and what can be done with it.
+	combo, ok := ComboOf(e.parts)
+	shown := "—"
+	switch {
+	case ok:
+		shown = w.spotLabel(nil, combo)
+	case len(e.parts) == 1:
+		shown = w.spotLabel(nil, Whole(e.parts[0])) + "+ …"
+	}
+	w.text(w.sans, "new", x, y+5, sizeText, col(colFaint))
+	bx := x + 70
+	tag := rl.NewRectangle(bx, y+2, max(w.chipWidth(shown), 90), chipH)
+	rl.DrawRectangleRounded(tag, 0.4, 6, col(colPanel))
+	rl.DrawRectangleRoundedLinesEx(tag, 0.4, 6, 2, col(colText))
+	w.text(w.mono, shown, tag.X+7, tag.Y+3, sizeMono, col(colText))
+	bx += tag.Width + 10
+	add, end := w.dimButton("Add", ok, bx, y)
+	cancel, end := w.button("Cancel", end+6, y)
+	if clear, _ := w.dimButton("Start over", len(e.parts) > 0, end+6, y); clear {
+		e.parts = nil
+	}
+	switch {
+	case add:
+		// One the page has already is chosen.
+		e.remember(combo)
+		e.at, e.chosen = combo, true
+		e.building, e.parts = false, nil
+	case cancel, rl.IsKeyPressed(rl.KeyEscape):
+		e.building, e.parts = false, nil
+	}
+	y += 30
+	line := "Click the keys above, or press them on the device, in any order; the last one that is not Ctrl, Shift, Alt or Win is the key pressed with the others held."
+	for _, l := range Wrap(line, inner, func(s string) float32 { return width(w.sans, s, sizeText-1) }) {
+		w.text(w.sans, l, x, y, sizeText-1, col(colFaint))
+		y += 17
+	}
+	return y + 6
 }
 
 // named returns the controls of one kind that the profile names in any
@@ -380,7 +478,7 @@ func (w *window) editControls(e *editor, device *ipc.Instrument, now live, x, y,
 		spots = append(spots, Whole(code))
 	}
 	for _, code := range slices.Concat(axes, hats) {
-		spots = append(spots, Whole(code), Spot{code, engine.RangeLower}, Spot{code, engine.RangeUpper})
+		spots = append(spots, Whole(code), Spot{Code: code, Half: engine.RangeLower}, Spot{Code: code, Half: engine.RangeUpper})
 	}
 	e.doubled = e.doc.Doubled(e.layout, spots)
 
@@ -502,7 +600,7 @@ func (w *window) axisLine(e *editor, device *ipc.Instrument, now live, code cont
 	wholeToo := role.Kind != RoleNone || role.Silent || !halves
 	first := whole
 	if !wholeToo {
-		first = Spot{code, engine.RangeLower}
+		first = Spot{Code: code, Half: engine.RangeLower}
 	}
 	head := rl.NewRectangle(x-3, y, labelW+14+axisBar+6, chipH)
 	if e.chosen && e.at.Code == code {
@@ -554,8 +652,8 @@ func (w *window) axisLine(e *editor, device *ipc.Instrument, now live, code cont
 		put(whole, "")
 	}
 	if halves {
-		put(Spot{code, engine.RangeLower}, "−")
-		put(Spot{code, engine.RangeUpper}, "+")
+		put(Spot{Code: code, Half: engine.RangeLower}, "−")
+		put(Spot{Code: code, Half: engine.RangeUpper}, "+")
 	}
 }
 
@@ -603,7 +701,7 @@ func (w *window) editChosen(e *editor, device *ipc.Instrument, x, y, inner float
 	}
 	// The number the window shows it by, and the name profiles write.
 	name := at.Key()
-	if n, ok := ControlNumber(device, at.Code.String()); ok {
+	if n, ok := ControlNumber(device, at.Code.String()); ok && at.With == "" {
 		name = strconv.Itoa(n) + " · " + name
 	}
 	w.text(w.bold, name, x, y, sizeName, col(colText))
@@ -721,7 +819,9 @@ func (w *window) editChosen(e *editor, device *ipc.Instrument, x, y, inner float
 	}
 
 	bx = x
-	if !axis && role.Kind != RolePass {
+	// Only a key alone can be left to the system: a combination is HIDI's
+	// or does nothing.
+	if !axis && role.Kind != RolePass && at.With == "" {
 		hit, end := w.button("Leave it to the system", bx, y)
 		if hit {
 			e.try(e.doc.SetPassthrough(e.layout, at.Code))
@@ -733,7 +833,7 @@ func (w *window) editChosen(e *editor, device *ipc.Instrument, x, y, inner float
 		if hit {
 			e.try(e.doc.Split(e.layout, at.Code))
 			if e.message == "" {
-				e.at = Spot{at.Code, engine.RangeUpper}
+				e.at = Spot{Code: at.Code, Half: engine.RangeUpper}
 			}
 		}
 		bx = end + 8
@@ -757,7 +857,7 @@ func (w *window) editChosen(e *editor, device *ipc.Instrument, x, y, inner float
 	}
 	// What the profile's rule gives the control, by its number, in
 	// place of what its own lines say.
-	if !e.doc.ReadOnly && e.doc.CanToRule(e.layout, at.Code) {
+	if !e.doc.ReadOnly && at.With == "" && e.doc.CanToRule(e.layout, at.Code) {
 		if hit, _ := w.button("Back to the rule", bx, y); hit {
 			e.try(e.doc.ToRule(e.layout, at.Code))
 		}

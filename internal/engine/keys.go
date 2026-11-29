@@ -125,6 +125,22 @@ func (e *Engine) Held(code control.Code, part string, rng Range) bool {
 	return st != nil && st.pressed
 }
 
+// HeldWith is Held for the binding with these modifiers: a key pressed as
+// part of a combination counts for the combination, and not for the key
+// alone, nor the other way round.
+func (e *Engine) HeldWith(code control.Code, part string, rng Range, modifiers []control.Code) bool {
+	st := e.states[sourceKey{control: controlKey{part, code}, rng: rng}]
+	if st == nil || !st.pressed || st.latched == nil || len(st.latched.Source.Modifiers) != len(modifiers) {
+		return false
+	}
+	for _, m := range modifiers {
+		if !slices.Contains(st.latched.Source.Modifiers, m) {
+			return false
+		}
+	}
+	return true
+}
+
 // Sends returns what a control, or one half of an axis, sends by its
 // position in the layout that is selected, with the value last sent:
 // the controller or the pitch bend of the binding that applies to it

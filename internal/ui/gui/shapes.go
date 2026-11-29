@@ -231,6 +231,11 @@ func DeviceControls(in *ipc.Instrument) []control.Input {
 // had: for a key of a keyboard, a control the device does not have, and
 // with no device there. A half says which, by a sign behind.
 func SpotLabel(device *ipc.Instrument, at Spot, names bool) string {
+	if at.With != "" {
+		// A combination: the keys as the profile writes them, each
+		// without its "KEY_".
+		return strings.ReplaceAll(strings.TrimPrefix(at.Key(), "KEY_"), "+KEY_", "+")
+	}
 	name := at.Code.String()
 	label := name
 	if n, ok := ControlNumber(device, name); ok {

@@ -392,6 +392,16 @@ and the keys that are down are marked. Keys the drawing has no place for,
 media keys for one, show up in a row "Other keys" once they have been
 pressed, and are changed like the rest.
 
+Key combinations have a row of their own, "Combinations": those the
+profile binds, and those pressed on the device while the page is open (a
+key pressed while Ctrl, Shift, Alt or Win is held). Each is changed like a
+key, and only counts when its keys are held together: Ctrl+Z can run a
+command while Z alone plays a note. "+ Combination" puts one together
+without pressing it: click its keys on the drawing, or press them on the
+device, in any order, and "Add". The last key picked that is not Ctrl,
+Shift, Alt or Win is the one pressed while the others are held. A
+combination cannot be left to the system; only a key alone can.
+
 A game controller's profile has three groups:
 
 - **Buttons** are chips, lit while pressed: the number of the button,

@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/gethiox/HIDI/internal/config"
 	"github.com/gethiox/HIDI/internal/control"
@@ -197,13 +198,85 @@ type Spot struct {
 	Code control.Code
 	// Half is engine.RangeWhole for the control itself.
 	Half engine.Range
+	// With names the keys held together with a key for it to count, a
+	// combination: as a profile writes them before the key, in the order
+	// of their codes, "KEY_LEFTCTRL+KEY_LEFTSHIFT". Empty for the key
+	// alone.
+	With string
 }
 
 // Whole is the spot of a control itself.
 func Whole(code control.Code) Spot { return Spot{Code: code} }
 
-// Key writes the spot as a profile does: "ABS_X", "ABS_X+", "ABS_X-".
+// Combo is the spot of a key pressed while other keys are held; with none
+// held it is the key itself.
+func Combo(code control.Code, held []control.Code) Spot {
+	return Spot{Code: code, With: withOf(held)}
+}
+
+// withOf writes keys held together as [Spot.With] has them.
+func withOf(held []control.Code) string {
+	sorted := slices.Clone(held)
+	slices.SortFunc(sorted, func(a, b control.Code) int { return cmp.Compare(a.Num, b.Num) })
+	sorted = slices.Compact(sorted)
+	names := make([]string, len(sorted))
+	for i, c := range sorted {
+		names[i] = c.String()
+	}
+	return strings.Join(names, "+")
+}
+
+// modifierKeys are the keys a combination is usually made with: Ctrl,
+// Shift, Alt and the Windows key, on both sides of a keyboard.
+var modifierKeys = map[uint16]bool{29: true, 97: true, 42: true, 54: true, 56: true, 100: true, 125: true, 126: true}
+
+// IsModifier reports whether a key is one a combination is usually made
+// with: Ctrl, Shift, Alt or the Windows key.
+func IsModifier(code control.Code) bool {
+	return code.Kind == control.KindKey && modifierKeys[code.Num]
+}
+
+// ComboOf makes a combination of keys picked in any order: the last one
+// picked that is not Ctrl, Shift, Alt or the Windows key is the key that
+// is pressed, with the others held; of those keys alone, the last one
+// picked. It reports false for fewer than two keys.
+func ComboOf(picked []control.Code) (Spot, bool) {
+	picked = slices.Compact(slices.Clone(picked))
+	if len(picked) < 2 {
+		return Spot{}, false
+	}
+	main := len(picked) - 1
+	for i := len(picked) - 1; i >= 0; i-- {
+		if !IsModifier(picked[i]) {
+			main = i
+			break
+		}
+	}
+	held := slices.Delete(slices.Clone(picked), main, main+1)
+	return Combo(picked[main], held), true
+}
+
+// Modifiers returns the keys held with the spot's key, in the order of
+// their codes; none for a control alone.
+func (s Spot) Modifiers() []control.Code {
+	if s.With == "" {
+		return nil
+	}
+	var out []control.Code
+	for _, name := range strings.Split(s.With, "+") {
+		if code, err := control.ParseCode(name); err == nil {
+			out = append(out, code)
+		}
+	}
+	return out
+}
+
+// Key writes the spot as a profile does: "ABS_X", "ABS_X+", "ABS_X-",
+// "KEY_LEFTCTRL+KEY_Z".
 func (s Spot) Key() string {
+	if s.With != "" {
+		return s.With + "+" + s.Code.String()
+	}
 	switch s.Half {
 	case engine.RangeUpper:
 		return s.Code.String() + "+"
@@ -406,7 +479,7 @@ func (d *ProfileDoc) find(layout string, at Spot) (b engine.Binding, section con
 				continue
 			}
 			named = true
-			if len(c.Source.Modifiers) == 0 && c.Source.Range == at.Half && !found {
+			if withOf(c.Source.Modifiers) == at.With && c.Source.Range == at.Half && !found {
 				b, found = c, true
 			}
 		}
@@ -423,7 +496,7 @@ func (d *ProfileDoc) find(layout string, at Spot) (b engine.Binding, section con
 	if in(d.Profile.Engine.Global) {
 		return b, config.Global, false, true
 	}
-	if !named {
+	if !named && at.With == "" {
 		for _, g := range d.generated(at.Code) {
 			if g.Source.Range == at.Half {
 				return g.Binding, section, true, true
@@ -450,7 +523,7 @@ func (d *ProfileDoc) RoleAt(layout string, at Spot) Role {
 		which engine.Range
 		text  *string
 	}{{engine.RangeLower, &role.Lower}, {engine.RangeUpper, &role.Upper}} {
-		if hb, _, hg, ok := d.find(layout, Spot{at.Code, half.which}); ok {
+		if hb, _, hg, ok := d.find(layout, Spot{Code: at.Code, Half: half.which, With: at.With}); ok {
 			var does Role
 			does.take(hb.Action)
 			role.Split, *half.text = true, does.Text
@@ -481,7 +554,7 @@ func (d *ProfileDoc) keepOther(text []byte, layout string, at Spot) ([]byte, err
 		return text, nil
 	}
 	for _, half := range []engine.Range{engine.RangeLower, engine.RangeUpper} {
-		other := Spot{at.Code, half}
+		other := Spot{Code: at.Code, Half: half}
 		b, _, generated, found := d.find(layout, other)
 		if half == at.Half || !found || !generated {
 			continue
@@ -684,6 +757,28 @@ func (d *ProfileDoc) SetPassthrough(layout string, code control.Code) error {
 	return d.PutAt(layout, Whole(code), func(r *Role) { r.become(RolePass) })
 }
 
+// Combos returns the combinations of keys the profile binds, in any
+// layout or for all of them, each once, in the order of their keys.
+func (d *ProfileDoc) Combos() []Spot {
+	var out []Spot
+	add := func(bindings []engine.Binding) {
+		for _, b := range bindings {
+			if len(b.Source.Modifiers) > 0 && b.Source.Part == "" && b.Source.Code.Kind == control.KindKey {
+				at := Combo(b.Source.Code, b.Source.Modifiers)
+				if !slices.Contains(out, at) {
+					out = append(out, at)
+				}
+			}
+		}
+	}
+	for _, l := range d.Profile.Engine.Layouts {
+		add(l.Bindings)
+	}
+	add(d.Profile.Engine.Global)
+	slices.SortFunc(out, func(a, b Spot) int { return cmp.Compare(a.Key(), b.Key()) })
+	return out
+}
+
 // The same for a control itself.
 func (d *ProfileDoc) SetNote(layout string, code control.Code, note midi.Note) error {
 	return d.SetNoteAt(layout, Whole(code), note)
@@ -709,7 +804,9 @@ func (d *ProfileDoc) Carry(layout string, from, to control.Code, move bool) erro
 // told to do nothing instead: in the layout, also where it was the toggle,
 // which is the toggle no more.
 func (d *ProfileDoc) silence(text []byte, layout string, section config.Section, at Spot) ([]byte, error) {
-	if len(d.generated(at.Code)) == 0 {
+	// A combination that does nothing has no line: the key alone is
+	// what the rule would give a part.
+	if at.With != "" || len(d.generated(at.Code)) == 0 {
 		return config.Remove(text, section, at.Key())
 	}
 	text, section, err := d.ownLine(text, layout, section, at)
@@ -984,7 +1081,7 @@ func (d *ProfileDoc) Split(layout string, code control.Code) error {
 		for _, half := range []struct {
 			at   Spot
 			role Role
-		}{{Spot{code, engine.RangeUpper}, upper}, {Spot{code, engine.RangeLower}, lower}} {
+		}{{Spot{Code: code, Half: engine.RangeUpper}, upper}, {Spot{Code: code, Half: engine.RangeLower}, lower}} {
 			value, err := half.role.value(half.at)
 			if err != nil {
 				return nil, err
@@ -1003,7 +1100,7 @@ func (d *ProfileDoc) Split(layout string, code control.Code) error {
 // that axis back, reversed.
 func (d *ProfileDoc) Join(layout string, code control.Code) error {
 	return d.change(func(text []byte) ([]byte, error) {
-		upperAt, lowerAt := Spot{code, engine.RangeUpper}, Spot{code, engine.RangeLower}
+		upperAt, lowerAt := Spot{Code: code, Half: engine.RangeUpper}, Spot{Code: code, Half: engine.RangeLower}
 		upper, lower := d.RoleAt(layout, upperAt), d.RoleAt(layout, lowerAt)
 		out := text
 		var err error

@@ -84,7 +84,7 @@ func (s *Shadow) Follow(doc *ProfileDoc, layout string, hysteresis float64, devi
 
 // Held reports whether a spot counts as pressed for what it is bound to.
 func (s *Shadow) Held(at Spot) bool {
-	return s.eng != nil && s.eng.Held(at.Code, "", at.Half)
+	return s.eng != nil && s.eng.HeldWith(at.Code, "", at.Half, at.Modifiers())
 }
 
 // Level says which part of a bar the value fills that a spot sends, as

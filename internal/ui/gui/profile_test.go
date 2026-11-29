@@ -615,7 +615,7 @@ func played(t *testing.T, doc *ProfileDoc) map[string]string {
 	for _, b := range made.Layouts[0].Bindings {
 		var r Role
 		r.take(b.Action)
-		out[Spot{b.Source.Code, b.Source.Range}.Key()] = r.Short()
+		out[Spot{Code: b.Source.Code, Half: b.Source.Range}.Key()] = r.Short()
 	}
 	return out
 }
@@ -625,7 +625,7 @@ func played(t *testing.T, doc *ProfileDoc) map[string]string {
 func TestProfileDocHalves(t *testing.T) {
 	doc, layout := openPad(t)
 	hat := control.Axis(0x10)
-	down, up := Spot{hat, engine.RangeLower}, Spot{hat, engine.RangeUpper}
+	down, up := Spot{Code: hat, Half: engine.RangeLower}, Spot{Code: hat, Half: engine.RangeUpper}
 	if down.Key() != "ABS_HAT0X-" || up.Key() != "ABS_HAT0X+" || Whole(hat).Key() != "ABS_HAT0X" {
 		t.Fatalf("keys: %q %q %q", down.Key(), up.Key(), Whole(hat).Key())
 	}
@@ -666,7 +666,7 @@ func TestProfileDocHalves(t *testing.T) {
 	// Carried: a button's note onto a direction of the other hat axis,
 	// whose other direction keeps its own.
 	other := control.Axis(0x11)
-	if err := doc.CarryAt(layout, Whole(control.Key(0x120)), Spot{other, engine.RangeUpper}, false); err != nil {
+	if err := doc.CarryAt(layout, Whole(control.Key(0x120)), Spot{Code: other, Half: engine.RangeUpper}, false); err != nil {
 		t.Fatal(err)
 	}
 	if got := played(t, doc); got["ABS_HAT0Y+"] != "C1" || got["ABS_HAT0Y-"] != "F#1" || got["BTN_TRIGGER"] != "C1" {
@@ -694,7 +694,7 @@ func TestProfileDocHalves(t *testing.T) {
 func TestProfileDocSplitAndJoin(t *testing.T) {
 	doc, layout := openPad(t)
 	x, y := control.Axis(0), control.Axis(1)
-	lower := Spot{x, engine.RangeLower}
+	lower := Spot{Code: x, Half: engine.RangeLower}
 
 	// The rule's controller becomes two, the upper half keeping the
 	// number.
@@ -739,7 +739,7 @@ func TestProfileDocSplitAndJoin(t *testing.T) {
 	if err := doc.Split(layout, y); err != nil {
 		t.Fatal(err)
 	}
-	up, down := doc.RoleAt(layout, Spot{y, engine.RangeUpper}), doc.RoleAt(layout, Spot{y, engine.RangeLower})
+	up, down := doc.RoleAt(layout, Spot{Code: y, Half: engine.RangeUpper}), doc.RoleAt(layout, Spot{Code: y, Half: engine.RangeLower})
 	if up.Kind != RoleBend || down.Kind != RoleBend || !up.Down || down.Down || up.Shape.Invert || down.Shape.OwnDeadzone {
 		t.Errorf("the halves of the pitch bend: + %+v, - %+v", up, down)
 	}
@@ -807,8 +807,8 @@ func TestRoleLabels(t *testing.T) {
 		{pad, Whole(thumb), true, "1 · BTN_THUMB"},
 		{pad, Whole(control.Key(0x13b)), false, "BTN_START"},
 		{nil, Whole(thumb), false, "BTN_THUMB"},
-		{pad, Spot{hat, engine.RangeLower}, false, "1 −"},
-		{pad, Spot{hat, engine.RangeUpper}, true, "1 · ABS_HAT0X +"},
+		{pad, Spot{Code: hat, Half: engine.RangeLower}, false, "1 −"},
+		{pad, Spot{Code: hat, Half: engine.RangeUpper}, true, "1 · ABS_HAT0X +"},
 		{&ipc.Instrument{}, Whole(control.Key(30)), false, "KEY_A"},
 	} {
 		if got := SpotLabel(tt.device, tt.at, tt.names); got != tt.want {
@@ -972,7 +972,7 @@ func TestProfileDocSetCentered(t *testing.T) {
 func TestDoubledControllers(t *testing.T) {
 	doc, layout := openPad(t)
 	x, y := control.Axis(0), control.Axis(1)
-	spots := []Spot{Whole(x), Whole(y), {y, engine.RangeLower}, {y, engine.RangeUpper}, Whole(control.Key(0x120))}
+	spots := []Spot{Whole(x), Whole(y), {Code: y, Half: engine.RangeLower}, {Code: y, Half: engine.RangeUpper}, Whole(control.Key(0x120))}
 	if got := doc.Doubled(layout, spots); len(got) != 0 {
 		t.Fatalf("doubled in the profile as it comes: %v", got)
 	}
@@ -1181,5 +1181,72 @@ func TestProfileDocToRule(t *testing.T) {
 	}
 	if !doc.Undo() || doc.Role(layout, y).Kind != RoleBend {
 		t.Error("going back to the rule was not one step")
+	}
+}
+
+// A combination of keys is a control of its own: it is set, read, and
+// cleared by itself, and the key alone keeps what it does.
+func TestProfileDocCombos(t *testing.T) {
+	files, err := config.BuiltinFiles()
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "keyboard.toml")
+	if err := os.WriteFile(path, files["keyboard.toml"], 0o600); err != nil {
+		t.Fatal(err)
+	}
+	doc, err := OpenProfile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	layout := doc.Layouts()[0]
+	ctrl, shift, keyZ := control.Key(29), control.Key(42), control.Key(44)
+	alone := doc.Role(layout, keyZ)
+
+	// Picked in any order, Z is the key pressed with the others held.
+	combo, ok := ComboOf([]control.Code{keyZ, shift, ctrl})
+	if !ok || combo.Key() != "KEY_LEFTCTRL+KEY_LEFTSHIFT+KEY_Z" {
+		t.Fatalf("ComboOf = %+v, %v", combo, ok)
+	}
+	if _, ok := ComboOf([]control.Code{keyZ}); ok {
+		t.Error("one key is no combination")
+	}
+	if c, _ := ComboOf([]control.Code{shift, ctrl}); c.Code != ctrl || c.With != "KEY_LEFTSHIFT" {
+		t.Errorf("of modifiers alone the last one picked is pressed: %+v", c)
+	}
+	if r := doc.RoleAt(layout, combo); r.Kind != RoleNone {
+		t.Errorf("a combination nobody bound does something: %+v", r)
+	}
+
+	if err := doc.SetCommandAt(layout, combo, engine.CommandPanic); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(doc.Text()), `"KEY_LEFTCTRL+KEY_LEFTSHIFT+KEY_Z" = "panic"`) {
+		t.Errorf("the combination has no line:\n%s", doc.Text())
+	}
+	if r := doc.RoleAt(layout, combo); r.Kind != RoleCommand || r.Command != engine.CommandPanic {
+		t.Errorf("the combination: %+v", r)
+	}
+	if r := doc.Role(layout, keyZ); r.Kind != alone.Kind || r.Note != alone.Note {
+		t.Errorf("Z alone changed with its combination: %+v, was %+v", r, alone)
+	}
+	if got := doc.Combos(); len(got) != 1 || got[0] != combo {
+		t.Errorf("Combos = %+v", got)
+	}
+	if SpotLabel(nil, combo, false) != "LEFTCTRL+LEFTSHIFT+Z" {
+		t.Errorf("label %q", SpotLabel(nil, combo, false))
+	}
+
+	if err := doc.ClearAt(layout, combo); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(doc.Text()), "+KEY_Z") {
+		t.Errorf("the combination's line stayed:\n%s", doc.Text())
+	}
+	if len(doc.Combos()) != 0 {
+		t.Errorf("Combos after clearing: %+v", doc.Combos())
+	}
+	if r := doc.Role(layout, keyZ); r.Kind != alone.Kind || r.Note != alone.Note {
+		t.Errorf("Z alone changed with its combination: %+v", r)
 	}
 }

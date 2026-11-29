@@ -1581,3 +1581,25 @@ func TestLearnThresholdAtMost(t *testing.T) {
 	r.set(stickX, 128.0/255, "ControlChange ch=1 controller=10 value=64")
 	r.set(stickX, 0, "ControlChange ch=1 controller=10 value=0")
 }
+
+func TestHeldWith(t *testing.T) {
+	r := newRig(t, baseProfile(
+		key(keyA, Note{Note: 60}),
+		key(keyA, Note{Note: 72}, keyShift),
+	))
+	r.press(keyA, "NoteOn ch=1 note=C3 velocity=100")
+	if !r.e.HeldWith(keyA, "", RangeWhole, nil) || r.e.HeldWith(keyA, "", RangeWhole, []control.Code{keyShift}) {
+		t.Error("the key alone is held for the key, not for the combination")
+	}
+	r.release(keyA, "NoteOff ch=1 note=C3 velocity=0")
+
+	r.press(keyShift, "")
+	r.press(keyA, "NoteOn ch=1 note=C4 velocity=100")
+	if r.e.HeldWith(keyA, "", RangeWhole, nil) || !r.e.HeldWith(keyA, "", RangeWhole, []control.Code{keyShift}) {
+		t.Error("the combination is held for the combination, not for the key alone")
+	}
+	r.release(keyA, "NoteOff ch=1 note=C4 velocity=0")
+	if r.e.HeldWith(keyA, "", RangeWhole, []control.Code{keyShift}) {
+		t.Error("a released combination is not held")
+	}
+}
