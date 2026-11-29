@@ -13,7 +13,7 @@ import (
 )
 
 const ruleProfile = `
-schema = 2
+schema = 1
 name = "Rule"
 [match]
 type = "gamepad"
@@ -342,11 +342,10 @@ deadzone = 0.05
 [generate]
 controllers = 16
 notes = "C1"
-[global]
-ABS_Z = { cc = 7 }
 [[layout]]
 name = "L"
 [layout.bindings]
+ABS_Z = { cc = 7 }
 ABS_Y = { pitch_bend = true, centered = true }
 ABS_RX = { cc = 1, deadzone = 0.2 }
 ABS_RY = { cc = 2, deadzone = 0 }
@@ -366,7 +365,7 @@ KEY_A = { cc = 64 }
 	}{
 		"ABS_Y": {0.05, false}, "ABS_RX": {0.2, true}, "ABS_RY": {0, true}, "ABS_RZ": {0.05, false},
 		"KEY_A": {0, false}, "ABS_X": {0.05, false}, "ABS_HAT0X": {0.05, false},
-		"ABS_Z": {0.05, false}, // of [global] in schema 1, in the layout now
+		"ABS_Z": {0.05, false},
 	}
 	seen := 0
 	for _, b := range made.Layouts[0].Bindings {

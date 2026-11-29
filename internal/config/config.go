@@ -42,9 +42,6 @@ type Profile struct {
 	// alone off and on, of "hidi_device_toggle". Empty where the profile
 	// has none.
 	Toggle, DeviceToggle []control.Code
-	// WrittenFor is the schema version the file declared. It is lower than
-	// [Schema] if the file was upgraded while reading.
-	WrittenFor int
 	// AxisRate is how many updates a second an absolute axis may pass on
 	// to the engine. Zero means every one.
 	AxisRate int
@@ -162,13 +159,12 @@ func Parse(data []byte) (*Profile, error) {
 		}
 		return nil, err
 	}
-	from, err := migrate(doc, migrations, Schema)
-	if err != nil {
+	if err := checkSchema(doc); err != nil {
 		return nil, err
 	}
 
 	r := &reader{}
-	p := &Profile{WrittenFor: from, Digest: sha256.Sum256(data)}
+	p := &Profile{Digest: sha256.Sum256(data)}
 	top := r.table("", doc, "schema", "name", "enabled", "match", "defaults", "generate", "global", "layout")
 	p.Name = top.str("name", "")
 	p.Enabled = top.boolean("enabled", true)

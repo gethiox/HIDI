@@ -15,7 +15,7 @@ import (
 // over, F12 the keyboard alone.
 func twoToggles(t *testing.T) *config.Profile {
 	t.Helper()
-	p, err := config.Parse([]byte(`schema = 2
+	p, err := config.Parse([]byte(`schema = 1
 name = "Two toggles"
 [match]
 type = "keyboard"
@@ -286,7 +286,7 @@ func TestDeviceToggleTap(t *testing.T) {
 	TapHold = 60 * time.Millisecond
 	t.Cleanup(func() { TapHold = old })
 
-	p, err := config.Parse([]byte(`schema = 2
+	p, err := config.Parse([]byte(`schema = 1
 name = "Tapped toggles"
 [match]
 type = "keyboard"
@@ -348,7 +348,7 @@ func TestDeviceToggleCombinationOverTap(t *testing.T) {
 	TapHold = 60 * time.Millisecond
 	t.Cleanup(func() { TapHold = old })
 
-	p, err := config.Parse([]byte(`schema = 2
+	p, err := config.Parse([]byte(`schema = 1
 name = "Shared key"
 [match]
 type = "keyboard"
@@ -389,7 +389,7 @@ KEY_Z = "C3"
 // A game controller has its own toggle too, where its profile gives it
 // one; the toggle of HIDI from a keyboard leaves its choice alone.
 func TestDeviceToggleOnAPad(t *testing.T) {
-	p, err := config.Parse([]byte(`schema = 2
+	p, err := config.Parse([]byte(`schema = 1
 name = "Pad with a toggle"
 [match]
 type = "gamepad"

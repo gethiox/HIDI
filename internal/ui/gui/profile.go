@@ -1185,17 +1185,7 @@ func (d *ProfileDoc) change(edit func([]byte) ([]byte, error)) error {
 	if _, err := d.Reload(); err != nil {
 		return err
 	}
-	// A profile in an older form is written in the new one with its
-	// first change, so that the change lands where the new form has it:
-	// the profile is shown as HIDI reads it, which is in the new form
-	// already. The upgrade alone is no change.
 	base := d.text
-	if d.Profile.WrittenFor < config.Schema {
-		var err error
-		if base, err = config.Upgrade(d.text); err != nil {
-			return err
-		}
-	}
 	text, err := edit(base)
 	if err != nil {
 		return err

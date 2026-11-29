@@ -19,7 +19,7 @@ func mustCode(t *testing.T, name string) control.Code {
 }
 
 const fullProfile = `
-schema = 2
+schema = 1
 name = "Test"
 
 [match]
@@ -66,8 +66,8 @@ func TestParse(t *testing.T) {
 		t.Fatalf("Parse:\n%v", err)
 	}
 
-	if p.Name != "Test" || p.WrittenFor != 2 {
-		t.Errorf("Name = %q, WrittenFor = %d", p.Name, p.WrittenFor)
+	if p.Name != "Test" {
+		t.Errorf("Name = %q", p.Name)
 	}
 	m := p.Match
 	if m.Type != control.DeviceGamepad || m.Vendor == nil || *m.Vendor != 0x054c ||
@@ -181,7 +181,7 @@ func TestParseErrors(t *testing.T) {
 		{"syntax", "schema = ", "line 1"},
 		{"no schema", "name = \"x\"", `missing "schema"`},
 		{"schema type", "schema = \"1\"", "whole number"},
-		{"schema zero", "schema = 0", "first schema version is 1"},
+		{"schema zero", "schema = 0", "this HIDI reads schema 1"},
 		{"schema newer", "schema = 99", "update HIDI"},
 		{"unknown top-level", "schema = 1\nbogus = 1\n[[layout]]\nname = \"L\"", `unknown setting "bogus"`},
 		{"unknown default", "schema = 1\n[defaults]\nsemitone = 1\n[[layout]]\nname = \"L\"", `unknown setting "semitone"`},
@@ -267,52 +267,26 @@ func TestMatchScore(t *testing.T) {
 	}
 }
 
-func TestMigrate(t *testing.T) {
-	steps := map[int]migration{
-		1: func(doc map[string]any) error {
-			doc["renamed"] = doc["old"]
-			delete(doc, "old")
-			return nil
-		},
-		2: func(doc map[string]any) error {
-			doc["renamed"] = doc["renamed"].(string) + "!"
-			return nil
-		},
-	}
-
-	doc := map[string]any{"schema": int64(1), "old": "value"}
-	from, err := migrate(doc, steps, 3)
-	if err != nil || from != 1 {
-		t.Fatalf("migrate = %d, %v", from, err)
-	}
-	if doc["renamed"] != "value!" || doc["schema"] != int64(3) {
-		t.Errorf("document after migration = %v", doc)
-	}
-	if _, stale := doc["old"]; stale {
-		t.Error("old key survived the migration")
-	}
-
-	// A file already at the current version is left alone.
-	doc = map[string]any{"schema": int64(3), "renamed": "kept"}
-	if from, err := migrate(doc, steps, 3); err != nil || from != 3 || doc["renamed"] != "kept" {
-		t.Errorf("current-version file: from = %d, err = %v, doc = %v", from, err, doc)
-	}
-
-	// A gap in the table is reported rather than skipped.
-	if _, err := migrate(map[string]any{"schema": int64(1)}, map[int]migration{}, 2); err == nil {
-		t.Error("migrate with a missing step succeeded")
+// A profile is written for the one schema there is: a file without one,
+// with one that is no number, or with another number is not read.
+func TestSchema(t *testing.T) {
+	for text, want := range map[string]string{
+		"name = \"P\"\n":                 "missing \"schema\"",
+		"schema = \"1\"\nname = \"P\"\n": "must be a whole number",
+		"schema = 2\nname = \"P\"\n":     "written for schema 2, by a newer HIDI",
+		"schema = 0\nname = \"P\"\n":     "written for schema 0",
+	} {
+		if _, err := Parse([]byte(text + "[[layout]]\nname = \"main\"\n")); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q: %v, want %q", text, err, want)
+		}
 	}
 }
 
-// The migrations table must cover every older schema version.
-func TestMigrationsAreComplete(t *testing.T) {
-	for v := 1; v < Schema; v++ {
-		if migrations[v] == nil {
-			t.Errorf("no migration from schema %d", v)
-		}
-	}
-	if len(migrations) != Schema-1 {
-		t.Errorf("migrations has %d entries, want %d", len(migrations), Schema-1)
+// [global] holds the toggles and nothing else.
+func TestGlobalHoldsOnlyTheToggles(t *testing.T) {
+	_, err := Parse([]byte("schema = 1\nname = \"P\"\n[global]\nKEY_CAPSLOCK = \"hidi_global_toggle\"\nKEY_F1 = \"octave_up\"\nKEY_F2 = \"C3\"\n[[layout]]\nname = \"main\"\n"))
+	if err == nil || strings.Count(err.Error(), "only hidi_global_toggle and hidi_device_toggle belong in [global]") != 2 {
+		t.Errorf("Parse: %v", err)
 	}
 }
 
@@ -332,9 +306,6 @@ func TestBuiltin(t *testing.T) {
 			t.Errorf("profile name %q is empty or repeated", p.Name)
 		}
 		names[p.Name] = true
-		if p.WrittenFor != Schema {
-			t.Errorf("%s is written for schema %d, want the current schema %d", p.Name, p.WrittenFor, Schema)
-		}
 		if _, err := engine.New(p.Engine); err != nil {
 			t.Errorf("%s: %v", p.Name, err)
 		}
@@ -479,7 +450,7 @@ func TestParsePassthrough(t *testing.T) {
 // A profile has one toggle of HIDI and one of its device, both in
 // [global], on keys of their own.
 func TestDeviceToggle(t *testing.T) {
-	p, err := Parse([]byte("schema = 2\nname = \"T\"\n[global]\nKEY_CAPSLOCK = \"hidi_global_toggle\"\n\"KEY_LEFTCTRL+KEY_CAPSLOCK\" = \"hidi_device_toggle\"\n[[layout]]\nname = \"main\"\n"))
+	p, err := Parse([]byte("schema = 1\nname = \"T\"\n[global]\nKEY_CAPSLOCK = \"hidi_global_toggle\"\n\"KEY_LEFTCTRL+KEY_CAPSLOCK\" = \"hidi_device_toggle\"\n[[layout]]\nname = \"main\"\n"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -487,7 +458,7 @@ func TestDeviceToggle(t *testing.T) {
 	if !slices.Equal(p.Toggle, []control.Code{capsLock}) || !slices.Equal(p.DeviceToggle, []control.Code{ctrl, capsLock}) {
 		t.Errorf("Toggle = %v, DeviceToggle = %v", p.Toggle, p.DeviceToggle)
 	}
-	only, err := Parse([]byte("schema = 2\nname = \"T\"\n[global]\nKEY_F12 = \"hidi_device_toggle\"\n[[layout]]\nname = \"main\"\n"))
+	only, err := Parse([]byte("schema = 1\nname = \"T\"\n[global]\nKEY_F12 = \"hidi_device_toggle\"\n[[layout]]\nname = \"main\"\n"))
 	if err != nil || len(only.Toggle) != 0 || !slices.Equal(only.DeviceToggle, []control.Code{mustCode(t, "KEY_F12")}) {
 		t.Errorf("a device toggle alone: %v, %v, %v", only.Toggle, only.DeviceToggle, err)
 	}
@@ -498,7 +469,7 @@ func TestDeviceToggle(t *testing.T) {
 		"not a key":     "[global]\nABS_X = { command = \"hidi_device_toggle\" }\n[[layout]]\nname = \"main\"\n",
 		"the old name":  "[global]\nKEY_CAPSLOCK = \"hidi_toggle\"\n[[layout]]\nname = \"main\"\n",
 	} {
-		_, err := Parse([]byte("schema = 2\nname = \"T\"\n" + text))
+		_, err := Parse([]byte("schema = 1\nname = \"T\"\n" + text))
 		if err == nil {
 			t.Errorf("%s: no error", name)
 		} else if name == "the same keys" && !strings.Contains(err.Error(), "the same keys") {

@@ -1,4 +1,4 @@
-schema = 2
+schema = 1
 name = "Saitek Pro X56 throttle"
 
 [match]

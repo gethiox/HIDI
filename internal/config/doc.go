@@ -6,9 +6,9 @@
 //
 // # Versioning
 //
-// Every file states the schema version it was written for. [Parse] accepts
-// the current version and every older one, upgrading older files in memory
-// one version at a time before reading them. A change to the format that
-// would alter the meaning of existing files must increase [Schema] and add
-// the corresponding step to the migrations table.
+// Every file states the schema version it is written for, [Schema], and
+// [Parse] reads that version and no other. A change to the format that
+// would alter the meaning of released files must increase [Schema], and
+// is where a HIDI that reads older files would begin; until the first
+// release there is nothing to read but the one format.
 package config

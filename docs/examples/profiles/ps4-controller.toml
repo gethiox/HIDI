@@ -1,4 +1,4 @@
-schema = 2
+schema = 1
 name = "PS4 controller"
 
 [match]

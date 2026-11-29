@@ -206,15 +206,8 @@ type file struct {
 		FPS           *int  `toml:"fps"`
 		BackgroundFPS *int  `toml:"background_fps"`
 		Scale         *int  `toml:"scale"`
-		// LogHeight, ShowInput and ShowOutput were settings once: how
-		// the window was left, which is no setting and is kept
-		// elsewhere now. A file that still has them is read, and the
-		// next writing of the file leaves them out.
-		LogHeight    *int      `toml:"log_height"`
-		ShowInput    *[]string `toml:"show_input"`
-		ShowOutput   *[]string `toml:"show_output"`
-		CheckUpdates *bool     `toml:"check_updates"`
-		ControlNames *bool     `toml:"control_names"`
+		CheckUpdates  *bool `toml:"check_updates"`
+		ControlNames  *bool `toml:"control_names"`
 	} `toml:"window"`
 }
 

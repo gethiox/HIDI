@@ -997,14 +997,12 @@ func TestDoubledControllers(t *testing.T) {
 	}
 }
 
-// oldShared is a profile of schema 1, whose [global] every layout shared.
-const oldShared = `schema = 1
-name = "Old"
+// twoLayouts is a profile of two layouts with the toggle in [global].
+const twoLayouts = `schema = 1
+name = "Two"
 
 [global]
 KEY_CAPSLOCK = "hidi_global_toggle"
-KEY_F1 = "octave_down"
-KEY_F2 = "layout_next"
 
 [[layout]]
 name = "A"
@@ -1019,48 +1017,12 @@ name = "B"
 KEY_Z = "D3"
 `
 
-// A profile of schema 1 is shown as HIDI reads it, every layout with the
-// commands of [global] its own, and its first change writes it in the
-// new form: a command changed in one layout stays in the others. Taking
-// the change back brings the old text back.
-func TestProfileDocOldSchema(t *testing.T) {
-	doc := openText(t, oldShared)
-	keyF1, keyF2 := control.Key(59), control.Key(60)
-	for _, l := range []string{"A", "B"} {
-		if r := doc.Role(l, keyF1); r.Command != engine.CommandOctaveDown || r.Section != config.Bindings(l) {
-			t.Errorf("F1 in %s: %+v", l, r)
-		}
-	}
-	if doc.Dirty() {
-		t.Error("opening the profile changed it")
-	}
-	if err := doc.SetCommand("A", keyF1, engine.CommandPanic); err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(doc.Text()), "schema = 2\n") {
-		t.Errorf("not in the new form:\n%s", doc.Text())
-	}
-	if r := doc.Role("A", keyF1); r.Command != engine.CommandPanic {
-		t.Errorf("F1 in A: %+v", r)
-	}
-	if r := doc.Role("B", keyF1); r.Command != engine.CommandOctaveDown {
-		t.Errorf("F1 in B: %+v", r)
-	}
-	if r := doc.Role("B", keyF2); r.Command != engine.CommandLayoutNext {
-		t.Errorf("F2 in B: %+v", r)
-	}
-	if !doc.Undo() || string(doc.Text()) != oldShared || doc.Dirty() {
-		t.Errorf("taken back:\n%s", doc.Text())
-	}
-}
-
 // The toggle is one for the profile, in [global]. A key that was the
 // toggle and gets something else to do in a layout gets it there, and is
 // the toggle in no layout any more; the toggle moves to another key, and
 // cannot be copied.
 func TestProfileDocToggleInLayouts(t *testing.T) {
-	text := strings.Replace(oldShared, "schema = 1", "schema = 2", 1)
-	text = strings.Replace(text, "KEY_F1 = \"octave_down\"\nKEY_F2 = \"layout_next\"\n", "", 1)
+	text := twoLayouts
 	caps, keyX, keyQ := control.Key(58), control.Key(45), control.Key(16)
 
 	doc := openText(t, text)
@@ -1104,7 +1066,7 @@ func TestProfileDocToggleInLayouts(t *testing.T) {
 // playing, in the order of the file, and can change it apart from that
 // layout.
 func TestProfileDocNewLayoutCopiesCommands(t *testing.T) {
-	doc := openText(t, `schema = 2
+	doc := openText(t, `schema = 1
 name = "Mine"
 
 [global]
@@ -1143,7 +1105,7 @@ KEY_TAB = "nothing"
 // Two spots swap what they do; one that does nothing leaves the other
 // doing nothing; the toggle goes to the other key. Each is one change.
 func TestProfileDocSwap(t *testing.T) {
-	doc := openText(t, `schema = 2
+	doc := openText(t, `schema = 1
 name = "Mine"
 
 [global]

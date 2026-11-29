@@ -109,29 +109,6 @@ func CopyBindings(text []byte, from, to string, keep func(engine.Action) bool) (
 	return out, nil
 }
 
-// addBindings gives a layout written without bindings an empty table
-// for them, at its end.
-func addBindings(text []byte, layout string) ([]byte, error) {
-	lines := strings.SplitAfter(string(text), "\n")
-	for _, b := range layoutBlocks(lines) {
-		if b.name != layout {
-			continue
-		}
-		at := b.end
-		for at > b.start && strings.TrimSpace(lines[at-1]) == "" {
-			at--
-		}
-		ending := lineEnding(text)
-		if at > 0 && !strings.HasSuffix(lines[at-1], "\n") {
-			lines[at-1] += ending
-		}
-		added := []string{ending, "[layout.bindings]" + ending}
-		lines = append(lines[:at], append(added, lines[at:]...)...)
-		return checked(lines)
-	}
-	return nil, fmt.Errorf("there is no layout %q", layout)
-}
-
 func lineEnding(text []byte) string {
 	if strings.Contains(string(text), "\r\n") {
 		return "\r\n"

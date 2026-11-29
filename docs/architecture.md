@@ -51,7 +51,7 @@ All packages live under `internal/`; HIDI does not offer a Go API.
 | `midi` | exists | MIDI message types and encoding (MIDI 1.0 bytes and UMP). No I/O. |
 | `control` | exists | Platform-neutral input model: device identity, control codes, events. |
 | `engine` | exists | Turns control events into MIDI messages for one instrument. Pure and deterministic. |
-| `config` | exists | Configuration schema, versioning, migration, validation. |
+| `config` | exists | Profiles: their format and its version, reading, validation, editing. |
 | `input` | partial | Input device interface, with one subpackage per platform. The Linux backend (`evdev`) exists. The Windows backends (`rawinput` for keyboards and most game controllers, `xinput` for Xbox controllers) await their first run on a real machine. |
 | `output` | partial | MIDI output backend interface and the router that connects endpoints to existing ports, with one subpackage per transport. The ALSA sequencer backend exists; the Windows MIDI Services backend is written and awaits its first run on a real machine. |
 | `instrument` | exists | Device lifecycle: matches devices to profiles, starts and stops instruments, turns them on and off, and grabs their devices. Before the engine it thins out axis input and drops the trembling of resting axes; it counts what comes in and goes out. |
@@ -254,9 +254,11 @@ queue that grows as needed.
 
 ### Configuration
 
-Configuration files are TOML and carry a schema version. A file written for an
-older schema is migrated on load. HIDI 1.x configuration files are not
-supported.
+Configuration files are TOML and carry a schema version, 1 for the first
+release. A file of another version is not read: there is no other version
+yet, and the builds before the release keep nothing of theirs. A later
+format will raise the version and read the files of this one. HIDI 1.x
+configuration files are not supported.
 
 Everything the user can change is in one directory named HIDI in the
 system's place for configuration, which `settings` knows: HIDI's own

@@ -1,4 +1,4 @@
-schema = 2
+schema = 1
 name = "Steam Controller"
 
 # For Valve's controllers as the Linux kernel presents them: the Steam

@@ -360,7 +360,7 @@ with status 1, which makes it usable as a check.
 ## Example
 
 ```toml
-schema = 2
+schema = 1
 name = "My keyboard"
 
 [match]
@@ -392,7 +392,7 @@ KEY_SPACE = { cc = 64 }
 
 | Setting | Meaning |
 |---|---|
-| `schema` | Required. The version of this format the file is written for. The current version is `2`. HIDI reads files written for older versions and upgrades them as it loads them; the window writes a file in the current version with the first change made to it there. |
+| `schema` | Required. The version of this format the file is written for: `1`. A file written for another version is not read; one of a later version says to update HIDI. |
 | `name` | A name for the profile, shown in logs and the user interface. |
 | `enabled` | `false` switches a profile of your own off: HIDI reads it and does not use it. Left out, the profile is used. A factory profile is always used. |
 
@@ -519,12 +519,6 @@ on.
 `hidi_device_toggle`, one of each at most, which turn HIDI and the device
 off and on the same way in every layout and while they are off. Nothing else
 may stand there.
-
-Profiles written for schema 1 shared the rest of `[global]` among the
-layouts as well. HIDI still reads them so: every layout gets the bindings
-of `[global]` it does not replace with its own. The window writes such a
-file in the current form with the first change made to it there, and that
-change can be taken back.
 
 ## Bindings
 

@@ -353,7 +353,7 @@ func TestCopyOfAProfileTakesOverAtOnce(t *testing.T) {
 // The step of the velocity commands comes from the settings, at the start
 // and while HIDI runs.
 func TestVelocityStepFromSettings(t *testing.T) {
-	p, err := config.Parse([]byte("schema = 2\nname = \"Steps\"\n[match]\ntype = \"keyboard\"\n[defaults]\nvelocity = 100\n" +
+	p, err := config.Parse([]byte("schema = 1\nname = \"Steps\"\n[match]\ntype = \"keyboard\"\n[defaults]\nvelocity = 100\n" +
 		"[[layout]]\nname = \"Main\"\n[layout.bindings]\nKEY_Z = \"C3\"\nKEY_X = \"velocity_up\"\n"))
 	if err != nil {
 		t.Fatal(err)

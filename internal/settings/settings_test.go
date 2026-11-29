@@ -247,7 +247,7 @@ func TestPrepareLeavesOtherDirectoriesAlone(t *testing.T) {
 func TestPrepareTakesOverADirectoryWithoutRecord(t *testing.T) {
 	p := PathsIn(filepath.Join(t.TempDir(), DirName))
 	os.MkdirAll(p.User, 0o755)
-	os.WriteFile(filepath.Join(p.User, "mine.toml"), []byte("schema = 2\nname = \"Mine\"\n"), 0o644)
+	os.WriteFile(filepath.Join(p.User, "mine.toml"), []byte("schema = 1\nname = \"Mine\"\n"), 0o644)
 	os.WriteFile(p.Settings, []byte("schema = 1\n[window]\nfps = 50\n"), 0o644)
 	if !Managed(p) {
 		t.Fatal("not taken for HIDI's directory before the first start")
@@ -482,12 +482,14 @@ func TestCheckUpdates(t *testing.T) {
 	}
 }
 
-func TestLogHeightIsLeftBehind(t *testing.T) {
-	// A file of an earlier HIDI may still have the setting: it is read,
-	// and not written again.
-	s, err := Parse([]byte("schema = 1\n[window]\nlog_height = 200\nscale = 125\n"))
+func TestScale(t *testing.T) {
+	// How the window was left is no setting: log_height is unknown.
+	if _, err := Parse([]byte("schema = 1\n[window]\nlog_height = 200\n")); err == nil || !strings.Contains(err.Error(), "unknown setting") {
+		t.Errorf("log_height: %v", err)
+	}
+	s, err := Parse([]byte("schema = 1\n[window]\nscale = 125\n"))
 	if err != nil || s.Window.Scale != 125 {
-		t.Fatalf("a file with log_height: %+v, %v", s.Window, err)
+		t.Fatalf("scale: %+v, %v", s.Window, err)
 	}
 	path := filepath.Join(t.TempDir(), "settings.toml")
 	if err := Save(path, s); err != nil {
@@ -657,7 +659,7 @@ func TestPrepareMovesOtherUsualDirectoriesAside(t *testing.T) {
 	}
 	// From now on the directories are HIDI's: a start moves nothing,
 	// also after the user changed what is in them.
-	os.WriteFile(filepath.Join(p.User, "mine.toml"), []byte("schema = 2\n"), 0o644)
+	os.WriteFile(filepath.Join(p.User, "mine.toml"), []byte("schema = 1\n"), 0o644)
 	os.WriteFile(p.Settings, []byte("not toml ["), 0o644)
 	report, err = Prepare(p, shipped)
 	if err != nil || len(report.MovedAside) != 0 || report.Created {
