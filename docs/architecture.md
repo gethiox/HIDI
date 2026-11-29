@@ -511,8 +511,11 @@ directory under `%TEMP%` behind. The Windows release is built with the
 tags `extlib` and `ffi_no_embed` and carries both files beside
 `hidi.exe` instead, where Windows looks first; it writes neither. A
 `go build` without the tags writes them as described. On Linux, raylib
-is not a library a system has, and the release writes and removes it
-under `$TMPDIR` at every start; libffi comes from the system
+is not a library a system has: the 64-bit release with the window is
+built with `extlib` and carries `libraylib.so.6.2.0` beside `hidi`, and
+the program is linked with `$ORIGIN` in its search path (`-r '$ORIGIN'`),
+so that the dynamic loader finds the library in the folder the program is
+in, also when it is started through a link; libffi comes from the system
 (`libffi.so.8`). The Linux programs of the release for machines without a
 desktop are built with the tag `headless`, which leaves the window and
 both libraries out: they write nothing outside HIDI's directories and

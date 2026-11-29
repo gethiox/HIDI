@@ -50,9 +50,9 @@ and [what is done and what remains](docs/roadmap.md).
 
 ## Installing
 
-HIDI is one program file, `hidi` (`hidi.exe` on Windows). On Windows the
-libraries it needs lie beside it in the archive: keep the files of the
-archive together. Take the archive for your system from the
+HIDI is the program `hidi` (`hidi.exe` on Windows), and beside it in the
+archive the library that draws its window: keep the files of the archive
+together. Take the archive for your system from the
 [releases page](https://github.com/gethiox/HIDI/releases) and unpack it, or
 [build it from source](#building-from-source).
 
@@ -89,14 +89,23 @@ sudo usermod -aG input,audio "$USER"
 Either way, every program you run can then read every key pressed on the
 machine, which programs under X11 can do anyway.
 
+To have `hidi` on your `PATH`, link it there rather than copying it: it
+finds `libraylib.so.6.2.0`, which draws its window, in the folder it
+really is in.
+
+```bash
+ln -s "$PWD/hidi" ~/.local/bin/hidi
+```
+
 `hidi.desktop` is an entry for the desktop's menu. Copy it to
 `~/.local/share/applications/` once `hidi` is somewhere on your `PATH`.
 
 HIDI for 64-bit processors (`linux-amd64`, `linux-arm64`) needs a few
 libraries of the system, which a desktop has: the C library (glibc),
 `libX11.so.6` for the window, and `libffi.so.8` (`libffi8` on Debian and
-Ubuntu, `libffi` on Fedora and Arch). Without them it does not start at
-all, also without a window. On Wayland the window runs through XWayland.
+Ubuntu, `libffi` on Fedora and Arch), and `libraylib.so.6.2.0` from its
+archive beside it. Without them it does not start at all, also without a
+window. On Wayland the window runs through XWayland.
 
 For a machine without a desktop, a server or Raspberry Pi OS Lite, take
 `linux-amd64-headless` or `linux-arm64-headless`: HIDI without the window,
@@ -846,6 +855,11 @@ takes them. Without the tags the two libraries carry the files inside the
 program and write them out where it starts: raylib-go into a new directory
 under `%TEMP%`, which stays behind unless the process closes a window, and
 the ffi library into `%LocalAppData%\github.com\jupiterrider\ffi`.
+
+A 64-bit release for Linux with the window is built with `-tags extlib`
+and `-ldflags "-r \$ORIGIN"`, and carries `libraylib.so.6.2.0` beside
+`hidi`; the program looks for it in its own folder. Built without, raylib-go
+writes the library under `$TMPDIR` at every start and removes it.
 
 ### Checking a release
 

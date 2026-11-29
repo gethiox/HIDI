@@ -33,6 +33,12 @@
 # directories. The files are those of the versions go.sum names, taken
 # from the module cache unchanged.
 #
+# The 64-bit Linux archives with the window hold libraylib.so.6.2.0 beside
+# hidi in the same way, with the tag extlib, and the program looks for it
+# in its own folder ($ORIGIN in its search path), also when it is started
+# through a link to it. Without, raylib-go writes the library under $TMPDIR
+# at every start. libffi comes from the system there.
+#
 # It needs go, tar, gzip, zip, unzip, curl and sha256sum, and a clean git
 # checkout.
 set -euo pipefail
@@ -122,9 +128,9 @@ ffi_dir=$(go list -m -f '{{.Dir}}' github.com/jupiterrider/ffi)
 # machines without a desktop. The 32-bit ARM programs have no window
 # anyway.
 targets="
-linux/amd64      linux-amd64
+linux/amd64      linux-amd64             extlib
 linux/amd64      linux-amd64-headless    headless
-linux/arm64      linux-arm64
+linux/arm64      linux-arm64             extlib
 linux/arm64      linux-arm64-headless    headless
 linux/arm/7      linux-armv7
 linux/arm/6      linux-armv6
@@ -145,6 +151,10 @@ echo "$targets" | while read -r target name buildtags; do
     # no black window. Started from a command line it writes there.
     kind= tags=
     [ "$goos" = windows ] && kind="-H windowsgui"
+    # On Linux the window's library lies beside the program too, and the
+    # program looks for it there: $ORIGIN is the folder it is in, also
+    # when it is started through a link.
+    [ "$goos" = linux ] && [ "$buildtags" = extlib ] && kind='-r $ORIGIN'
     [ -n "$buildtags" ] && tags="-tags=$buildtags"
     GOOS=$goos GOARCH=$goarch GOARM=$goarm go build -trimpath -buildvcs=true $tags \
         -ldflags "-s -w -buildid= $kind -X github.com/gethiox/HIDI/internal/buildinfo.Version=$version" \
@@ -156,13 +166,15 @@ echo "$targets" | while read -r target name buildtags; do
     [ "$goos" = linux ] && install -m 0644 packaging/linux/70-hidi.rules "$work/$dir/"
     # An entry for the desktop's menu, where there is a desktop.
     [ "$goos" = linux ] && [ "$buildtags" != headless ] && install -m 0644 packaging/linux/hidi.desktop "$work/$dir/"
-    if [ "$goos" = windows ]; then
-        gzip -dc "$raylib_dir/libs/windows_$goarch/raylib.dll.gz" >"$work/$dir/raylib.dll"
-        install -m 0644 "$ffi_dir/assets/libffi/windows_$goarch/libffi-8.dll" "$work/$dir/"
+    if [ "$goos" = linux ] && [ "$buildtags" = extlib ]; then
+        gzip -dc "$raylib_dir/libs/linux_$goarch/libraylib.so.gz" >"$work/$dir/libraylib.so.6.2.0"
+        chmod 0644 "$work/$dir/libraylib.so.6.2.0"
+    fi
+    if [ "$buildtags" = extlib ] || [ "$goos" = windows ]; then
         # The notices of raylib, of its Go bindings and of GLFW, which
-        # raylib.dll holds: raylib's own is in its header.
+        # the library holds: raylib's own is in its header.
         {
-            echo "raylib.dll is raylib, with GLFW, as raylib-go ships it."
+            echo "The raylib library beside hidi is raylib, with GLFW, as raylib-go ships it."
             echo
             echo "== raylib =="
             sed -n '/LICENSE: zlib/,/source distribution/p' "$raylib_dir/raylib.h" | sed 's/^\* \{0,3\}//'
@@ -174,6 +186,10 @@ echo "$targets" | while read -r target name buildtags; do
             cat "$raylib_dir/external/glfw/LICENSE.md"
         } >"$work/$dir/raylib-LICENSE.txt"
         chmod 0644 "$work/$dir/raylib-LICENSE.txt"
+    fi
+    if [ "$goos" = windows ]; then
+        gzip -dc "$raylib_dir/libs/windows_$goarch/raylib.dll.gz" >"$work/$dir/raylib.dll"
+        install -m 0644 "$ffi_dir/assets/libffi/windows_$goarch/libffi-8.dll" "$work/$dir/"
         install -m 0644 "$ffi_dir/assets/libffi/LICENSE" "$work/$dir/libffi-LICENSE.txt"
         chmod 0644 "$work/$dir/raylib.dll"
     fi
