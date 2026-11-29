@@ -707,7 +707,8 @@ gives HIDI a console window of its own, which suits a shortcut:
   connected and HIDI keeps one from typing, the status bar of the window
   says "keyboards held as one"; keyboards that do not play, turned off or
   not among the devices that play, are kept from typing too. Some mice and
-  receivers are keyboards as well, for their extra buttons, and count.
+  receivers are keyboards as well, for their extra buttons, and count. A
+  right click on the warning hides it for good.
 - **Game controllers always keep working in other programs.**
   `--grab-gamepads` has no effect.
 - **Xbox controllers**, and those that imitate one, are read through XInput

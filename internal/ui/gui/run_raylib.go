@@ -1388,7 +1388,7 @@ func (w *window) drawUpdate(bar rl.Rectangle, right float32) float32 {
 // the status bar, at its right end; empty while there is none.
 func (w *window) warningChip(bar rl.Rectangle) rl.Rectangle {
 	right := bar.X + bar.Width - margin
-	if len(w.heldAsOne) < 2 {
+	if len(w.heldAsOne) < 2 || w.shown.HeldAsOneSeen {
 		return rl.NewRectangle(right, bar.Y, 0, 0)
 	}
 	cw := width(w.sans, w.warningLabel(), sizeText-1) + 32
@@ -1402,7 +1402,8 @@ func (w *window) warningLabel() string {
 // drawWarning draws the warning about keyboards held as one, which says
 // all of it when the pointer rests on it: Windows keeps every keyboard
 // from typing while HIDI keeps one, and does not say which one a key
-// comes from.
+// comes from. A right click acknowledges it: it is not shown again, also
+// after a restart.
 func (w *window) drawWarning(chip rl.Rectangle) {
 	if chip.Width == 0 {
 		return
@@ -1412,20 +1413,13 @@ func (w *window) drawWarning(chip rl.Rectangle) {
 	rl.DrawCircle(int32(chip.X+12), int32(chip.Y+chip.Height/2), 7, col(colUnsaved))
 	w.text(w.bold, "!", chip.X+10, chip.Y+3, sizeText, col(colBar))
 	w.text(w.sans, w.warningLabel(), chip.X+24, chip.Y+3, sizeText-1, col(colUnsaved))
-	w.hint(chip, "Windows cannot tell keyboards apart while HIDI holds them: none of "+
-		joinNames(w.heldAsOne)+" types, and every key plays on the one typed on last. "+
-		"Turn off \"Keyboards do not type while HIDI is on\" in the settings to use them apart.")
-}
-
-// joinNames writes names as a list in words: "A, B and C".
-func joinNames(names []string) string {
-	switch len(names) {
-	case 0:
-		return ""
-	case 1:
-		return names[0]
+	w.hint(chip, "Windows cannot tell keyboards apart while HIDI holds them: none of them "+
+		"types, and every key plays on the one typed on last. Turn off \"Keyboards do not "+
+		"type while HIDI is on\" in the settings to use them apart.\n\nRight-click to hide this for good.")
+	if w.hovered(chip) && rl.IsMouseButtonPressed(rl.MouseButtonRight) {
+		w.shown.HeldAsOneSeen = true
+		w.saveShown()
 	}
-	return strings.Join(names[:len(names)-1], ", ") + " and " + names[len(names)-1]
 }
 
 // drawLog draws the status bar with the last line of the log and, above

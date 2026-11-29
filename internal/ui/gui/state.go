@@ -15,6 +15,9 @@ type State struct {
 	// by [EntryKey].
 	ShowInput  []string `json:"show_input"`
 	ShowOutput []string `json:"show_output"`
+	// HeldAsOneSeen says that the warning about keyboards Windows holds
+	// as one was acknowledged, and is not shown again.
+	HeldAsOneSeen bool `json:"held_as_one_seen,omitempty"`
 }
 
 // LoadState reads how the window was left. A file that is missing or
