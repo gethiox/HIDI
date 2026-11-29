@@ -82,14 +82,15 @@ func rgbAt(x, y float64, look RGBLook) color.NRGBA {
 		return color.NRGBA{0x6b, 0x72, 0x7e, 255}
 	case RGBYellow:
 		return color.NRGBA{0xf2, 0xc9, 0x4c, 255}
-	case RGBMuted:
+	}
+	c := Hue(math.Atan2(-(y-wheelY), -(x-wheelX)) * 180 / math.Pi)
+	if look == RGBMuted {
 		// Halfway from each colour to the grey of its own lightness.
-		c := Hue(math.Atan2(-(y-wheelY), -(x-wheelX)) * 180 / math.Pi)
 		luma := 0.299*float64(c.R) + 0.587*float64(c.G) + 0.114*float64(c.B)
 		half := func(v uint8) uint8 { return uint8((float64(v)+luma)/2 + 0.5) }
 		return color.NRGBA{half(c.R), half(c.G), half(c.B), 255}
 	}
-	return Hue(math.Atan2(-(y-wheelY), -(x-wheelX)) * 180 / math.Pi)
+	return c
 }
 
 // OpenRGB draws the sign size pixels wide and high.

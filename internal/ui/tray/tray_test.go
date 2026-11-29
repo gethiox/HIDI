@@ -3,14 +3,14 @@ package tray
 import (
 	"context"
 	"errors"
-	"github.com/gethiox/HIDI/internal/assets/icon"
-	"github.com/gethiox/HIDI/internal/blink"
 	"log/slog"
 	"slices"
 	"sync"
 	"testing"
 	"time"
 
+	"github.com/gethiox/HIDI/internal/assets/icon"
+	"github.com/gethiox/HIDI/internal/blink"
 	"github.com/gethiox/HIDI/internal/ipc"
 )
 

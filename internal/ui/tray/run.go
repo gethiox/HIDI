@@ -2,10 +2,10 @@ package tray
 
 import (
 	"context"
-	"github.com/gethiox/HIDI/internal/blink"
 	"log/slog"
 	"time"
 
+	"github.com/gethiox/HIDI/internal/blink"
 	"github.com/gethiox/HIDI/internal/ipc"
 )
 

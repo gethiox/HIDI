@@ -22,6 +22,8 @@ const (
 	menuPath     = "/MenuBar"
 	busName      = "org.freedesktop.DBus"
 	nameOwnerSig = busName + ".NameOwnerChanged"
+	hostAddedSig = watcherName + ".StatusNotifierHostRegistered"
+	hostGoneSig  = watcherName + ".StatusNotifierHostUnregistered"
 )
 
 // iconSizes are the sizes the icon is offered in; the desktop takes the
@@ -82,8 +84,9 @@ type linuxHost struct {
 	done    chan struct{}
 	close   sync.Once
 
-	// present says that a notification area took the icon.
-	present atomic.Bool
+	// registered says that a notification area took the icon, present
+	// that it also shows it.
+	registered, present atomic.Bool
 
 	mu       sync.Mutex
 	view     View
@@ -121,6 +124,12 @@ func NewHost() (Host, error) {
 		dbus.WithMatchInterface(busName), dbus.WithMatchMember("NameOwnerChanged"),
 		dbus.WithMatchArg(0, watcherName),
 	); err != nil {
+		conn.Close()
+		return nil, fmt.Errorf("watching for the notification area: %w", err)
+	}
+	// What shows the icons can start after the area that keeps the list
+	// of them, as it can on KDE, or go away while the area stays.
+	if err := conn.AddMatchSignal(dbus.WithMatchInterface(watcherName), dbus.WithMatchObjectPath(watcherPath)); err != nil {
 		conn.Close()
 		return nil, fmt.Errorf("watching for the notification area: %w", err)
 	}
@@ -211,13 +220,21 @@ func (h *linuxHost) export() error {
 func (h *linuxHost) register() {
 	watcher := h.conn.Object(watcherName, watcherPath)
 	if err := watcher.Call(watcherName+".RegisterStatusNotifierItem", 0, h.name).Err; err != nil {
+		h.registered.Store(false)
 		h.present.Store(false)
 		return
 	}
-	// Something may keep the list of icons without anything showing
-	// them. Where that cannot be asked, the icon is taken for shown.
+	h.registered.Store(true)
+	h.lookShown()
+}
+
+// lookShown asks the notification area whether anything shows its icons.
+// Something may keep the list of icons without anything showing them.
+// Where that cannot be asked, the icon is taken for shown.
+func (h *linuxHost) lookShown() {
 	shown := true
-	if v, err := watcher.GetProperty(watcherName + ".IsStatusNotifierHostRegistered"); err == nil {
+	v, err := h.conn.Object(watcherName, watcherPath).GetProperty(watcherName + ".IsStatusNotifierHostRegistered")
+	if err == nil {
 		if b, ok := v.Value().(bool); ok {
 			shown = b
 		}
@@ -234,12 +251,21 @@ func (h *linuxHost) watch() {
 			if !ok {
 				return
 			}
-			// NameOwnerChanged(name, old owner, new owner)
-			if sig.Name == nameOwnerSig && len(sig.Body) == 3 {
+			switch sig.Name {
+			case nameOwnerSig:
+				// NameOwnerChanged(name, old owner, new owner)
+				if len(sig.Body) != 3 {
+					continue
+				}
 				if owner, _ := sig.Body[2].(string); owner != "" {
 					h.register()
 				} else {
+					h.registered.Store(false)
 					h.present.Store(false)
+				}
+			case hostAddedSig, hostGoneSig:
+				if h.registered.Load() {
+					h.lookShown()
 				}
 			}
 		}
@@ -256,7 +282,12 @@ func (h *linuxHost) Show(v View) error {
 		return nil
 	}
 	h.view = v
-	h.revision++
+	// The desktop reads the menu again after it is told that it changed,
+	// which a blinking icon alone does not.
+	newMenu := !v.sameMenu(old)
+	if newMenu {
+		h.revision++
+	}
 	revision := h.revision
 	h.mu.Unlock()
 
@@ -271,6 +302,9 @@ func (h *linuxHost) Show(v View) error {
 		if err := h.conn.Emit(itemPath, itemIface+".NewToolTip"); err != nil {
 			return err
 		}
+	}
+	if !newMenu {
+		return nil
 	}
 	return h.conn.Emit(menuPath, menuIface+".LayoutUpdated", revision, int32(0))
 }
