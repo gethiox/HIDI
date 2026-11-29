@@ -782,6 +782,51 @@ func TestProfileDocSplitAndJoin(t *testing.T) {
 	}
 }
 
+// The last free controller has no next one above it: its lower half gets
+// the one before, and joined again the axis is the one it was, not that
+// one reversed.
+func TestProfileDocSplitAndJoinLastController(t *testing.T) {
+	doc, layout := openPad(t)
+	x := control.Axis(0)
+	if err := doc.SetController(layout, x, 119, Shape{Centered: true}); err != nil {
+		t.Fatal(err)
+	}
+	if err := doc.Split(layout, x); err != nil {
+		t.Fatal(err)
+	}
+	if got := played(t, doc); got["ABS_X+"] != "cc119" || got["ABS_X-"] != "cc118" {
+		t.Errorf("after the split: %v", got)
+	}
+	if err := doc.Join(layout, x); err != nil {
+		t.Fatal(err)
+	}
+	if r := doc.Role(layout, x); r.Controller != 119 || r.Shape.Invert || !r.Shape.Centered {
+		t.Errorf("joined again: %+v", r)
+	}
+}
+
+// The two directions of a hat that the rule gives their notes trade them,
+// or one gives its note to the other, without the rule's note of either
+// being written over what was just put there.
+func TestProfileDocHalvesTrade(t *testing.T) {
+	doc, layout := openPad(t)
+	hat := control.Axis(0x10)
+	down, up := Spot{Code: hat, Half: engine.RangeLower}, Spot{Code: hat, Half: engine.RangeUpper}
+	if err := doc.SwapAt(layout, down, up); err != nil {
+		t.Fatal(err)
+	}
+	if got := played(t, doc); got["ABS_HAT0X-"] != "F1" || got["ABS_HAT0X+"] != "E1" {
+		t.Errorf("after the swap: - %q, + %q", got["ABS_HAT0X-"], got["ABS_HAT0X+"])
+	}
+	doc.Undo()
+	if err := doc.CarryAt(layout, up, down, true); err != nil {
+		t.Fatal(err)
+	}
+	if got := played(t, doc); got["ABS_HAT0X-"] != "F1" || got["ABS_HAT0X+"] != "nothing" {
+		t.Errorf("after the move: - %q, + %q", got["ABS_HAT0X-"], got["ABS_HAT0X+"])
+	}
+}
+
 func TestRoleLabels(t *testing.T) {
 	for role, want := range map[Role]string{
 		{Kind: RoleController, Controller: 16}: "cc16", {Kind: RoleBend}: "PB", {Kind: RoleBend, Down: true}: "PB↓",
@@ -1178,6 +1223,35 @@ KEY_X = { note = "D3", velocity = 90 }
 	}
 	if !slices.Equal(doc.Profile.Toggle, []control.Code{control.Key(45)}) {
 		t.Errorf("the toggle: %v", doc.Profile.Toggle)
+	}
+}
+
+// A swap is made of the file as it is now, where nothing here waits to be
+// saved: a key that another editor has just made the toggle moves as the
+// toggle.
+func TestProfileDocSwapAfterHandEdit(t *testing.T) {
+	doc := openText(t, `schema = 1
+name = "Mine"
+
+[[layout]]
+name = "A"
+
+[layout.bindings]
+KEY_Z = "C3"
+`)
+	keyZ, keyX := Whole(control.Key(44)), Whole(control.Key(45))
+	edited, err := config.Set(doc.Text(), config.Global, "KEY_X", `"hidi_global_toggle"`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(doc.Path, edited, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := doc.SwapAt("A", keyZ, keyX); err != nil {
+		t.Fatal(err)
+	}
+	if z, x := doc.RoleAt("A", keyZ), doc.RoleAt("A", keyX); z.Section != config.Global || z.Command != engine.CommandGlobalToggle || x.Note != 60 || x.Section == config.Global {
+		t.Errorf("after the swap: Z %+v, X %+v\n%s", z, x, doc.Text())
 	}
 }
 

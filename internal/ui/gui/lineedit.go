@@ -133,21 +133,18 @@ func (r fieldRules) takes(c rune, text []rune, at int) bool {
 	if r.accept != nil && !r.accept(c) {
 		return false
 	}
-	whole := text
-	switch r.kind {
-	case anyText:
+	if r.kind == anyText {
 		return true
-	case decimalNumber:
-		if c == '.' || c == ',' {
-			return !strings.ContainsAny(string(whole), ".,")
-		}
 	}
 	if c == '-' {
-		return r.signed && at == 0 && !strings.ContainsRune(string(whole), '-')
+		return r.signed && at == 0 && !strings.ContainsRune(string(text), '-')
 	}
 	// Nothing goes in front of the sign.
-	if at == 0 && len(whole) > 0 && whole[0] == '-' {
+	if at == 0 && len(text) > 0 && text[0] == '-' {
 		return false
+	}
+	if r.kind == decimalNumber && (c == '.' || c == ',') {
+		return !strings.ContainsAny(string(text), ".,")
 	}
 	return c >= '0' && c <= '9'
 }

@@ -119,6 +119,13 @@ func TestLineEditNumbers(t *testing.T) {
 	if l.String() != "2,57" {
 		t.Errorf("a decimal number takes one separator: %q", l.String())
 	}
+	l = newLineEdit("")
+	l.insert("-5", fieldRules{kind: decimalNumber, signed: true})
+	l.place(0, false)
+	l.insert(".", fieldRules{kind: decimalNumber, signed: true}) // nor a separator
+	if l.String() != "-5" {
+		t.Errorf("a separator before the sign: %q", l.String())
+	}
 	l = newLineEdit("12")
 	l.insert("x", whole) // a key the field does not take leaves the selection
 	if l.String() != "12" {

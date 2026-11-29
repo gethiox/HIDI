@@ -131,9 +131,8 @@ type pending struct {
 }
 
 // load takes in the settings as the file has them now. What the user
-// changed and did not save stays as it is shown; everything else follows
-// the file. What the window keeps of its own accord, the instruments
-// whose input and notes are drawn, always follows the file.
+// changed and did not save stays as it is shown, all of it, as long as
+// anything is; otherwise what is shown follows the file.
 func (p *pending) load(disk settings.Settings) {
 	if !p.Dirty() {
 		p.shown = clone(disk)
