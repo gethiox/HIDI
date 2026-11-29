@@ -446,7 +446,27 @@ func (w *window) detectResting(e *editor, now live, axes []control.Code, x, y, i
 	if e.window == 0 {
 		e.window = 10
 	}
-	hit, end := w.button("Detect axes that rest in the middle", x, y)
+	// Where the axes stand now, near their middle or not: the button is
+	// tinted yellow where a press would change what the profile says,
+	// and green where it says so already.
+	rests := map[control.Code]bool{}
+	for _, code := range axes {
+		if v, known := now.at[code]; known {
+			d := v - 0.5
+			rests[code] = d <= float64(e.window)/100 && -d <= float64(e.window)/100
+		}
+	}
+	label := "Detect axes that rest in the middle"
+	var hit bool
+	var end float32
+	switch {
+	case len(rests) == 0:
+		hit, end = w.button(label, x, y)
+	case e.doc.CenteredChanges(e.layout, rests) > 0:
+		hit, end = w.tintedButton(label, x, y, colUnsaved)
+	default:
+		hit, end = w.tintedButton(label, x, y, colOn)
+	}
 	delta, typed, ok, end := w.stepper("resting window", "within", float64(e.window), numberSpec{lo: 1, hi: 50, whole: true, unit: "%"}, end+14, y)
 	switch {
 	case ok:
@@ -457,13 +477,6 @@ func (w *window) detectResting(e *editor, now live, axes []control.Code, x, y, i
 	note := "of the middle, as they stand now: leave the controller alone, then press"
 	w.text(w.sans, fit(w.sans, note, sizeText-1, x+inner-end-10), end+10, y+5, sizeText-1, col(colFaint))
 	if hit {
-		rests := map[control.Code]bool{}
-		for _, code := range axes {
-			if v, known := now.at[code]; known {
-				d := v - 0.5
-				rests[code] = d <= float64(e.window)/100 && -d <= float64(e.window)/100
-			}
-		}
 		yes, changed, err := e.doc.SetCentered(e.layout, rests)
 		e.try(err)
 		if err == nil {

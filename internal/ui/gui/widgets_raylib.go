@@ -37,7 +37,17 @@ func (k *kit) repeatButton(label string, x, y float32) (clickedNow bool, right f
 	return k.pushButton(label, x, y, true)
 }
 
+// tintedButton is a button with a faint tint of its own, which says
+// something about what a click would do without asking for attention.
+func (k *kit) tintedButton(label string, x, y float32, tint RGB) (clickedNow bool, right float32) {
+	return k.drawButton(label, x, y, false, &tint)
+}
+
 func (k *kit) pushButton(label string, x, y float32, repeat bool) (clickedNow bool, right float32) {
+	return k.drawButton(label, x, y, repeat, nil)
+}
+
+func (k *kit) drawButton(label string, x, y float32, repeat bool, tint *RGB) (clickedNow bool, right float32) {
 	bw := width(k.sans, label, sizeText) + 20
 	r := rl.NewRectangle(x, y, bw, 24)
 	fire, lit := k.pushed(pressID{label, x, y}, r, repeat)
@@ -50,6 +60,9 @@ func (k *kit) pushButton(label string, x, y float32, repeat bool) (clickedNow bo
 		rl.DrawRectangleRounded(r, 0.35, 6, col(colPushed))
 	case over:
 		rl.DrawRectangleRounded(r, 0.35, 6, col(colPanelEdge))
+	case tint != nil:
+		rl.DrawRectangleRounded(r, 0.35, 6, col(Mix(colPanel, *tint, 0.12)))
+		rl.DrawRectangleRoundedLinesEx(r, 0.35, 6, k.hair(), col(Mix(colPanelEdge, *tint, 0.4)))
 	default:
 		rl.DrawRectangleRounded(r, 0.35, 6, col(colPanel))
 		rl.DrawRectangleRoundedLinesEx(r, 0.35, 6, k.hair(), col(colPanelEdge))

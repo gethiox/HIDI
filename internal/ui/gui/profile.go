@@ -597,6 +597,19 @@ func (d *ProfileDoc) SetShapeAt(layout string, at Spot, shape Shape) error {
 // something else, or are bound by their halves, are left as they are. It
 // is one change, taken back in one step, and returns how many of the axes
 // rest in the middle and how many bindings were changed.
+// CenteredChanges counts the axes SetCentered would change: those whose
+// controller or pitch bend is read the other way round now.
+func (d *ProfileDoc) CenteredChanges(layout string, rests map[control.Code]bool) int {
+	n := 0
+	for code, rest := range rests {
+		role := d.RoleAt(layout, Whole(code))
+		if (role.Kind == RoleController || role.Kind == RoleBend) && role.Shape.Centered != rest {
+			n++
+		}
+	}
+	return n
+}
+
 func (d *ProfileDoc) SetCentered(layout string, rests map[control.Code]bool) (resting, changed int, err error) {
 	codes := slices.SortedFunc(maps.Keys(rests), func(a, b control.Code) int { return cmp.Compare(a.Num, b.Num) })
 	err = d.change(func(text []byte) ([]byte, error) {

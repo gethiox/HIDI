@@ -932,6 +932,9 @@ func TestProfileDocSetCentered(t *testing.T) {
 	x, y, hat := control.Axis(0), control.Axis(1), control.Axis(0x10)
 	// X stands near its middle: a stick. Y is at an end: a lever. The
 	// hat is no matter for this.
+	if n := doc.CenteredChanges(layout, map[control.Code]bool{x: true, y: false, hat: true}); n != 2 {
+		t.Errorf("before: %d would change, want 2", n)
+	}
 	resting, changed, err := doc.SetCentered(layout, map[control.Code]bool{x: true, y: false, hat: true})
 	if err != nil {
 		t.Fatal(err)
@@ -952,6 +955,9 @@ func TestProfileDocSetCentered(t *testing.T) {
 		t.Errorf("what is played: %v", got)
 	}
 	// The same again changes nothing, and one step takes it all back.
+	if n := doc.CenteredChanges(layout, map[control.Code]bool{x: true, y: false, hat: true}); n != 0 {
+		t.Errorf("after: %d would change", n)
+	}
 	before := string(doc.Text())
 	if _, changed, err := doc.SetCentered(layout, map[control.Code]bool{x: true, y: false}); err != nil || changed != 0 || string(doc.Text()) != before {
 		t.Errorf("the same again: %d changed, %v", changed, err)
