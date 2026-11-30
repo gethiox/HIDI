@@ -180,7 +180,7 @@ the sheet of the other system too, greyed out and not to be changed there.
 |---|---|
 | `white`, `black`, `c` | Keys that play a white key of a piano, a black one, and a C. |
 | `unbound` | Keys that do nothing. |
-| `playing` | A key whose note sounds because of this instrument. |
+| `playing` | A key whose note sounds because of this instrument, or a key that sends something else (a controller, a program change, a pitch bend) while it is held. |
 | `external` | A key whose note another program sent on the instrument's channel. |
 | `command` | The keys that run commands, magenta as HIDI comes. They show state in three steps of brightness, of which this colour is the brightest; the chord key is dim until a chord is remembered. |
 | `panic` | The panic key. |

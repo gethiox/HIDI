@@ -17,7 +17,8 @@ type Scene struct {
 	// and is lit evenly, except for the keys that are down.
 	Active bool
 	// Pressed are the keys of the device that are down. They show while
-	// HIDI is off, and those left to the system while it is on.
+	// HIDI is off; while it is on, those left to the system and those
+	// that send something other than a note or a command show.
 	Pressed []control.Code
 	// Keys is what every bound key does in the selected layout.
 	Keys []engine.KeyRole
@@ -111,7 +112,7 @@ func (c *Colours) Named() []struct {
 		{"black", "keys that play black keys", &c.Black},
 		{"c", "keys that play a C", &c.C},
 		{"unbound", "keys that do nothing", &c.Unbound},
-		{"playing", "a key whose note sounds", &c.Playing},
+		{"playing", "a key whose note sounds, or that sends while held", &c.Playing},
 		{"external", "a note another program sent", &c.External},
 		{"command", "command keys, at their brightest", &c.Command},
 		{"panic", "the panic key", &c.Panic},
@@ -208,7 +209,12 @@ func Paint(s Scene, c Colours) map[control.Code]RGB {
 				out[key.Code] = c.Pressed
 			}
 		default:
+			// A controller, a program change, the pitch bend: it sends
+			// while it is held, and shows so as a sounding note does.
 			out[key.Code] = c.Other
+			if slices.Contains(s.Pressed, key.Code) {
+				out[key.Code] = c.Playing
+			}
 		}
 	}
 	return out

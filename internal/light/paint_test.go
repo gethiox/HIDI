@@ -169,6 +169,17 @@ func TestPaintPassthroughAndCustomColours(t *testing.T) {
 	if held[keyUp] != got[keyUp] {
 		t.Errorf("a held command key is %v, want %v", held[keyUp], got[keyUp])
 	}
+
+	// A key that sends a controller shows the playing colour while held.
+	keyCC := control.Key(58)
+	s.Keys = append(s.Keys, engine.KeyRole{Code: keyCC, Action: engine.ControlChange{Controller: 20}})
+	if got := Paint(s, c)[keyCC]; got != c.Other {
+		t.Errorf("a controller key at rest is %v, want the other colour", got)
+	}
+	s.Pressed = append(s.Pressed, keyCC)
+	if got := Paint(s, c)[keyCC]; got != c.Playing {
+		t.Errorf("a held controller key is %v, want the playing colour", got)
+	}
 	if got[keyUp] != (RGB{0, 0, 27}) {
 		t.Errorf("a command key at rest is %v, want the command colour dimmed", got[keyUp])
 	}
