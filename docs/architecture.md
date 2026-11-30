@@ -505,7 +505,7 @@ HIDI writes in its own directories and nowhere else, as released:
 | What | Windows | Linux |
 |---|---|---|
 | Settings and profiles | `%AppData%\HIDI` | `~/.config/HIDI` |
-| HIDI's own notes (`written.json`, `window.json`, `devices.json`), crash reports, the control socket | `%LocalAppData%\HIDI` | `~/.local/state/HIDI`; the socket in `$XDG_RUNTIME_DIR/HIDI` |
+| HIDI's own notes (`written.json`, `window.json`, `devices.json`, `rawmidi.json`), crash reports, the control socket | `%LocalAppData%\HIDI` | `~/.local/state/HIDI`; the socket in `$XDG_RUNTIME_DIR/HIDI` |
 
 A directory named with `--config` keeps its notes in `.state` inside it.
 The two usual directories are claimed when HIDI starts, the one of the

@@ -390,6 +390,7 @@ func cmdRun(ctx context.Context, args []string, stderr io.Writer, app bool) int 
 	// runs.
 	router := output.NewRouter(backend.Ports, output.MatchPorts(nil), logs.Logger("output"))
 	router.Choose(o.connect)
+	router.SetRawMemory(loadRawPorts(pl.paths.RawMIDI(), configLog), func(m map[string]int) { saveRawPorts(pl.paths.RawMIDI(), m, configLog) })
 	router.SetRaw(o.rawMIDI)
 	go router.Run(ctx, time.Second)
 	openEndpoint := func(name string) (output.Endpoint, error) {

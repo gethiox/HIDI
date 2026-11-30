@@ -721,8 +721,11 @@ instrument is a raw MIDI device too" in the settings (`raw_midi = true`
 under `[output]`) to have it at every start. Each instrument then also sends
 to a Virtual Raw MIDI port of its own, and its card in the window, and
 `hidi status`, say which: "Virtual Raw MIDI 2-0" is device 0 of card 2.
-HIDI hands them out in the order of the instruments' names, so the same
-devices get the same ports at every start. In Bitwig, add a controller
+HIDI remembers which port each instrument had (by its port's place among
+them, which stays when the cards get other numbers) and gives it the same
+one at every start, also when another device is unplugged meanwhile or
+not among the devices that play: a port someone remembers stays free for
+that one, and a new instrument takes one nobody remembers. In Bitwig, add a controller
 under Settings → Controllers (a generic keyboard, for one) and choose that
 port as its input. Bitwig lists each port sixteen times, "/0" to "/15":
 those are the sixteen ways the kernel lets a raw MIDI device be opened at

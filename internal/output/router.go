@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"log/slog"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -24,11 +25,16 @@ type Router struct {
 	match func(Port) bool
 	log   *slog.Logger
 
-	mu        sync.Mutex // guards what follows, and match
-	none      bool       // no port is chosen; see Choose
-	raw       bool       // each endpoint gets a raw MIDI port; see SetRaw
-	endpoints map[*routed]struct{}
-	listErr   string // the last failure to list ports that was logged
+	mu   sync.Mutex // guards what follows, and match
+	none bool       // no port is chosen; see Choose
+	raw  bool       // each endpoint gets a raw MIDI port; see SetRaw
+	// remembered is which raw MIDI port each endpoint had, by its name,
+	// as its place among the raw MIDI ports; remember keeps it for the
+	// next start. See SetRawMemory.
+	remembered map[string]int
+	remember   func(map[string]int)
+	endpoints  map[*routed]struct{}
+	listErr    string // the last failure to list ports that was logged
 }
 
 // SetRaw turns on or off that every endpoint also sends to a port of its
@@ -43,6 +49,25 @@ func (r *Router) SetRaw(on bool) {
 	r.raw = on
 	r.mu.Unlock()
 	r.Sync()
+}
+
+// SetRawMemory gives the router what it remembered of the raw MIDI ports:
+// which one each endpoint had, by the endpoint's name, as the port's place
+// among the raw MIDI ports in the order of their addresses (the first is
+// 0). A place stays the same when the cards the ports are on get other
+// numbers. An endpoint gets its own port back whenever that one is free;
+// another one takes a port no endpoint remembers before one that is
+// remembered, so that a device that is unplugged, or left out, finds its
+// port free when it comes back. save is called with all that is
+// remembered whenever it changes, and must not call the router.
+func (r *Router) SetRawMemory(remembered map[string]int, save func(map[string]int)) {
+	r.mu.Lock()
+	r.remembered = maps.Clone(remembered)
+	if r.remembered == nil {
+		r.remembered = map[string]int{}
+	}
+	r.remember = save
+	r.mu.Unlock()
 }
 
 // IsRawBridge reports whether a port is the sequencer's side of a raw MIDI
@@ -185,6 +210,14 @@ func (r *Router) Run(ctx context.Context, interval time.Duration) {
 // disconnects it from the ports that are no longer chosen where the
 // endpoint can end a connection.
 func (r *Router) Sync() {
+	// What is remembered is saved once the lock is let go of: the saving
+	// may take its time.
+	var save map[string]int
+	defer func() {
+		if save != nil && r.remember != nil {
+			r.remember(save)
+		}
+	}()
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if len(r.endpoints) == 0 {
@@ -207,7 +240,9 @@ func (r *Router) Sync() {
 			chosen[p.ID] = p.Name
 		}
 	}
-	r.giveRaw(ports, there)
+	if r.giveRaw(ports, there) {
+		save = maps.Clone(r.remembered)
+	}
 	for e := range r.endpoints {
 		for id, name := range e.connected {
 			if _, still := chosen[id]; still {
@@ -256,11 +291,12 @@ func (r *Router) Sync() {
 }
 
 // giveRaw hands out the raw MIDI ports while that is on: an endpoint whose
-// port is gone gets another, and one without gets the free port with the
-// lowest address, in the order of the endpoints' names, so that the same
-// devices get the same ports each time HIDI starts. Turned off, every
-// endpoint lets go of its port. The caller holds r.mu.
-func (r *Router) giveRaw(ports []Port, there map[string]bool) {
+// port is gone gets another, and one without gets its own port back where
+// that is free, or else the free port with the lowest address that no
+// endpoint remembers, or else any free one; endpoints are served in the
+// order of their names. Turned off, every endpoint lets go of its port.
+// It reports whether what is remembered changed. The caller holds r.mu.
+func (r *Router) giveRaw(ports []Port, there map[string]bool) (changed bool) {
 	var raw []Port
 	for _, p := range ports {
 		if IsRawBridge(p) {
@@ -294,32 +330,71 @@ func (r *Router) giveRaw(ports []Port, there map[string]bool) {
 		}
 	}
 	if !r.raw {
-		return
+		return false
 	}
+	// Places that some endpoint remembers as its own, whether it is here
+	// or not.
+	claimed := map[int]bool{}
+	for _, place := range r.remembered {
+		claimed[place] = true
+	}
+	free := func(place int) bool { return place >= 0 && place < len(raw) && !taken[raw[place].ID] }
+	// give connects an endpoint to the port at a place, and remembers it
+	// as the endpoint's unless the port is only lent.
+	give := func(e *routed, place int, lent bool) bool {
+		p := raw[place]
+		if _, err := e.Connect(p.ID); err != nil {
+			r.log.Warn("connecting to the raw MIDI port failed", "instrument", e.name, "port", p.Name, "error", err)
+			return false
+		}
+		taken[p.ID] = true
+		e.raw, e.rawName, e.noRaw = p.ID, p.Name, false
+		if was, ok := r.remembered[e.name]; !lent && (!ok || was != place) {
+			if r.remembered == nil {
+				r.remembered = map[string]int{}
+			}
+			r.remembered[e.name] = place
+			changed = true
+		}
+		r.log.Info("the instrument is a raw MIDI device too", "instrument", e.name, "port", p.Name)
+		return true
+	}
+	var waiting []*routed
 	for _, e := range endpoints {
-		if e.raw != "" {
+		switch place, ok := r.remembered[e.name]; {
+		case e.raw != "":
 			// Connecting again is harmless, and puts back a connection
 			// someone removed by hand.
 			e.Connect(e.raw)
-			continue
+		case ok && free(place) && give(e, place, false):
+		default:
+			waiting = append(waiting, e)
 		}
-		i := slices.IndexFunc(raw, func(p Port) bool { return !taken[p.ID] })
-		if i < 0 {
+	}
+	for _, e := range waiting {
+		place, lent := -1, false
+		for i := range raw {
+			if !taken[raw[i].ID] && !claimed[i] {
+				place = i
+				break
+			}
+		}
+		if place < 0 {
+			// Every free port is remembered by an endpoint that is not
+			// here: one is lent, and not remembered for this one, so
+			// that the other has it back when it comes.
+			place, lent = slices.IndexFunc(raw, func(p Port) bool { return !taken[p.ID] }), true
+		}
+		if place < 0 {
 			if !e.noRaw {
 				e.noRaw = true
 				r.log.Warn("no free raw MIDI port for the instrument; snd-virmidi makes at most 4 on a card: modprobe snd-virmidi enable=1,1 midi_devs=4,4 makes 8", "instrument", e.name, "raw ports", len(raw))
 			}
 			continue
 		}
-		p := raw[i]
-		if _, err := e.Connect(p.ID); err != nil {
-			r.log.Warn("connecting to the raw MIDI port failed", "instrument", e.name, "port", p.Name, "error", err)
-			continue
-		}
-		taken[p.ID] = true
-		e.raw, e.rawName, e.noRaw = p.ID, p.Name, false
-		r.log.Info("the instrument is a raw MIDI device too", "instrument", e.name, "port", p.Name)
+		give(e, place, lent)
 	}
+	return changed
 }
 
 // addrOrder orders port addresses written "client:port" by their numbers;

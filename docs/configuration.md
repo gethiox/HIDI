@@ -17,7 +17,8 @@ HIDI/
 
 What HIDI notes for itself is not in this directory: which files it wrote
 there (`written.json`), which devices are turned off and what HIDI does
-with their lights (`devices.json`), and how the window was left, such as
+with their lights (`devices.json`), which Virtual Raw MIDI port each
+instrument had (`rawmidi.json`), and how the window was left, such as
 which instruments show their input and output (`window.json`). That is
 state, not something you set, and it stays on the machine:
 

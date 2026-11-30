@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"errors"
 	"log/slog"
+	"maps"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -333,5 +335,66 @@ func TestRouterRawPorts(t *testing.T) {
 func TestIsRawBridge(t *testing.T) {
 	if !IsRawBridge(Port{Name: "Virtual Raw MIDI 2-0: VirMIDI 2-0"}) || IsRawBridge(synth) || IsRawBridge(usb) {
 		t.Error("raw MIDI ports are told by VirMIDI in their name")
+	}
+}
+
+// What is remembered decides: a device gets its own port back, also when
+// the cards have other numbers after a restart; one that is not here
+// keeps its port free for when it comes; a new one takes a port nobody
+// remembers; and a port lent, when only remembered ones are free, is not
+// remembered for the one it is lent to.
+func TestRouterRemembersRawPorts(t *testing.T) {
+	raw := func(client int) Port {
+		return Port{ID: strconv.Itoa(client) + ":0", Name: "Virtual Raw MIDI: VirMIDI " + strconv.Itoa(client)}
+	}
+	s := &system{ports: []Port{raw(20), raw(21), raw(22)}}
+	var saved map[string]int
+	r, _ := newTestRouter(s)
+	// B had the second port, A the third; C is new.
+	r.SetRawMemory(map[string]int{"A": 2, "B": 1}, func(m map[string]int) { saved = m })
+	a, c := &fakeDisconnector{}, &fakeDisconnector{}
+	r.Add("A", a)
+	r.Add("C", c)
+	r.SetRaw(true)
+	// B is not here: C does not take its port.
+	if r.RawPort("A") != raw(22).Name || r.RawPort("C") != raw(20).Name {
+		t.Fatalf("A has %q, C has %q", r.RawPort("A"), r.RawPort("C"))
+	}
+	if want := map[string]int{"A": 2, "B": 1, "C": 0}; !maps.Equal(saved, want) {
+		t.Errorf("saved %v, want %v", saved, want)
+	}
+	// B comes: its port is free.
+	b := &fakeDisconnector{}
+	r.Add("B", b)
+	r.Sync()
+	if r.RawPort("B") != raw(21).Name {
+		t.Errorf("B has %q", r.RawPort("B"))
+	}
+
+	// After a restart the cards have other numbers: the places stay.
+	s2 := &system{ports: []Port{raw(30), raw(31), raw(32)}}
+	r2, _ := newTestRouter(s2)
+	r2.SetRawMemory(saved, func(m map[string]int) { saved = m })
+	for _, name := range []string{"C", "B", "A"} {
+		r2.Add(name, &fakeDisconnector{})
+	}
+	r2.SetRaw(true)
+	if r2.RawPort("A") != raw(32).Name || r2.RawPort("B") != raw(31).Name || r2.RawPort("C") != raw(30).Name {
+		t.Errorf("after a restart: A %q, B %q, C %q", r2.RawPort("A"), r2.RawPort("B"), r2.RawPort("C"))
+	}
+
+	// D is new and every free port is remembered: one is lent, and not
+	// remembered for D.
+	s3 := &system{ports: []Port{raw(20), raw(21)}}
+	r3, _ := newTestRouter(s3)
+	r3.SetRawMemory(map[string]int{"A": 0, "B": 1}, func(m map[string]int) { saved = m })
+	saved = nil
+	r3.Add("D", &fakeDisconnector{})
+	r3.SetRaw(true)
+	if r3.RawPort("D") != raw(20).Name {
+		t.Errorf("D has %q, want the first port lent", r3.RawPort("D"))
+	}
+	if saved != nil {
+		t.Errorf("a lent port was remembered: %v", saved)
 	}
 }

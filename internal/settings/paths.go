@@ -47,6 +47,16 @@ func (p Paths) Devices() string {
 	return filepath.Join(p.State, devicesName)
 }
 
+// RawMIDI is the file in which HIDI keeps which Virtual Raw MIDI port
+// each instrument had, so that it gets the same one at the next start.
+// Empty where nothing is kept.
+func (p Paths) RawMIDI() string {
+	if p.State == "" {
+		return ""
+	}
+	return filepath.Join(p.State, rawMIDIName)
+}
+
 // Window is the file in which the window notes how it was left; empty
 // where nothing is kept.
 func (p Paths) Window() string {
