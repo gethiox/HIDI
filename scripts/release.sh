@@ -116,10 +116,19 @@ else
     echo "release.sh: packaging/windows/midi-api names no package: the Windows archives are built WITHOUT Windows.Devices.Midi2.dll" >&2
 fi
 
-# raylib and libffi for the Windows archives, from the modules HIDI is
-# built with.
+# raylib and libffi for the archives with a window, from the modules HIDI
+# is built with. go list names a module's directory only once the module
+# is in the module cache, which on a fresh machine it is not yet: it is
+# downloaded first.
+modules="github.com/gen2brain/raylib-go/raylib github.com/jupiterrider/ffi"
+# shellcheck disable=SC2086 # two module paths, split on purpose
+go mod download $modules
 raylib_dir=$(go list -m -f '{{.Dir}}' github.com/gen2brain/raylib-go/raylib)
 ffi_dir=$(go list -m -f '{{.Dir}}' github.com/jupiterrider/ffi)
+if [ -z "$raylib_dir" ] || [ -z "$ffi_dir" ]; then
+    echo "release.sh: the modules of raylib and libffi are not in the module cache" >&2
+    exit 1
+fi
 
 # system/architecture, the name it has in a file name, and build tags.
 # The Linux programs load libX11 and libffi for their window when they
