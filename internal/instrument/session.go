@@ -327,12 +327,11 @@ func (s *session) show() {
 		s.shownFor, s.shownName = s.eng, s.state.Layout
 	}
 	scene := light.Scene{Active: s.active, Keys: s.keys, Layout: s.at, Layouts: s.layouts, State: s.state, External: s.heard.snapshot()}
-	if !s.active {
-		// While HIDI is off the keys that are down show.
-		s.mu.Lock()
-		scene.Pressed = s.input.keysDown()
-		s.mu.Unlock()
-	}
+	// The keys that are down show while HIDI is off, and those left to
+	// the system while it is on.
+	s.mu.Lock()
+	scene.Pressed = s.input.keysDown()
+	s.mu.Unlock()
 	s.light.Show(scene)
 }
 

@@ -2,6 +2,7 @@ package light
 
 import (
 	"math"
+	"slices"
 
 	"github.com/gethiox/HIDI/internal/control"
 	"github.com/gethiox/HIDI/internal/engine"
@@ -16,7 +17,7 @@ type Scene struct {
 	// and is lit evenly, except for the keys that are down.
 	Active bool
 	// Pressed are the keys of the device that are down. They show while
-	// HIDI is off.
+	// HIDI is off, and those left to the system while it is on.
 	Pressed []control.Code
 	// Keys is what every bound key does in the selected layout.
 	Keys []engine.KeyRole
@@ -61,7 +62,8 @@ type Colours struct {
 	// the instrument's channel.
 	Playing, External RGB
 	// Idle colours every key while HIDI is off, and Pressed a key that
-	// is down then.
+	// is down then, or one left to the system that is down while HIDI is
+	// on.
 	Idle, Pressed RGB
 	// Command colours the keys that change the instrument. They show how
 	// far a value has gone, in three steps of brightness: this colour is
@@ -118,7 +120,7 @@ func (c *Colours) Named() []struct {
 		{"other", "keys that send something else", &c.Other},
 		{"passthrough", "keys left to the system", &c.Passthrough},
 		{"idle", "every key while HIDI is off", &c.Idle},
-		{"pressed", "a key held while HIDI is off", &c.Pressed},
+		{"pressed", "a key held while HIDI is off, or one left to the system", &c.Pressed},
 	}
 }
 
@@ -199,7 +201,12 @@ func Paint(s Scene, c Colours) map[control.Code]RGB {
 		case engine.Command:
 			out[key.Code] = paintCommand(s, c, action, channelColour)
 		case engine.Passthrough:
+			// The system has it: it lights up as any key does while
+			// HIDI is off.
 			out[key.Code] = c.Passthrough
+			if slices.Contains(s.Pressed, key.Code) {
+				out[key.Code] = c.Pressed
+			}
 		default:
 			out[key.Code] = c.Other
 		}

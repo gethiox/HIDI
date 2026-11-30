@@ -189,7 +189,7 @@ the sheet of the other system too, greyed out and not to be changed there.
 | `other` | Keys that send something else: a controller, a program change, a pitch bend. |
 | `passthrough` | Keys that are left to the system. |
 | `idle` | Every key while HIDI is off. |
-| `pressed` | A key that is held while HIDI is off. |
+| `pressed` | A key that is held while HIDI is off, or a key left to the system that is held while HIDI is on. |
 
 The keys that change the MIDI channel take the colour of the channel, and a
 note another program sends on another channel takes that channel's colour;

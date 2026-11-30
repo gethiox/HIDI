@@ -159,6 +159,16 @@ func TestPaintPassthroughAndCustomColours(t *testing.T) {
 	if got[control.Key(57)] != (RGB{1, 2, 3}) {
 		t.Errorf("a passed key is %v", got[control.Key(57)])
 	}
+	// Held, it shows as any key held while HIDI is off; a held key that
+	// HIDI plays keeps its own colour.
+	s.Pressed = []control.Code{control.Key(57), keyUp}
+	held := Paint(s, c)
+	if held[control.Key(57)] != c.Pressed {
+		t.Errorf("a held passed key is %v, want the pressed colour", held[control.Key(57)])
+	}
+	if held[keyUp] != got[keyUp] {
+		t.Errorf("a held command key is %v, want %v", held[keyUp], got[keyUp])
+	}
 	if got[keyUp] != (RGB{0, 0, 27}) {
 		t.Errorf("a command key at rest is %v, want the command colour dimmed", got[keyUp])
 	}
