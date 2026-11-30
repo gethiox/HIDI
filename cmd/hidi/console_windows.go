@@ -27,7 +27,7 @@ const consoleFlag = "--console"
 // findConsole gives HIDI somewhere to write on Windows, and returns the
 // command line without the option that is meant for it.
 //
-// A released hidi.exe is built as a program without a console, so that a
+// A released HIDI.exe is built as a program without a console, so that a
 // double click opens no black window. Such a program starts with nowhere
 // to write. If it was started from a command line, it joins the console
 // of that command line, and what it writes appears there. With --console
@@ -80,7 +80,7 @@ func findConsole(args []string) []string {
 }
 
 // leaveOwnConsole closes the console window Windows opens for a program
-// with a console that is started by a double click, as a hidi.exe built
+// with a console that is started by a double click, as a HIDI.exe built
 // without "-H windowsgui" is. A console HIDI shares with a terminal it was
 // started from is kept, and so is the log written there. It reports
 // whether the console was left.

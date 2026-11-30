@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/hidi-logo.png" alt="HIDI logo" width="160">
+  <img src="docs/hidi-logo.png" alt="HIDI logo" width="320">
 </p>
 
 # HIDI
@@ -72,7 +72,7 @@ and [what is done and what remains](docs/roadmap.md).
 
 ## Installing
 
-HIDI is the program `hidi` (`hidi.exe` on Windows), and beside it in the
+HIDI is the program `HIDI` (`HIDI.exe` on Windows), and beside it in the
 archive the libraries that draw its window, except in the `-headless`
 archives for Linux, which have no window: keep the files of the archive
 together. Take the archive for your system from the
@@ -112,12 +112,13 @@ sudo usermod -aG input,audio "$USER"
 Either way, every program you run can then read every key pressed on the
 machine, which programs under X11 can do anyway.
 
-To have `hidi` on your `PATH`, link it there rather than copying it: it
-finds `libraylib.so.6.2.0`, which draws its window, in the folder it
-really is in.
+To have `hidi` on your `PATH`, the command this README writes, link the
+program there under that name rather than copying it: it finds
+`libraylib.so.6.2.0`, which draws its window, in the folder it really is
+in. (On Windows `HIDI.exe` answers to `hidi` as it is.)
 
 ```bash
-ln -s "$PWD/hidi" ~/.local/bin/hidi
+ln -s "$PWD/HIDI" ~/.local/bin/hidi
 ```
 
 `hidi.desktop` is an entry for the desktop's menu. Copy it to
@@ -139,7 +140,7 @@ OS; take the 64-bit one.
 ### Windows
 
 HIDI needs Windows 11 25H2 or later, because it creates its MIDI devices
-through Windows MIDI Services. `hidi.exe` is not signed, so on the first
+through Windows MIDI Services. `HIDI.exe` is not signed, so on the first
 start Windows SmartScreen may warn about it: "More info", then "Run
 anyway". See [Windows](#windows) for what else there is to know before the
 first start.
@@ -736,7 +737,7 @@ rough edges, and please report what you find.
 - Windows 11 25H2 or later.
 - The Windows MIDI Services API, which Microsoft is to make part of
   Windows from 2027. Until then `Windows.Devices.Midi2.dll` has to lie in
-  the same folder as `hidi.exe`, with the `.pri` file of the same name. The
+  the same folder as `HIDI.exe`, with the `.pri` file of the same name. The
   zip archive of a release has both, Microsoft's preview of the API
   ("In-box Preview 11", 0.99.92-preview.11) under its own licence, so keep
   the files of the archive together. Where Windows has the API itself, HIDI
@@ -747,7 +748,7 @@ rough edges, and please report what you find.
   the package is a zip archive. Do not use the copy that Microsoft's Tools
   installer places next to its own programs.
 - `raylib.dll`, which draws the window, and `libffi-8.dll`, through which
-  HIDI calls it, beside `hidi.exe`, as the archive has them. They are under
+  HIDI calls it, beside `HIDI.exe`, as the archive has them. They are under
   their own licences, in `raylib-LICENSE.txt` and `libffi-LICENSE.txt`.
   HIDI built yourself without the tags `extlib` and `ffi_no_embed` carries
   them inside and writes them out at the start, under `%TEMP%` and
@@ -755,7 +756,7 @@ rough edges, and please report what you find.
 
 ### In a command line
 
-`hidi.exe` opens no console window: a double click starts the icon in the
+`HIDI.exe` opens no console window: a double click starts the icon in the
 tray and nothing else. Started from a command line it writes there, so
 `hidi status`, `hidi doctor` and the others work as on Linux, with one
 difference: the command line does not wait for a program of this kind. The
@@ -763,7 +764,7 @@ prompt returns at once and HIDI writes below it. `start /wait hidi doctor`
 makes `cmd` wait, and sending the output somewhere, as in
 `hidi doctor > report.txt`, works as usual. `--console`, with any command,
 gives HIDI a console window of its own, which suits a shortcut:
-`hidi.exe --console --headless`.
+`HIDI.exe --console --headless`.
 
 ### What is different from Linux
 
@@ -890,7 +891,7 @@ forwarded one. What the remapper types by itself arrives through its
 HIDI needs Go 1.27 or later and no C toolchain.
 
 ```bash
-CGO_ENABLED=0 go build ./cmd/hidi
+CGO_ENABLED=0 go build -o HIDI ./cmd/hidi
 ```
 
 Without `CGO_ENABLED=0` the program is built without the window. The tag
@@ -900,19 +901,19 @@ HIDI that loads no library of the system.
 Cross-compiling works with the usual Go variables:
 
 ```bash
-CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build ./cmd/hidi
+CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -o HIDI.exe ./cmd/hidi
 ```
 
 A release for Windows is built with two things more. `go generate ./cmd/hidi`
 draws the icon and packs it, with the version, into files the build links
-into `hidi.exe`; it runs a tool, [go-winres](https://github.com/tc-hib/go-winres),
+into `HIDI.exe`; it runs a tool, [go-winres](https://github.com/tc-hib/go-winres),
 on the machine that builds. And `-ldflags "-H windowsgui"` makes a program
 without a console window. Without either, HIDI works the same: it has the
 icon Windows gives a program without one, and a double click shows a console
 window for a moment.
 
 A release for Windows is also built with `-tags extlib,ffi_no_embed`, and
-carries `raylib.dll` and `libffi-8.dll` beside `hidi.exe`: those of the
+carries `raylib.dll` and `libffi-8.dll` beside `HIDI.exe`: those of the
 module versions in `go.sum`, from the module cache, as `scripts/release.sh`
 takes them. Without the tags the two libraries carry the files inside the
 program and write them out where it starts: raylib-go into a new directory

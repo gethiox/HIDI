@@ -16,19 +16,19 @@
 #   - and they are packed in a fixed order.
 #
 # The Windows archives also hold Microsoft's Windows.Devices.Midi2.dll,
-# which HIDI needs beside hidi.exe until Windows brings it along. It is
+# which HIDI needs beside HIDI.exe until Windows brings it along. It is
 # taken from the package packaging/windows/midi-api names, by address and
 # checksum; see there. MIDI2_NUPKG names a copy of that package that is
 # already at hand, which is checked the same.
 #
 # And they hold raylib.dll, which draws the window, and libffi-8.dll,
-# through which Go calls it, beside hidi.exe. Built as a plain "go build",
+# through which Go calls it, beside HIDI.exe. Built as a plain "go build",
 # the two libraries carry these files inside the program and write them
 # out where it starts: raylib-go into a new directory under %TEMP%, which
 # a HIDI that never closes a window leaves behind, and the ffi library
 # into %LocalAppData%\github.com\jupiterrider\ffi, and on Windows on ARM
 # not at all, so that the program could not start. The tags extlib and
-# ffi_no_embed make them load the files beside hidi.exe instead, where
+# ffi_no_embed make them load the files beside HIDI.exe instead, where
 # Windows looks first: HIDI then writes nothing outside its own
 # directories. The files are those of the versions go.sum names, taken
 # from the module cache unchanged.
@@ -141,8 +141,8 @@ echo "$targets" | while read -r target name buildtags; do
     IFS=/ read -r goos goarch <<<"$target"
     dir="hidi-$version-$name"
     mkdir "$work/$dir"
-    exe=hidi
-    [ "$goos" = windows ] && exe=hidi.exe
+    exe=HIDI
+    [ "$goos" = windows ] && exe=HIDI.exe
 
     echo "building $dir"
     # The Windows program is one without a console: a double click opens

@@ -31,7 +31,7 @@ requests.
 | Devices | Every input device is one independent instrument with its own MIDI device, which appears and disappears with the hardware. Merging several devices into one instrument is out of scope. |
 | MIDI | MIDI 1.0 messages. Values are kept at full resolution internally so that MIDI 2.0 output can be added later. HIDI has its own MIDI code and no MIDI library. |
 | Linux output | ALSA sequencer, through the kernel interface. A virtual device is the default; sending to an existing port stays possible for single-board computers. |
-| Windows output | Windows MIDI Services through the `Windows.Devices.Midi2` API, with no fallback. Windows' own copy of the API is used where Windows has one; until it does, Microsoft's preview copy sits beside `hidi.exe`. |
+| Windows output | Windows MIDI Services through the `Windows.Devices.Midi2` API, with no fallback. Windows' own copy of the API is used where Windows has one; until it does, Microsoft's preview copy sits beside `HIDI.exe`. |
 | Windows input | While HIDI is on, all keyboard input is suppressed, and devices are told apart through Raw Input. Suppressing one keyboard and not another would need a driver and is left for later. |
 | Grabbing | Recognised devices do not reach the rest of the system while HIDI is on. Game controllers are the exception unless the user asks otherwise. |
 | Configuration | TOML, with a schema version: 1 in the first release, and migrations only from there on, none for the builds before it. HIDI 1.x files are not read. |
@@ -42,7 +42,7 @@ requests.
 | Window | Draws at the monitor's refresh rate, only when something it shows has changed, with optional lower limits. It never keeps the system or the display awake. |
 | Fonts | DejaVu Sans, and DejaVu Sans Mono for the log and for every text that changes while it is watched, padded to a fixed width so that nothing around it moves. |
 | Releases | Immutable releases, reproducible builds, build provenance attestations. The programs are not signed. A tag with a suffix, such as `v2.0.0-beta.1`, is published as a pre-release. |
-| Linux programs | With the window for 64-bit desktops, carrying `libraylib.so.6.2.0` beside `hidi`; `-headless` without it for machines without a desktop, which need no library of the system. No 32-bit programs. |
+| Linux programs | With the window for 64-bit desktops, carrying `libraylib.so.6.2.0` beside `HIDI`; `-headless` without it for machines without a desktop, which need no library of the system. No 32-bit programs. |
 | Logging | Structured, coloured log lines: time, level, component, message, and `key='value'` fields. HIDI logs little, since the interfaces show its state. |
 | OpenRGB | Supported through a server the user runs. HIDI does not bundle one. |
 
@@ -86,7 +86,7 @@ requests.
 - Linux: virtual ALSA sequencer devices, and sending to existing ports
   (`--connect`), which reconnects when a port comes back.
 - Windows: Windows MIDI Services, through the API Windows has, or else the
-  preview copy beside `hidi.exe`; HIDI refuses Windows older than 25H2. A
+  preview copy beside `HIDI.exe`; HIDI refuses Windows older than 25H2. A
   long burst of messages is sent in parts. A restarted MIDI service is
   noticed and the devices are made anew.
 

@@ -3,6 +3,8 @@
 /dist/
 /hidi
 /hidi.exe
+/HIDI
+/HIDI.exe
 
 # editors
 .idea/

@@ -121,7 +121,7 @@ virtual MIDI endpoint created for that instrument:
   `winmidi` package calls this WinRT API without cgo, through the interface
   tables. Until Windows ships the API's DLL, which Microsoft announces for
   2027, the preview copy of `Windows.Devices.Midi2.dll` has to sit beside
-  `hidi.exe`; the package asks Windows first and falls back to that copy.
+  `HIDI.exe`; the package asks Windows first and falls back to that copy.
   `docs/research/windows-midi-abi.md` records the interface facts and where
   each comes from.
 
@@ -525,10 +525,10 @@ library, through which Go calls raylib, writes `libffi-8.dll` into
 never closes a window, which the main process never does, leaves the
 directory under `%TEMP%` behind. The Windows release is built with the
 tags `extlib` and `ffi_no_embed` and carries both files beside
-`hidi.exe` instead, where Windows looks first; it writes neither. A
+`HIDI.exe` instead, where Windows looks first; it writes neither. A
 `go build` without the tags writes them as described. On Linux, raylib
 is not a library a system has: the 64-bit release with the window is
-built with `extlib` and carries `libraylib.so.6.2.0` beside `hidi`, and
+built with `extlib` and carries `libraylib.so.6.2.0` beside `HIDI`, and
 the program is linked with `$ORIGIN` in its search path (`-r '$ORIGIN'`),
 so that the dynamic loader finds the library in the folder the program is
 in, also when it is started through a link; libffi comes from the system

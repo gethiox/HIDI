@@ -63,7 +63,7 @@ Options are written with two dashes, as in --no-grab or --toggle=KEY_CAPSLOCK;
 those of one letter take one, as in -v. "hidi --headless --help" lists the
 options of HIDI itself, and "hidi <command> --help" those of a command.
 
-On Windows hidi.exe opens no console window. Started from a command line it
+On Windows HIDI.exe opens no console window. Started from a command line it
 writes there; --console, with any command, gives it a console window of its
 own.
 `
