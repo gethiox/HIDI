@@ -85,6 +85,9 @@ type Client struct {
 	// version is the protocol version in use: the lower of the server's
 	// and this client's; server is the server's own.
 	version, server uint32
+	// describe is the data of a question for a controller's description:
+	// the version it is to be in, from version 1; none before.
+	describe []byte
 	// listChanged says that the server told of a change to its list of
 	// controllers since [Client.ListChanged] was last asked.
 	listChanged atomic.Bool
@@ -132,6 +135,9 @@ func Connect(address, name string) (*Client, error) {
 	case err == nil && len(reply) >= 4:
 		c.server = binary.LittleEndian.Uint32(reply)
 		c.version = min(c.server, version)
+		if c.version >= 1 {
+			c.describe = binary.LittleEndian.AppendUint32(nil, c.version)
+		}
 	case errors.Is(err, ErrNoAnswer):
 		c.version = 0
 	default:
@@ -322,13 +328,9 @@ func (c *Client) Controllers() ([]Controller, error) {
 	if count > 1024 {
 		return nil, fmt.Errorf("the OpenRGB server claims %d controllers", count)
 	}
-	var request []byte
-	if c.version >= 1 {
-		request = binary.LittleEndian.AppendUint32(nil, c.version)
-	}
 	controllers := make([]Controller, 0, count)
 	for i := range count {
-		reply, err := c.ask(i, packetControllerData, request, answerWait)
+		reply, err := c.ask(i, packetControllerData, c.describe, answerWait)
 		if errors.Is(err, ErrNoAnswer) {
 			continue
 		}
@@ -372,11 +374,7 @@ func (c *Client) SetLEDs(index int, colours []RGB) error {
 // question that waits its turn. It returns [ErrNoAnswer] after a while of
 // waiting.
 func (c *Client) Sync(index int) error {
-	var request []byte
-	if c.version >= 1 {
-		request = binary.LittleEndian.AppendUint32(nil, c.version)
-	}
-	_, err := c.ask(uint32(index), packetControllerData, request, answerWait)
+	_, err := c.ask(uint32(index), packetControllerData, c.describe, answerWait)
 	return err
 }
 

@@ -98,7 +98,7 @@ func NewRouter(list func() ([]Port, error), match func(Port) bool, log *slog.Log
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	return &Router{list: list, match: match, log: log, endpoints: map[*routed]struct{}{}}
+	return &Router{list: list, match: match, log: log, endpoints: map[*routed]struct{}{}, remembered: map[string]int{}}
 }
 
 // SetMatch changes which ports the endpoints are connected to, and brings
@@ -213,9 +213,10 @@ func (r *Router) Sync() {
 	// What is remembered is saved once the lock is let go of: the saving
 	// may take its time.
 	var save map[string]int
+	var remember func(map[string]int)
 	defer func() {
-		if save != nil && r.remember != nil {
-			r.remember(save)
+		if save != nil {
+			remember(save)
 		}
 	}()
 	r.mu.Lock()
@@ -240,8 +241,8 @@ func (r *Router) Sync() {
 			chosen[p.ID] = p.Name
 		}
 	}
-	if r.giveRaw(ports, there) {
-		save = maps.Clone(r.remembered)
+	if r.giveRaw(ports, there) && r.remember != nil {
+		save, remember = maps.Clone(r.remembered), r.remember
 	}
 	for e := range r.endpoints {
 		for id, name := range e.connected {
@@ -350,9 +351,6 @@ func (r *Router) giveRaw(ports []Port, there map[string]bool) (changed bool) {
 		taken[p.ID] = true
 		e.raw, e.rawName, e.noRaw = p.ID, p.Name, false
 		if was, ok := r.remembered[e.name]; !lent && (!ok || was != place) {
-			if r.remembered == nil {
-				r.remembered = map[string]int{}
-			}
 			r.remembered[e.name] = place
 			changed = true
 		}
