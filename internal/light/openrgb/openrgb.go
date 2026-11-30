@@ -35,8 +35,13 @@ const (
 	packetSetCustomMode   = 1100
 )
 
-// answerWait is how long a question waits for its answer.
-var answerWait = 3 * time.Second
+// answerWait is how long a question waits for its answer, and askAgain
+// how often a question about a controller is asked again meanwhile (see
+// [Client.ask]).
+var (
+	answerWait = 3 * time.Second
+	askAgain   = 50 * time.Millisecond
+)
 
 const (
 	// version is the protocol version asked for.
@@ -102,6 +107,8 @@ type question struct{ device, id uint32 }
 type waiter struct {
 	question
 	answer chan []byte
+	// sent counts the times the question was sent; each is answered.
+	sent int
 }
 
 // Connect opens a connection to the server at address and introduces
@@ -197,6 +204,10 @@ func (c *Client) read() {
 				delete(c.late, q)
 			}
 		case w != nil && w.question == q:
+			// The answers to the times it was asked again come too.
+			if w.sent > 1 {
+				c.late[q] += w.sent - 1
+			}
 			c.waiting = nil
 			w.answer <- body
 		}
@@ -207,8 +218,15 @@ func (c *Client) read() {
 // ask sends a question and returns the data of its answer, which has the
 // same identifier and is about the same controller. Without an answer in
 // the given time it returns [ErrNoAnswer].
+//
+// A question about a controller is asked again every [askAgain] while
+// there is no answer. OpenRGB 1.x hands such a question to a thread of
+// the controller's own, and wakes the thread for it; a thread that is
+// busy with the one before misses being woken, and the question then
+// waits until something else is sent to that controller. Asking again
+// wakes it. The answers to the questions asked again are thrown away.
 func (c *Client) ask(device, id uint32, data []byte, wait time.Duration) ([]byte, error) {
-	w := &waiter{question{device, id}, make(chan []byte, 1)}
+	w := &waiter{question: question{device, id}, answer: make(chan []byte, 1), sent: 1}
 	c.mu.Lock() // one question at a time
 	defer c.mu.Unlock()
 	c.wmu.Lock()
@@ -218,13 +236,37 @@ func (c *Client) ask(device, id uint32, data []byte, wait time.Duration) ([]byte
 	if err == nil {
 		timer := time.NewTimer(wait)
 		defer timer.Stop()
-		select {
-		case answer := <-w.answer:
-			return answer, nil
-		case <-c.done:
-			err = c.err
-		case <-timer.C:
-			err = ErrNoAnswer
+		var again <-chan time.Time
+		if id == packetControllerData {
+			ticker := time.NewTicker(askAgain)
+			defer ticker.Stop()
+			again = ticker.C
+		}
+	wait:
+		for {
+			select {
+			case answer := <-w.answer:
+				return answer, nil
+			case <-c.done:
+				err = c.err
+				break wait
+			case <-timer.C:
+				err = ErrNoAnswer
+				break wait
+			case <-again:
+				c.wmu.Lock()
+				waiting := c.waiting == w
+				if waiting {
+					w.sent++
+				}
+				c.wmu.Unlock()
+				if !waiting {
+					continue // the answer is on its way to w.answer
+				}
+				if err = c.write(device, id, data); err != nil {
+					break wait
+				}
+			}
 		}
 	}
 	c.wmu.Lock()
@@ -234,7 +276,7 @@ func (c *Client) ask(device, id uint32, data []byte, wait time.Duration) ([]byte
 	}
 	c.waiting = nil
 	if errors.Is(err, ErrNoAnswer) {
-		c.late[w.question]++
+		c.late[w.question] += w.sent
 	}
 	return nil, err
 }
