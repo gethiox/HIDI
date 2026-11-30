@@ -25,6 +25,11 @@ type Snapshot struct {
 	// so none of them types and every key goes to one instrument. Empty
 	// otherwise.
 	HeldAsOne []string `json:"held_as_one,omitempty"`
+	// OpenRGB is how HIDI stands with the OpenRGB server: "" while the
+	// lights are off, "waiting" until a keyboard is to be lit,
+	// "connected", or "failed", with OpenRGBProblem saying why.
+	OpenRGB        string `json:"openrgb,omitempty"`
+	OpenRGBProblem string `json:"openrgb_problem,omitempty"`
 }
 
 // Device is a keyboard, a game controller or another device that a

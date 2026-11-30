@@ -526,3 +526,55 @@ func TestHubSaysWhy(t *testing.T) {
 		t.Errorf("a lamp that only shows: %v", keys)
 	}
 }
+
+// The hub says how it stands with the server: off, waiting for a keyboard
+// to light, connected, or why it could not reach it; and it tells whoever
+// follows it when that changes.
+func TestHubConnection(t *testing.T) {
+	var reachable atomic.Bool
+	var changes atomic.Int32
+	server := &fakeServer{}
+	hub := NewHub(Options{
+		Connect: func() (Server, error) {
+			if !reachable.Load() {
+				return nil, errors.New("connection refused")
+			}
+			return server, nil
+		},
+		Matches:  func(location string, info control.DeviceInfo) bool { return location == "keyboard" },
+		Interval: time.Millisecond, Retry: 5 * time.Millisecond,
+		Changed:  func() { changes.Add(1) },
+		Disabled: true,
+	})
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { hub.Run(ctx); close(done) }()
+	defer func() { cancel(); <-done }()
+
+	if c, _ := hub.Connection(); c != ConnectionOff {
+		t.Errorf("turned off: %v", c)
+	}
+	hub.SetEnabled(true)
+	if c, _ := hub.Connection(); c != ConnectionWaiting {
+		t.Errorf("no keyboard to light yet: %v", c)
+	}
+	hub.Attach(control.DeviceInfo{Name: "Kbd"})
+	eventually(t, "the server found unreachable", func() bool {
+		c, why := hub.Connection()
+		return c == ConnectionFailed && why == "connection refused"
+	})
+	before := changes.Load()
+	reachable.Store(true)
+	eventually(t, "the server reached", func() bool {
+		c, why := hub.Connection()
+		return c == ConnectionUp && why == ""
+	})
+	if changes.Load() == before {
+		t.Error("reaching the server was not told")
+	}
+	hub.SetEnabled(false)
+	eventually(t, "the hub turned off", func() bool {
+		c, why := hub.Connection()
+		return c == ConnectionOff && why == ""
+	})
+}

@@ -439,7 +439,7 @@ func (w *window) drawSettings(state *ipc.Snapshot, area rl.Rectangle) {
 	sh.windowSettings()
 	sh.devices(state)
 	sh.midi()
-	sh.lights()
+	sh.lights(state)
 	sh.profiles()
 }
 
@@ -630,10 +630,10 @@ func (sh *sheet) midi() {
 }
 
 // lights draws the settings of the lights.
-func (sh *sheet) lights() {
+func (sh *sheet) lights(state *ipc.Snapshot) {
 	w := sh.window
 	sh.section("Lights")
-	sh.y = w.drawLights(sh.s, sh.editable, sh.x, sh.y, sh.right)
+	sh.y = w.drawLights(state, sh.s, sh.editable, sh.x, sh.y, sh.right)
 }
 
 // windowSettings draws the settings of the window, which follows them
@@ -938,7 +938,7 @@ func (w *window) drawDeviceList(state *ipc.Snapshot, s *settings.Settings, edita
 
 // drawLights draws the settings of the lights: whether the keys are lit,
 // and the colours, of which the one that is clicked can be changed.
-func (w *window) drawLights(s *settings.Settings, editable bool, x, y, right float32) float32 {
+func (w *window) drawLights(state *ipc.Snapshot, s *settings.Settings, editable bool, x, y, right float32) float32 {
 	v := &w.settings
 	w.text(w.sans, "Light the keys through OpenRGB", x, y+2, sizeText, col(colText))
 	w.text(w.sans, "needs an OpenRGB server, a program of its own", x, y+20, sizeText-2, col(colFaint))
@@ -963,10 +963,12 @@ func (w *window) drawLights(s *settings.Settings, editable bool, x, y, right flo
 	address := s.Lights.Address
 	look := fieldLook{hint: settings.DefaultOpenRGBAddress, live: true, locked: !editable || s.Lights.OpenRGB,
 		rules: fieldRules{most: 64, accept: func(c rune) bool { return c > 0x20 && c < 0x7f }}}
-	if changed, _ := w.field(&v.address, rl.NewRectangle(vx, y-2, min(200, right-vx), 24), &address, look); changed {
+	fieldW := min(200, right-vx-34)
+	if changed, _ := w.field(&v.address, rl.NewRectangle(vx, y-2, fieldW, 24), &address, look); changed {
 		s.Lights.Address = address
 		w.set(*s)
 	}
+	w.connectionMark(state, s.Lights.OpenRGB, rl.NewRectangle(vx+fieldW+10, y-2, 24, 24))
 	y += 46
 
 	w.text(w.sans, "Colours of the keys", x, y+2, sizeText, col(colText))
@@ -1057,4 +1059,42 @@ func (w *window) drawPath(s string, x, y, room float32) {
 		s = CutStart(s, most)
 	}
 	w.text(w.mono, s, x, y, sizeMono, col(colFaint))
+}
+
+// connectionMark draws how HIDI stands with the OpenRGB server, as a
+// square beside its address: empty while the lights are off or no
+// keyboard is to be lit yet, a green tick while HIDI has the server, a
+// red cross while it cannot reach it. The pointer on it says which, and
+// why the server cannot be reached.
+func (w *window) connectionMark(state *ipc.Snapshot, on bool, r rl.Rectangle) {
+	how := ""
+	if state != nil && on {
+		how = state.OpenRGB
+	}
+	var says string
+	switch how {
+	case "connected":
+		rl.DrawRectangleRounded(r, 0.3, 4, col(colOn))
+		// A tick, as a box that is ticked has one.
+		rl.DrawLineEx(rl.NewVector2(r.X+6, r.Y+12.5), rl.NewVector2(r.X+10.5, r.Y+17), 2.5, col(colText))
+		rl.DrawLineEx(rl.NewVector2(r.X+10.5, r.Y+17), rl.NewVector2(r.X+18, r.Y+7), 2.5, col(colText))
+		says = "connected to the OpenRGB server"
+	case "failed":
+		rl.DrawRectangleRounded(r, 0.3, 4, col(colDeadzone))
+		rl.DrawLineEx(rl.NewVector2(r.X+7, r.Y+7), rl.NewVector2(r.X+17, r.Y+17), 2.5, col(colText))
+		rl.DrawLineEx(rl.NewVector2(r.X+17, r.Y+7), rl.NewVector2(r.X+7, r.Y+17), 2.5, col(colText))
+		says = "the OpenRGB server cannot be reached; HIDI tries again every few seconds"
+		if state.OpenRGBProblem != "" {
+			says += "\n" + state.OpenRGBProblem
+		}
+	default:
+		rl.DrawRectangleRoundedLinesEx(r, 0.3, 4, 1.5, col(colOff))
+		switch {
+		case !on:
+			says = "the lights are off"
+		case how == "waiting":
+			says = "HIDI reaches for the server once a keyboard is to be lit"
+		}
+	}
+	w.hint(r, says)
 }

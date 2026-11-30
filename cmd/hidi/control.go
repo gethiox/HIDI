@@ -21,6 +21,7 @@ import (
 	"github.com/gethiox/HIDI/internal/engine"
 	"github.com/gethiox/HIDI/internal/instrument"
 	"github.com/gethiox/HIDI/internal/ipc"
+	"github.com/gethiox/HIDI/internal/light"
 	"github.com/gethiox/HIDI/internal/logging"
 	"github.com/gethiox/HIDI/internal/midi"
 	"github.com/gethiox/HIDI/internal/settings"
@@ -403,4 +404,18 @@ func profileFile(source string) string {
 		return ""
 	}
 	return source
+}
+
+// openRGBState writes how the lights hub stands with the OpenRGB server as
+// the control protocol has it.
+func openRGBState(c light.Connection, problem string) (string, string) {
+	switch c {
+	case light.ConnectionWaiting:
+		return "waiting", ""
+	case light.ConnectionUp:
+		return "connected", ""
+	case light.ConnectionFailed:
+		return "failed", problem
+	}
+	return "", ""
 }

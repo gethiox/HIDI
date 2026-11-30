@@ -76,6 +76,9 @@ type Hub struct {
 	// connection is to be made anew, to another server for one.
 	// connected says that it has a server.
 	disabled, renew, connected atomic.Bool
+	// problem is why the server could not be reached at the last try,
+	// while the hub has none; nil before a try, and once one is reached.
+	problem atomic.Pointer[string]
 
 	mu    sync.Mutex
 	lamps []*Lamp
@@ -188,6 +191,46 @@ func (h *Hub) SetEnabled(on bool) {
 	}
 }
 
+// Connection is how the hub stands with the OpenRGB server.
+type Connection int
+
+const (
+	// ConnectionOff: the hub is turned off and reaches for no server.
+	ConnectionOff Connection = iota
+	// ConnectionWaiting: the hub is on but has not reached for the server
+	// yet, which it does once a keyboard is to be lit.
+	ConnectionWaiting
+	// ConnectionUp: the hub has a server.
+	ConnectionUp
+	// ConnectionFailed: the server could not be reached at the last try,
+	// or the connection was lost; the hub tries again every so often.
+	ConnectionFailed
+)
+
+// Connection says how the hub stands with the server, and where it could
+// not reach it, why.
+func (h *Hub) Connection() (Connection, string) {
+	switch {
+	case h.disabled.Load():
+		return ConnectionOff, ""
+	case h.connected.Load():
+		return ConnectionUp, ""
+	}
+	if p := h.problem.Load(); p != nil {
+		return ConnectionFailed, *p
+	}
+	return ConnectionWaiting, ""
+}
+
+// failed notes why the server could not be reached, and says so to whoever
+// follows the hub where that is news.
+func (h *Hub) failed(err error) {
+	why := err.Error()
+	if old := h.problem.Swap(&why); old == nil || *old != why {
+		h.opts.Changed()
+	}
+}
+
 // Reconnect makes the hub let go of its server and reach for one anew:
 // after the address it is told to connect to has changed.
 func (h *Hub) Reconnect() {
@@ -286,7 +329,7 @@ func (h *Hub) Run(ctx context.Context) {
 		server.Close()
 		server = nil
 		h.connected.Store(false)
-		h.opts.Changed()
+		h.failed(err) // calls Changed
 		nextTry = time.Now().Add(h.opts.Retry)
 		open, _ := h.current()
 		for _, l := range open {
@@ -334,6 +377,11 @@ func (h *Hub) Run(ctx context.Context) {
 				h.connected.Store(false)
 				h.log.Info("the connection to OpenRGB is closed")
 			}
+			// What was wrong with the server before says nothing of the
+			// next one.
+			if h.problem.Swap(nil) != nil {
+				h.opts.Changed()
+			}
 			nextTry, announced = time.Time{}, false
 			if off {
 				continue
@@ -350,6 +398,7 @@ func (h *Hub) Run(ctx context.Context) {
 			nextTry = now.Add(h.opts.Retry)
 			s, err := h.opts.Connect()
 			if err != nil {
+				h.failed(err)
 				if !announced {
 					announced = true
 					h.log.Info("no OpenRGB server yet; the lights follow when one runs", "error", err)
@@ -358,6 +407,8 @@ func (h *Hub) Run(ctx context.Context) {
 			}
 			server, announced = s, false
 			h.connected.Store(true)
+			h.problem.Store(nil)
+			h.opts.Changed()
 			h.log.Info("connected to OpenRGB")
 		}
 		// Lamps without lights look for them: at once after connecting,

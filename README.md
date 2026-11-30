@@ -367,7 +367,10 @@ greyed out.
   makes every instrument send there as well.
 - "OpenRGB server" is where the lights are sent: an address and a port.
   Left empty it is the usual place, shown faintly. It can be changed while
-  the switch above it is off.
+  the switch above it is off. The square beside it shows how HIDI stands
+  with the server: a green tick while it has it, a red cross while it
+  cannot reach it (the pointer on it says why), and empty while the
+  lights are off or no keyboard is to be lit yet.
 - "Colours of the keys" are the colours of the lights. Click one and move
   the three sliders.
 - "Size of the interface" draws everything in the window smaller or larger,

@@ -460,6 +460,12 @@ func cmdRun(ctx context.Context, args []string, stderr io.Writer, app bool) int 
 	// their files.
 	tried := &previews{profiles: profiles, use: manager.SetProfiles}
 	host := controlHost(manager, logs, &changes, &seenDevices{})
+	withLights := host.Snapshot
+	host.Snapshot = func() ipc.Snapshot {
+		s := withLights()
+		s.OpenRGB, s.OpenRGBProblem = openRGBState(hub.Connection())
+		return s
+	}
 	// The settings HIDI runs by. The window changes them as the user
 	// does, without writing anything; a changed file changes them too.
 	live := newLiveSettings(o, pl.settings, manager, hub, &address, router, configLog, showToggle, changes.Notify)
