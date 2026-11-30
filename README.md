@@ -121,15 +121,28 @@ in. (On Windows `HIDI.exe` answers to `hidi` as it is.)
 ln -s "$PWD/HIDI" ~/.local/bin/hidi
 ```
 
-`hidi.desktop` is an entry for the desktop's menu. Copy it to
-`~/.local/share/applications/` once `hidi` is somewhere on your `PATH`.
+`hidi.desktop` is an entry for the desktop's menu, and `hidi.png` its
+icon. Copy them where the desktop looks, once `hidi` is somewhere on your
+`PATH`:
+
+```bash
+cp hidi.desktop ~/.local/share/applications/
+```
+
+```bash
+mkdir -p ~/.local/share/icons/hicolor/256x256/apps && cp hidi.png ~/.local/share/icons/hicolor/256x256/apps/
+```
 
 HIDI with the window (`linux-amd64`, `linux-arm64`) needs a few
 libraries of the system, which a desktop has: the C library (glibc),
 `libX11.so.6` for the window, and `libffi.so.8` (`libffi8` on Debian and
 Ubuntu, `libffi` on Fedora and Arch), and `libraylib.so.6.2.0` from its
 archive beside it. Without them it does not start at all, also without a
-window. On Wayland the window runs through XWayland.
+window. On Wayland the window is a Wayland window of its own. Wayland
+takes a window's icon from the desktop entry that names it, which the
+library HIDI draws its window with cannot do, so the title bar may show
+a generic icon there; a task bar that matches the program to
+`hidi.desktop` shows HIDI's.
 
 For a machine without a desktop, a server or Raspberry Pi OS Lite, take
 `linux-amd64-headless` or `linux-arm64-headless`: HIDI without the window,

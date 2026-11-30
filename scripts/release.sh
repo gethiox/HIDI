@@ -164,6 +164,8 @@ echo "$targets" | while read -r target name buildtags; do
     [ "$goos" = linux ] && install -m 0644 packaging/linux/70-hidi.rules "$work/$dir/"
     # An entry for the desktop's menu, where there is a desktop.
     [ "$goos" = linux ] && [ "$buildtags" != headless ] && install -m 0644 packaging/linux/hidi.desktop "$work/$dir/"
+    # And its icon, drawn for the Windows program above.
+    [ "$goos" = linux ] && [ "$buildtags" != headless ] && install -m 0644 cmd/hidi/winres/hidi-256.png "$work/$dir/hidi.png"
     if [ "$goos" = linux ] && [ "$buildtags" = extlib ]; then
         gzip -dc "$raylib_dir/libs/linux_$goarch/libraylib.so.gz" >"$work/$dir/libraylib.so.6.2.0"
         chmod 0644 "$work/$dir/libraylib.so.6.2.0"
