@@ -97,6 +97,7 @@ type server struct {
 	stalls  int
 	pending []byte
 	asked   int // the questions about controller 1
+	conns   []net.Conn
 	name    string
 	custom  []uint32
 	colours map[uint32][]RGB
@@ -116,6 +117,9 @@ func startServer(t *testing.T, version uint32) *server {
 			if err != nil {
 				return
 			}
+			s.mu.Lock()
+			s.conns = append(s.conns, conn)
+			s.mu.Unlock()
 			go s.serve(conn)
 		}
 	}()
@@ -315,7 +319,12 @@ func TestSlowServer(t *testing.T) {
 
 	// A connection that is lost is an error of its own, at once.
 	s.listener.Close()
-	c.conn.(*net.TCPConn).CloseRead()
+	s.mu.Lock()
+	for _, conn := range s.conns {
+		conn.Close()
+	}
+	s.mu.Unlock()
+	<-c.done
 	if err := c.Sync(0); err == nil || errors.Is(err, ErrNoAnswer) {
 		t.Errorf("Sync on a lost connection: %v", err)
 	}
