@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -38,11 +39,10 @@ type Profile struct {
 	own map[ownKey]bool
 	// Toggle is the key, or the keys pressed together, that turn HIDI off
 	// and on from a device with this profile: those of the binding of
-	// "hidi_toggle". Empty where the profile has none.
-	Toggle []control.Code
-	// WrittenFor is the schema version the file declared. It is lower than
-	// [Schema] if the file was upgraded while reading.
-	WrittenFor int
+	// "hidi_global_toggle". DeviceToggle are those that turn the device
+	// alone off and on, of "hidi_device_toggle". Empty where the profile
+	// has none.
+	Toggle, DeviceToggle []control.Code
 	// AxisRate is how many updates a second an absolute axis may pass on
 	// to the engine. Zero means every one.
 	AxisRate int
@@ -160,20 +160,19 @@ func Parse(data []byte) (*Profile, error) {
 		}
 		return nil, err
 	}
-	from, err := migrate(doc, migrations, Schema)
-	if err != nil {
+	if err := checkSchema(doc); err != nil {
 		return nil, err
 	}
 
 	r := &reader{}
-	p := &Profile{WrittenFor: from, Digest: sha256.Sum256(data)}
+	p := &Profile{Digest: sha256.Sum256(data)}
 	top := r.table("", doc, "schema", "name", "enabled", "match", "defaults", "generate", "global", "layout")
 	p.Name = top.str("name", "")
 	p.Enabled = top.boolean("enabled", true)
 	p.Match = r.match(top.sub("match"))
 	var s settings
 	p.Engine.Defaults, s = r.defaults(top.sub("defaults"))
-	p.Engine.Collision, p.Engine.RestAxes, p.AxisRate, p.AxisThreshold = s.collision, s.restAxes, s.axisRate, s.axisThreshold
+	p.Engine.RestAxes, p.AxisRate, p.AxisThreshold = s.restAxes, s.axisRate, s.axisThreshold
 	p.Deadzone, r.deadzone = s.deadzone, s.deadzone
 	p.Generate = r.generate(top.sub("generate"))
 	p.Engine.Global = r.bindings("global", "", top.sub("global").values)
@@ -201,7 +200,8 @@ func Parse(data []byte) (*Profile, error) {
 		})
 	}
 
-	p.Toggle, p.own = r.toggle(&p.Engine), r.own
+	p.Toggle, p.DeviceToggle = r.toggles(&p.Engine)
+	p.own = r.own
 
 	// The engine checks everything that depends on values rather than on
 	// the shape of the file.
@@ -249,9 +249,8 @@ const (
 // settings are the values of a [defaults] table that are not part of the
 // instrument's starting state.
 type settings struct {
-	collision engine.CollisionMode
-	restAxes  bool
-	axisRate  int
+	restAxes bool
+	axisRate int
 	// axisThreshold is described at Profile.AxisThreshold.
 	axisThreshold float64
 	// deadzone is described at Profile.Deadzone.
@@ -267,11 +266,7 @@ func (r *reader) defaults(t *table) (engine.Defaults, settings) {
 		Velocity: uint8(t.integer("velocity", DefaultVelocity, 1, 127)),
 		Layout:   t.str("layout", ""),
 	}
-	collision, err := engine.ParseCollisionMode(t.str("collision", engine.CollisionInterrupt.String()))
-	if err != nil {
-		r.failf(t.where, "collision: %v; use interrupt, no_repeat, retrigger or off", err)
-	}
-	s := settings{collision: collision}
+	var s settings
 	switch mode := t.str("axis_on_change", "keep"); mode {
 	case "keep":
 	case "rest":
@@ -290,7 +285,7 @@ func (r *reader) defaults(t *table) (engine.Defaults, settings) {
 		r.failf(t.where, "deadzone must be from 0 to below 1, not %v", s.deadzone)
 		s.deadzone = 0
 	}
-	t.done("octave", "transpose", "channel", "velocity", "layout", "collision", "axis_on_change", "axis_rate", "axis_threshold", "deadzone")
+	t.done("octave", "transpose", "channel", "velocity", "layout", "axis_on_change", "axis_rate", "axis_threshold", "deadzone")
 	return d, s
 }
 
@@ -345,7 +340,7 @@ func (r *reader) table(where string, values map[string]any, allowed ...string) *
 func (t *table) done(allowed ...string) {
 	var unknown []string
 	for key := range t.values {
-		if !contains(allowed, key) {
+		if !slices.Contains(allowed, key) {
 			unknown = append(unknown, key)
 		}
 	}
@@ -353,15 +348,6 @@ func (t *table) done(allowed ...string) {
 	for _, key := range unknown {
 		t.r.failf(t.where, "unknown setting %q; the settings here are %s", key, strings.Join(allowed, ", "))
 	}
-}
-
-func contains(list []string, s string) bool {
-	for _, v := range list {
-		if v == s {
-			return true
-		}
-	}
-	return false
 }
 
 func (t *table) has(key string) bool {

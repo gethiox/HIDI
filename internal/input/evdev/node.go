@@ -73,6 +73,12 @@ type axisRange struct {
 	min, max int32
 }
 
+// hat reports whether the range is that of a direction pair of a hat, a
+// step to either side of the middle. The width is taken in 64 bits: an
+// axis that declares the whole 32-bit range would wrap around to a
+// negative width otherwise, and pass for a hat.
+func (r axisRange) hat() bool { return int64(r.max)-int64(r.min) <= 2 }
+
 // Node is an open event device. Read must not be called from several
 // goroutines at once. Grab, Release and Close may be called from another
 // goroutine while a Read is in progress; Close interrupts it.
@@ -229,7 +235,7 @@ func (n *Node) describe() error {
 					return fmt.Errorf("reading the range of %v: %w", control.Axis(a), err)
 				}
 				n.info.Axes = append(n.info.Axes, control.Axis(a))
-				if r.max-r.min <= 2 {
+				if r.hat() {
 					n.info.Hats = append(n.info.Hats, control.Axis(a))
 				}
 				n.ranges[a] = r

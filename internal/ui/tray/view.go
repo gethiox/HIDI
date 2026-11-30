@@ -111,8 +111,13 @@ const (
 
 // equal reports whether two views show the same.
 func (v View) equal(o View) bool {
-	return v.Look == o.Look && v.Title == o.Title && v.Toggle == o.Toggle && v.Learn == o.Learn &&
-		v.Open == o.Open && v.Quit == o.Quit && slices.Equal(v.Lines, o.Lines)
+	return v.Look == o.Look && v.Title == o.Title && v.sameMenu(o)
+}
+
+// sameMenu reports whether two views have the same menu.
+func (v View) sameMenu(o View) bool {
+	return v.Toggle == o.Toggle && v.Learn == o.Learn && v.Open == o.Open && v.Quit == o.Quit &&
+		slices.Equal(v.Lines, o.Lines)
 }
 
 // Shown reports whether the icon of a host is on screen now, as far as

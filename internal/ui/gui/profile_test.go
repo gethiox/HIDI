@@ -615,7 +615,7 @@ func played(t *testing.T, doc *ProfileDoc) map[string]string {
 	for _, b := range made.Layouts[0].Bindings {
 		var r Role
 		r.take(b.Action)
-		out[Spot{b.Source.Code, b.Source.Range}.Key()] = r.Short()
+		out[Spot{Code: b.Source.Code, Half: b.Source.Range}.Key()] = r.Short()
 	}
 	return out
 }
@@ -625,7 +625,7 @@ func played(t *testing.T, doc *ProfileDoc) map[string]string {
 func TestProfileDocHalves(t *testing.T) {
 	doc, layout := openPad(t)
 	hat := control.Axis(0x10)
-	down, up := Spot{hat, engine.RangeLower}, Spot{hat, engine.RangeUpper}
+	down, up := Spot{Code: hat, Half: engine.RangeLower}, Spot{Code: hat, Half: engine.RangeUpper}
 	if down.Key() != "ABS_HAT0X-" || up.Key() != "ABS_HAT0X+" || Whole(hat).Key() != "ABS_HAT0X" {
 		t.Fatalf("keys: %q %q %q", down.Key(), up.Key(), Whole(hat).Key())
 	}
@@ -666,7 +666,7 @@ func TestProfileDocHalves(t *testing.T) {
 	// Carried: a button's note onto a direction of the other hat axis,
 	// whose other direction keeps its own.
 	other := control.Axis(0x11)
-	if err := doc.CarryAt(layout, Whole(control.Key(0x120)), Spot{other, engine.RangeUpper}, false); err != nil {
+	if err := doc.CarryAt(layout, Whole(control.Key(0x120)), Spot{Code: other, Half: engine.RangeUpper}, false); err != nil {
 		t.Fatal(err)
 	}
 	if got := played(t, doc); got["ABS_HAT0Y+"] != "C1" || got["ABS_HAT0Y-"] != "F#1" || got["BTN_TRIGGER"] != "C1" {
@@ -694,7 +694,7 @@ func TestProfileDocHalves(t *testing.T) {
 func TestProfileDocSplitAndJoin(t *testing.T) {
 	doc, layout := openPad(t)
 	x, y := control.Axis(0), control.Axis(1)
-	lower := Spot{x, engine.RangeLower}
+	lower := Spot{Code: x, Half: engine.RangeLower}
 
 	// The rule's controller becomes two, the upper half keeping the
 	// number.
@@ -739,7 +739,7 @@ func TestProfileDocSplitAndJoin(t *testing.T) {
 	if err := doc.Split(layout, y); err != nil {
 		t.Fatal(err)
 	}
-	up, down := doc.RoleAt(layout, Spot{y, engine.RangeUpper}), doc.RoleAt(layout, Spot{y, engine.RangeLower})
+	up, down := doc.RoleAt(layout, Spot{Code: y, Half: engine.RangeUpper}), doc.RoleAt(layout, Spot{Code: y, Half: engine.RangeLower})
 	if up.Kind != RoleBend || down.Kind != RoleBend || !up.Down || down.Down || up.Shape.Invert || down.Shape.OwnDeadzone {
 		t.Errorf("the halves of the pitch bend: + %+v, - %+v", up, down)
 	}
@@ -782,10 +782,55 @@ func TestProfileDocSplitAndJoin(t *testing.T) {
 	}
 }
 
+// The last free controller has no next one above it: its lower half gets
+// the one before, and joined again the axis is the one it was, not that
+// one reversed.
+func TestProfileDocSplitAndJoinLastController(t *testing.T) {
+	doc, layout := openPad(t)
+	x := control.Axis(0)
+	if err := doc.SetController(layout, x, 119, Shape{Centered: true}); err != nil {
+		t.Fatal(err)
+	}
+	if err := doc.Split(layout, x); err != nil {
+		t.Fatal(err)
+	}
+	if got := played(t, doc); got["ABS_X+"] != "cc119" || got["ABS_X-"] != "cc118" {
+		t.Errorf("after the split: %v", got)
+	}
+	if err := doc.Join(layout, x); err != nil {
+		t.Fatal(err)
+	}
+	if r := doc.Role(layout, x); r.Controller != 119 || r.Shape.Invert || !r.Shape.Centered {
+		t.Errorf("joined again: %+v", r)
+	}
+}
+
+// The two directions of a hat that the rule gives their notes trade them,
+// or one gives its note to the other, without the rule's note of either
+// being written over what was just put there.
+func TestProfileDocHalvesTrade(t *testing.T) {
+	doc, layout := openPad(t)
+	hat := control.Axis(0x10)
+	down, up := Spot{Code: hat, Half: engine.RangeLower}, Spot{Code: hat, Half: engine.RangeUpper}
+	if err := doc.SwapAt(layout, down, up); err != nil {
+		t.Fatal(err)
+	}
+	if got := played(t, doc); got["ABS_HAT0X-"] != "F1" || got["ABS_HAT0X+"] != "E1" {
+		t.Errorf("after the swap: - %q, + %q", got["ABS_HAT0X-"], got["ABS_HAT0X+"])
+	}
+	doc.Undo()
+	if err := doc.CarryAt(layout, up, down, true); err != nil {
+		t.Fatal(err)
+	}
+	if got := played(t, doc); got["ABS_HAT0X-"] != "F1" || got["ABS_HAT0X+"] != "nothing" {
+		t.Errorf("after the move: - %q, + %q", got["ABS_HAT0X-"], got["ABS_HAT0X+"])
+	}
+}
+
 func TestRoleLabels(t *testing.T) {
 	for role, want := range map[Role]string{
 		{Kind: RoleController, Controller: 16}: "cc16", {Kind: RoleBend}: "PB", {Kind: RoleBend, Down: true}: "PB↓",
-		{Kind: RoleNote, Text: "C3"}: "C3", {Silent: true}: "nothing", {}: "",
+		{Kind: RoleNote, Text: "C3"}: "C3", {Silent: true}: "nothing", {}: "nothing", {Split: true}: "",
 	} {
 		if got := role.Short(); got != want {
 			t.Errorf("%+v in short: %q, want %q", role, got, want)
@@ -807,8 +852,8 @@ func TestRoleLabels(t *testing.T) {
 		{pad, Whole(thumb), true, "1 · BTN_THUMB"},
 		{pad, Whole(control.Key(0x13b)), false, "BTN_START"},
 		{nil, Whole(thumb), false, "BTN_THUMB"},
-		{pad, Spot{hat, engine.RangeLower}, false, "1 −"},
-		{pad, Spot{hat, engine.RangeUpper}, true, "1 · ABS_HAT0X +"},
+		{pad, Spot{Code: hat, Half: engine.RangeLower}, false, "1 −"},
+		{pad, Spot{Code: hat, Half: engine.RangeUpper}, true, "1 · ABS_HAT0X +"},
 		{&ipc.Instrument{}, Whole(control.Key(30)), false, "KEY_A"},
 	} {
 		if got := SpotLabel(tt.device, tt.at, tt.names); got != tt.want {
@@ -832,13 +877,13 @@ func TestProfileDocToggle(t *testing.T) {
 	}
 	layout := doc.DefaultLayout()
 	capsLock, keyZ := control.Key(58), control.Key(44)
-	if r := doc.Role(layout, capsLock); r.Kind != RoleCommand || r.Command != engine.CommandToggle || r.Section != config.Global {
+	if r := doc.Role(layout, capsLock); r.Kind != RoleCommand || r.Command != engine.CommandGlobalToggle || r.Section != config.Global {
 		t.Fatalf("Caps Lock: %+v", r)
 	}
 	if r := doc.Role(layout, keyZ); r.Kind != RoleNote || r.Section.Layout != layout {
 		t.Fatalf("Z: %+v", r)
 	}
-	if err := doc.SetCommand(layout, keyZ, engine.CommandToggle); err != nil {
+	if err := doc.SetCommand(layout, keyZ, engine.CommandGlobalToggle); err != nil {
 		t.Fatal(err)
 	}
 	p, err := config.Parse(doc.Text())
@@ -851,7 +896,7 @@ func TestProfileDocToggle(t *testing.T) {
 	if r := doc.Role(layout, capsLock); r.Kind != RoleNone {
 		t.Errorf("Caps Lock afterwards: %+v", r)
 	}
-	if r := doc.Role(layout, keyZ); r.Kind != RoleCommand || r.Command != engine.CommandToggle || r.Section != config.Global {
+	if r := doc.Role(layout, keyZ); r.Kind != RoleCommand || r.Command != engine.CommandGlobalToggle || r.Section != config.Global {
 		t.Errorf("Z afterwards: %+v", r)
 	}
 	// One step back, and it is as it was.
@@ -859,7 +904,7 @@ func TestProfileDocToggle(t *testing.T) {
 		t.Error("taking it back did not leave the profile as saved")
 	}
 	// An axis cannot be the toggle.
-	if err := doc.SetCommandAt(layout, Whole(control.Axis(0)), engine.CommandToggle); err == nil {
+	if err := doc.SetCommandAt(layout, Whole(control.Axis(0)), engine.CommandGlobalToggle); err == nil {
 		t.Error("an axis was made the toggle")
 	}
 }
@@ -927,12 +972,15 @@ func TestProfileDocDeadzone(t *testing.T) {
 
 // Axes are told to rest in the middle or not, all in one change: those
 // that send a controller or bend the pitch, as a whole.
-func TestProfileDocSetCentered(t *testing.T) {
+func TestProfileDocSetRests(t *testing.T) {
 	doc, layout := openPad(t)
 	x, y, hat := control.Axis(0), control.Axis(1), control.Axis(0x10)
 	// X stands near its middle: a stick. Y is at an end: a lever. The
 	// hat is no matter for this.
-	resting, changed, err := doc.SetCentered(layout, map[control.Code]bool{x: true, y: false, hat: true})
+	if n := doc.RestChanges(layout, map[control.Code]Rest{x: {Centered: true}, y: {}, hat: {Centered: true}}); n != 2 {
+		t.Errorf("before: %d would change, want 2", n)
+	}
+	resting, changed, err := doc.SetRests(layout, map[control.Code]Rest{x: {Centered: true}, y: {}, hat: {Centered: true}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -952,12 +1000,49 @@ func TestProfileDocSetCentered(t *testing.T) {
 		t.Errorf("what is played: %v", got)
 	}
 	// The same again changes nothing, and one step takes it all back.
+	if n := doc.RestChanges(layout, map[control.Code]Rest{x: {Centered: true}, y: {}, hat: {Centered: true}}); n != 0 {
+		t.Errorf("after: %d would change", n)
+	}
 	before := string(doc.Text())
-	if _, changed, err := doc.SetCentered(layout, map[control.Code]bool{x: true, y: false}); err != nil || changed != 0 || string(doc.Text()) != before {
+	if _, changed, err := doc.SetRests(layout, map[control.Code]Rest{x: {Centered: true}, y: {}}); err != nil || changed != 0 || string(doc.Text()) != before {
 		t.Errorf("the same again: %d changed, %v", changed, err)
 	}
 	if !doc.Undo() || doc.Dirty() {
 		t.Error("one step back did not take all of it back")
+	}
+}
+
+// With "reverse if needed", an axis that rests at its upper end is
+// reversed and one at its lower end is not; one in the middle keeps its
+// direction. Without it the direction is left alone.
+func TestProfileDocRestsReversed(t *testing.T) {
+	doc, layout := openPad(t)
+	x, y := control.Axis(0), control.Axis(1)
+	yWas := doc.Role(layout, y).Shape.Invert
+	if _, _, err := doc.SetRests(layout, map[control.Code]Rest{x: {Upper: true}, y: {Upper: true}}); err != nil {
+		t.Fatal(err)
+	}
+	if doc.Role(layout, x).Shape.Invert || doc.Role(layout, y).Shape.Invert != yWas {
+		t.Error("reversed without being asked to")
+	}
+	if n := doc.RestChanges(layout, map[control.Code]Rest{x: {Upper: true, Reverse: true}, y: {Centered: true, Upper: true, Reverse: true}}); n != 2 {
+		t.Errorf("%d would change, want 2: X reversed, Y back to the middle", n)
+	}
+	if _, _, err := doc.SetRests(layout, map[control.Code]Rest{x: {Upper: true, Reverse: true}, y: {Centered: true, Upper: true, Reverse: true}}); err != nil {
+		t.Fatal(err)
+	}
+	if r := doc.Role(layout, x); !r.Shape.Invert || r.Shape.Centered {
+		t.Errorf("ABS_X at its upper end: %+v", r.Shape)
+	}
+	if r := doc.Role(layout, y); r.Shape.Invert != yWas || !r.Shape.Centered {
+		t.Errorf("ABS_Y in the middle keeps its direction: %+v", r.Shape)
+	}
+	// Back at its lower end, X is read as it is again.
+	if _, _, err := doc.SetRests(layout, map[control.Code]Rest{x: {Reverse: true}}); err != nil {
+		t.Fatal(err)
+	}
+	if doc.Role(layout, x).Shape.Invert {
+		t.Error("ABS_X at its lower end is still reversed")
 	}
 }
 
@@ -966,7 +1051,7 @@ func TestProfileDocSetCentered(t *testing.T) {
 func TestDoubledControllers(t *testing.T) {
 	doc, layout := openPad(t)
 	x, y := control.Axis(0), control.Axis(1)
-	spots := []Spot{Whole(x), Whole(y), {y, engine.RangeLower}, {y, engine.RangeUpper}, Whole(control.Key(0x120))}
+	spots := []Spot{Whole(x), Whole(y), {Code: y, Half: engine.RangeLower}, {Code: y, Half: engine.RangeUpper}, Whole(control.Key(0x120))}
 	if got := doc.Doubled(layout, spots); len(got) != 0 {
 		t.Fatalf("doubled in the profile as it comes: %v", got)
 	}
@@ -991,14 +1076,12 @@ func TestDoubledControllers(t *testing.T) {
 	}
 }
 
-// oldShared is a profile of schema 1, whose [global] every layout shared.
-const oldShared = `schema = 1
-name = "Old"
+// twoLayouts is a profile of two layouts with the toggle in [global].
+const twoLayouts = `schema = 1
+name = "Two"
 
 [global]
-KEY_CAPSLOCK = "hidi_toggle"
-KEY_F1 = "octave_down"
-KEY_F2 = "layout_next"
+KEY_CAPSLOCK = "hidi_global_toggle"
 
 [[layout]]
 name = "A"
@@ -1013,52 +1096,16 @@ name = "B"
 KEY_Z = "D3"
 `
 
-// A profile of schema 1 is shown as HIDI reads it, every layout with the
-// commands of [global] its own, and its first change writes it in the
-// new form: a command changed in one layout stays in the others. Taking
-// the change back brings the old text back.
-func TestProfileDocOldSchema(t *testing.T) {
-	doc := openText(t, oldShared)
-	keyF1, keyF2 := control.Key(59), control.Key(60)
-	for _, l := range []string{"A", "B"} {
-		if r := doc.Role(l, keyF1); r.Command != engine.CommandOctaveDown || r.Section != config.Bindings(l) {
-			t.Errorf("F1 in %s: %+v", l, r)
-		}
-	}
-	if doc.Dirty() {
-		t.Error("opening the profile changed it")
-	}
-	if err := doc.SetCommand("A", keyF1, engine.CommandPanic); err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(doc.Text()), "schema = 2\n") {
-		t.Errorf("not in the new form:\n%s", doc.Text())
-	}
-	if r := doc.Role("A", keyF1); r.Command != engine.CommandPanic {
-		t.Errorf("F1 in A: %+v", r)
-	}
-	if r := doc.Role("B", keyF1); r.Command != engine.CommandOctaveDown {
-		t.Errorf("F1 in B: %+v", r)
-	}
-	if r := doc.Role("B", keyF2); r.Command != engine.CommandLayoutNext {
-		t.Errorf("F2 in B: %+v", r)
-	}
-	if !doc.Undo() || string(doc.Text()) != oldShared || doc.Dirty() {
-		t.Errorf("taken back:\n%s", doc.Text())
-	}
-}
-
 // The toggle is one for the profile, in [global]. A key that was the
 // toggle and gets something else to do in a layout gets it there, and is
 // the toggle in no layout any more; the toggle moves to another key, and
 // cannot be copied.
 func TestProfileDocToggleInLayouts(t *testing.T) {
-	text := strings.Replace(oldShared, "schema = 1", "schema = 2", 1)
-	text = strings.Replace(text, "KEY_F1 = \"octave_down\"\nKEY_F2 = \"layout_next\"\n", "", 1)
+	text := twoLayouts
 	caps, keyX, keyQ := control.Key(58), control.Key(45), control.Key(16)
 
 	doc := openText(t, text)
-	if r := doc.Role("B", caps); r.Command != engine.CommandToggle || r.Section != config.Global {
+	if r := doc.Role("B", caps); r.Command != engine.CommandGlobalToggle || r.Section != config.Global {
 		t.Fatalf("Caps Lock: %+v", r)
 	}
 	if err := doc.CarryAt("A", Whole(caps), Whole(keyX), false); err == nil {
@@ -1067,7 +1114,7 @@ func TestProfileDocToggleInLayouts(t *testing.T) {
 	if err := doc.CarryAt("A", Whole(caps), Whole(keyX), true); err != nil {
 		t.Fatal(err)
 	}
-	if r := doc.Role("B", keyX); r.Command != engine.CommandToggle || doc.Role("B", caps).Kind != RoleNone {
+	if r := doc.Role("B", keyX); r.Command != engine.CommandGlobalToggle || doc.Role("B", caps).Kind != RoleNone {
 		t.Errorf("after the move, X: %+v", r)
 	}
 	if err := doc.SetNote("A", keyX, 60); err != nil {
@@ -1079,11 +1126,11 @@ func TestProfileDocToggleInLayouts(t *testing.T) {
 	if r := doc.Role("B", keyX); r.Kind != RoleNone {
 		t.Errorf("X in B is still %+v", r)
 	}
-	if len(doc.Profile.Toggle) != 0 || strings.Contains(string(doc.Text()), "hidi_toggle") {
+	if len(doc.Profile.Toggle) != 0 || strings.Contains(string(doc.Text()), "hidi_global_toggle") {
 		t.Errorf("a toggle is left:\n%s", doc.Text())
 	}
 	// A note carried onto the toggle takes its place in the layout.
-	if err := doc.SetCommand("B", keyQ, engine.CommandToggle); err != nil {
+	if err := doc.SetCommand("B", keyQ, engine.CommandGlobalToggle); err != nil {
 		t.Fatal(err)
 	}
 	if err := doc.CarryAt("A", Whole(keyX), Whole(keyQ), false); err != nil {
@@ -1098,11 +1145,11 @@ func TestProfileDocToggleInLayouts(t *testing.T) {
 // playing, in the order of the file, and can change it apart from that
 // layout.
 func TestProfileDocNewLayoutCopiesCommands(t *testing.T) {
-	doc := openText(t, `schema = 2
+	doc := openText(t, `schema = 1
 name = "Mine"
 
 [global]
-KEY_CAPSLOCK = "hidi_toggle"
+KEY_CAPSLOCK = "hidi_global_toggle"
 
 [[layout]]
 name = "A"
@@ -1131,5 +1178,215 @@ KEY_TAB = "nothing"
 	// From a layout that is not there: an empty one.
 	if err := doc.AddLayout("C", "nowhere"); err != nil || doc.Role("C", control.Key(60)).Kind != RoleNone {
 		t.Errorf("a layout made from nothing: %v", err)
+	}
+}
+
+// Two spots swap what they do; one that does nothing leaves the other
+// doing nothing; the toggle goes to the other key. Each is one change.
+func TestProfileDocSwap(t *testing.T) {
+	doc := openText(t, `schema = 1
+name = "Mine"
+
+[global]
+KEY_CAPSLOCK = "hidi_global_toggle"
+
+[[layout]]
+name = "A"
+
+[layout.bindings]
+KEY_Z = "C3"
+KEY_X = { note = "D3", velocity = 90 }
+`)
+	keyZ, keyX, keyC, caps := Whole(control.Key(44)), Whole(control.Key(45)), Whole(control.Key(46)), Whole(control.Key(58))
+	if err := doc.SwapAt("A", keyZ, keyX); err != nil {
+		t.Fatal(err)
+	}
+	if z, x := doc.RoleAt("A", keyZ), doc.RoleAt("A", keyX); z.Note != 62 || z.Velocity != 90 || x.Note != 60 {
+		t.Errorf("after swapping Z and X: Z %+v, X %+v", z, x)
+	}
+	if !doc.Undo() || doc.RoleAt("A", keyZ).Note != 60 {
+		t.Error("the swap was not one step back")
+	}
+	// With a key that does nothing: the note goes over, and Z is free.
+	if err := doc.SwapAt("A", keyZ, keyC); err != nil {
+		t.Fatal(err)
+	}
+	if z, c := doc.RoleAt("A", keyZ), doc.RoleAt("A", keyC); z.Kind != RoleNone || c.Note != 60 {
+		t.Errorf("after swapping Z with C: Z %+v, C %+v", z, c)
+	}
+	// The toggle and a note: X is the toggle now, Caps Lock plays D3.
+	if err := doc.SwapAt("A", keyX, caps); err != nil {
+		t.Fatal(err)
+	}
+	if x, c := doc.RoleAt("A", keyX), doc.RoleAt("A", caps); x.Command != engine.CommandGlobalToggle || x.Section != config.Global || c.Note != 62 {
+		t.Errorf("after swapping X with the toggle: X %+v, Caps Lock %+v", x, c)
+	}
+	if !slices.Equal(doc.Profile.Toggle, []control.Code{control.Key(45)}) {
+		t.Errorf("the toggle: %v", doc.Profile.Toggle)
+	}
+}
+
+// A swap is made of the file as it is now, where nothing here waits to be
+// saved: a key that another editor has just made the toggle moves as the
+// toggle.
+func TestProfileDocSwapAfterHandEdit(t *testing.T) {
+	doc := openText(t, `schema = 1
+name = "Mine"
+
+[[layout]]
+name = "A"
+
+[layout.bindings]
+KEY_Z = "C3"
+`)
+	keyZ, keyX := Whole(control.Key(44)), Whole(control.Key(45))
+	edited, err := config.Set(doc.Text(), config.Global, "KEY_X", `"hidi_global_toggle"`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(doc.Path, edited, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := doc.SwapAt("A", keyZ, keyX); err != nil {
+		t.Fatal(err)
+	}
+	if z, x := doc.RoleAt("A", keyZ), doc.RoleAt("A", keyX); z.Section != config.Global || z.Command != engine.CommandGlobalToggle || x.Note != 60 || x.Section == config.Global {
+		t.Errorf("after the swap: Z %+v, X %+v\n%s", z, x, doc.Text())
+	}
+}
+
+// A control the rule gives a part to, and that has a line of its own in
+// a layout, goes back to the rule's part when its lines go: all of them,
+// halves and combinations ending in it too.
+func TestProfileDocToRule(t *testing.T) {
+	doc, layout := openPad(t)
+	trigger, y := control.Key(0x120), control.Axis(1)
+	if doc.CanToRule(layout, trigger) {
+		t.Fatal("a control with no line of its own can go back to the rule")
+	}
+	if err := doc.SetNote(layout, trigger, 72); err != nil {
+		t.Fatal(err)
+	}
+	if !doc.CanToRule(layout, trigger) {
+		t.Fatal("a control with a line of its own cannot go back to the rule")
+	}
+	if err := doc.ToRule(layout, trigger); err != nil {
+		t.Fatal(err)
+	}
+	if r := doc.Role(layout, trigger); !r.Generated || r.Note != 36 {
+		t.Errorf("back to the rule: %+v", r)
+	}
+	// The pitch bend on the stick is the profile's own line; the rule
+	// would make the axis a controller.
+	if !doc.CanToRule(layout, y) {
+		t.Fatal("the stick of the factory profile cannot go back to the rule")
+	}
+	if err := doc.ToRule(layout, y); err != nil {
+		t.Fatal(err)
+	}
+	if r := doc.Role(layout, y); !r.Generated || r.Kind != RoleController {
+		t.Errorf("the stick back to the rule: %+v", r)
+	}
+	if !doc.Undo() || doc.Role(layout, y).Kind != RoleBend {
+		t.Error("going back to the rule was not one step")
+	}
+}
+
+// A combination of keys is a control of its own: it is set, read, and
+// cleared by itself, and the key alone keeps what it does.
+func TestProfileDocCombos(t *testing.T) {
+	files, err := config.BuiltinFiles()
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "keyboard.toml")
+	if err := os.WriteFile(path, files["keyboard.toml"], 0o600); err != nil {
+		t.Fatal(err)
+	}
+	doc, err := OpenProfile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	layout := doc.Layouts()[0]
+	ctrl, shift, keyZ := control.Key(29), control.Key(42), control.Key(44)
+	alone := doc.Role(layout, keyZ)
+
+	// Picked in any order, Z is the key pressed with the others held.
+	combo, ok := ComboOf([]control.Code{keyZ, shift, ctrl})
+	if !ok || combo.Key() != "KEY_LEFTCTRL+KEY_LEFTSHIFT+KEY_Z" {
+		t.Fatalf("ComboOf = %+v, %v", combo, ok)
+	}
+	if _, ok := ComboOf([]control.Code{keyZ}); ok {
+		t.Error("one key is no combination")
+	}
+	if c, _ := ComboOf([]control.Code{shift, ctrl}); c.Code != ctrl || c.With != "KEY_LEFTSHIFT" {
+		t.Errorf("of modifiers alone the last one picked is pressed: %+v", c)
+	}
+	if r := doc.RoleAt(layout, combo); r.Kind != RoleNone {
+		t.Errorf("a combination nobody bound does something: %+v", r)
+	}
+
+	if err := doc.SetCommandAt(layout, combo, engine.CommandPanic); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(doc.Text()), `"KEY_LEFTCTRL+KEY_LEFTSHIFT+KEY_Z" = "panic"`) {
+		t.Errorf("the combination has no line:\n%s", doc.Text())
+	}
+	if r := doc.RoleAt(layout, combo); r.Kind != RoleCommand || r.Command != engine.CommandPanic {
+		t.Errorf("the combination: %+v", r)
+	}
+	if r := doc.Role(layout, keyZ); r.Kind != alone.Kind || r.Note != alone.Note {
+		t.Errorf("Z alone changed with its combination: %+v, was %+v", r, alone)
+	}
+	if got := doc.Combos(); len(got) != 1 || got[0] != combo {
+		t.Errorf("Combos = %+v", got)
+	}
+	if SpotLabel(nil, combo, false) != "LEFTCTRL+LEFTSHIFT+Z" {
+		t.Errorf("label %q", SpotLabel(nil, combo, false))
+	}
+
+	if err := doc.ClearAt(layout, combo); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(doc.Text()), "+KEY_Z") {
+		t.Errorf("the combination's line stayed:\n%s", doc.Text())
+	}
+	if len(doc.Combos()) != 0 {
+		t.Errorf("Combos after clearing: %+v", doc.Combos())
+	}
+	if r := doc.Role(layout, keyZ); r.Kind != alone.Kind || r.Note != alone.Note {
+		t.Errorf("Z alone changed with its combination: %+v", r)
+	}
+}
+
+// A game controller's buttons make combinations as keys do: the button
+// alone keeps what the rule gives it, and the label names the buttons by
+// their numbers.
+func TestProfileDocPadCombos(t *testing.T) {
+	doc, layout := openPad(t)
+	// Both play by the rule's numbers.
+	tl, south := control.Key(0x121), control.Key(0x120)
+	alone := doc.RoleAt(layout, Whole(south))
+	if !alone.Generated || alone.Kind != RoleNote {
+		t.Fatalf("BTN_TRIGGER alone: %+v", alone)
+	}
+	combo, ok := ComboOf([]control.Code{tl, south})
+	if !ok || combo.Key() != "BTN_THUMB+BTN_TRIGGER" {
+		t.Fatalf("ComboOf = %+v", combo)
+	}
+	if err := doc.SetNoteAt(layout, combo, 72); err != nil {
+		t.Fatal(err)
+	}
+	if r := doc.RoleAt(layout, combo); r.Kind != RoleNote || r.Note != 72 {
+		t.Errorf("the combination: %+v", r)
+	}
+	if r := doc.RoleAt(layout, Whole(south)); r.Kind != alone.Kind || r.Note != alone.Note || r.Generated != alone.Generated {
+		t.Errorf("BTN_TRIGGER alone changed with its combination: %+v, was %+v", r, alone)
+	}
+	if doc.CanToRule(layout, south) {
+		t.Error("a combination is no line of the button alone to take back")
+	}
+	if got := doc.Combos(); len(got) != 1 || got[0] != combo {
+		t.Errorf("Combos = %+v", got)
 	}
 }

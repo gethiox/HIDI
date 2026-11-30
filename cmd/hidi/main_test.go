@@ -37,6 +37,7 @@ func TestRun(t *testing.T) {
 		{"export without a directory", []string{"profiles", "--config", "", "--export"}, 2, "", "-export needs a directory"},
 		{"ports with an argument", []string{"ports", "extra"}, 2, "", `unexpected argument "extra"`},
 		{"empty connect", []string{"run", "--connect", " "}, 2, "", "must not be empty"},
+		{"the window reads no profiles of its own", []string{"gui", "--profiles", "x"}, 2, "", "unknown flag: --profiles"},
 		{"status with an argument", []string{"status", "extra"}, 2, "", `unexpected argument "extra"`},
 		{"doctor with an argument", []string{"doctor", "extra"}, 2, "", `unexpected argument "extra"`},
 		{"bad toggle key", []string{"run", "--toggle", "KEY_NOPE"}, 2, "", "unknown control"},

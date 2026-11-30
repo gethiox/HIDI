@@ -28,11 +28,13 @@ func TestInputTracker(t *testing.T) {
 	step(control.Event{Code: x, Part: "Touchpad", Value: 1}, true)
 	step(control.Event{Code: control.Relative(0), Value: 1}, false)
 
+	// A device that lists nothing: every control in the order it came,
+	// unlisted.
 	in := tr.snapshot()
-	if len(in.Buttons) != 2 || in.Buttons[0] != (Button{Code: a, Down: true}) || in.Buttons[1] != (Button{Code: b}) {
+	if len(in.Buttons) != 2 || in.Buttons[0] != (Button{Code: b, Unlisted: true}) || in.Buttons[1] != (Button{Code: a, Down: true, Unlisted: true}) {
 		t.Errorf("buttons: %+v", in.Buttons)
 	}
-	want := []Axis{{Code: x, Value: 0.26, Said: true}, {Code: hat, Value: 0.5, Said: true}, {Code: x, Part: "Touchpad", Value: 1, Said: true}}
+	want := []Axis{{Code: hat, Value: 0.5, Said: true, Unlisted: true}, {Code: x, Value: 0.26, Said: true, Unlisted: true}, {Code: x, Part: "Touchpad", Value: 1, Said: true, Unlisted: true}}
 	if len(in.Axes) != len(want) {
 		t.Fatalf("axes: %+v", in.Axes)
 	}

@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/gethiox/HIDI/internal/blink"
 	"github.com/gethiox/HIDI/internal/control"
 	"github.com/gethiox/HIDI/internal/engine"
 	"github.com/gethiox/HIDI/internal/light/openrgb"
@@ -431,4 +432,149 @@ func TestPreviewWithoutServer(t *testing.T) {
 	if _, _, lit := lamp.Painted(); lit {
 		t.Error("the lamp claims to be lit")
 	}
+}
+
+// The key of learning mode blinks on the keyboard while the mode is on,
+// in the halves of package blink, and stays dim while it is off.
+func TestHubBlinksTheLearningKey(t *testing.T) {
+	old := blink.Phase
+	blink.Phase = 40 * time.Millisecond
+	t.Cleanup(func() { blink.Phase = old })
+
+	c := DefaultColours()
+	server := &fakeServer{}
+	hub := NewHub(Options{
+		Connect:  func() (Server, error) { return server, nil },
+		Matches:  func(location string, info control.DeviceInfo) bool { return location == "keyboard" },
+		Interval: time.Millisecond, Retry: 5 * time.Millisecond, Repeats: []time.Duration{},
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	stopped := make(chan struct{})
+	go func() {
+		hub.Run(ctx)
+		close(stopped)
+	}()
+	defer func() { cancel(); <-stopped }() // before the phase is put back
+	lamp := hub.Attach(control.DeviceInfo{Name: "Kbd"})
+	scene := Scene{Active: true, Keys: []engine.KeyRole{{Code: control.Key(30), Action: engine.CommandLearn}}} // the A key
+	lamp.Show(scene)
+	key := func() openrgb.RGB { l, _ := server.lights(); return append(l, openrgb.RGB{})[0] }
+	eventually(t, "the dim key", func() bool { return key() == openrgb.RGB(scale(c.Learn, dim)) })
+
+	scene.State.Learning = true
+	lamp.Show(scene)
+	eventually(t, "the key at full brightness", func() bool { return key() == openrgb.RGB(c.Learn) })
+	eventually(t, "the key dim again", func() bool { return key() == openrgb.RGB(scale(c.Learn, dim)) })
+	eventually(t, "the key at full brightness again", func() bool { return key() == openrgb.RGB(c.Learn) })
+
+	scene.State.Learning = false
+	lamp.Show(scene)
+	eventually(t, "the key dim", func() bool { return key() == openrgb.RGB(scale(c.Learn, dim)) })
+	_, sends := server.lights()
+	time.Sleep(3 * blink.Phase)
+	if _, now := server.lights(); now != sends {
+		t.Errorf("the key was sent %d more times with learning off", now-sends)
+	}
+}
+
+// A lamp says why its keyboard is not lit: the hub is turned off, there is
+// no server, or the server has no lights for it. A lamp of Preview never
+// lights the keyboard and has nothing to say.
+func TestHubSaysWhy(t *testing.T) {
+	var mu sync.Mutex
+	up := false
+	opts := Options{Repeats: []time.Duration{}, Disabled: true, Interval: time.Millisecond, Retry: 5 * time.Millisecond}
+	opts.Connect = func() (Server, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		if !up {
+			return nil, errors.New("connection refused")
+		}
+		return &fakeServer{}, nil
+	}
+	opts.Matches = func(location string, info control.DeviceInfo) bool {
+		return location == "keyboard" && info.Name == "Kbd"
+	}
+	hub := NewHub(opts)
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { hub.Run(ctx); close(done) }()
+	t.Cleanup(func() { cancel(); <-done })
+
+	lamp := hub.Attach(control.DeviceInfo{Name: "Kbd"})
+	other := hub.Attach(control.DeviceInfo{Name: "No lights"})
+	shown := hub.Preview(control.DeviceInfo{Name: "Kbd"})
+	if got := lamp.Why(); got != "OpenRGB is off in the settings" {
+		t.Errorf("turned off: %q", got)
+	}
+	hub.SetEnabled(true)
+	eventually(t, "no server to be said", func() bool { return lamp.Why() == "no OpenRGB server" })
+	mu.Lock()
+	up = true
+	mu.Unlock()
+	eventually(t, "the keyboard to be lit", func() bool { _, _, lit := lamp.Painted(); return lit && lamp.Why() == "" })
+	eventually(t, "the other keyboard to be unsupported", func() bool { return other.Why() == "unsupported device" })
+	if got := shown.Why(); got != "" {
+		t.Errorf("a lamp that only shows: %q", got)
+	}
+	time.Sleep(20 * time.Millisecond)
+	if _, _, lit := shown.Painted(); lit {
+		t.Error("a lamp that only shows lit the keyboard")
+	}
+	shown.Show(Scene{Active: false, Pressed: []control.Code{control.Key(30)}})
+	if keys, _ := shown.Preview(); keys[control.Key(30)] != DefaultColours().Pressed {
+		t.Errorf("a lamp that only shows: %v", keys)
+	}
+}
+
+// The hub says how it stands with the server: off, waiting for a keyboard
+// to light, connected, or why it could not reach it; and it tells whoever
+// follows it when that changes.
+func TestHubConnection(t *testing.T) {
+	var reachable atomic.Bool
+	var changes atomic.Int32
+	server := &fakeServer{}
+	hub := NewHub(Options{
+		Connect: func() (Server, error) {
+			if !reachable.Load() {
+				return nil, errors.New("connection refused")
+			}
+			return server, nil
+		},
+		Matches:  func(location string, info control.DeviceInfo) bool { return location == "keyboard" },
+		Interval: time.Millisecond, Retry: 5 * time.Millisecond,
+		Changed:  func() { changes.Add(1) },
+		Disabled: true,
+	})
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { hub.Run(ctx); close(done) }()
+	defer func() { cancel(); <-done }()
+
+	if c, _ := hub.Connection(); c != ConnectionOff {
+		t.Errorf("turned off: %v", c)
+	}
+	hub.SetEnabled(true)
+	if c, _ := hub.Connection(); c != ConnectionWaiting {
+		t.Errorf("no keyboard to light yet: %v", c)
+	}
+	hub.Attach(control.DeviceInfo{Name: "Kbd"})
+	eventually(t, "the server found unreachable", func() bool {
+		c, why := hub.Connection()
+		return c == ConnectionFailed && why == "connection refused"
+	})
+	before := changes.Load()
+	reachable.Store(true)
+	eventually(t, "the server reached", func() bool {
+		c, why := hub.Connection()
+		return c == ConnectionUp && why == ""
+	})
+	if changes.Load() == before {
+		t.Error("reaching the server was not told")
+	}
+	hub.SetEnabled(false)
+	eventually(t, "the hub turned off", func() bool {
+		c, why := hub.Connection()
+		return c == ConnectionOff && why == ""
+	})
 }

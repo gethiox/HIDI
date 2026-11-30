@@ -26,7 +26,7 @@ name = "Drums"
 KEY_A = "C1"
 
 [global]
-KEY_F1 = "layout_next"
+KEY_F1 = "hidi_global_toggle"
 `
 
 func layoutNames(t *testing.T, text []byte) string {
@@ -110,7 +110,7 @@ func TestMoveLayout(t *testing.T) {
 	// Every layout took its note and its bindings along, and what stood
 	// around them is where it was.
 	if !strings.Contains(text, "velocity = 100\n\n# Drums.\n[[layout]]\nname = \"Drums\"\n[layout.bindings]\nKEY_A = \"C1\"\n\n# The piano, played most.\n[[layout]]") ||
-		!strings.HasSuffix(text, "KEY_S = \"D3\"\n\n[global]\nKEY_F1 = \"layout_next\"\n") {
+		!strings.HasSuffix(text, "KEY_S = \"D3\"\n\n[global]\nKEY_F1 = \"hidi_global_toggle\"\n") {
 		t.Errorf("after moving up:\n%s", text)
 	}
 	// And back: the file is as before.
@@ -189,5 +189,20 @@ func TestSame(t *testing.T) {
 	}
 	if Same(pa, nil) || !Same(nil, nil) {
 		t.Error("nil is compared wrongly")
+	}
+}
+
+// A layout whose name has an escape in it can be changed like any other.
+func TestLayoutNameWithEscape(t *testing.T) {
+	text := []byte("schema = 1\nname = \"P\"\n\n[[layout]]\nname = \"Caf\\u00e9\\tbar\"\n\n[layout.bindings]\nKEY_Z = \"C3\"\n\n[[layout]]\nname = \"Other\"\n")
+	out, err := Set(text, Bindings("Café\tbar"), "KEY_X", `"D3"`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out, err = RemoveLayout(out, "Café\tbar"); err != nil {
+		t.Fatalf("RemoveLayout: %v", err)
+	}
+	if p, err := Parse(out); err != nil || len(p.Engine.Layouts) != 1 || p.Engine.Layouts[0].Name != "Other" {
+		t.Errorf("after removing: %v\n%s", err, out)
 	}
 }

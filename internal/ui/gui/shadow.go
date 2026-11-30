@@ -84,7 +84,7 @@ func (s *Shadow) Follow(doc *ProfileDoc, layout string, hysteresis float64, devi
 
 // Held reports whether a spot counts as pressed for what it is bound to.
 func (s *Shadow) Held(at Spot) bool {
-	return s.eng != nil && s.eng.Held(at.Code, "", at.Half)
+	return s.eng != nil && s.eng.HeldWith(at.Code, "", at.Half, at.Modifiers())
 }
 
 // Level says which part of a bar the value fills that a spot sends, as
@@ -113,4 +113,14 @@ func (s *Shadow) Neutral(code control.Code) (float64, bool) {
 		return 0, false
 	}
 	return s.eng.Neutral(code, "")
+}
+
+// Deadzones returns the parts of an axis's travel that its dead zones
+// read as rest, as the engine plays them: the profile's dead zone, or the
+// axis's own where it names one.
+func (s *Shadow) Deadzones(code control.Code) [][2]float64 {
+	if s.eng == nil {
+		return nil
+	}
+	return s.eng.Deadzones(code, "")
 }

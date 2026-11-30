@@ -87,6 +87,26 @@ func TestNormalize(t *testing.T) {
 	}
 }
 
+func TestHatRange(t *testing.T) {
+	tests := []struct {
+		r    axisRange
+		want bool
+	}{
+		{axisRange{-1, 1}, true},
+		{axisRange{0, 2}, true},
+		{axisRange{0, 255}, false},
+		{axisRange{-32768, 32767}, false},
+		// Wider than an int32 can hold: no hat.
+		{axisRange{-2147483648, 2147483647}, false},
+		{axisRange{-2, 2147483647}, false},
+	}
+	for _, tt := range tests {
+		if got := tt.r.hat(); got != tt.want {
+			t.Errorf("%+v.hat() = %v, want %v", tt.r, got, tt.want)
+		}
+	}
+}
+
 func TestTranslate(t *testing.T) {
 	n := testNode()
 	feed := func(typ, code uint16, value int32) []control.Event {
@@ -119,8 +139,9 @@ func TestTranslate(t *testing.T) {
 	none(feed(evSyn, synReport, 0))
 }
 
-// After the kernel reports dropped events, the rest of the packet must be
-// discarded, and reading resumes with the next packet.
+// After the kernel reports dropped events, the rest of what was read with
+// the news must be discarded, the next packets of that read included: the
+// state is read back from the device instead.
 func TestTranslateDiscardsAfterDrop(t *testing.T) {
 	n := testNode()
 	var events []control.Event

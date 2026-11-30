@@ -85,10 +85,10 @@ func TestShadow(t *testing.T) {
 	if from, to, ok := s.Level(Whole(y)); !ok || !near(from, 0.25) || !near(to, 0.5) {
 		t.Errorf("the pitch bend: %v to %v, %v", from, to, ok)
 	}
-	if _, to, ok := s.Level(Spot{rx, engine.RangeUpper}); !ok || !near(to, 1) {
+	if _, to, ok := s.Level(Spot{Code: rx, Half: engine.RangeUpper}); !ok || !near(to, 1) {
 		t.Errorf("the upper half pushed all the way: %v, %v", to, ok)
 	}
-	if _, to, ok := s.Level(Spot{rx, engine.RangeLower}); !ok || !near(to, 0) {
+	if _, to, ok := s.Level(Spot{Code: rx, Half: engine.RangeLower}); !ok || !near(to, 0) {
 		t.Errorf("the lower half meanwhile: %v, %v", to, ok)
 	}
 	if _, _, ok := s.Level(Whole(z)); ok {

@@ -14,22 +14,6 @@ import (
 	"time"
 )
 
-// DefaultPath returns where the control socket of the user's HIDI lives.
-// It is in the directory the system keeps for the user's running programs
-// where there is one ($XDG_RUNTIME_DIR on Linux), and in the user's cache
-// directory otherwise.
-func DefaultPath() (string, error) {
-	dir := os.Getenv("XDG_RUNTIME_DIR")
-	if dir == "" {
-		cache, err := os.UserCacheDir()
-		if err != nil {
-			return "", fmt.Errorf("finding a place for the control socket: %w", err)
-		}
-		dir = cache
-	}
-	return filepath.Join(dir, "hidi", "control.sock"), nil
-}
-
 // ErrRunning is returned by [Listen] when another HIDI answers on the
 // socket.
 var ErrRunning = errors.New("HIDI is already running")
@@ -226,12 +210,22 @@ func handle(ctx context.Context, conn net.Conn, host Host) {
 		}
 		host.Reload()
 		snapshot()
-	case "simulate":
-		if host.Simulate == nil {
-			out.Encode(response{Error: "this HIDI cannot show lights it does not control"})
+	case "device_lights":
+		if host.SetLights == nil {
+			out.Encode(response{Error: "this HIDI does not light keys"})
 			return
 		}
-		host.Simulate(req.Name, req.Type, req.Location, req.On)
+		if err := host.SetLights(req.ID, req.Mode); err != nil {
+			out.Encode(response{Error: err.Error()})
+			return
+		}
+		snapshot()
+	case "device_toggle":
+		if host.ToggleDevice == nil {
+			out.Encode(response{Error: "this HIDI cannot turn devices off and on by themselves"})
+			return
+		}
+		host.ToggleDevice(req.ID)
 		snapshot()
 	case "preview":
 		if host.Preview == nil {

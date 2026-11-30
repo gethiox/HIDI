@@ -204,34 +204,24 @@ func TestNoteOutOfRangeIsSilent(t *testing.T) {
 	r.press(keyA, "NoteOn ch=1 note=C8 velocity=100")
 }
 
-func TestCollisionModes(t *testing.T) {
+// Two controls bound to one note: every press is heard, the note ended
+// and started again, and it ends when the last of them is let go.
+func TestSameNote(t *testing.T) {
 	const on, off = "NoteOn ch=1 note=C3 velocity=100", "NoteOff ch=1 note=C3 velocity=0"
-	tests := []struct {
-		mode CollisionMode
-		// Output of: press A, press B, release A, release B.
-		want [4]string
-	}{
-		{CollisionInterrupt, [4]string{on, off + "; " + on, "", off}},
-		{CollisionNoRepeat, [4]string{on, "", "", off}},
-		{CollisionRetrigger, [4]string{on, on, "", off}},
-		{CollisionOff, [4]string{on, on, off, off}},
+	r := newRig(t, baseProfile(key(keyA, Note{Note: 60}), key(keyB, Note{Note: 60}), key(keyC, Note{Note: 60})))
+	r.press(keyA, on)
+	r.press(keyB, off+"; "+on)
+	r.press(keyC, off+"; "+on)
+	if got := r.e.State().Sounding; got != 1 {
+		t.Errorf("Sounding = %d, want 1", got)
 	}
-	for _, tt := range tests {
-		t.Run(tt.mode.String(), func(t *testing.T) {
-			p := baseProfile(key(keyA, Note{Note: 60}), key(keyB, Note{Note: 60}))
-			p.Collision = tt.mode
-			r := newRig(t, p)
-			r.press(keyA, tt.want[0])
-			r.press(keyB, tt.want[1])
-			if got := r.e.State().Sounding; got != 1 {
-				t.Errorf("Sounding = %d, want 1", got)
-			}
-			r.release(keyA, tt.want[2])
-			r.release(keyB, tt.want[3])
-			if got := r.e.State().Sounding; got != 0 {
-				t.Errorf("Sounding after release = %d, want 0", got)
-			}
-		})
+	r.release(keyB, "")
+	r.release(keyA, "")
+	r.press(keyA, off+"; "+on) // C still holds it
+	r.release(keyC, "")
+	r.release(keyA, off)
+	if got := r.e.State().Sounding; got != 0 {
+		t.Errorf("Sounding after release = %d, want 0", got)
 	}
 }
 
@@ -774,20 +764,36 @@ func TestChord(t *testing.T) {
 }
 
 // In learning mode an axis stands still where it stood when the mode
-// began, until it is moved by more than the threshold; back within it, it
-// stands there again. A key that drives a controller always gets through.
+// began, until it is moved by the threshold; back within it, it stands
+// there again. The threshold is a part of the longest way the source can
+// go from there, on the values the device reports: from the middle of a
+// stick to an end, whether or not the profile says it rests there; from
+// the rest of a trigger all its way; from the middle, the whole of a half.
+// A key that drives a controller always gets through.
 func TestLearn(t *testing.T) {
+	split := control.Axis(3)
+	stickY := control.Axis(1)
+	zoned := control.Axis(4)
 	r := newRig(t, baseProfile(
 		key(keyUp, CommandLearn),
 		key(keyA, ControlChange{Controller: 64}),
 		Binding{Source: Source{Code: trigger}, Action: ControlChange{Controller: 7}},
 		Binding{Source: Source{Code: stickX, Centered: true}, Action: ControlChange{Controller: 10}},
+		// A stick a profile does not say is centered, as a generated one.
+		Binding{Source: Source{Code: stickY}, Action: ControlChange{Controller: 11}},
+		Binding{Source: Source{Code: split, Range: RangeUpper}, Action: ControlChange{Controller: 12}},
+		Binding{Source: Source{Code: split, Range: RangeLower}, Action: ControlChange{Controller: 13}},
+		Binding{Source: Source{Code: zoned, Centered: true, Deadzone: 0.5}, Action: ControlChange{Controller: 14}},
 	))
 	learn := func(on bool, want string) {
 		t.Helper()
 		r.expect("SetLearning", r.e.SetLearning(on, 0.2, nil), want)
 	}
-	r.set(trigger, 0.25, "ControlChange ch=1 controller=7 value=32")
+	r.set(trigger, 0, "ControlChange ch=1 controller=7 value=0")
+	r.set(stickX, 0.5, "ControlChange ch=1 controller=10 value=64")
+	r.set(stickY, 0.5, "ControlChange ch=1 controller=11 value=64")
+	r.set(split, 0.5, "ControlChange ch=1 controller=12 value=0; ControlChange ch=1 controller=13 value=0")
+	r.set(zoned, 0.5, "ControlChange ch=1 controller=14 value=64")
 
 	// The command only asks; the mode is the owner's to turn on.
 	r.press(keyUp, "")
@@ -800,33 +806,116 @@ func TestLearn(t *testing.T) {
 		t.Error("Learning is not set")
 	}
 
-	r.set(trigger, 0.3, "")  // trembling
-	r.set(trigger, 0.44, "") // not a fifth of the range yet
-	r.set(trigger, 0.5, "ControlChange ch=1 controller=7 value=64")
-	r.set(trigger, 0.75, "ControlChange ch=1 controller=7 value=95")
-	r.set(trigger, 0.4, "ControlChange ch=1 controller=7 value=32") // back: where it stood
-	r.set(trigger, 0.2, "")
-	r.set(trigger, 0.0, "ControlChange ch=1 controller=7 value=0") // the other way out
+	// A trigger at rest: a fifth of its whole way.
+	r.set(trigger, 0.15, "")
+	r.set(trigger, 0.21, "ControlChange ch=1 controller=7 value=26")
+	r.set(trigger, 0.1, "ControlChange ch=1 controller=7 value=0") // back: where it stood
 
-	// An axis that says its first word during learning stands there. A
-	// stick's range is twice as long, from one end to the other.
-	r.set(stickX, 0.55, "ControlChange ch=1 controller=10 value=70")
-	r.set(stickX, 0.7, "")
-	r.set(stickX, 0.4, "")
-	r.set(stickX, 0.8, "ControlChange ch=1 controller=10 value=102")
-	r.set(stickX, 0.6, "ControlChange ch=1 controller=10 value=70")
+	// A stick in the middle: a fifth of the way to an end, a tenth of
+	// its whole travel, either way and whatever the profile says of it.
+	for _, stick := range []struct {
+		code       control.Code
+		controller int
+	}{{stickX, 10}, {stickY, 11}} {
+		cc := func(value int) string {
+			return fmt.Sprintf("ControlChange ch=1 controller=%d value=%d", stick.controller, value)
+		}
+		r.set(stick.code, 0.58, "")
+		r.set(stick.code, 0.62, cc(79))
+		r.set(stick.code, 0.45, cc(64))
+		r.set(stick.code, 0.38, cc(48))
+		r.set(stick.code, 0.5, cc(64))
+	}
+
+	// Each half of a split stick: a fifth of the way from the middle to
+	// its end, the same way as a stick of one controller.
+	r.set(split, 0.58, "")
+	r.set(split, 0.62, "ControlChange ch=1 controller=12 value=30")
+	r.set(split, 0.42, "ControlChange ch=1 controller=12 value=0")
+	r.set(split, 0.38, "ControlChange ch=1 controller=13 value=30")
+	r.set(split, 0.5, "ControlChange ch=1 controller=13 value=0")
+
+	// The way is measured before the dead zone: out of the zone after a
+	// tenth of the travel, and moving. Measured after it, as before,
+	// this would have stood still.
+	r.set(zoned, 0.58, "")
+	r.set(zoned, 0.8, "ControlChange ch=1 controller=14 value=76")
+	r.set(zoned, 0.5, "ControlChange ch=1 controller=14 value=64")
 
 	r.press(keyA, "ControlChange ch=1 controller=64 value=127")
 	r.release(keyA, "ControlChange ch=1 controller=64 value=0")
 
-	// The mode ends: every axis is where it really is.
-	r.set(trigger, 0.3, "ControlChange ch=1 controller=7 value=32")
-	learn(false, "ControlChange ch=1 controller=7 value=38; ControlChange ch=1 controller=10 value=76")
+	// The mode ends: every axis held back is where it really is.
+	r.set(trigger, 0.1, "")
+	r.set(stickX, 0.55, "")
+	learn(false, "ControlChange ch=1 controller=7 value=12; ControlChange ch=1 controller=10 value=70")
 	if r.e.State().Learning {
 		t.Error("Learning stayed set")
 	}
-	r.set(trigger, 0.31, "ControlChange ch=1 controller=7 value=39")
+	r.set(trigger, 0.11, "ControlChange ch=1 controller=7 value=14")
 	learn(false, "") // again changes nothing
+}
+
+// An axis that acts as a button is held back as an axis that drives a
+// controller: the note, program change or command it triggers waits until
+// it has moved by the threshold. A key is not held back. An axis that first
+// reports during learning only says where it stands.
+func TestLearnButtons(t *testing.T) {
+	hat := control.Axis(16)
+	lever := control.Axis(3)
+	fresh := control.Axis(5)
+	r := newRig(t, baseProfile(
+		Binding{Source: Source{Code: trigger, Threshold: 0.1}, Action: Note{Note: 60}},
+		Binding{Source: Source{Code: hat, Range: RangeUpper}, Action: Note{Note: 62}},
+		Binding{Source: Source{Code: hat, Range: RangeLower}, Action: Note{Note: 64}},
+		Binding{Source: Source{Code: lever, Range: RangeUpper}, Action: ProgramChange{Program: 5}},
+		Binding{Source: Source{Code: fresh}, Action: Note{Note: 67}},
+		key(keyA, Note{Note: 65}),
+		key(keyB, CommandOctaveUp),
+	))
+	r.set(trigger, 0, "")
+	r.set(hat, 0.5, "")
+	r.set(lever, 0.5, "")
+	r.expect("on", r.e.SetLearning(true, 0.5, nil), "")
+
+	// Past its own trigger point, and not yet half of its way.
+	r.set(trigger, 0.3, "")
+	r.set(trigger, 0.6, "NoteOn ch=1 note=C3 velocity=100")
+	r.set(trigger, 0.3, "NoteOff ch=1 note=C3 velocity=0") // back within: as it stood
+	r.set(trigger, 0, "")
+
+	// A hat goes all the way at once.
+	r.set(hat, 1, "NoteOn ch=1 note=D3 velocity=100")
+	r.set(hat, 0.5, "NoteOff ch=1 note=D3 velocity=0")
+	r.set(hat, 0, "NoteOn ch=1 note=E3 velocity=100")
+	r.set(hat, 0.5, "NoteOff ch=1 note=E3 velocity=0")
+
+	// Half of a half, out from the middle.
+	r.set(lever, 0.7, "")
+	r.set(lever, 0.8, "ProgramChange ch=1 program=5")
+	r.set(lever, 0.5, "")
+
+	r.press(keyA, "NoteOn ch=1 note=F3 velocity=100")
+	r.release(keyA, "NoteOff ch=1 note=F3 velocity=0")
+	r.press(keyB, "")
+	r.release(keyB, "")
+	if r.e.State().Octave != 1 {
+		t.Errorf("a key's command was held back: octave %d", r.e.State().Octave)
+	}
+
+	// Its first word only says where it stands, pulled all the way, and
+	// a tremble there plays nothing; from there it is half of the
+	// longest way, all of it from an end.
+	r.set(fresh, 1, "")
+	r.set(fresh, 0.6, "")
+	r.set(fresh, 0, "")
+	r.set(fresh, 1, "NoteOn ch=1 note=G4 velocity=100")
+	r.set(fresh, 0, "NoteOff ch=1 note=G4 velocity=0")
+
+	// The mode ends: what was held back acts where it is.
+	r.set(trigger, 0.3, "")
+	r.expect("off", r.e.SetLearning(false, 0.5, nil), "NoteOn ch=1 note=C4 velocity=100")
+	r.set(trigger, 0, "NoteOff ch=1 note=C4 velocity=0")
 }
 
 func TestNewCommandNames(t *testing.T) {
@@ -974,26 +1063,119 @@ func TestHalfLettingGoKeepsTheOtherHalfsBend(t *testing.T) {
 	r.set(stickX, 0, "NoteOn ch=1 note=C3 velocity=100")
 }
 
+// Held back while learning, a source does again only what it did: after
+// a modifier key, a layout or a channel gave it another controller, it
+// waits until it has moved by the threshold, so that a tremble does not
+// put the new controller where the stick stood.
+func TestLearnNothingNew(t *testing.T) {
+	r := newRig(t, Profile{
+		Layouts: []Layout{
+			{Name: "one", Bindings: []Binding{
+				key(keyUp, CommandLayoutNext),
+				key(keyDown, CommandChannelUp),
+				{Source: Source{Code: stickX, Centered: true}, Action: ControlChange{Controller: 10}},
+				{Source: Source{Code: stickX, Centered: true, Modifiers: []control.Code{keyShift}}, Action: ControlChange{Controller: 20}},
+			}},
+			{Name: "two", Bindings: []Binding{
+				key(keyDown, CommandChannelUp),
+				{Source: Source{Code: stickX, Centered: true}, Action: ControlChange{Controller: 30}},
+			}},
+		},
+		Defaults: Defaults{Velocity: 100},
+	})
+	r.set(stickX, 0.6, "ControlChange ch=1 controller=10 value=76")
+	r.expect("on", r.e.SetLearning(true, 0.5, nil), "")
+	r.set(stickX, 0.62, "") // within, and nothing to restore
+
+	r.press(keyShift, "")
+	// Another controller: the first goes to rest, and the new one waits.
+	r.set(stickX, 0.6, "ControlChange ch=1 controller=10 value=64")
+	r.set(stickX, 0.62, "")
+	r.set(stickX, 0.95, "ControlChange ch=1 controller=20 value=121")
+	r.release(keyShift, "")
+	// Its first controller again, and held back: what it drove under the
+	// key goes to rest, and the first waits.
+	r.set(stickX, 0.62, "ControlChange ch=1 controller=20 value=64")
+	r.set(stickX, 0.6, "")
+
+	r.press(keyUp, "")
+	r.release(keyUp, "")
+	r.set(stickX, 0.62, "")
+	r.press(keyDown, "")
+	r.release(keyDown, "")
+	r.set(stickX, 0.62, "")
+	r.set(stickX, 0.05, "ControlChange ch=2 controller=30 value=6")
+	r.expect("off", r.e.SetLearning(false, 0.5, nil), "")
+}
+
 // A stick that was pushed out during learning and let go of ends at rest,
-// and what stands still does so through turning HIDI off and on.
+// and what stands still does so through turning HIDI off and on, from
+// where it stood then.
 func TestLearnAtRestAndThroughReset(t *testing.T) {
 	r := newRig(t, baseProfile(
 		Binding{Source: Source{Code: stickX, Centered: true}, Action: PitchBend{}},
 	))
 	r.set(stickX, 0.5, "PitchBend ch=1 bend=+0")
-	r.expect("on", r.e.SetLearning(true, 0.2, nil), "") // a fifth
-	r.set(stickX, 0.65, "")                             // 0.3 of the range of 2: within
+	r.expect("on", r.e.SetLearning(true, 0.2, nil), "") // a fifth of the way to an end
+	r.set(stickX, 0.58, "")
 	r.set(stickX, 1, "PitchBend ch=1 bend=+8191")
-	r.set(stickX, 0.6, "PitchBend ch=1 bend=+0") // back within: at rest
+	r.set(stickX, 0.55, "PitchBend ch=1 bend=+0") // back within: at rest
 	r.set(stickX, 0.5, "")
+	r.set(stickX, 0.75, "PitchBend ch=1 bend=+4096")
 	// Turned off and on, the stick starts from where it is then.
-	r.reset("")
+	r.reset("PitchBend ch=1 bend=+0")
 	if !r.e.State().Learning {
 		t.Error("a reset ended learning")
 	}
-	r.set(stickX, 0.75, "PitchBend ch=1 bend=+4096")
 	r.set(stickX, 0.8, "")
+	r.set(stickX, 0.95, "PitchBend ch=1 bend=+7372")
+	r.set(stickX, 0.8, "PitchBend ch=1 bend=+4096")
 	r.expect("off", r.e.SetLearning(false, 0, nil), "PitchBend ch=1 bend=+4915")
+}
+
+// A trigger that stands pulled when HIDI is turned off and on plays
+// nothing when learning begins after that and it trembles: its note was
+// ended, and sounding it again would be news a learning program takes.
+func TestLearnAfterReset(t *testing.T) {
+	r := newRig(t, baseProfile(Binding{Source: Source{Code: trigger}, Action: Note{Note: 60}}))
+	r.set(trigger, 1, "NoteOn ch=1 note=C3 velocity=100")
+	r.reset("NoteOff ch=1 note=C3 velocity=0")
+	r.expect("on", r.e.SetLearning(true, 0.5, nil), "")
+	r.set(trigger, 0.99, "")
+	r.set(trigger, 0.98, "")
+	r.expect("off", r.e.SetLearning(false, 0.5, nil), "NoteOn ch=1 note=C3 velocity=100")
+
+	// Once it has played again, it is held back as any other.
+	r.expect("on again", r.e.SetLearning(true, 0.5, nil), "")
+	r.set(trigger, 0.99, "")
+	r.set(trigger, 0.4, "NoteOff ch=1 note=C3 velocity=0")
+}
+
+// An axis that moved while the selected layout did not read it stands,
+// when learning begins, where it is then, and not where it last acted.
+func TestLearnWhereUnboundAxisStands(t *testing.T) {
+	r := newRig(t, Profile{
+		Layouts: []Layout{
+			{Name: "one", Bindings: []Binding{
+				key(keyUp, CommandLayoutNext),
+				{Source: Source{Code: trigger}, Action: ControlChange{Controller: 10}},
+			}},
+			{Name: "two", Bindings: []Binding{key(keyDown, CommandLayoutPrevious)}},
+		},
+		Defaults: Defaults{Velocity: 100},
+	})
+	r.set(trigger, 0.1, "ControlChange ch=1 controller=10 value=12")
+	r.press(keyUp, "")
+	r.release(keyUp, "")
+	r.set(trigger, 0.9, "")
+	r.expect("on", r.e.SetLearning(true, 0.5, nil), "")
+	r.press(keyDown, "")
+	r.release(keyDown, "")
+	// It acts on where it stood, once, and then stands still.
+	r.set(trigger, 0.91, "ControlChange ch=1 controller=10 value=115")
+	r.set(trigger, 0.89, "")
+	r.set(trigger, 0.92, "")
+	r.expect("off", r.e.SetLearning(false, 0.5, nil), "ControlChange ch=1 controller=10 value=117")
 }
 
 // A passed key sends nothing, and the engine tells which keys are passed
@@ -1369,5 +1551,90 @@ func TestHeldSendsAndNeutral(t *testing.T) {
 	}
 	if _, ok := e.Neutral(control.Axis(9), ""); ok {
 		t.Error("an axis nothing reads has a place to rest")
+	}
+}
+
+// The dead range of a source is where shape reads its value as rest, on
+// the source's own side: inside it the axis gives 0, just outside it
+// does not.
+func TestDeadRange(t *testing.T) {
+	for _, s := range []Source{
+		{Range: RangeWhole, Centered: true, Deadzone: 0.2},
+		{Range: RangeWhole, Centered: true, Invert: true, Deadzone: 0.2},
+		{Range: RangeWhole, Deadzone: 0.3},
+		{Range: RangeWhole, Invert: true, Deadzone: 0.3},
+		{Range: RangeUpper, Deadzone: 0.4},
+		{Range: RangeUpper, Invert: true, Deadzone: 0.4},
+		{Range: RangeLower, Deadzone: 0.4},
+		{Range: RangeLower, Invert: true, Deadzone: 0.4},
+	} {
+		lo, hi, ok := deadRange(&s)
+		if !ok {
+			t.Fatalf("%+v has no dead range", s)
+		}
+		for _, v := range []float64{lo + 1e-6, (lo + hi) / 2, hi - 1e-6} {
+			if got := shape(&s, v); got != 0 {
+				t.Errorf("%+v at %v, inside [%v, %v]: %v", s, v, lo, hi, got)
+			}
+		}
+		// Outside, past the end away from the rest of the source.
+		var out float64
+		switch {
+		case s.Range == RangeWhole && !s.Centered && !s.Invert:
+			out = hi + 0.01
+		case s.Range == RangeWhole && !s.Centered:
+			out = lo - 0.01
+		case lo == 0.5:
+			out = hi + 0.01
+		default:
+			out = lo - 0.01
+		}
+		if got := shape(&s, out); got == 0 {
+			t.Errorf("%+v at %v, outside [%v, %v], reads as rest", s, out, lo, hi)
+		}
+	}
+	if _, _, ok := deadRange(&Source{Centered: true}); ok {
+		t.Error("a source without a dead zone has a dead range")
+	}
+	// The halves of a stick make one range around the middle.
+	e, _ := New(baseProfile(
+		Binding{Source: Source{Code: stickX, Range: RangeUpper, Deadzone: 0.2}, Action: ControlChange{Controller: 1}},
+		Binding{Source: Source{Code: stickX, Range: RangeLower, Deadzone: 0.1}, Action: ControlChange{Controller: 2}},
+	))
+	if got := e.Deadzones(stickX, ""); len(got) != 1 || got[0] != [2]float64{0.45, 0.6} {
+		t.Errorf("the halves: %v", got)
+	}
+}
+
+// More than three quarters is three quarters: a stick that stood a step
+// off its middle still gets through either way.
+func TestLearnThresholdAtMost(t *testing.T) {
+	r := newRig(t, baseProfile(Binding{Source: Source{Code: stickX, Centered: true}, Action: ControlChange{Controller: 10}}))
+	r.set(stickX, 128.0/255, "ControlChange ch=1 controller=10 value=64")
+	r.expect("on", r.e.SetLearning(true, 1, nil), "")
+	r.set(stickX, 1, "ControlChange ch=1 controller=10 value=127")
+	r.set(stickX, 128.0/255, "ControlChange ch=1 controller=10 value=64")
+	r.set(stickX, 0, "ControlChange ch=1 controller=10 value=0")
+}
+
+func TestHeldWith(t *testing.T) {
+	r := newRig(t, baseProfile(
+		key(keyA, Note{Note: 60}),
+		key(keyA, Note{Note: 72}, keyShift),
+	))
+	r.press(keyA, "NoteOn ch=1 note=C3 velocity=100")
+	if !r.e.HeldWith(keyA, "", RangeWhole, nil) || r.e.HeldWith(keyA, "", RangeWhole, []control.Code{keyShift}) {
+		t.Error("the key alone is held for the key, not for the combination")
+	}
+	r.release(keyA, "NoteOff ch=1 note=C3 velocity=0")
+
+	r.press(keyShift, "")
+	r.press(keyA, "NoteOn ch=1 note=C4 velocity=100")
+	if r.e.HeldWith(keyA, "", RangeWhole, nil) || !r.e.HeldWith(keyA, "", RangeWhole, []control.Code{keyShift}) {
+		t.Error("the combination is held for the combination, not for the key alone")
+	}
+	r.release(keyA, "NoteOff ch=1 note=C4 velocity=0")
+	if r.e.HeldWith(keyA, "", RangeWhole, []control.Code{keyShift}) {
+		t.Error("a released combination is not held")
 	}
 }

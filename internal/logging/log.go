@@ -49,6 +49,9 @@ type Line struct {
 	// Text is the whole line with its ANSI colour codes and without a line
 	// end. [Strip] removes the codes and [Spans] splits the line at them.
 	Text string
+	// Brief is the line up to its message, without the attributes that
+	// follow it, written the same way.
+	Brief string
 }
 
 // Log writes log lines to an output and keeps the newest in memory. Its
@@ -285,10 +288,12 @@ func (h *handler) Handle(_ context.Context, r slog.Record) error {
 		attrs = append(attrs, a)
 		return true
 	})
+	text, brief := format(t, r.Level, component, r.Message, attrs)
 	return h.log.add(Line{
 		Time:      t,
 		Level:     r.Level,
 		Component: component,
-		Text:      format(t, r.Level, component, r.Message, attrs),
+		Text:      text,
+		Brief:     brief,
 	})
 }

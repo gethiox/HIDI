@@ -1,4 +1,4 @@
-schema = 2
+schema = 1
 name = "Saitek Pro X56 stick"
 
 [match]
@@ -14,7 +14,6 @@ transpose = 0
 channel = 1
 velocity = 64
 layout = "Default"
-collision = "interrupt"
 
 [[layout]]
 name = "Default"

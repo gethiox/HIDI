@@ -18,7 +18,14 @@ import (
 	"github.com/gethiox/HIDI/internal/light"
 )
 
-// Schema is the version of the settings file this HIDI writes.
+// MaxLearnThreshold is the most learn_threshold may be, in hundredths: of
+// the longest way from where an axis stood, three quarters can be gone
+// either way by a stick that stood near its middle, which all of it
+// could not quite, the middle being a step off for most sticks.
+const MaxLearnThreshold = 75
+
+// Schema is the version of the settings file this HIDI writes, and the
+// only one it reads.
 const Schema = 1
 
 // Settings are HIDI's own settings.
@@ -44,17 +51,19 @@ type Devices struct {
 	Mode string
 	// List holds the names of devices, as HIDI shows them.
 	List []string
+	// ByModel holds the kinds of device, "keyboard" and "gamepad", whose
+	// own switch and lights HIDI remembers by their model alone, not by
+	// the port they are plugged into: such a device keeps what was chosen
+	// for it in any port, and every device of one model shares it.
+	ByModel []string
 }
+
+// The kinds of device [Devices.ByModel] may name.
+var ByModelKinds = []string{"keyboard", "gamepad"}
 
 // Allowed reports whether the device with this name may be an instrument.
 func (d Devices) Allowed(name string) bool {
-	listed := false
-	for _, entry := range d.List {
-		if entry == name {
-			listed = true
-		}
-	}
-	return listed == (d.Mode == Whitelist)
+	return slices.Contains(d.List, name) == (d.Mode == Whitelist)
 }
 
 // Lights says whether and how HIDI lights the keys of keyboards.
@@ -90,7 +99,8 @@ const (
 // Input says how HIDI treats input devices.
 type Input struct {
 	// Toggle is the keys that, pressed together on one device, turn HIDI
-	// off and on. Empty means there is no such combination.
+	// off and on, whatever the profiles say. Empty leaves it to them: each
+	// device has the toggle of its profile, its hidi_global_toggle.
 	Toggle []control.Code
 	// GrabKeyboards keeps keyboards from typing while HIDI is on.
 	GrabKeyboards bool
@@ -138,7 +148,8 @@ type Window struct {
 	// refresh rate, which is also the most it is ever drawn.
 	FPS int
 	// BackgroundFPS limits how often the window is drawn while it is not
-	// in front; 0 keeps to the monitor's refresh rate.
+	// in front: 60 as HIDI comes; 0 sets no limit of its own, and FPS
+	// holds then as it does in front.
 	BackgroundFPS int
 	// Scale is the size of everything the window draws, in hundredths
 	// of its ordinary size.
@@ -169,7 +180,7 @@ func Default() Settings {
 		Output:  Output{ResetPitchBend: true},
 		Devices: Devices{Mode: Blacklist},
 		Lights:  Lights{Colours: light.DefaultColours()},
-		Window:  Window{Scale: 100, ShowAtStart: true},
+		Window:  Window{Scale: 100, ShowAtStart: true, BackgroundFPS: 60},
 	}
 }
 
@@ -186,16 +197,11 @@ type file struct {
 		LearnThreshold *int      `toml:"learn_threshold"`
 		Hysteresis     *int      `toml:"hysteresis"`
 		VelocityStep   *int      `toml:"velocity_step"`
-		// AlwaysGrab and ToggleExclusive were settings once, of how a
-		// toggle of one key is kept from the system, which toggle_tap
-		// alone says now. A file that still has them is read, and the
-		// next writing of the file leaves them out.
-		AlwaysGrab      *bool `toml:"always_grab"`
-		ToggleExclusive *bool `toml:"toggle_exclusive"`
 	} `toml:"input"`
 	Devices struct {
-		Mode *string   `toml:"mode"`
-		List *[]string `toml:"list"`
+		Mode    *string   `toml:"mode"`
+		List    *[]string `toml:"list"`
+		ByModel *[]string `toml:"by_model"`
 	} `toml:"devices"`
 	Output struct {
 		Connect          *[]string `toml:"connect"`
@@ -212,15 +218,8 @@ type file struct {
 		FPS           *int  `toml:"fps"`
 		BackgroundFPS *int  `toml:"background_fps"`
 		Scale         *int  `toml:"scale"`
-		// LogHeight, ShowInput and ShowOutput were settings once: how
-		// the window was left, which is no setting and is kept
-		// elsewhere now. A file that still has them is read, and the
-		// next writing of the file leaves them out.
-		LogHeight    *int      `toml:"log_height"`
-		ShowInput    *[]string `toml:"show_input"`
-		ShowOutput   *[]string `toml:"show_output"`
-		CheckUpdates *bool     `toml:"check_updates"`
-		ControlNames *bool     `toml:"control_names"`
+		CheckUpdates  *bool `toml:"check_updates"`
+		ControlNames  *bool `toml:"control_names"`
 	} `toml:"window"`
 }
 
@@ -243,10 +242,13 @@ func Parse(data []byte) (Settings, error) {
 		return s, err
 	}
 	var problems []string
-	if f.Schema == 0 {
+	switch {
+	case f.Schema == 0:
 		problems = append(problems, "the file does not say which schema it is written for; add \"schema = 1\"")
-	} else if f.Schema > Schema {
+	case f.Schema > Schema:
 		problems = append(problems, fmt.Sprintf("the file is written for schema %d, this HIDI knows up to %d", f.Schema, Schema))
+	case f.Schema != Schema:
+		problems = append(problems, fmt.Sprintf("the file is written for schema %d; this HIDI reads schema %d", f.Schema, Schema))
 	}
 	if f.Input.Toggle != nil {
 		s.Input.Toggle = nil
@@ -264,11 +266,17 @@ func Parse(data []byte) (Settings, error) {
 	set(&s.Input.StartOn, f.Input.StartOn)
 	set(&s.Input.ToggleTap, f.Input.ToggleTap)
 	set(&s.Input.LearnThreshold, f.Input.LearnThreshold)
-	if s.Input.LearnThreshold < 1 || s.Input.LearnThreshold > 100 {
-		problems = append(problems, fmt.Sprintf("input.learn_threshold: %d is not a number of hundredths from 1 to 100", s.Input.LearnThreshold))
+	if s.Input.LearnThreshold < 1 || s.Input.LearnThreshold > MaxLearnThreshold {
+		problems = append(problems, fmt.Sprintf("input.learn_threshold: %d is not a number of hundredths from 1 to %d", s.Input.LearnThreshold, MaxLearnThreshold))
 	}
 	set(&s.Devices.Mode, f.Devices.Mode)
 	set(&s.Devices.List, f.Devices.List)
+	set(&s.Devices.ByModel, f.Devices.ByModel)
+	for _, kind := range s.Devices.ByModel {
+		if !slices.Contains(ByModelKinds, kind) {
+			problems = append(problems, fmt.Sprintf("devices.by_model: %q is not one of %q", kind, ByModelKinds))
+		}
+	}
 	if s.Devices.Mode != Blacklist && s.Devices.Mode != Whitelist {
 		problems = append(problems, fmt.Sprintf("devices.mode: %q is neither %q nor %q", s.Devices.Mode, Blacklist, Whitelist))
 	}
@@ -398,7 +406,7 @@ schema = %d
 [input]
 # What turns HIDI off and on. Left empty, every profile says it for the
 # devices that play with it: a key, or several pressed together, bound to
-# "hidi_toggle". The keyboard profile HIDI comes with uses Caps Lock.
+# "hidi_global_toggle". The keyboard profile HIDI comes with uses Caps Lock.
 # Keys named here are the toggle for every device instead, whatever the
 # profiles say: ["KEY_SCROLLLOCK"], or several to be pressed together.
 toggle = %s
@@ -426,10 +434,11 @@ start_on = %t
 # to /dev/uinput. A toggle of several keys is pressed, whatever this says.
 toggle_tap = %t
 
-# Learning mode makes every axis stand still until it is moved by more
-# than this many hundredths of its range. It is for teaching a program
-# which controller to listen to, when the program takes the first one that
-# changes at all.
+# Learning mode makes every axis stand still until it is moved by this many
+# hundredths of the longest way it can go from where it stands: a stick from
+# the middle to an end, a trigger all its way. It is for teaching a program
+# which controller or note to listen to, when the program takes the first
+# one that changes at all. 1 to 75.
 learn_threshold = %d
 
 # The hysteresis of an axis that acts as a button, in hundredths of its
@@ -455,6 +464,13 @@ velocity_step = %d
 # listed ones; with "whitelist" only the listed ones do.
 mode = %s
 list = %s
+
+# Which kinds of device, "keyboard" and "gamepad", HIDI remembers by their
+# model rather than by the port they are plugged into: whether one is
+# turned off by itself, and what is done with its lights. Such a device
+# keeps that in any port, and every device of one model shares it: two
+# keyboards of one model are turned off and on together.
+by_model = %s
 
 [output]
 # Existing MIDI ports that every instrument also sends to, by a part of
@@ -494,7 +510,7 @@ show_at_start = %t
 fps = %d
 
 # The same limit for while the window is not the one in use: another
-# window has the focus. 0 sets no limit of its own.
+# window has the focus. 60 as HIDI comes; 0 sets no limit of its own.
 background_fps = %d
 
 # The size of everything the window draws, in hundredths of its ordinary
@@ -513,7 +529,7 @@ check_updates = %t
 # BTN_SOUTH and ABS_X, stand beside the numbers.
 control_names = %t
 `, Schema, list(toggle), s.Input.GrabKeyboards, s.Input.GrabGamepads, s.Input.StartOn, s.Input.ToggleTap, s.Input.LearnThreshold, s.Input.Hysteresis, s.Input.VelocityStep,
-		tomlString(s.Devices.Mode), list(s.Devices.List),
+		tomlString(s.Devices.Mode), list(s.Devices.List), list(s.Devices.ByModel),
 		list(s.Output.Connect), s.Output.ResetPitchBend, s.Output.ResetControllers, s.Lights.OpenRGB, tomlString(s.Lights.Address), colours.String(),
 		s.Window.ShowAtStart, s.Window.FPS, s.Window.BackgroundFPS, s.Window.Scale,
 		s.Window.CheckUpdates, s.Window.ControlNames)

@@ -16,10 +16,28 @@
 #   - and they are packed in a fixed order.
 #
 # The Windows archives also hold Microsoft's Windows.Devices.Midi2.dll,
-# which HIDI needs beside hidi.exe until Windows brings it along. It is
+# which HIDI needs beside HIDI.exe until Windows brings it along. It is
 # taken from the package packaging/windows/midi-api names, by address and
 # checksum; see there. MIDI2_NUPKG names a copy of that package that is
 # already at hand, which is checked the same.
+#
+# And they hold raylib.dll, which draws the window, and libffi-8.dll,
+# through which Go calls it, beside HIDI.exe. Built as a plain "go build",
+# the two libraries carry these files inside the program and write them
+# out where it starts: raylib-go into a new directory under %TEMP%, which
+# a HIDI that never closes a window leaves behind, and the ffi library
+# into %LocalAppData%\github.com\jupiterrider\ffi, and on Windows on ARM
+# not at all, so that the program could not start. The tags extlib and
+# ffi_no_embed make them load the files beside HIDI.exe instead, where
+# Windows looks first: HIDI then writes nothing outside its own
+# directories. The files are those of the versions go.sum names, taken
+# from the module cache unchanged.
+#
+# The 64-bit Linux archives with the window hold libraylib.so.6.2.0 beside
+# hidi in the same way, with the tag extlib, and the program looks for it
+# in its own folder ($ORIGIN in its search path), also when it is started
+# through a link to it. Without, raylib-go writes the library under $TMPDIR
+# at every start. libffi comes from the system there.
 #
 # It needs go, tar, gzip, zip, unzip, curl and sha256sum, and a clean git
 # checkout.
@@ -98,37 +116,81 @@ else
     echo "release.sh: packaging/windows/midi-api names no package: the Windows archives are built WITHOUT Windows.Devices.Midi2.dll" >&2
 fi
 
-# system/architecture[/ARM version], and the name it has in a file name.
+# raylib and libffi for the Windows archives, from the modules HIDI is
+# built with.
+raylib_dir=$(go list -m -f '{{.Dir}}' github.com/gen2brain/raylib-go/raylib)
+ffi_dir=$(go list -m -f '{{.Dir}}' github.com/jupiterrider/ffi)
+
+# system/architecture, the name it has in a file name, and build tags.
+# The Linux programs load libX11 and libffi for their window when they
+# start, and do not start without them; those built with the tag headless
+# have no window and need no library of the system, for machines without a
+# desktop. There are no 32-bit programs: the window cannot be had there,
+# and the Windows MIDI API has no 32-bit build.
 targets="
-linux/amd64      linux-amd64
-linux/arm64      linux-arm64
-linux/arm/7      linux-armv7
-linux/arm/6      linux-armv6
-windows/amd64    windows-amd64
-windows/arm64    windows-arm64
+linux/amd64      linux-amd64             extlib
+linux/amd64      linux-amd64-headless    headless
+linux/arm64      linux-arm64             extlib
+linux/arm64      linux-arm64-headless    headless
+windows/amd64    windows-amd64           extlib,ffi_no_embed
+windows/arm64    windows-arm64           extlib,ffi_no_embed
 "
 
-echo "$targets" | while read -r target name; do
+echo "$targets" | while read -r target name buildtags; do
     [ -n "$target" ] || continue
-    IFS=/ read -r goos goarch goarm <<<"$target"
+    IFS=/ read -r goos goarch <<<"$target"
     dir="hidi-$version-$name"
     mkdir "$work/$dir"
-    exe=hidi
-    [ "$goos" = windows ] && exe=hidi.exe
+    exe=HIDI
+    [ "$goos" = windows ] && exe=HIDI.exe
 
     echo "building $dir"
     # The Windows program is one without a console: a double click opens
     # no black window. Started from a command line it writes there.
-    kind=
+    kind= tags=
     [ "$goos" = windows ] && kind="-H windowsgui"
-    GOOS=$goos GOARCH=$goarch GOARM=$goarm go build -trimpath -buildvcs=true \
+    # On Linux the window's library lies beside the program too, and the
+    # program looks for it there: $ORIGIN is the folder it is in, also
+    # when it is started through a link.
+    [ "$goos" = linux ] && [ "$buildtags" = extlib ] && kind='-r $ORIGIN'
+    [ -n "$buildtags" ] && tags="-tags=$buildtags"
+    GOOS=$goos GOARCH=$goarch go build -trimpath -buildvcs=true $tags \
         -ldflags "-s -w -buildid= $kind -X github.com/gethiox/HIDI/internal/buildinfo.Version=$version" \
         -o "$work/$dir/$exe" ./cmd/hidi
 
     # With modes of their own: those of the checkout depend on how it
     # was made.
     install -m 0644 LICENSE README.md "$work/$dir/"
-    [ "$goos" = linux ] && install -m 0644 packaging/linux/70-hidi.rules packaging/linux/hidi.desktop "$work/$dir/"
+    [ "$goos" = linux ] && install -m 0644 packaging/linux/70-hidi.rules "$work/$dir/"
+    # An entry for the desktop's menu, where there is a desktop.
+    [ "$goos" = linux ] && [ "$buildtags" != headless ] && install -m 0644 packaging/linux/hidi.desktop "$work/$dir/"
+    if [ "$goos" = linux ] && [ "$buildtags" = extlib ]; then
+        gzip -dc "$raylib_dir/libs/linux_$goarch/libraylib.so.gz" >"$work/$dir/libraylib.so.6.2.0"
+        chmod 0644 "$work/$dir/libraylib.so.6.2.0"
+    fi
+    if [ "$buildtags" = extlib ] || [ "$goos" = windows ]; then
+        # The notices of raylib, of its Go bindings and of GLFW, which
+        # the library holds: raylib's own is in its header.
+        {
+            echo "The raylib library beside hidi is raylib, with GLFW, as raylib-go ships it."
+            echo
+            echo "== raylib =="
+            sed -n '/LICENSE: zlib/,/source distribution/p' "$raylib_dir/raylib.h" | sed 's/^\* \{0,3\}//'
+            echo
+            echo "== raylib-go =="
+            cat "$raylib_dir/LICENSE"
+            echo
+            echo "== GLFW =="
+            cat "$raylib_dir/external/glfw/LICENSE.md"
+        } >"$work/$dir/raylib-LICENSE.txt"
+        chmod 0644 "$work/$dir/raylib-LICENSE.txt"
+    fi
+    if [ "$goos" = windows ]; then
+        gzip -dc "$raylib_dir/libs/windows_$goarch/raylib.dll.gz" >"$work/$dir/raylib.dll"
+        install -m 0644 "$ffi_dir/assets/libffi/windows_$goarch/libffi-8.dll" "$work/$dir/"
+        install -m 0644 "$ffi_dir/assets/libffi/LICENSE" "$work/$dir/libffi-LICENSE.txt"
+        chmod 0644 "$work/$dir/raylib.dll"
+    fi
     if [ "$goos" = windows ] && [ -n "$midi" ]; then
         from=$midi/runtimes/win-x64/native
         [ "$goarch" = arm64 ] && from=$midi/runtimes/win-arm64/native

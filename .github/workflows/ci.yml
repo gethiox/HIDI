@@ -51,12 +51,28 @@ jobs:
           GOTOOLCHAIN: local
           CGO_ENABLED: "0"
         run: go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 ./internal/ui/... ./cmd/...
+      - name: The build without the window
+        # The release's Linux programs for machines without a desktop are
+        # built with the tag headless: without the window, and with no
+        # library of the system at all.
+        env:
+          GOTOOLCHAIN: local
+          CGO_ENABLED: "0"
+        run: |
+          go vet -tags headless ./internal/ui/... ./cmd/...
+          go run honnef.co/go/tools/cmd/staticcheck@v0.8.2 -tags headless ./internal/ui/... ./cmd/...
+          go build -tags headless -o "$RUNNER_TEMP/hidi" ./cmd/hidi
+          if go version -m "$RUNNER_TEMP/hidi" | grep -E 'raylib|purego|jupiterrider/ffi'; then
+            echo "the headless build links the window's libraries" >&2
+            exit 1
+          fi
       - name: go test
         run: go test -race ./...
       - name: go test, 32-bit
         # The structures HIDI shares with the kernel differ where a pointer
-        # has 4 bytes, as on the 32-bit ARM of a Raspberry Pi, which the
-        # release is built for. 386 runs here and has pointers of 4 bytes.
+        # has 4 bytes. No release is built for such a machine, but HIDI
+        # built by hand for one (32-bit ARM, without a window) keeps
+        # working: 386 runs here and has pointers of 4 bytes.
         env:
           GOARCH: "386"
         run: go test ./...
@@ -75,7 +91,7 @@ jobs:
         run: go test ./...
 
   build:
-    name: Build ${{ matrix.goos }}/${{ matrix.goarch }}${{ matrix.goarm && format(' v{0}', matrix.goarm) || '' }}
+    name: Build ${{ matrix.goos }}/${{ matrix.goarch }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -83,15 +99,12 @@ jobs:
         include:
           - { goos: linux, goarch: amd64 }
           - { goos: linux, goarch: arm64 }
-          - { goos: linux, goarch: arm, goarm: "7" }
-          - { goos: linux, goarch: arm, goarm: "6" }
           - { goos: windows, goarch: amd64 }
           - { goos: windows, goarch: arm64 }
     env:
       CGO_ENABLED: "0"
       GOOS: ${{ matrix.goos }}
       GOARCH: ${{ matrix.goarch }}
-      GOARM: ${{ matrix.goarm }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7

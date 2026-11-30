@@ -30,6 +30,9 @@ func TestStructSizes(t *testing.T) {
 		{"HIDP_VALUE_CAPS.reportCount", unsafe.Offsetof(hidpValueCaps{}.reportCount), 20},
 		{"HIDP_DATA", unsafe.Sizeof(hidpData{}), 8},
 		{"HIDP_CAPS.inputValueCaps", unsafe.Offsetof(hidpCaps{}.inputValueCaps), 48},
+		{"HIDP_CAPS.InputReportByteLength", unsafe.Offsetof(hidpCaps{}.inputReportLength), 4},
+		{"HIDP_CAPS.FeatureReportByteLength", unsafe.Offsetof(hidpCaps{}.featureReportLength), 8},
+		{"HIDP_CAPS.NumberInputButtonCaps", unsafe.Offsetof(hidpCaps{}.inputButtonCaps), 46},
 	} {
 		if s.got != s.want {
 			t.Errorf("sizeof(%s) = %d, want %d", s.name, s.got, s.want)

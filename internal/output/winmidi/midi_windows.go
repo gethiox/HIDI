@@ -98,14 +98,13 @@ const (
 	slotConnectionRawSendMessage = 5 // not a WinRT interface: starts at 3
 )
 
-// step runs one stage of setting a device up, reporting it to trace if
-// there is one. The stage is announced before it runs, so that a crash in
-// it still shows where it happened.
+// tracer runs the stages of setting a device up and of removing it, and
+// reports each to w if there is one.
 type tracer struct {
 	w io.Writer
-	// stuck is set when a stage did not return in time. Its call into
-	// Windows is then still running, and nothing it may be using can be
-	// released or reused.
+	// stuck is set when a call into Windows for the device did not return
+	// in time: a stage, a send or the removal. The call is then still
+	// running, and nothing it may be using can be released or reused.
 	stuck atomic.Bool
 }
 
@@ -158,6 +157,9 @@ func (t *tracer) note(what string) {
 	}
 }
 
+// step runs one stage, waits for it at most stepTimeout, and puts what
+// the stage was in front of its error. The stage is announced before it runs, so that a crash in
+// it still shows where it happened.
 func (t *tracer) step(what string, do func() error) error {
 	if t.stuck.Load() || stuck.is(time.Now()) {
 		return errStuck
@@ -676,22 +678,32 @@ func (e *Endpoint) Send(msgs []midi.Message) error {
 	if e.trace.stuck.Load() {
 		return errStuck
 	}
-	// A timestamp of zero means now.
-	var hr hresult
-	words := e.words
-	if !within(sendTimeout, func() {
-		hr = e.raw.call(slotConnectionRawSendMessage, 0, uintptr(len(words)), uintptr(unsafe.Pointer(&words[0])))
-	}) {
-		e.trace.stuck.Store(true)
-		e.words = nil // the call that did not return still reads the old ones
-		return fmt.Errorf("sending to Windows MIDI Services: %w", errStuck)
-	}
-	e.used.Store(time.Now().UnixNano())
-	if hr.failed() {
-		return fmt.Errorf("sending to Windows MIDI Services: %w", hr)
+	// A timestamp of zero means now. A long burst, a panic on every
+	// channel for one, goes in parts: nothing says how many words one
+	// call may carry, and a call that is refused would cost the device.
+	// Every message is one word, so no part cuts one.
+	for words := e.words; len(words) > 0; {
+		part := words[:min(len(words), sendPart)]
+		words = words[len(part):]
+		var hr hresult
+		if !within(sendTimeout, func() {
+			hr = e.raw.call(slotConnectionRawSendMessage, 0, uintptr(len(part)), uintptr(unsafe.Pointer(&part[0])))
+		}) {
+			e.trace.stuck.Store(true)
+			e.words = nil // the call that did not return still reads the old ones
+			return fmt.Errorf("sending to Windows MIDI Services: %w", errStuck)
+		}
+		e.used.Store(time.Now().UnixNano())
+		if hr.failed() {
+			return fmt.Errorf("sending to Windows MIDI Services: %w", hr)
+		}
 	}
 	return nil
 }
+
+// sendPart is the most words one call to Windows carries: far more than
+// an instrument sends for an event, and a few calls for a panic.
+const sendPart = 256
 
 // Close removes the device. Closing an endpoint twice is not an error. If
 // Windows does not finish within a few seconds, Close returns an error and

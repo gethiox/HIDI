@@ -2,7 +2,10 @@ package gui
 
 import (
 	"math"
+	"slices"
 	"time"
+
+	"github.com/gethiox/HIDI/internal/ipc"
 )
 
 // glide is a position that follows a target: the target is set at once,
@@ -47,6 +50,14 @@ func TrailPhase(since, step time.Duration) float32 {
 		return 1
 	}
 	return float32(min(max(float64(since)/float64(step), 0), 1))
+}
+
+// TrailBusy reports whether a trail has something in it, in or out, and
+// so runs on between two steps. A trail may come without values, from a
+// HIDI that says nothing of them.
+func TrailBusy(t *ipc.Trail) bool {
+	busy := func(v int) bool { return v > 0 }
+	return t != nil && (slices.ContainsFunc(t.Input, busy) || slices.ContainsFunc(t.MIDI, busy))
 }
 
 // FrameRate is the rate to pace frames at, for a monitor that shows

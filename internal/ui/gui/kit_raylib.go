@@ -1,4 +1,4 @@
-//go:build (linux || windows) && (amd64 || arm64) && !cgo
+//go:build (linux || windows) && (amd64 || arm64) && !cgo && !headless
 
 package gui
 
@@ -16,8 +16,10 @@ import (
 // interface, the pointer and what it may touch, and the widgets made of
 // those. The window is drawn anew for every frame, from top to bottom, by
 // one goroutine: a widget is a method that draws itself where it is told
-// and reports what the pointer did to it in this frame. Nothing is kept
-// between frames but what a widget's caller keeps.
+// and reports what the pointer did to it in this frame. Little is kept
+// between frames but what a widget's caller keeps: the kit itself keeps
+// only the button held down, the fields of typingOf, the note the pointer
+// rests on and the question asked.
 //
 // Everything is laid out in the window's own points, which are the
 // pixels of an ordinary display at the ordinary size of the interface.
@@ -50,6 +52,9 @@ type kit struct {
 	// answer; see confirm. asking is that question.
 	blocked bool
 	asking  *question
+	// typings are the states of the text fields, by their names; see
+	// typingOf.
+	typings map[string]*typing
 	// press is the button the left mouse button is held down on, and
 	// pressing tells which one it is.
 	press    *press
@@ -134,12 +139,13 @@ func (k *kit) begin() (wide, high float32) {
 }
 
 // end ends a frame: what lies over everything is drawn, and the frame
-// shown.
+// shown. The fields that were not drawn in it are typed in no longer.
 func (k *kit) end() {
 	k.drawQuestion()
 	k.drawHint(time.Now())
 	rl.EndDrawing()
 	k.applyCursor()
+	k.forgetTypings()
 }
 
 // setCursor asks for a cursor for the frame being drawn.
@@ -159,9 +165,8 @@ func (k *kit) applyCursor() {
 
 // text writes s with its upper left corner at x, y.
 func (k *kit) text(font rl.Font, s string, x, y, size float32, c rl.Color) {
-	// Whole pixels keep the letters sharp: those of the screen, which
-	// the size of the interface makes other than the window's own.
-	x, y = float32(int(x*k.scale+0.5))/k.scale, float32(int(y*k.scale+0.5))/k.scale
+	// Whole pixels keep the letters sharp: those of the display.
+	x, y = k.snap(x), k.snap(y)
 	rl.DrawTextEx(font, s, rl.NewVector2(x, y), size, 0, c)
 }
 
@@ -232,6 +237,11 @@ func (k *kit) wheel(r rl.Rectangle) float32 {
 	return rl.GetMouseWheelMove()
 }
 
+// altHeld reports whether an Alt key is held.
+func altHeld() bool {
+	return rl.IsKeyDown(rl.KeyLeftAlt) || rl.IsKeyDown(rl.KeyRightAlt)
+}
+
 // ctrlHeld reports whether a Ctrl key is held.
 func ctrlHeld() bool {
 	return rl.IsKeyDown(rl.KeyLeftControl) || rl.IsKeyDown(rl.KeyRightControl)
@@ -257,17 +267,45 @@ func (k *kit) unclip() {
 	}
 }
 
-// scissor tells raylib to draw inside r only. raylib counts in the points
-// of the window before the size of the interface is laid on.
+// scissor holds drawing to r, counted in the pixels of the display.
 //
 // Each edge is brought to a whole pixel by itself, and the size is what
-// lies between them. Rounding the corner and the size apart lets the far
-// edge move by a pixel as the near one moves, which shows as a tremble
-// where the far edge is meant to stand still: a bar that fills from its
-// middle outwards, for one.
+// lies between them, so that an edge that is meant to stand still stands
+// still while the opposite one moves: the middle of a bar that fills from
+// its middle outwards, for one. raylib's BeginScissorMode is not used:
+// it takes points of the window and multiplies the corner and the size by
+// the scaling of the display each by itself, cutting off what is behind
+// the point, so that at a scaling such as 125 % the far edge moved by a
+// pixel as the near one moved, whatever was rounded before.
 func (k *kit) scissor(r rl.Rectangle) {
-	edge := func(v float32) int32 { return int32(math.Round(float64(v * k.scale))) }
+	p := k.px()
+	edge := func(v float32) int32 { return int32(math.Round(float64(v * p))) }
 	left, top := edge(r.X), edge(r.Y)
 	right, bottom := edge(r.X+max(r.Width, 0)), edge(r.Y+max(r.Height, 0))
-	rl.BeginScissorMode(left, top, right-left, bottom-top)
+	rl.DrawRenderBatchActive() // what was drawn before is not cut
+	rl.EnableScissorTest()
+	// OpenGL counts rows from the bottom of the frame.
+	rl.Scissor(left, int32(rl.GetRenderHeight())-bottom, max(right-left, 0), max(bottom-top, 0))
+}
+
+// px is how many pixels of the display one point of the interface takes:
+// the scaling of the display, which BeginDrawing lays on, times the size
+// of the interface.
+func (k *kit) px() float32 {
+	return max(rl.GetWindowScaleDPI().X, 1) * k.scale
+}
+
+// snap moves a position to the nearest edge between pixels of the display.
+func (k *kit) snap(v float32) float32 {
+	p := k.px()
+	return float32(math.Round(float64(v*p))) / p
+}
+
+// span is the part of r from the share from of its width to the share to,
+// with each end on a pixel edge by itself: what a bar is filled with. An
+// end that stays where it is stays on the same pixel, however the other
+// one moves, which a width added to a moving start would not.
+func (k *kit) span(r rl.Rectangle, from, to float64) rl.Rectangle {
+	left, right := k.snap(r.X+r.Width*float32(from)), k.snap(r.X+r.Width*float32(to))
+	return rl.NewRectangle(left, r.Y, right-left, r.Height)
 }

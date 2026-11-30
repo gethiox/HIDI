@@ -15,11 +15,30 @@ import (
 )
 
 // Project is where HIDI's releases are, for people, and Latest where the
-// newest one is described, for programs.
+// newest one is described, for programs. Releases lists the newest ones,
+// pre-releases among them, which Latest leaves out.
 const (
-	Project = "https://github.com/gethiox/HIDI"
-	Latest  = "https://api.github.com/repos/gethiox/HIDI/releases/latest"
+	Project  = "https://github.com/gethiox/HIDI"
+	Latest   = "https://api.github.com/repos/gethiox/HIDI/releases/latest"
+	Releases = "https://api.github.com/repos/gethiox/HIDI/releases?per_page=30"
 )
+
+// URLFor returns where a HIDI of a version asks for the newest release: a
+// pre-release, such as 2.0.0-beta.1, asks for pre-releases too, since the
+// next one is what it waits for; a release asks for releases only.
+func URLFor(current string) string {
+	if v, ok := parse(current); ok && len(v.pre) > 0 {
+		return Releases
+	}
+	return Latest
+}
+
+// release is a release as GitHub describes it.
+type release struct {
+	Tag   string `json:"tag_name"`
+	Page  string `json:"html_url"`
+	Draft bool   `json:"draft"`
+}
 
 // Result is what a check found out.
 type Result struct {
@@ -31,8 +50,8 @@ type Result struct {
 	Page string
 }
 
-// Check asks url, which is [Latest] outside of tests, for the newest
-// release and compares it with current, the version of this HIDI. A HIDI
+// Check asks url, which is [URLFor] current outside of tests, for the
+// newest release and compares it with current, the version of this HIDI. A HIDI
 // that was not built as a release has no version to compare; for it the
 // newest release is reported and never called newer.
 func Check(ctx context.Context, client *http.Client, url, current string) (Result, error) {
@@ -50,19 +69,39 @@ func Check(ctx context.Context, client *http.Client, url, current string) (Resul
 	if resp.StatusCode != http.StatusOK {
 		return Result{}, fmt.Errorf("GitHub answered %s", resp.Status)
 	}
-	var release struct {
-		Tag  string `json:"tag_name"`
-		Page string `json:"html_url"`
+	// One release, as Latest answers, or a list of them, as Releases
+	// does: of a list, the newest by its version.
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	if err != nil {
+		return Result{}, err
 	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 1<<20)).Decode(&release); err != nil {
+	var newestRelease release
+	if trimmed := strings.TrimSpace(string(body)); strings.HasPrefix(trimmed, "[") {
+		var all []release
+		if err := json.Unmarshal(body, &all); err != nil {
+			return Result{}, fmt.Errorf("the answer of GitHub could not be read: %w", err)
+		}
+		for _, r := range all {
+			tag := strings.TrimPrefix(r.Tag, "v")
+			if _, ok := parse(tag); !ok || r.Draft {
+				continue
+			}
+			if newestRelease.Tag == "" || Newer(tag, strings.TrimPrefix(newestRelease.Tag, "v")) {
+				newestRelease = r
+			}
+		}
+		if newestRelease.Tag == "" {
+			return Result{}, fmt.Errorf("GitHub lists no release with a version")
+		}
+	} else if err := json.Unmarshal(body, &newestRelease); err != nil {
 		return Result{}, fmt.Errorf("the answer of GitHub could not be read: %w", err)
 	}
-	newest := strings.TrimPrefix(release.Tag, "v")
+	newest := strings.TrimPrefix(newestRelease.Tag, "v")
 	if _, ok := parse(newest); !ok {
-		return Result{}, fmt.Errorf("the newest release is called %q, which is not a version", release.Tag)
+		return Result{}, fmt.Errorf("the newest release is called %q, which is not a version", newestRelease.Tag)
 	}
 	// Only a page of the project is passed on to be opened.
-	page := release.Page
+	page := newestRelease.Page
 	if !strings.HasPrefix(page, Project+"/") {
 		page = Project + "/releases"
 	}

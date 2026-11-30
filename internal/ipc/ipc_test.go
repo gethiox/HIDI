@@ -68,10 +68,19 @@ func (h *fakeHost) host() Host {
 			defer h.mu.Unlock()
 			h.reloads++
 		},
-		Simulate: func(name, kind, location string, on bool) {
+		ToggleDevice: func(id string) {
 			h.mu.Lock()
-			h.simulated = fmt.Sprintf("%s|%s|%s|%v", name, kind, location, on)
+			h.simulated = "toggled " + id
 			h.mu.Unlock()
+		},
+		SetLights: func(id, mode string) error {
+			if mode == "bright" {
+				return errors.New("no such mode")
+			}
+			h.mu.Lock()
+			h.simulated = id + "|" + mode
+			h.mu.Unlock()
+			return nil
 		},
 		Preview: func(file, text string) error {
 			if text == "broken" {
@@ -433,18 +442,6 @@ func TestNotifier(t *testing.T) {
 	<-b
 }
 
-func TestDefaultPath(t *testing.T) {
-	t.Setenv("XDG_RUNTIME_DIR", filepath.Join("run", "user", "1000"))
-	path, err := DefaultPath()
-	if err != nil || path != filepath.Join("run", "user", "1000", "hidi", "control.sock") {
-		t.Errorf("DefaultPath = %q, %v", path, err)
-	}
-	t.Setenv("XDG_RUNTIME_DIR", "")
-	if path, err := DefaultPath(); err == nil && filepath.Base(path) != "control.sock" {
-		t.Errorf("DefaultPath without a runtime directory = %q", path)
-	}
-}
-
 func TestSnapshotPace(t *testing.T) {
 	for _, c := range []struct {
 		ms   int
@@ -550,15 +547,34 @@ func TestLearningSwitch(t *testing.T) {
 	}
 }
 
-func TestSimulate(t *testing.T) {
+func TestSetLights(t *testing.T) {
 	h, client, _ := start(t)
-	if err := client.Simulate(t.Context(), "Some Keyboard", "keyboard", "usb-1/input0", true); err != nil {
+	if err := client.SetLights(t.Context(), "Some Keyboard\x00keyboard\x00usb-1/input0", "simulated"); err != nil {
 		t.Fatal(err)
 	}
 	h.mu.Lock()
 	got := h.simulated
 	h.mu.Unlock()
-	if got != "Some Keyboard|keyboard|usb-1/input0|true" {
+	if got != "Some Keyboard\x00keyboard\x00usb-1/input0|simulated" {
+		t.Errorf("the host was told %q", got)
+	}
+	if err := client.SetLights(t.Context(), "x", "bright"); err == nil || !strings.Contains(err.Error(), "no such mode") {
+		t.Errorf("a mode the host does not know: %v", err)
+	}
+}
+
+// A device is turned over by the ID a snapshot gives it, whatever it is
+// made of.
+func TestToggleDevice(t *testing.T) {
+	h, client, _ := start(t)
+	id := "Some Keyboard\x00keyboard\x00usb-1/input0"
+	if _, err := client.ToggleDevice(t.Context(), id); err != nil {
+		t.Fatal(err)
+	}
+	h.mu.Lock()
+	got := h.simulated
+	h.mu.Unlock()
+	if got != "toggled "+id {
 		t.Errorf("the host was told %q", got)
 	}
 }

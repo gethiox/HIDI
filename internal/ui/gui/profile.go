@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/gethiox/HIDI/internal/config"
 	"github.com/gethiox/HIDI/internal/control"
@@ -197,13 +198,85 @@ type Spot struct {
 	Code control.Code
 	// Half is engine.RangeWhole for the control itself.
 	Half engine.Range
+	// With names the keys held together with a key for it to count, a
+	// combination: as a profile writes them before the key, in the order
+	// of their codes, "KEY_LEFTCTRL+KEY_LEFTSHIFT". Empty for the key
+	// alone.
+	With string
 }
 
 // Whole is the spot of a control itself.
 func Whole(code control.Code) Spot { return Spot{Code: code} }
 
-// Key writes the spot as a profile does: "ABS_X", "ABS_X+", "ABS_X-".
+// Combo is the spot of a key pressed while other keys are held; with none
+// held it is the key itself.
+func Combo(code control.Code, held []control.Code) Spot {
+	return Spot{Code: code, With: withOf(held)}
+}
+
+// withOf writes keys held together as [Spot.With] has them.
+func withOf(held []control.Code) string {
+	sorted := slices.Clone(held)
+	slices.SortFunc(sorted, func(a, b control.Code) int { return cmp.Compare(a.Num, b.Num) })
+	sorted = slices.Compact(sorted)
+	names := make([]string, len(sorted))
+	for i, c := range sorted {
+		names[i] = c.String()
+	}
+	return strings.Join(names, "+")
+}
+
+// modifierKeys are the keys a combination is usually made with: Ctrl,
+// Shift, Alt and the Windows key, on both sides of a keyboard.
+var modifierKeys = map[uint16]bool{29: true, 97: true, 42: true, 54: true, 56: true, 100: true, 125: true, 126: true}
+
+// IsModifier reports whether a key is one a combination is usually made
+// with: Ctrl, Shift, Alt or the Windows key.
+func IsModifier(code control.Code) bool {
+	return code.Kind == control.KindKey && modifierKeys[code.Num]
+}
+
+// ComboOf makes a combination of keys picked in any order: the last one
+// picked that is not Ctrl, Shift, Alt or the Windows key is the key that
+// is pressed, with the others held; of those keys alone, the last one
+// picked. It reports false for fewer than two keys.
+func ComboOf(picked []control.Code) (Spot, bool) {
+	picked = slices.Compact(slices.Clone(picked))
+	if len(picked) < 2 {
+		return Spot{}, false
+	}
+	main := len(picked) - 1
+	for i := len(picked) - 1; i >= 0; i-- {
+		if !IsModifier(picked[i]) {
+			main = i
+			break
+		}
+	}
+	held := slices.Delete(slices.Clone(picked), main, main+1)
+	return Combo(picked[main], held), true
+}
+
+// Modifiers returns the keys held with the spot's key, in the order of
+// their codes; none for a control alone.
+func (s Spot) Modifiers() []control.Code {
+	if s.With == "" {
+		return nil
+	}
+	var out []control.Code
+	for _, name := range strings.Split(s.With, "+") {
+		if code, err := control.ParseCode(name); err == nil {
+			out = append(out, code)
+		}
+	}
+	return out
+}
+
+// Key writes the spot as a profile does: "ABS_X", "ABS_X+", "ABS_X-",
+// "KEY_LEFTCTRL+KEY_Z".
 func (s Spot) Key() string {
+	if s.With != "" {
+		return s.With + "+" + s.Code.String()
+	}
 	switch s.Half {
 	case engine.RangeUpper:
 		return s.Code.String() + "+"
@@ -314,8 +387,9 @@ func (r *Role) take(action engine.Action) {
 
 // Short says what the role is in as few characters as a label on the
 // page has room for: "C3", "cc16", "PB", "octave_up", and "nothing" for a
-// control that is told to do nothing. A control that simply does nothing
-// has no word.
+// control that does nothing, whether a line says so, the profile's rule
+// gives it nothing, or nothing names it at all: the page shows them alike.
+// An axis bound by its halves has no word as a whole; its halves have.
 func (r Role) Short() string {
 	switch r.Kind {
 	case RoleController:
@@ -326,13 +400,18 @@ func (r Role) Short() string {
 		}
 		return "PB"
 	case RoleNone:
-		if r.Silent {
-			return engine.NothingName
+		if r.Split {
+			return ""
 		}
-		return ""
+		return engine.NothingName
 	}
 	return r.Text
 }
+
+// lined reports whether a line of the profile gives the role, also one
+// that tells a control to do nothing, rather than the profile's rule or
+// no line at all.
+func (r Role) lined() bool { return !r.Generated && (r.Kind != RoleNone || r.Silent) }
 
 // become makes the role one of another kind: what only the old kind had
 // is dropped, how the position is read stays.
@@ -405,8 +484,10 @@ func (d *ProfileDoc) find(layout string, at Spot) (b engine.Binding, section con
 			if c.Source.Code != at.Code || c.Source.Part != "" {
 				continue
 			}
-			named = true
-			if len(c.Source.Modifiers) == 0 && c.Source.Range == at.Half && !found {
+			if len(c.Source.Modifiers) == 0 {
+				named = true // a combination does not name the control alone
+			}
+			if withOf(c.Source.Modifiers) == at.With && c.Source.Range == at.Half && !found {
 				b, found = c, true
 			}
 		}
@@ -423,7 +504,7 @@ func (d *ProfileDoc) find(layout string, at Spot) (b engine.Binding, section con
 	if in(d.Profile.Engine.Global) {
 		return b, config.Global, false, true
 	}
-	if !named {
+	if !named && at.With == "" {
 		for _, g := range d.generated(at.Code) {
 			if g.Source.Range == at.Half {
 				return g.Binding, section, true, true
@@ -450,7 +531,7 @@ func (d *ProfileDoc) RoleAt(layout string, at Spot) Role {
 		which engine.Range
 		text  *string
 	}{{engine.RangeLower, &role.Lower}, {engine.RangeUpper, &role.Upper}} {
-		if hb, _, hg, ok := d.find(layout, Spot{at.Code, half.which}); ok {
+		if hb, _, hg, ok := d.find(layout, Spot{Code: at.Code, Half: half.which, With: at.With}); ok {
 			var does Role
 			does.take(hb.Action)
 			role.Split, *half.text = true, does.Text
@@ -461,7 +542,8 @@ func (d *ProfileDoc) RoleAt(layout string, at Spot) Role {
 }
 
 // Role returns what a control of the main part does in a layout: by the
-// layout's own binding, or else as the toggle of [global].
+// layout's own binding, or else as the toggle of [global], or else by the
+// profile's rule.
 func (d *ProfileDoc) Role(layout string, code control.Code) Role {
 	return d.RoleAt(layout, Whole(code))
 }
@@ -475,15 +557,25 @@ func (d *ProfileDoc) Bound(layout string, code control.Code) bool {
 
 // keepOther writes out what the profile's rule makes of the other half of
 // an axis, before a line names one half: a control that a line names is
-// the rule's no longer, and the half nobody touched would fall silent.
+// the rule's no longer, and the half nobody touched would fall silent. A
+// half that the text being changed has a line for already, such as one
+// that a swap or a move between the two halves has just written, keeps
+// that line.
 func (d *ProfileDoc) keepOther(text []byte, layout string, at Spot) ([]byte, error) {
 	if at.Half == engine.RangeWhole {
 		return text, nil
 	}
 	for _, half := range []engine.Range{engine.RangeLower, engine.RangeUpper} {
-		other := Spot{at.Code, half}
+		other := Spot{Code: at.Code, Half: half}
 		b, _, generated, found := d.find(layout, other)
 		if half == at.Half || !found || !generated {
+			continue
+		}
+		_, has, err := config.Get(text, config.Bindings(layout), other.Key())
+		if err != nil {
+			return nil, err
+		}
+		if has {
 			continue
 		}
 		var role Role
@@ -538,34 +630,35 @@ func (d *ProfileDoc) SetNoteAt(layout string, at Spot, note midi.Note) error {
 	return d.PutAt(layout, at, func(r *Role) { r.become(RoleNote); r.Note = note })
 }
 
-// SetCommandAt makes a spot run a command in a layout. The command that
-// turns HIDI off and on is one of its kind and works the same in every
-// layout and while HIDI is off, so it is written in [global], in place of
-// the one that was there, and what the spot did in the layout goes.
+// SetCommandAt makes a spot run a command in a layout. The commands that
+// turn HIDI, and the device, off and on are each one of its kind and work
+// the same in every layout and while they are off, so they are written in
+// [global], in place of the one of the kind that was there, and what the
+// spot did in the layout goes.
 func (d *ProfileDoc) SetCommandAt(layout string, at Spot, command engine.Command) error {
-	if command != engine.CommandToggle {
+	if !command.IsToggle() {
 		return d.PutAt(layout, at, func(r *Role) { r.become(RoleCommand); r.Command = command })
 	}
 	if at.Half != engine.RangeWhole || at.Code.Kind != control.KindKey {
-		return fmt.Errorf("%s is for a key or a button", engine.ToggleName)
+		return fmt.Errorf("%s is for a key or a button", command)
 	}
 	return d.change(func(text []byte) ([]byte, error) {
 		out := text
 		var err error
 		for _, b := range d.Profile.Engine.Global {
-			if b.Action != engine.CommandToggle {
+			if b.Action != command {
 				continue
 			}
 			if out, err = config.Remove(out, config.Global, config.SourceKey(b.Source)); err != nil {
 				return nil, err
 			}
 		}
-		if was := d.RoleAt(layout, at); !was.Generated && (was.Kind != RoleNone || was.Silent) && was.Section != config.Global {
+		if was := d.RoleAt(layout, at); was.lined() && was.Section != config.Global {
 			if out, err = config.Remove(out, was.Section, at.Key()); err != nil {
 				return nil, err
 			}
 		}
-		return config.Set(out, config.Global, at.Key(), strconv.Quote(engine.ToggleName))
+		return config.Set(out, config.Global, at.Key(), strconv.Quote(command.String()))
 	})
 }
 
@@ -590,26 +683,64 @@ func (d *ProfileDoc) SetShapeAt(layout string, at Spot, shape Shape) error {
 	return d.PutAt(layout, at, func(r *Role) { r.Shape = shape })
 }
 
-// SetCentered says of each axis given whether it rests in the middle, for
-// what it does as a whole in a layout: an axis that sends a controller or
-// bends the pitch is read accordingly from then on. Axes that do
-// something else, or are bound by their halves, are left as they are. It
-// is one change, taken back in one step, and returns how many of the axes
-// rest in the middle and how many bindings were changed.
-func (d *ProfileDoc) SetCentered(layout string, rests map[control.Code]bool) (resting, changed int, err error) {
+// Rest is where an axis was found to rest: in the middle, or else at
+// the end Invert says (the upper one where it is true), with Reverse
+// asking for the axis to be read so that its rest is its start.
+type Rest struct {
+	Centered bool
+	// Upper says that an axis that does not rest in the middle rests
+	// nearer its upper end.
+	Upper bool
+	// Reverse asks for an axis that does not rest in the middle to be
+	// reversed where it rests at its upper end, and read as it is where
+	// it rests at its lower end. Without it the direction is left alone.
+	Reverse bool
+}
+
+// shapeFor is what the shape of an axis becomes for where it rests.
+func (r Rest) shapeFor(s Shape) Shape {
+	s.Centered = r.Centered
+	if !r.Centered && r.Reverse {
+		s.Invert = r.Upper
+	}
+	return s
+}
+
+// RestChanges counts the axes SetRests would change: those whose
+// controller or pitch bend is read otherwise now.
+func (d *ProfileDoc) RestChanges(layout string, rests map[control.Code]Rest) int {
+	n := 0
+	for code, rest := range rests {
+		role := d.RoleAt(layout, Whole(code))
+		if (role.Kind == RoleController || role.Kind == RoleBend) && rest.shapeFor(role.Shape) != role.Shape {
+			n++
+		}
+	}
+	return n
+}
+
+// SetRests says of each axis given where it rests, for what it does as a
+// whole in a layout: an axis that sends a controller or bends the pitch
+// is read as resting in the middle or not from then on, and one that
+// rests at an end is reversed or not where the rest asks for it. Axes that
+// do something else, or are bound by their halves, are left as they are.
+// It is one change, taken back in one step, and returns how many of the
+// axes rest in the middle and how many bindings were changed.
+func (d *ProfileDoc) SetRests(layout string, rests map[control.Code]Rest) (resting, changed int, err error) {
 	codes := slices.SortedFunc(maps.Keys(rests), func(a, b control.Code) int { return cmp.Compare(a.Num, b.Num) })
 	err = d.change(func(text []byte) ([]byte, error) {
 		resting, changed = 0, 0
 		for _, code := range codes {
-			if rests[code] {
+			if rests[code].Centered {
 				resting++
 			}
 			at := Whole(code)
 			role := d.RoleAt(layout, at)
-			if role.Kind != RoleController && role.Kind != RoleBend || role.Shape.Centered == rests[code] {
+			shape := rests[code].shapeFor(role.Shape)
+			if role.Kind != RoleController && role.Kind != RoleBend || shape == role.Shape {
 				continue
 			}
-			role.Shape.Centered = rests[code]
+			role.Shape = shape
 			value, err := role.value(at)
 			if err != nil {
 				return nil, err
@@ -626,9 +757,9 @@ func (d *ProfileDoc) SetCentered(layout string, rests map[control.Code]bool) (re
 
 // Doubled finds the spots among those given that send a controller, or
 // bend the pitch, which another control among them sends as well, in a
-// layout. Two controls on one controller overwrite each
-// other; that may be meant, so it is shown and not refused. The two
-// halves of one axis that bend the pitch up and down are one control.
+// layout. Two controls on one controller overwrite each other; that may
+// be meant, so it is shown and not refused. The two halves of one axis,
+// such as those that bend the pitch up and down, are one control.
 func (d *ProfileDoc) Doubled(layout string, spots []Spot) map[Spot]bool {
 	type sent struct {
 		bend       bool
@@ -670,6 +801,28 @@ func (d *ProfileDoc) SetPassthrough(layout string, code control.Code) error {
 	return d.PutAt(layout, Whole(code), func(r *Role) { r.become(RolePass) })
 }
 
+// Combos returns the combinations of keys the profile binds, in any
+// layout or for all of them, each once, in the order of their keys.
+func (d *ProfileDoc) Combos() []Spot {
+	var out []Spot
+	add := func(bindings []engine.Binding) {
+		for _, b := range bindings {
+			if len(b.Source.Modifiers) > 0 && b.Source.Part == "" && b.Source.Code.Kind == control.KindKey {
+				at := Combo(b.Source.Code, b.Source.Modifiers)
+				if !slices.Contains(out, at) {
+					out = append(out, at)
+				}
+			}
+		}
+	}
+	for _, l := range d.Profile.Engine.Layouts {
+		add(l.Bindings)
+	}
+	add(d.Profile.Engine.Global)
+	slices.SortFunc(out, func(a, b Spot) int { return cmp.Compare(a.Key(), b.Key()) })
+	return out
+}
+
 // The same for a control itself.
 func (d *ProfileDoc) SetNote(layout string, code control.Code, note midi.Note) error {
 	return d.SetNoteAt(layout, Whole(code), note)
@@ -695,7 +848,9 @@ func (d *ProfileDoc) Carry(layout string, from, to control.Code, move bool) erro
 // told to do nothing instead: in the layout, also where it was the toggle,
 // which is the toggle no more.
 func (d *ProfileDoc) silence(text []byte, layout string, section config.Section, at Spot) ([]byte, error) {
-	if len(d.generated(at.Code)) == 0 {
+	// A combination that does nothing has no line: the key alone is
+	// what the rule would give a part.
+	if at.With != "" || len(d.generated(at.Code)) == 0 {
 		return config.Remove(text, section, at.Key())
 	}
 	text, section, err := d.ownLine(text, layout, section, at)
@@ -726,35 +881,27 @@ func (d *ProfileDoc) ClearAt(layout string, at Spot) error {
 // profile writes it. With move the first does nothing afterwards;
 // without, both do the same. It is one change, taken back in one step.
 //
-// The toggle is one for the profile and works in every layout: it can be
+// A toggle is one for the profile and works in every layout: it can be
 // moved to another key, and is then the toggle of that key everywhere,
 // but not copied.
 func (d *ProfileDoc) CarryAt(layout string, from, to Spot, move bool) error {
 	if from == to {
 		return nil
 	}
-	if d.RoleAt(layout, from).Section == config.Global {
+	if role := d.RoleAt(layout, from); role.Section == config.Global {
 		if !move {
-			return fmt.Errorf("a profile has one %s; it can be moved to another key, not copied", engine.ToggleName)
+			return fmt.Errorf("a profile has one %s; it can be moved to another key, not copied", role.Command)
 		}
-		return d.SetCommandAt(layout, to, engine.CommandToggle)
+		return d.SetCommandAt(layout, to, role.Command)
 	}
 	return d.change(func(text []byte) ([]byte, error) {
 		source, target := d.RoleAt(layout, from), d.RoleAt(layout, to)
-		value, found, err := config.Get(text, source.Section, from.Key())
+		value, found, err := d.written(text, layout, from)
 		if err != nil {
 			return nil, err
 		}
-		if !found && source.Generated && source.Kind != RoleNone {
-			// What the rule makes of the control, written out.
-			value, err = source.value(from)
-			found = err == nil
-		}
 		if !found {
-			if source.Kind == RoleNone {
-				return nil, fmt.Errorf("%s does nothing; there is nothing to give to %s", from.Key(), to.Key())
-			}
-			return nil, fmt.Errorf("the line of %s was not found; %w", from.Key(), config.ErrNotEditable)
+			return nil, fmt.Errorf("%s does nothing; there is nothing to give to %s", from.Key(), to.Key())
 		}
 		// The target gets its line in the layout; where it was the
 		// toggle, it is the toggle no more.
@@ -772,6 +919,148 @@ func (d *ProfileDoc) CarryAt(layout string, from, to Spot, move bool) error {
 			return d.silence(out, layout, source.Section, from)
 		}
 		return out, nil
+	})
+}
+
+// written returns what a spot does in a layout as a line writes it: its
+// own line, or else what the profile's rule makes of it, written out. It
+// reports false for a spot that does nothing.
+func (d *ProfileDoc) written(text []byte, layout string, at Spot) (string, bool, error) {
+	role := d.RoleAt(layout, at)
+	value, found, err := config.Get(text, role.Section, at.Key())
+	if err != nil {
+		return "", false, err
+	}
+	if !found && role.Generated && role.Kind != RoleNone {
+		value, err = role.value(at)
+		found = err == nil
+	}
+	if !found && role.Kind != RoleNone {
+		return "", false, fmt.Errorf("the line of %s was not found; %w", at.Key(), config.ErrNotEditable)
+	}
+	return value, found, nil
+}
+
+// SwapAt gives two spots what the other does in a layout, exactly as the
+// profile writes it; one that does nothing leaves the other doing
+// nothing. A toggle, which is one for the profile, goes to the other
+// key, everywhere, as CarryAt moves it; two toggles change keys. It is
+// one change, taken back in one step.
+func (d *ProfileDoc) SwapAt(layout string, a, b Spot) error {
+	if a == b {
+		return nil
+	}
+	return d.change(func(text []byte) ([]byte, error) {
+		a, b := a, b
+		ra, rb := d.RoleAt(layout, a), d.RoleAt(layout, b)
+		if ra.Section == config.Global && rb.Section == config.Global {
+			va, _, err := config.Get(text, config.Global, a.Key())
+			if err != nil {
+				return nil, err
+			}
+			vb, _, err := config.Get(text, config.Global, b.Key())
+			if err != nil {
+				return nil, err
+			}
+			out, err := config.Set(text, config.Global, a.Key(), vb)
+			if err != nil {
+				return nil, err
+			}
+			return config.Set(out, config.Global, b.Key(), va)
+		}
+		if rb.Section == config.Global {
+			a, b, ra, rb = b, a, rb, ra // the toggle is a's from here on
+		}
+		va, hasA, err := d.written(text, layout, a)
+		if err != nil {
+			return nil, err
+		}
+		vb, hasB, err := d.written(text, layout, b)
+		if err != nil {
+			return nil, err
+		}
+		out := text
+		// The toggle moves: b is the toggle now, in [global], and a
+		// gets what b did.
+		if ra.Section == config.Global {
+			if out, err = config.Remove(out, config.Global, a.Key()); err != nil {
+				return nil, err
+			}
+			if rb.lined() {
+				if out, err = config.Remove(out, rb.Section, b.Key()); err != nil {
+					return nil, err
+				}
+			}
+			if out, err = config.Set(out, config.Global, b.Key(), va); err != nil {
+				return nil, err
+			}
+			return d.put(out, layout, a, vb, hasB)
+		}
+		if out, err = d.put(out, layout, a, vb, hasB); err != nil {
+			return nil, err
+		}
+		return d.put(out, layout, b, va, hasA)
+	})
+}
+
+// put writes a line of a spot in a layout, or with none, makes the spot
+// do nothing.
+func (d *ProfileDoc) put(text []byte, layout string, at Spot, value string, has bool) ([]byte, error) {
+	if !has {
+		return d.silence(text, layout, config.Bindings(layout), at)
+	}
+	out, err := d.keepOther(text, layout, at)
+	if err != nil {
+		return nil, err
+	}
+	return config.Set(out, config.Bindings(layout), at.Key(), value)
+}
+
+// Replace puts text in place of the whole profile, as one change that
+// can be taken back; nothing is written until it is saved. Reset uses it.
+func (d *ProfileDoc) Replace(text []byte) error {
+	return d.change(func([]byte) ([]byte, error) { return text, nil })
+}
+
+// CanToRule reports whether a control has lines of its own in a layout
+// where the profile's rule would give it a part: the lines can go, and
+// the rule's part comes back.
+func (d *ProfileDoc) CanToRule(layout string, code control.Code) bool {
+	if len(d.generated(code)) == 0 {
+		return false
+	}
+	return len(d.lines(layout, code)) > 0
+}
+
+// lines returns the keys of the lines of a layout that name a control of
+// the main part: the control and its halves. Combinations ending in it
+// are combinations of their own, and stay.
+func (d *ProfileDoc) lines(layout string, code control.Code) []string {
+	var keys []string
+	for _, l := range d.Profile.Engine.Layouts {
+		if l.Name != layout {
+			continue
+		}
+		for _, b := range l.Bindings {
+			if b.Source.Code == code && b.Source.Part == "" && len(b.Source.Modifiers) == 0 {
+				keys = append(keys, config.SourceKey(b.Source))
+			}
+		}
+	}
+	return keys
+}
+
+// ToRule takes the lines of a control out of a layout, so that it does
+// what the profile's rule makes of it, by its number. It is one change.
+func (d *ProfileDoc) ToRule(layout string, code control.Code) error {
+	return d.change(func(text []byte) ([]byte, error) {
+		var err error
+		for _, key := range d.lines(layout, code) {
+			if text, err = config.Remove(text, config.Bindings(layout), key); err != nil {
+				return nil, err
+			}
+		}
+		return text, nil
 	})
 }
 
@@ -819,7 +1108,7 @@ func (d *ProfileDoc) Split(layout string, code control.Code) error {
 		}
 		out := text
 		var err error
-		if !whole.Generated && (whole.Kind != RoleNone || whole.Silent) {
+		if whole.lined() {
 			if out, err = config.Remove(out, whole.Section, code.String()); err != nil {
 				return nil, err
 			}
@@ -827,7 +1116,7 @@ func (d *ProfileDoc) Split(layout string, code control.Code) error {
 		for _, half := range []struct {
 			at   Spot
 			role Role
-		}{{Spot{code, engine.RangeUpper}, upper}, {Spot{code, engine.RangeLower}, lower}} {
+		}{{Spot{Code: code, Half: engine.RangeUpper}, upper}, {Spot{Code: code, Half: engine.RangeLower}, lower}} {
 			value, err := half.role.value(half.at)
 			if err != nil {
 				return nil, err
@@ -846,7 +1135,7 @@ func (d *ProfileDoc) Split(layout string, code control.Code) error {
 // that axis back, reversed.
 func (d *ProfileDoc) Join(layout string, code control.Code) error {
 	return d.change(func(text []byte) ([]byte, error) {
-		upperAt, lowerAt := Spot{code, engine.RangeUpper}, Spot{code, engine.RangeLower}
+		upperAt, lowerAt := Spot{Code: code, Half: engine.RangeUpper}, Spot{Code: code, Half: engine.RangeLower}
 		upper, lower := d.RoleAt(layout, upperAt), d.RoleAt(layout, lowerAt)
 		out := text
 		var err error
@@ -864,10 +1153,13 @@ func (d *ProfileDoc) Join(layout string, code control.Code) error {
 		}
 		// Halves the way Split makes of an axis reversed as a whole join
 		// into that axis again: the pitch bending down by the upper half,
-		// or the lower half on the controller before the upper's.
+		// or the lower half on the controller before the upper's. The
+		// last two free controllers, 118 and 119, are each the other's
+		// next, since none comes after 119; halves on them are read as
+		// Split makes them of an axis that is not reversed.
 		reversed := upper.Kind == RoleBend && lower.Kind == RoleBend && upper.Down && !lower.Down ||
 			upper.Kind == RoleController && lower.Kind == RoleController && upper.Controller != lower.Controller &&
-				nextController(lower.Controller) == upper.Controller
+				nextController(lower.Controller) == upper.Controller && nextController(upper.Controller) != lower.Controller
 		if reversed {
 			whole = lower
 		}
@@ -937,9 +1229,11 @@ func (d *ProfileDoc) AddLayout(name, from string) error {
 			return out, nil
 		}
 		return config.CopyBindings(out, from, name, func(a engine.Action) bool {
-			switch a.(type) {
-			case engine.Command, engine.Passthrough, engine.Nothing:
-				return a != engine.CommandToggle
+			switch a := a.(type) {
+			case engine.Command:
+				return !a.IsToggle()
+			case engine.Passthrough, engine.Nothing:
+				return true
 			}
 			return false
 		})
@@ -1027,17 +1321,7 @@ func (d *ProfileDoc) change(edit func([]byte) ([]byte, error)) error {
 	if _, err := d.Reload(); err != nil {
 		return err
 	}
-	// A profile in an older form is written in the new one with its
-	// first change, so that the change lands where the new form has it:
-	// the profile is shown as HIDI reads it, which is in the new form
-	// already. The upgrade alone is no change.
 	base := d.text
-	if d.Profile.WrittenFor < config.Schema {
-		var err error
-		if base, err = config.Upgrade(d.text); err != nil {
-			return err
-		}
-	}
 	text, err := edit(base)
 	if err != nil {
 		return err

@@ -22,9 +22,12 @@ type Controller interface {
 	// Settings returns the settings HIDI goes by, which may hold what
 	// was changed and not saved.
 	Settings(ctx context.Context) (string, error)
-	// Simulate asks HIDI to show, or to stop showing, what the lights of
-	// a keyboard would show where it does not control them.
-	Simulate(ctx context.Context, name, kind, location string, on bool) error
+	// SetLights sets what HIDI does with the lights of a keyboard, named
+	// by its ID in the snapshot: "on", "off" or "simulated".
+	SetLights(ctx context.Context, id, mode string) error
+	// ToggleDevice turns one device off or on by itself, named by its
+	// ID in the snapshot.
+	ToggleDevice(ctx context.Context, id string) (ipc.Snapshot, error)
 	// Preview makes HIDI use text in place of a profile file until the
 	// file changes; an empty text ends that.
 	Preview(ctx context.Context, file, text string) error
@@ -39,8 +42,8 @@ type Options struct {
 	// window keeps to the monitor's refresh rate.
 	FPS int
 	// BackgroundFPS limits how often the window is drawn while another
-	// window has the focus. Zero means no limit of its own: the window
-	// then keeps to the monitor's refresh rate, as it does in front.
+	// window has the focus. Zero means no limit of its own: FPS still
+	// applies, as it does in front.
 	BackgroundFPS int
 	// Scale is the size of everything the window draws, in hundredths
 	// of its ordinary size; zero means the ordinary size.

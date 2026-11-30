@@ -31,6 +31,9 @@ const (
 	RGBGrey
 	// RGBYellow: the ring yellow, for lights that are only shown.
 	RGBYellow
+	// RGBMuted: the ring in its colours with half their saturation, for
+	// lights the user turned off. The window draws it see-through too.
+	RGBMuted
 )
 
 // Hue returns the colour of the ring at an angle, in degrees clockwise
@@ -80,7 +83,14 @@ func rgbAt(x, y float64, look RGBLook) color.NRGBA {
 	case RGBYellow:
 		return color.NRGBA{0xf2, 0xc9, 0x4c, 255}
 	}
-	return Hue(math.Atan2(-(y-wheelY), -(x-wheelX)) * 180 / math.Pi)
+	c := Hue(math.Atan2(-(y-wheelY), -(x-wheelX)) * 180 / math.Pi)
+	if look == RGBMuted {
+		// Halfway from each colour to the grey of its own lightness.
+		luma := 0.299*float64(c.R) + 0.587*float64(c.G) + 0.114*float64(c.B)
+		half := func(v uint8) uint8 { return uint8((float64(v)+luma)/2 + 0.5) }
+		return color.NRGBA{half(c.R), half(c.G), half(c.B), 255}
+	}
+	return c
 }
 
 // OpenRGB draws the sign size pixels wide and high.

@@ -1,4 +1,4 @@
-schema = 2
+schema = 1
 name = "Default keyboard"
 
 [match]
@@ -10,16 +10,17 @@ transpose = 0
 channel = 1
 velocity = 64
 layout = "Piano"
-collision = "interrupt"
 
 [global]
 # Caps Lock turns HIDI off and on, in every layout and while HIDI is off.
 # Several keys pressed together work too:
-# "KEY_LEFTCTRL+KEY_LEFTSHIFT+KEY_LEFTALT" = "hidi_toggle". A keyboard whose
-# profile has no such line keeps typing while it plays, unless the settings
-# name one toggle for every device. Everything else a key does is written
-# in each layout, which has its own.
-KEY_CAPSLOCK = "hidi_toggle"
+# "KEY_LEFTCTRL+KEY_LEFTSHIFT+KEY_LEFTALT" = "hidi_global_toggle".
+# A key bound to "hidi_device_toggle" turns this keyboard alone off and on,
+# as the switch on its card in the window does. A keyboard whose profile
+# has neither keeps typing while it plays, unless the settings name one
+# toggle for every device. Everything else a key does is written in each
+# layout, which has its own.
+KEY_CAPSLOCK = "hidi_global_toggle"
 
 [[layout]]
 name = "Piano"
@@ -64,6 +65,13 @@ KEY_PAGEDOWN = "passthrough"
 KEY_SYSRQ = "passthrough"
 KEY_SCROLLLOCK = "passthrough"
 KEY_PAUSE = "passthrough"
+KEY_PREVIOUSSONG = "passthrough"
+KEY_PLAYPAUSE = "passthrough"
+KEY_NEXTSONG = "passthrough"
+KEY_STOPCD = "passthrough"
+KEY_MUTE = "passthrough"
+KEY_VOLUMEDOWN = "passthrough"
+KEY_VOLUMEUP = "passthrough"
 
 # notes
 KEY_Z = "C0"
@@ -169,6 +177,13 @@ KEY_PAGEDOWN = "passthrough"
 KEY_SYSRQ = "passthrough"
 KEY_SCROLLLOCK = "passthrough"
 KEY_PAUSE = "passthrough"
+KEY_PREVIOUSSONG = "passthrough"
+KEY_PLAYPAUSE = "passthrough"
+KEY_NEXTSONG = "passthrough"
+KEY_STOPCD = "passthrough"
+KEY_MUTE = "passthrough"
+KEY_VOLUMEDOWN = "passthrough"
+KEY_VOLUMEUP = "passthrough"
 
 # notes
 KEY_1 = "B-1"

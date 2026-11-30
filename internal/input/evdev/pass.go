@@ -66,24 +66,43 @@ func (d *Device) Pass(hidden []control.Code) error {
 	if err := d.passKeyboard(keys); err != nil {
 		return err
 	}
+	if err := d.hold(func(n *Node) bool { return nodes[n] }); err != nil {
+		return err
+	}
+	p.begin(set, nil, nodes)
+	return nil
+}
+
+// hold grabs the nodes for which grab is true and releases the others. If
+// one cannot be grabbed, it and every node before it are released.
+func (d *Device) hold(grab func(*Node) bool) error {
 	for i, n := range d.nodes {
 		var err error
-		if nodes[n] {
+		if grab(n) {
 			err = n.Grab()
 		} else {
 			err = n.Release()
 		}
 		if err != nil {
+			// The node that failed is released too: it still wants the
+			// grab, and would take it once whatever held it lets go.
 			for _, undone := range d.nodes[:i+1] {
 				undone.Release()
 			}
 			return err
 		}
 	}
-	// Keys that were passed on as pressed and are hidden now are let go
-	// of; the others stay as they are.
+	return nil
+}
+
+// begin starts passing the keys of nodes on, except for those hidden or,
+// if only is not nil, those not in it. Keys that were passed on as pressed
+// and are kept back now are let go of; the others stay as they are. The
+// caller holds p.mu, and p.out is there.
+func (p *passing) begin(hidden, only map[uint16]bool, nodes map[*Node]bool) {
+	p.on, p.hidden, p.only, p.nodes = true, hidden, only, nodes
 	for code := range p.down {
-		if set[code] {
+		if !p.passes(code) {
 			p.out.Key(code, false)
 			delete(p.down, code)
 		}
@@ -91,8 +110,11 @@ func (d *Device) Pass(hidden []control.Code) error {
 	if p.down == nil {
 		p.down = map[uint16]bool{}
 	}
-	p.on, p.hidden, p.only, p.nodes = true, set, nil, nodes
-	return nil
+}
+
+// passes reports whether a key is passed on. The caller holds p.mu.
+func (p *passing) passes(code uint16) bool {
+	return !p.hidden[code] && (p.only == nil || p.only[code])
 }
 
 // keyNodes returns the nodes that have nothing but keys, whose keys can
@@ -161,26 +183,10 @@ func (d *Device) Share(open []control.Code) error {
 	if err := d.passKeyboard(keys); err != nil {
 		return err
 	}
-	for i, n := range d.nodes {
-		if err := n.Grab(); err != nil {
-			for _, undone := range d.nodes[:i+1] {
-				undone.Release()
-			}
-			return err
-		}
+	if err := d.hold(func(*Node) bool { return true }); err != nil {
+		return err
 	}
-	// Keys that were passed on as pressed and are kept back now are let
-	// go of.
-	for code := range p.down {
-		if !set[code] {
-			p.out.Key(code, false)
-			delete(p.down, code)
-		}
-	}
-	if p.down == nil {
-		p.down = map[uint16]bool{}
-	}
-	p.on, p.hidden, p.only, p.nodes = true, nil, set, nodes
+	p.begin(nil, set, nodes)
 	return nil
 }
 
@@ -209,7 +215,7 @@ func (p *passing) forward(node *Node, events []control.Event) {
 		return
 	}
 	for _, ev := range events {
-		if ev.Code.Kind != control.KindKey || p.hidden[ev.Code.Num] || p.only != nil && !p.only[ev.Code.Num] {
+		if ev.Code.Kind != control.KindKey || !p.passes(ev.Code.Num) {
 			continue
 		}
 		down := ev.Pressed()

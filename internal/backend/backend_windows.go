@@ -20,10 +20,10 @@ import (
 // Should XInput not be there, Raw Input reads all of them.
 func Devices(problem func(what string, err error)) (*Source, error) {
 	pads, err := xinput.Watch()
-	if err != nil && problem != nil {
-		problem("Xbox controllers are read the plain way, on which both triggers share one axis", err)
-	}
 	if err != nil {
+		if problem != nil {
+			problem("Xbox controllers are read the plain way, on which both triggers share one axis", err)
+		}
 		pads = nil
 	}
 	w, err := rawinput.Watch(rawinput.Options{SkipXInput: pads != nil, Problem: problem})
@@ -34,33 +34,22 @@ func Devices(problem func(what string, err error)) (*Source, error) {
 		return nil, err
 	}
 	devices := make(chan input.Device)
-	var wg sync.WaitGroup
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		for d := range w.Devices() {
-			devices <- d
+	source := newSource(devices, func() error {
+		if pads != nil {
+			pads.Close()
 		}
-	}()
+		return w.Close()
+	})
+	var wg sync.WaitGroup
+	wg.Go(func() { forward(source, w.Devices(), devices) })
 	if pads != nil {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			for d := range pads.Devices() {
-				devices <- d
-			}
-		}()
+		wg.Go(func() { forward(source, pads.Devices(), devices) })
 	}
 	go func() {
 		wg.Wait()
 		close(devices)
 	}()
-	return &Source{Devices: devices, close: func() error {
-		if pads != nil {
-			pads.Close()
-		}
-		return w.Close()
-	}}, nil
+	return source, nil
 }
 
 // Ports lists the existing MIDI ports an instrument can be connected to. It

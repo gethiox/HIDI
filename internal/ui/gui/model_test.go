@@ -173,3 +173,46 @@ func TestKeyboard(t *testing.T) {
 		t.Error("the rows of the main block do not end together")
 	}
 }
+
+// With more room than its keys want, the keyboard keeps its width; with
+// less, it is squeezed into the room there is.
+func TestPianoIsNotStretched(t *testing.T) {
+	end := func(keys []Key) float32 {
+		last := float32(0)
+		for _, k := range keys {
+			last = max(last, k.X+k.W)
+		}
+		return last
+	}
+	if got := end(Piano(0, 127, 0, 0, 2000, 44)); got != 75*MaxWhiteKey {
+		t.Errorf("with room to spare the keyboard ends at %v, want %v", got, 75*MaxWhiteKey)
+	}
+	if got := end(Piano(0, 127, 0, 0, 300, 44)); got != 300 {
+		t.Errorf("squeezed, the keyboard ends at %v, want 300", got)
+	}
+}
+
+// A control the device did not list has no number: it goes by its name,
+// and the listed ones keep theirs.
+func TestUnlistedControls(t *testing.T) {
+	in := ipc.Instrument{Complete: true,
+		Buttons: []ipc.Button{{Name: "BTN_SOUTH"}, {Name: "BTN_EAST"}, {Name: "BTN_C", Unlisted: true}},
+		Axes:    []ipc.Axis{{Name: "ABS_X"}, {Name: "ABS_Z", Unlisted: true}},
+	}
+	for _, tt := range []struct{ got, want string }{
+		{ButtonLabel(in, 1, false), "1"},
+		{ButtonLabel(in, 2, false), "BTN_C"},
+		{ButtonLabel(in, 2, true), "BTN_C"},
+		{AxisLabel(in, 1, true), "Z"},
+	} {
+		if tt.got != tt.want {
+			t.Errorf("label %q, want %q", tt.got, tt.want)
+		}
+	}
+	if _, ok := ControlNumber(&in, "BTN_C"); ok {
+		t.Error("an unlisted button has a number")
+	}
+	if n, ok := ControlNumber(&in, "BTN_EAST"); !ok || n != 1 {
+		t.Errorf("a listed button: %d, %v", n, ok)
+	}
+}

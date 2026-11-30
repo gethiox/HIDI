@@ -159,7 +159,7 @@ func TestHeardNotesGoWithTheDevice(t *testing.T) {
 	shortRetry(t)
 	var mu sync.Mutex
 	var lamp *fakeLight
-	r := newRigWith(t, Options{Lights: func(info control.DeviceInfo) Light {
+	r := newRigWith(t, Options{Lights: func(info control.DeviceInfo, _ bool) Light {
 		mu.Lock()
 		defer mu.Unlock()
 		lamp = &fakeLight{}
@@ -353,7 +353,7 @@ func TestCopyOfAProfileTakesOverAtOnce(t *testing.T) {
 // The step of the velocity commands comes from the settings, at the start
 // and while HIDI runs.
 func TestVelocityStepFromSettings(t *testing.T) {
-	p, err := config.Parse([]byte("schema = 2\nname = \"Steps\"\n[match]\ntype = \"keyboard\"\n[defaults]\nvelocity = 100\n" +
+	p, err := config.Parse([]byte("schema = 1\nname = \"Steps\"\n[match]\ntype = \"keyboard\"\n[defaults]\nvelocity = 100\n" +
 		"[[layout]]\nname = \"Main\"\n[layout.bindings]\nKEY_Z = \"C3\"\nKEY_X = \"velocity_up\"\n"))
 	if err != nil {
 		t.Fatal(err)
@@ -505,4 +505,27 @@ func TestRecoveryAfterTurningOff(t *testing.T) {
 	if kbd.grabs != grabs || kbd.grabbed {
 		t.Errorf("the keyboard was taken %d times after HIDI was turned off", kbd.grabs-grabs)
 	}
+}
+
+// A toggle key that is held long, and so typed for the system, is let go
+// of there when the device stops being an instrument while it is down:
+// the release that follows reaches a parked device, which plays nothing.
+func TestTapHeldWhenTheInstrumentStops(t *testing.T) {
+	old := TapHold
+	TapHold = 40 * time.Millisecond
+	t.Cleanup(func() { TapHold = old })
+
+	r := newRigWith(t, Options{Grab: GrabKeyboards, Toggle: []control.Code{keyZ}, ToggleTap: true})
+	kbd := &passingDevice{fakeDevice: newFakeDevice("Test Keyboard", control.DeviceKeyboard)}
+	r.devices <- kbd
+	eventually(t, "the keyboard to be grabbed", kbd.isGrabbed)
+
+	kbd.set(keyZ, 1)
+	eventually(t, "the long press to be passed on", func() bool { return kbd.typedKeys() == keyZ.String()+"=true" })
+	r.manager.SetAllow(func(control.DeviceInfo) bool { return false })
+	eventually(t, "the instrument to stop", func() bool { return len(r.manager.Status()) == 0 })
+	eventually(t, "the system to see the key come up", func() bool {
+		return kbd.typedKeys() == keyZ.String()+"=true "+keyZ.String()+"=false"
+	})
+	kbd.set(keyZ, 0)
 }

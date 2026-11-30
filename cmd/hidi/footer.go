@@ -8,13 +8,14 @@ import (
 	"github.com/gethiox/HIDI/internal/ipc"
 )
 
-// footerInstruments is how many instruments the lines at the bottom of the
-// terminal name; the rest are counted.
+// footerInstruments is how many lines the instruments get at the bottom of
+// the terminal. Where there are more instruments, the last of these lines
+// counts those that are not named.
 const footerInstruments = 8
 
 // footerLines describes a running HIDI in a few lines, for the bottom of
-// the terminal "hidi run" writes its log to: a rule, a line for HIDI and
-// one for each instrument. toggle is the combination that turns HIDI off
+// the terminal it writes its log to: a rule, a line for HIDI and one for
+// each instrument, or for the first few and one that counts the rest. toggle is the combination that turns HIDI off
 // and on, as text, or empty.
 func footerLines(s ipc.Snapshot, toggle string, colour bool) []string {
 	paint := func(code, text string) string {

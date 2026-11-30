@@ -19,6 +19,8 @@ type runOptions struct {
 
 	verbose, logMIDI   bool
 	noStatus, noColour bool
+	// noPony leaves out the pony that says goodbye.
+	noPony bool
 
 	// toggle are the keys that turn HIDI off and on.
 	toggle    []control.Code
@@ -62,11 +64,12 @@ func parseRunOptions(args []string, stderr io.Writer, app bool) (o runOptions, c
 	fs.BoolVar(&o.logMIDI, "log-midi", false, "also log every MIDI message sent, for finding faults; implies -v")
 	fs.BoolVar(&o.noStatus, "no-status", false, "write the log only, without the lines about HIDI's state at the bottom of the terminal")
 	toggle := fs.String("toggle", "",
-		"keys that, pressed together, turn HIDI off and on from every device, such as KEY_SCROLLLOCK\nor KEY_LEFTCTRL+KEY_RIGHTCTRL; empty leaves it to the profiles (hidi_toggle)")
+		"`keys` that, pressed together, turn HIDI off and on from every device, such as KEY_SCROLLLOCK\nor KEY_LEFTCTRL+KEY_RIGHTCTRL; empty leaves it to the profiles (hidi_global_toggle)")
 	fs.BoolVar(&o.toggleTap, "toggle-tap", false, "a toggle of one key works by a tap and is passed through to the system when held\nfor longer than half a second; otherwise it toggles as it is pressed and is HIDI's alone")
 	noGrab := fs.Bool("no-grab", false, "leave keyboards usable by the rest of the system while HIDI is on")
 	fs.BoolVar(&o.grabGamepads, "grab-gamepads", false, "also take game controllers away from the rest of the system")
 	fs.BoolVar(&o.noColour, "no-color", false, "write the log without colours")
+	fs.BoolVar(&o.noPony, "no-pony", false, "oh my... You can disable me if you want to, I.. I don't really mind. I'm fine")
 	root, profilesDir := placeFlags(fs)
 	var connect listFlag
 	fs.Var(&connect, "connect", "also send to the existing MIDI `port` with this name or ID, as listed by \"hidi ports\"; may be repeated")
@@ -90,7 +93,6 @@ func parseRunOptions(args []string, stderr io.Writer, app bool) (o runOptions, c
 		fmt.Fprintf(stderr, who+": "+format+"\n", args...)
 		return o, 2, false
 	}
-	o.toggle = s.Input.Toggle
 	if o.given["toggle"] {
 		var err error
 		if o.toggle, err = parseToggle(*toggle); err != nil {
@@ -98,19 +100,9 @@ func parseRunOptions(args []string, stderr io.Writer, app bool) (o runOptions, c
 		}
 	}
 	o.grabKeyboards = !*noGrab
-	for _, from := range []struct {
-		option string
-		value  *bool
-		is     bool
-	}{
-		{"no-grab", &o.grabKeyboards, s.Input.GrabKeyboards},
-		{"grab-gamepads", &o.grabGamepads, s.Input.GrabGamepads},
-		{"off", &o.startOff, !s.Input.StartOn},
-		{"toggle-tap", &o.toggleTap, s.Input.ToggleTap},
-	} {
-		if !o.given[from.option] {
-			*from.value = from.is
-		}
+	o.toggle, o.grabKeyboards, o.grabGamepads, o.toggleTap = o.input(s)
+	if !o.given["off"] {
+		o.startOff = !s.Input.StartOn
 	}
 	switch {
 	case *startOn && o.given["off"] && o.startOff:
@@ -130,4 +122,38 @@ func parseRunOptions(args []string, stderr io.Writer, app bool) (o runOptions, c
 	// every device each goes by its profile's, and a keyboard that has
 	// none is not taken from the system.
 	return o, 0, true
+}
+
+// input returns the toggle and what is grabbed: as the command line set
+// them, and where it left them open, as the settings s say.
+func (o runOptions) input(s settings.Settings) (toggle []control.Code, keyboards, gamepads, tap bool) {
+	toggle, keyboards, gamepads, tap = o.toggle, o.grabKeyboards, o.grabGamepads, o.toggleTap
+	if !o.given["toggle"] {
+		toggle = s.Input.Toggle
+	}
+	for _, from := range []struct {
+		option string
+		value  *bool
+		is     bool
+	}{
+		{"no-grab", &keyboards, s.Input.GrabKeyboards},
+		{"grab-gamepads", &gamepads, s.Input.GrabGamepads},
+		{"toggle-tap", &tap, s.Input.ToggleTap},
+	} {
+		if !o.given[from.option] {
+			*from.value = from.is
+		}
+	}
+	return toggle, keyboards, gamepads, tap
+}
+
+// windowArgs are the options of the window that shows this HIDI: the
+// control socket it is reached by, and the directory where the command
+// line named one.
+func (o runOptions) windowArgs() []string {
+	args := []string{"--socket", o.socket}
+	if o.given["config"] {
+		args = append(args, "--config", o.root)
+	}
+	return args
 }

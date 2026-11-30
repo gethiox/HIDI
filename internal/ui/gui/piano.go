@@ -13,11 +13,17 @@ var blackKey = [12]bool{1: true, 3: true, 6: true, 8: true, 10: true}
 // IsBlack reports whether a note is a black key.
 func IsBlack(note int) bool { return blackKey[((note%12)+12)%12] }
 
-// Piano lays out the keys for the notes first to last inside a rectangle.
-// The white keys share the width evenly; the black ones lie over the gaps
-// between them. The white keys come first in the result, so that drawing
-// in order puts the black ones on top. first and last are moved outwards
-// to white keys.
+// MaxWhiteKey is the widest a white key of the drawn keyboard is drawn,
+// in points: about a quarter of its length at the height the window gives
+// it, near enough to a real one, and room for the number of its octave
+// under a C. A keyboard with more room is not stretched.
+const MaxWhiteKey = 10
+
+// Piano lays out the keys for the notes first to last inside a rectangle,
+// from its left edge. The white keys share the width evenly, up to
+// MaxWhiteKey each; the black ones lie over the gaps between them. The
+// white keys come first in the result, so that drawing in order puts the
+// black ones on top. first and last are moved outwards to white keys.
 func Piano(first, last int, x, y, w, h float32) []Key {
 	if IsBlack(first) {
 		first--
@@ -34,7 +40,7 @@ func Piano(first, last int, x, y, w, h float32) []Key {
 	if whites == 0 || w <= 0 {
 		return nil
 	}
-	whiteW := w / float32(whites)
+	whiteW := min(w/float32(whites), MaxWhiteKey)
 	blackW, blackH := whiteW*0.62, h*0.6
 
 	keys := make([]Key, 0, last-first+1)

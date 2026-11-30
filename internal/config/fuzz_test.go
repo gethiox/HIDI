@@ -79,6 +79,8 @@ func FuzzEdit(f *testing.F) {
 				t.Fatal("the layout is still there after RemoveLayout")
 			}
 		}
+		// [global] is written where a profile has none.
+		good("Set")(Set(data, Global, "KEY_F24", `"hidi_device_toggle"`))
 		good("SetEnabled")(SetEnabled(data, false))
 		good("SetEnabled")(SetEnabled(data, true))
 	})

@@ -19,9 +19,7 @@ velocity = 100 # loud
 layout = "Piano"
 
 [global]
-KEY_F1 = "octave_down"
-"KEY_LEFTSHIFT+KEY_F1" = "transpose_down"  # with shift
-KEY_ESC = "panic"
+"KEY_LEFTSHIFT+KEY_F1" = "hidi_device_toggle"  # with shift
 
 # The main layout.
 [[layout]]
@@ -90,8 +88,8 @@ func TestSetKeepsEverythingElse(t *testing.T) {
 			`KEY_X = { note = "D3", velocity = 90 }   # a table, with a # in "a#b" nowhere`,
 			`KEY_X = "D#3"   # a table, with a # in "a#b" nowhere`},
 		{"a default", Defaults, "velocity", "64", `velocity = 100 # loud`, `velocity = 64 # loud`},
-		{"a key in quotes", Global, "KEY_LEFTSHIFT+KEY_F1", `"transpose_up"`,
-			`"KEY_LEFTSHIFT+KEY_F1" = "transpose_down"  # with shift`, `"KEY_LEFTSHIFT+KEY_F1" = "transpose_up"  # with shift`},
+		{"a key in quotes", Global, "KEY_LEFTSHIFT+KEY_F1", `{ command = "hidi_device_toggle" }`,
+			`"KEY_LEFTSHIFT+KEY_F1" = "hidi_device_toggle"  # with shift`, `"KEY_LEFTSHIFT+KEY_F1" = { command = "hidi_device_toggle" }  # with shift`},
 	} {
 		out := mustEdit(t, edited, func(b []byte) ([]byte, error) { return Set(b, tt.section, tt.key, tt.value) })
 		removed, added := diff(edited, out)
@@ -121,18 +119,17 @@ func TestSetAddsAtTheEndOfItsSection(t *testing.T) {
 	if !strings.HasSuffix(out, "KEY_Z = \"C1\"\n\"ABS_RX+\" = { cc = 1, deadzone = 0.1 }\n") {
 		t.Errorf("the end of the file:\n%q", out[len(out)-80:])
 	}
-	// Its two, and the three of [global], which a file of schema 1
-	// shares with every layout.
+	// Its two; [global] holds the toggle, which is no layout's.
 	p, err := Parse([]byte(out))
-	if err != nil || len(p.Engine.Layouts[1].Bindings) != 2+3 {
+	if err != nil || len(p.Engine.Layouts[1].Bindings) != 2 {
 		t.Errorf("the result: %v", err)
 	}
 }
 
 func TestRemove(t *testing.T) {
-	out := mustEdit(t, edited, func(b []byte) ([]byte, error) { return Remove(b, Global, "KEY_F1") })
+	out := mustEdit(t, edited, func(b []byte) ([]byte, error) { return Remove(b, Global, "KEY_LEFTSHIFT+KEY_F1") })
 	removed, added := diff(edited, out)
-	if len(added) != 0 || len(removed) != 1 || removed[0] != `KEY_F1 = "octave_down"` {
+	if len(added) != 0 || len(removed) != 1 || removed[0] != `"KEY_LEFTSHIFT+KEY_F1" = "hidi_device_toggle"  # with shift` {
 		t.Errorf("removed %q, added %q", removed, added)
 	}
 	// A key that is not there changes nothing.
@@ -177,8 +174,8 @@ func TestEditRefuses(t *testing.T) {
 	if out, err := Set([]byte(multi), Bindings("Piano"), "KEY_Z", `"E3"`); err != nil || !strings.Contains(string(out), "velocity = 90 }") {
 		t.Errorf("a key before a value over several lines: %v", err)
 	}
-	inline := "schema = 1\nname = \"x\"\nglobal = { KEY_ESC = \"panic\" }\n[[layout]]\nname = \"L\"\n"
-	if _, err := Set([]byte(inline), Global, "KEY_F1", `"panic"`); !errors.Is(err, ErrNotEditable) {
+	inline := "schema = 1\nname = \"x\"\nglobal = { KEY_ESC = \"hidi_global_toggle\" }\n[[layout]]\nname = \"L\"\n"
+	if _, err := Set([]byte(inline), Global, "KEY_F1", `"hidi_device_toggle"`); !errors.Is(err, ErrNotEditable) {
 		t.Errorf("a section written in one line: %v", err)
 	}
 }
@@ -236,12 +233,12 @@ func TestEditFindsOtherSpellings(t *testing.T) {
 // A new line goes after the last entry of its section: not below a note
 // that belongs to the next one, and with the line ending of the file.
 func TestSetPlacesNewLines(t *testing.T) {
-	out := mustEdit(t, edited, func(b []byte) ([]byte, error) { return Set(b, Global, "KEY_F2", `"octave_up"`) })
-	if !strings.Contains(out, "KEY_ESC = \"panic\"\nKEY_F2 = \"octave_up\"\n\n# The main layout.\n[[layout]]") {
+	out := mustEdit(t, edited, func(b []byte) ([]byte, error) { return Set(b, Global, "KEY_F2", `"hidi_global_toggle"`) })
+	if !strings.Contains(out, "# with shift\nKEY_F2 = \"hidi_global_toggle\"\n\n# The main layout.\n[[layout]]") {
 		t.Errorf("the new line is not after the last entry:\n%s", out)
 	}
 	crlf := strings.ReplaceAll(edited, "\n", "\r\n")
-	out = mustEdit(t, crlf, func(b []byte) ([]byte, error) { return Set(b, Global, "KEY_F2", `"octave_up"`) })
+	out = mustEdit(t, crlf, func(b []byte) ([]byte, error) { return Set(b, Global, "KEY_F2", `"hidi_global_toggle"`) })
 	if strings.Contains(strings.ReplaceAll(out, "\r\n", ""), "\n") {
 		t.Errorf("a line of the result ends without a carriage return:\n%q", out)
 	}
@@ -257,5 +254,42 @@ func TestGet(t *testing.T) {
 	}
 	if _, found, err := Get(text, Bindings("L"), "KEY_C"); found || err != nil {
 		t.Errorf("a key that is not there: %v, %v", found, err)
+	}
+}
+
+// A profile without toggles has no [global]. A toggle set from the window
+// writes the section, and asking about it, or taking a key out of it, is
+// not an error.
+func TestSetWritesAMissingSection(t *testing.T) {
+	files, err := BuiltinFiles()
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(files["gamepad.toml"])
+	if _, found, err := Get([]byte(text), Global, "BTN_SOUTH"); found || err != nil {
+		t.Errorf("Get from a profile without [global]: %v, %v", found, err)
+	}
+	if out := mustEdit(t, text, func(b []byte) ([]byte, error) { return Remove(b, Global, "BTN_SOUTH") }); out != text {
+		t.Error("removing from a profile without [global] changed the text")
+	}
+	out := mustEdit(t, text, func(b []byte) ([]byte, error) { return Set(b, Global, "BTN_SOUTH", `"hidi_device_toggle"`) })
+	// Before the first table, with the line endings of the file.
+	if !strings.Contains(strings.ReplaceAll(out, "\r\n", "\n"), "[global]\nBTN_SOUTH = \"hidi_device_toggle\"\n\n[match]\n") ||
+		strings.Contains(text, "\r\n") && strings.Count(out, "\n") != strings.Count(out, "\r\n") {
+		t.Errorf("the new section:\n%s", out)
+	}
+	p, err := Parse([]byte(out))
+	if err != nil || len(p.DeviceToggle) != 1 || p.DeviceToggle[0].String() != "BTN_SOUTH" {
+		t.Errorf("the result: %v", err)
+	}
+	if removed, added := diff(text, out); len(removed) != 0 || len(added) != 3 {
+		t.Errorf("removed %q, added %q", removed, added)
+	}
+
+	// A note directly above the first table stays with it.
+	noted := "schema = 1\nname = \"P\"\n# Which devices.\n[match]\ntype = \"gamepad\"\n[[layout]]\nname = \"L\"\n"
+	out = mustEdit(t, noted, func(b []byte) ([]byte, error) { return Set(b, Global, "BTN_SOUTH", `"hidi_global_toggle"`) })
+	if !strings.Contains(out, "name = \"P\"\n[global]\nBTN_SOUTH = \"hidi_global_toggle\"\n\n# Which devices.\n[match]\n") {
+		t.Errorf("the new section beside a note:\n%s", out)
 	}
 }

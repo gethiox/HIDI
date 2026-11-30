@@ -28,7 +28,7 @@ func TestStress(t *testing.T) {
 	var lmu sync.Mutex
 	r := newRigWith(t, Options{Grab: func(control.DeviceInfo) bool { return true }, Toggle: toggleKeys,
 		Changed: func() {},
-		Lights: func(info control.DeviceInfo) Light {
+		Lights: func(info control.DeviceInfo, _ bool) Light {
 			lmu.Lock()
 			defer lmu.Unlock()
 			return &fakeLight{}

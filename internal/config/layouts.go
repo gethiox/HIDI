@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -96,10 +97,11 @@ func CopyBindings(text []byte, from, to string, keep func(engine.Action) bool) (
 		if !ok || !keep(action) {
 			continue
 		}
-		if _, there, err := Get(out, Bindings(to), e.key); err != nil || there {
-			if err != nil {
-				return nil, err
-			}
+		_, there, err := Get(out, Bindings(to), e.key)
+		if err != nil {
+			return nil, err
+		}
+		if there {
 			continue
 		}
 		if out, err = Set(out, Bindings(to), e.key, e.value); err != nil {
@@ -109,34 +111,21 @@ func CopyBindings(text []byte, from, to string, keep func(engine.Action) bool) (
 	return out, nil
 }
 
-// addBindings gives a layout written without bindings an empty table
-// for them, at its end.
-func addBindings(text []byte, layout string) ([]byte, error) {
-	lines := strings.SplitAfter(string(text), "\n")
-	for _, b := range layoutBlocks(lines) {
-		if b.name != layout {
-			continue
-		}
-		at := b.end
-		for at > b.start && strings.TrimSpace(lines[at-1]) == "" {
-			at--
-		}
-		ending := lineEnding(text)
-		if at > 0 && !strings.HasSuffix(lines[at-1], "\n") {
-			lines[at-1] += ending
-		}
-		added := []string{ending, "[layout.bindings]" + ending}
-		lines = append(lines[:at], append(added, lines[at:]...)...)
-		return checked(lines)
-	}
-	return nil, fmt.Errorf("there is no layout %q", layout)
-}
-
 func lineEnding(text []byte) string {
 	if strings.Contains(string(text), "\r\n") {
 		return "\r\n"
 	}
 	return "\n"
+}
+
+// insert puts added into lines before lines[at]. The line before them
+// gets the line ending it lacks, where it was the last of a file that
+// ended without one.
+func insert(lines []string, at int, ending string, added ...string) []string {
+	if at > 0 && !strings.HasSuffix(lines[at-1], "\n") {
+		lines[at-1] += ending
+	}
+	return slices.Insert(lines, at, added...)
 }
 
 // checked returns the lines as text if they still make a valid profile.
@@ -170,12 +159,7 @@ func AddLayout(text []byte, name string) ([]byte, error) {
 	for at > 0 && strings.TrimSpace(lines[at-1]) == "" {
 		at--
 	}
-	if at > 0 && !strings.HasSuffix(lines[at-1], "\n") {
-		lines[at-1] += ending
-	}
-	added := []string{ending, "[[layout]]" + ending, "name = " + strconv.Quote(name) + ending, ending, "[layout.bindings]" + ending}
-	lines = append(lines[:at], append(added, lines[at:]...)...)
-	return checked(lines)
+	return checked(insert(lines, at, ending, ending, "[[layout]]"+ending, "name = "+strconv.Quote(name)+ending, ending, "[layout.bindings]"+ending))
 }
 
 // RemoveLayout takes a layout out of the profile, with its bindings. The

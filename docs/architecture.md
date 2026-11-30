@@ -1,9 +1,7 @@
 # HIDI 2.0 architecture
 
-This document describes the structure HIDI 2.0 is being built towards. It is
-the reference for where new code belongs. Sections marked *planned* describe
-packages that do not exist yet; update this file in the same pull request that
-changes the design.
+This document describes how HIDI 2.0 is built. It is the reference for where
+new code belongs; update it in the same change that changes the design.
 
 ## Goals
 
@@ -51,16 +49,19 @@ All packages live under `internal/`; HIDI does not offer a Go API.
 | `midi` | exists | MIDI message types and encoding (MIDI 1.0 bytes and UMP). No I/O. |
 | `control` | exists | Platform-neutral input model: device identity, control codes, events. |
 | `engine` | exists | Turns control events into MIDI messages for one instrument. Pure and deterministic. |
-| `config` | exists | Configuration schema, versioning, migration, validation. |
-| `input` | partial | Input device interface, with one subpackage per platform. The Linux backend (`evdev`) exists. The Windows backends (`rawinput` for keyboards and most game controllers, `xinput` for Xbox controllers) await their first run on a real machine. |
-| `output` | partial | MIDI output backend interface and the router that connects endpoints to existing ports, with one subpackage per transport. The ALSA sequencer backend exists; the Windows MIDI Services backend is written and awaits its first run on a real machine. |
+| `config` | exists | Profiles: their format and its version, reading, validation, editing. |
+| `input` | exists | Input device interface, with one subpackage per platform: `evdev` on Linux, and on Windows `rawinput` for keyboards and most game controllers and `xinput` for Xbox controllers. |
+| `output` | exists | MIDI output backend interface and the router that connects endpoints to existing ports, with one subpackage per transport: `alsaseq` on Linux, `winmidi` (Windows MIDI Services) on Windows. The router, sending to existing ports, is Linux only so far. |
 | `instrument` | exists | Device lifecycle: matches devices to profiles, starts and stops instruments, turns them on and off, and grabs their devices. Before the engine it thins out axis input and drops the trembling of resting axes; it counts what comes in and goes out. |
 | `backend` | exists | Selects the input and output implementations for the platform. |
 | `logging` | exists | `log/slog` handler with coloured output and an in-memory buffer for the UIs, and the footer that keeps lines at the bottom of a terminal while the log runs above. |
 | `light` | exists | What the keys of a keyboard show for the state of its instrument, and a hub that sends it to the keyboard's lights through an OpenRGB server (`light/openrgb` is the client). |
 | `settings` | exists | HIDI's own settings, where HIDI keeps its files, and filling that directory on the first start. |
 | `ipc` | exists | Local control protocol between the running HIDI and its clients. |
-| `ui` | partial | The interfaces of the desktop. `ui/tray` is the icon in the notification area and `ui/gui` the window. The terminal views live in `cmd/hidi`. |
+| `ui` | exists | The interfaces of the desktop. `ui/tray` is the icon in the notification area and `ui/gui` the window. The terminal views live in `cmd/hidi`. |
+| `blink` | exists | The blinking of learning mode, by the clock alone, so that the icon, the window and a keyboard's lights blink together. |
+| `crashlog` | exists | Keeps what the Go runtime prints when HIDI dies in a file, so that the next start can say where it is. |
+| `e2e` | exists | The end-to-end test on Linux: the real program, a keyboard made in software, and a MIDI receiver. No code of its own. |
 
 ### Dependency rules
 
@@ -71,8 +72,10 @@ All packages live under `internal/`; HIDI does not offer a Go API.
 - Platform-specific code is confined to subpackages of `input`, `output` and
   `ui`. `backend` chooses among them with build constraints and is the only
   other package that may use `//go:build` or import a platform package. The
-  one exception is `logging`, which has to switch on colour support in the
-  Windows console.
+  exceptions are `logging`, which has to switch on colour support in the
+  Windows console, `ipc`, which locks the file beside its socket the way
+  each system does, and `cmd/hidi`, which joins or opens a console on
+  Windows.
 - `instrument` is the only package that wires devices to engines and
   outputs. It sees them through the interfaces of `input` and `output`.
 
@@ -95,8 +98,9 @@ names in the input backend.
 A binding is resolved when a control is pressed, and the release always undoes
 exactly what the press did. Changing octave, channel, mapping or layer while
 controls are held therefore never leaves a note hanging. The same rule applies
-to continuous controllers: the engine remembers what it last sent and resets it
-when the instrument is disabled or its device disconnects.
+to continuous controllers: the engine remembers what it last sent and returns
+it to rest when its device disconnects or its profile changes, and, as far as
+the settings say so, when HIDI or the device is turned off.
 
 ### MIDI messages
 
@@ -117,7 +121,7 @@ virtual MIDI endpoint created for that instrument:
   `winmidi` package calls this WinRT API without cgo, through the interface
   tables. Until Windows ships the API's DLL, which Microsoft announces for
   2027, the preview copy of `Windows.Devices.Midi2.dll` has to sit beside
-  `hidi.exe`; the package asks Windows first and falls back to that copy.
+  `HIDI.exe`; the package asks Windows first and falls back to that copy.
   `docs/research/windows-midi-abi.md` records the interface facts and where
   each comes from.
 
@@ -164,6 +168,15 @@ last a few more times over the following second. What the hub last sent is
 also what the window draws as the glow of the keys. OpenRGB says where it reaches a keyboard, not which
 input device that is, so the two are matched by model and, on Linux, by the
 port the system reports for both.
+
+What is done with one keyboard's lights is the user's choice, kept with
+the devices that are turned off (`instrument.Prefs.Lights`): lit, as HIDI
+comes; left alone, for which the instrument closes its lamp and the hub
+leaves the keyboard evenly lit and lets go of it; or simulated, for which
+the instrument takes a lamp of `Hub.Preview`, which never binds a keyboard
+and only paints what it would show, for the window. A lamp that should
+light its keyboard and does not says why (`Lamp.Why`): the hub is off, it
+has no server, or the server has no lights for the keyboard.
 
 HIDI does not talk to keyboards' lights itself. OpenRGB knows hundreds of
 them and is what people who care about their lights run already; it stays a
@@ -227,9 +240,10 @@ controller, so that one profile fits both systems: by the kernel's generic
 rules for most, and by a table for Xbox and PlayStation controllers, which
 have drivers of their own on Linux.
 
-A global key combination, handled inside HIDI's own input path, toggles this
-state so that a user with a single keyboard can always get it back. HIDI
-refuses to grab keyboards when no combination is set.
+The toggle, a key or several pressed together, named by the profile or by
+the settings, is watched inside HIDI's own input path, so that a user with a
+single keyboard can always get it back. A keyboard that has no toggle is not
+grabbed.
 
 A grab takes effect only once no key of the device is down. A program that
 saw a key go down and then loses the device never sees it come up and treats
@@ -245,9 +259,11 @@ queue that grows as needed.
 
 ### Configuration
 
-Configuration files are TOML and carry a schema version. A file written for an
-older schema is migrated on load. HIDI 1.x configuration files are not
-supported.
+Configuration files are TOML and carry a schema version, 1 for the first
+release. A file of another version is not read: there is no other version
+yet, and the builds before the release keep nothing of theirs. A later
+format will raise the version and read the files of this one. HIDI 1.x
+configuration files are not supported.
 
 Everything the user can change is in one directory named HIDI in the
 system's place for configuration, which `settings` knows: HIDI's own
@@ -257,9 +273,10 @@ settings say how HIDI behaves.
 
 What HIDI notes for itself is kept apart from both, in a state directory
 (`%LocalAppData%\HIDI`, `$XDG_STATE_HOME/HIDI`): the record of the files
-it wrote, by which it knows a directory for its own, and how the window
-was left. On Windows the settings follow the user between machines and
-this does not. Nothing is kept about the devices HIDI has met.
+it wrote, by which it knows a directory for its own, which devices are
+turned off and what is done with their lights, and how the window was
+left. On Windows the settings follow the user between machines and this
+does not. Nothing else is kept about the devices HIDI has met.
 
 HIDI carries its default settings and profiles inside the binary. The
 profiles are written into `profiles/factory` and kept there exactly as the
@@ -310,7 +327,7 @@ Windows with its hook. The MIDI devices belong to the process as well and are
 removed with it.
 
 What a crash leaves is its reason. The Go runtime prints it to the terminal,
-and `crashlog` has it written to a file in the user's cache directory too; the
+and `crashlog` has it written to a file in HIDI's state directory too; the
 next `hidi run` says that the last one did not end properly and names the
 file. A crash cannot be turned into a friendlier message while it happens: a
 failure in a goroutine other than the command's own, or inside a call into
@@ -333,7 +350,8 @@ The window is a process of its own for two reasons: whatever a graphics
 driver does stays away from the instruments, and a closed window gives all
 its memory back. Started while HIDI runs, `hidi` finds the socket answered
 and opens the window of the HIDI that runs. Where the desktop shows no
-icons, the window is opened in place of the icon and closing it ends HIDI.
+icons, the window is opened in place of the icon, and closing it ends HIDI
+unless the icon has appeared meanwhile.
 On Windows a release is built as a program without a console
 (`-H windowsgui`), so that a double click opens no console window. Such a
 program starts with nowhere to write; `findConsole` joins the console of
@@ -345,28 +363,32 @@ console program as before, and leaves the console Windows gave it when
 started by a double click.
 
 The socket is a Unix domain socket, which Windows has as well, in a directory
-only the user can enter: `$XDG_RUNTIME_DIR/hidi/control.sock` on Linux. The
+only the user can enter: `$XDG_RUNTIME_DIR/HIDI/control.sock` on Linux, and
+`%LocalAppData%\HIDI\control.sock` on Windows, beside HIDI's state. The
 protocol is one JSON object per line and is described in the `ipc` package. A
 client asks for the state once, switches HIDI on or off, or watches: it then
 receives a snapshot after every change, at most twenty a second unless it
 asks for another pace, and the log lines as they are written. The window
-asks for one every four milliseconds, so that an axis moves as smoothly as
-the monitor can show.
+asks for one as often as its monitor shows a picture, or its frame limit
+allows, and no more than every two milliseconds, so that an axis moves as
+smoothly as the monitor can show.
 
 The icon is the same code in two places. In the application it follows the
 HIDI of its own process, offers the window and ends HIDI. `hidi tray` is a
 client like the others: an icon for a HIDI that runs headless, which can
 say "not running" and whose removal leaves HIDI running. On Linux it speaks the StatusNotifierItem protocol and
 offers its menu as a `com.canonical.dbusmenu` object, both over D-Bus, with
-the pure Go library `godbus`. On Windows it uses `Shell_NotifyIcon`. The
+the pure Go library `godbus`. It registers again with every notification
+area that appears and asks whether anything shows the icons, so that a
+panel that starts after HIDI, or starts again, shows the icon too. On Windows it uses `Shell_NotifyIcon`. The
 icon is drawn by the program in every size asked for, so there are no image
 files to install.
 
 `hidi gui` is the window, also a client. It is drawn with raylib through
 the binding `raylib-go`, which loads raylib as a shared library it carries
-with it, without cgo. That works on 64-bit Linux and Windows; elsewhere, and
-in a build with cgo turned on, which would compile raylib from C instead,
-`hidi gui` says that there is no window. The rest of HIDI is the same in
+with it, without cgo. That works on 64-bit Linux and Windows; elsewhere, in
+a build with cgo turned on, which would compile raylib from C instead, and
+in a build with the tag `headless`, `hidi gui` says that there is no window. The rest of HIDI is the same in
 every build.
 
 The window follows the decisions on the roadmap:
@@ -405,14 +427,18 @@ rule sees nothing but the device's own list, in the order of its codes, the
 same device gets the same instrument on every start, and the window can
 work out for itself what the running HIDI plays.
 
-What turns HIDI off and on is a command of the profile, `hidi_toggle`, and
-the one command the engine does nothing for: the engine does not run while
-HIDI is off, which is when the key matters most. The parser lifts the keys
-of that binding out of the profile (`config.Profile.Toggle`), and the
-manager makes them the rule for each device that plays with the profile,
-unless the settings name one toggle for all. The loop of the device watches
-the keys in both states, as it always did. A keyboard for which the rule
-comes out empty is not grabbed.
+What turns HIDI off and on is a command of the profile, `hidi_global_toggle`,
+and what turns one device off and on another, `hidi_device_toggle`: the two
+commands the engine does nothing for, since the engine does not run while
+the instrument is off, which is when the keys matter most. The parser lifts
+the keys of both bindings out of the profile (`config.Profile.Toggle` and
+`DeviceToggle`), and the manager makes them the rules for each device that
+plays with the profile, the first unless the settings name one toggle for
+all. The loop of the device watches the keys in both states, combinations
+before taps. A device plays while HIDI is on and it is not off by itself
+(`Manager.wants`); which devices are off the manager keeps by `DeviceKey`,
+and hands over to be written to `devices.json` whenever that changes. A
+keyboard for which both rules come out empty is not grabbed.
 
 The settings in use are the running HIDI's (`liveSettings` in `cmd/hidi`),
 not the file's and not the window's. They start as the file's. The window
@@ -432,7 +458,10 @@ they come at even distances (`FrameRate`).
 A profile is changed from the window in its text. `config.Set` and
 `config.Remove` find the line of one key in one section and change that
 line; everything else in the file stays byte for byte, the notes a person
-wrote there among it. They know the shapes a profile has, not all of TOML:
+wrote there among it. A table of the profile itself that the file does not
+have, such as `[global]` in the factory profile for game controllers,
+`config.Set` writes before the first table, so that a toggle can be given
+to any profile. They know the shapes a profile has, not all of TOML:
 text written in a way they do not follow is left alone and the window says
 so. The result is parsed as a profile before it is written, so the window
 cannot write a file HIDI would refuse. The running HIDI learns of the
@@ -460,8 +489,51 @@ buttons, switches, fields and steppers that take the pointer and the scale
 of the interface from one place, a layout helper that wraps rows, an
 overlay for a question that has to be answered before anything else is
 touched, and a hint that appears beside a widget the pointer rests on. The
-hint is there for any widget to use; no text has been given to one yet.
+sign of OpenRGB on a keyboard's card has one, what is done with the
+lights now and what a click makes of it, and so have the answer of the
+check for a newer HIDI in the status bar and the warning on Windows about
+keyboards held as one.
 
 The socket also makes HIDI a single instance. A second HIDI finds the first
 one answering and stops before it opens any device, or opens the first
 one's window.
+
+## Where HIDI writes
+
+HIDI writes in its own directories and nowhere else, as released:
+
+| What | Windows | Linux |
+|---|---|---|
+| Settings and profiles | `%AppData%\HIDI` | `~/.config/HIDI` |
+| HIDI's own notes (`written.json`, `window.json`, `devices.json`), crash reports, the control socket | `%LocalAppData%\HIDI` | `~/.local/state/HIDI`; the socket in `$XDG_RUNTIME_DIR/HIDI` |
+
+A directory named with `--config` keeps its notes in `.state` inside it.
+The two usual directories are claimed when HIDI starts, the one of the
+notes before the crash report is opened in it: a directory that holds
+anything HIDI 2 does not put there is renamed to `HIDI-old`, or
+`HIDI-old_1` and on, and HIDI begins anew (`settings.ClaimState`,
+`settings.Prepare`). That way nothing of another program by the same name
+is written into or lost, which on Windows, where `hidi` and `HIDI` are one
+name, could otherwise happen.
+
+Two libraries HIDI draws its window with carry files inside the program
+and write them out when it starts, as they come: raylib-go writes
+`raylib.dll` into a new directory under `%TEMP%` (on Linux
+`libraylib.so` under `$TMPDIR`, removed again at once), and the ffi
+library, through which Go calls raylib, writes `libffi-8.dll` into
+`%LocalAppData%\github.com\jupiterrider\ffi`. On Windows a HIDI that
+never closes a window, which the main process never does, leaves the
+directory under `%TEMP%` behind. The Windows release is built with the
+tags `extlib` and `ffi_no_embed` and carries both files beside
+`HIDI.exe` instead, where Windows looks first; it writes neither. A
+`go build` without the tags writes them as described. On Linux, raylib
+is not a library a system has: the 64-bit release with the window is
+built with `extlib` and carries `libraylib.so.6.2.0` beside `HIDI`, and
+the program is linked with `$ORIGIN` in its search path (`-r '$ORIGIN'`),
+so that the dynamic loader finds the library in the folder the program is
+in, also when it is started through a link; libffi comes from the system
+(`libffi.so.8`). The Linux programs of the release for machines without a
+desktop are built with the tag `headless`, which leaves the window and
+both libraries out: they write nothing outside HIDI's directories and
+load no library of the system.
+

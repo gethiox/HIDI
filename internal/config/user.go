@@ -8,7 +8,6 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"sort"
 	"strings"
 	"time"
 )
@@ -102,11 +101,10 @@ func Load(dir string) ([]*Profile, []Problem, error) {
 // from, creating the directory if needed. A file that already exists is
 // left alone and reported in skipped.
 func WriteBuiltin(dir string) (written, skipped []string, err error) {
-	names, err := fs.Glob(builtinFiles, "builtin/*.toml")
+	names, err := builtinNames()
 	if err != nil {
 		return nil, nil, err
 	}
-	sort.Strings(names)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, nil, err
 	}

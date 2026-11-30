@@ -1,4 +1,4 @@
-//go:build (linux || windows) && (amd64 || arm64) && !cgo
+//go:build (linux || windows) && (amd64 || arm64) && !cgo && !headless
 
 package gui
 
@@ -15,6 +15,7 @@ import (
 	rl "github.com/gen2brain/raylib-go/raylib"
 
 	"github.com/gethiox/HIDI/internal/assets/icon"
+	"github.com/gethiox/HIDI/internal/blink"
 	"github.com/gethiox/HIDI/internal/ipc"
 	"github.com/gethiox/HIDI/internal/logging"
 	"github.com/gethiox/HIDI/internal/settings"
@@ -56,10 +57,12 @@ var (
 	colAccent     = RGB{0x3d, 0xc9, 0x7b}
 	colInput      = RGB{0x3d, 0xc9, 0x7b} // what comes in from the devices: its curve
 	colMIDI       = RGB{0xe6, 0xc2, 0x3f} // what goes out as MIDI: its curve
-	colNeutral    = RGB{0x6f, 0xa8, 0xdc} // the mark of where an axis rests
+	colNeutral    = RGB{0x7a, 0x80, 0x8a} // the mark of where an axis rests: a grey below colIdleDown
+	colDeadzone   = RGB{0xe5, 0x4b, 0x4b} // the part of an axis its dead zone reads as rest
 	colInputText  = RGB{0xa5, 0xe8, 0xc0} // a number of what comes in, while it is not zero
 	colMIDIText   = RGB{0xf2, 0xdc, 0x8c} // a number of what goes out, while it is not zero
 	colUnsaved    = RGB{0xf2, 0xc9, 0x4c} // changes that wait to be saved
+	colInvalid    = RGB{0xe5, 0x5b, 0x5b} // what is typed and cannot be taken
 	colIdleDown   = RGB{0x9a, 0xa1, 0xac} // a control that is down while HIDI is off
 	colKeyInk     = RGB{0xb9, 0xc0, 0xcc} // the lettering of a key that does something
 	colWhiteKey   = RGB{0xdd, 0xe1, 0xe7}
@@ -82,8 +85,10 @@ type window struct {
 	cards       glide   // how far the instruments are scrolled
 	toggling    chan struct{}
 
-	// active says whether HIDI is on, as of the frame being drawn.
-	active bool
+	// active says whether HIDI is on, as of the frame being drawn, and
+	// heldAsOne the keyboards Windows keeps from typing as one.
+	active    bool
+	heldAsOne []string
 	// dt is the time since the frame before, and drawn when that one
 	// was drawn.
 	dt    time.Duration
@@ -112,8 +117,8 @@ type window struct {
 	glow  rl.Texture2D
 	cog   rl.Texture2D
 	icons [3]rl.Texture2D
-	// signs are the logo of OpenRGB in its three looks, by icon.RGBLook.
-	signs [3]rl.Texture2D
+	// signs are the logo of OpenRGB in its looks, by icon.RGBLook.
+	signs [4]rl.Texture2D
 	// version is the version of this HIDI and newest what is known of
 	// newer ones.
 	version string
@@ -215,7 +220,7 @@ func Run(ctx context.Context, hidi Controller, opts Options) error {
 		w.icons[i] = loadIcon(colours)
 		defer rl.UnloadTexture(w.icons[i])
 	}
-	for i, look := range []icon.RGBLook{icon.RGBColour, icon.RGBGrey, icon.RGBYellow} {
+	for i, look := range []icon.RGBLook{icon.RGBColour, icon.RGBGrey, icon.RGBYellow, icon.RGBMuted} {
 		drawn := icon.OpenRGB(96, look)
 		w.signs[i] = loadPictureSize(drawn.Bounds().Dx(), drawn.Bounds().Dy(), func(x, y int) rl.Color {
 			c := drawn.NRGBAAt(x, y)
@@ -441,7 +446,7 @@ func (w *window) drawHeader(state *ipc.Snapshot, sw float32) {
 	switch {
 	case state == nil:
 		strength = 115
-	case state.Active && state.Learning && time.Now().UnixMilli()/500%2 == 1:
+	case state.Active && state.Learning && blink.Lit(time.Now()):
 		picture = w.icons[2]
 	case state.Active:
 		picture = w.icons[1]
@@ -518,7 +523,7 @@ func (w *window) drawHeader(state *ipc.Snapshot, sw float32) {
 		label string
 		value int
 		busy  RGB
-	}{{"MIDI", out, colMIDIText}, {"input", in, colInputText}} {
+	}{{"output", out, colMIDIText}, {"input", in, colInputText}} {
 		number := fmt.Sprintf("%5d/s", rate.value)
 		if rx-width(w.mono, number, sizeMono)-width(w.sans, rate.label, sizeText)-4 < leftEnd {
 			break
@@ -538,11 +543,13 @@ func (w *window) drawHeader(state *ipc.Snapshot, sw float32) {
 // follow keeps the window drawing while a curve has something in it:
 // the curves run on between two steps.
 func (w *window) follow(state *ipc.Snapshot) {
+	w.heldAsOne = nil
 	if state == nil {
 		return
 	}
+	w.heldAsOne = state.HeldAsOne
 	for _, in := range state.Instruments {
-		if in.Trail != nil && (slices.Max(in.Trail.Input) > 0 || slices.Max(in.Trail.MIDI) > 0) {
+		if TrailBusy(in.Trail) {
 			w.moving = true
 			return
 		}
@@ -690,12 +697,26 @@ func (w *window) drawCard(in ipc.Instrument, r rl.Rectangle) {
 	rl.DrawRectangleRoundedLinesEx(r, 16/r.Height, 8, w.hair(), col(colPanelEdge))
 	x, y := r.X+cardPad, r.Y+12
 
+	// First, the switch of the device alone: on while the device is not
+	// turned off by itself, half lit while HIDI is off and the device
+	// waits for it.
+	lit := colOn
+	if !w.active {
+		lit = Mix(colOn, colOff, 0.55)
+	}
+	own := rl.NewRectangle(x, y+1, 36, 20)
+	if w.toggle(own, !in.Off, lit, own) {
+		id := in.ID
+		w.ask(func(ctx context.Context) { w.hidi.ToggleDevice(ctx, id) })
+	}
+	x += own.Width + 12
+
 	// In the corner of the card: the way to the instrument's profile,
 	// and the switches for what is drawn of the instrument.
 	right := r.X + r.Width - cardPad
 	if in.ProfileFile != "" {
 		label := "Edit profile"
-		right -= width(w.sans, label, sizeText) + 20
+		right -= w.buttonWidth(label)
 		if hit, end := w.button(label, right, r.Y+9); hit {
 			w.editProfile(in.ProfileFile, EntryKey(in))
 		} else if w.unsaved(in.ProfileFile) {
@@ -734,41 +755,50 @@ func (w *window) drawCard(in ipc.Instrument, r rl.Rectangle) {
 		w.text(w.sans, about, ax, y+3, sizeText, col(colFaint))
 		if left -= width(w.sans, about, sizeText) + 12; in.Typing && left > 60 {
 			// A keyboard HIDI does not take from the system, and why.
-			note := fit(w.sans, "types while it plays: its profile has no hidi_toggle", sizeText, left)
+			note := fit(w.sans, "types while it plays: its profile has no toggle", sizeText, left)
 			w.text(w.sans, note, ax+width(w.sans, about, sizeText)+12, y+3, sizeText, col(colUnsaved))
 		}
 	}
 
 	// The numbers are set in the fixed-width font with a fixed number of
 	// places, so that nothing moves sideways when one of them changes.
+	// Where the line does not fit, the labels are shortened and the notes
+	// left out; where even that does not fit, the card's edge cuts it.
 	y += 30
-	for _, field := range []struct {
-		label, value string
-		busy         *RGB // something is going on: the number is tinted
-	}{
-		{"octave", fmt.Sprintf("%+3d", in.Octave), nil},
-		{"transpose", fmt.Sprintf("%+4d", in.Transpose), nil},
-		{"channel", fmt.Sprintf("%2d", in.Channel), nil},
-		{"velocity", fmt.Sprintf("%3d", in.Velocity), nil},
-		{"notes", fmt.Sprintf("%2d", in.Sounding), nil},
-		{"input", fmt.Sprintf("%4d/s", in.InputRate), tint(in.InputRate, &colInputText)},
-		{"MIDI", fmt.Sprintf("%4d/s", in.MIDIRate), tint(in.MIDIRate, &colMIDIText)},
-		{"layout", in.Layout, nil},
-		{"chord", in.Chord, nil},
-		{"", map[bool]string{true: "learning"}[in.Learning], nil},
-	} {
-		if field.value == "" {
-			continue // no chord remembered, not learning
+	fields := []statusField{
+		{"octave", "oct", fmt.Sprintf("%+3d", in.Octave), nil, false},
+		{"transpose", "tr", fmt.Sprintf("%+4d", in.Transpose), nil, false},
+		{"channel", "ch", fmt.Sprintf("%2d", in.Channel), nil, false},
+		{"velocity", "vel", fmt.Sprintf("%3d", in.Velocity), nil, false},
+		{"notes", "", fmt.Sprintf("%2d", in.Sounding), nil, true},
+		{"input", "in", fmt.Sprintf("%4d/s", in.InputRate), tint(in.InputRate, &colInputText), false},
+		{"output", "out", fmt.Sprintf("%4d/s", in.MIDIRate), tint(in.MIDIRate, &colMIDIText), false},
+		{"layout", "", in.Layout, nil, false},
+		{"chord", "chord", in.Chord, nil, false},
+	}
+	room = r.X + r.Width - cardPad - x
+	short := w.statusWidth(fields, false) > room
+	w.clip(rl.NewRectangle(r.X, y-4, r.Width-cardPad+6, 30))
+	for _, field := range fields {
+		label, gap := field.label, float32(20)
+		if short {
+			label, gap = field.short, 12
 		}
-		w.text(w.sans, field.label, x, y, sizeText, col(colFaint))
-		x += width(w.sans, field.label, sizeText) + 6
+		if field.value == "" || short && field.long {
+			continue // no chord remembered; the notes in the short form
+		}
+		if label != "" {
+			w.text(w.sans, label, x, y, sizeText, col(colFaint))
+			x += width(w.sans, label, sizeText) + 6
+		}
 		ink := colText
 		if field.busy != nil {
 			ink = *field.busy
 		}
 		w.text(w.mono, field.value, x, y+1, sizeMono, col(ink))
-		x += width(w.mono, field.value, sizeMono) + 20
+		x += width(w.mono, field.value, sizeMono) + gap
 	}
+	w.unclip()
 
 	// What the device itself reports, then what is played because of it.
 	inner := r.Width - 2*cardPad
@@ -784,39 +814,80 @@ func (w *window) drawCard(in ipc.Instrument, r rl.Rectangle) {
 	}
 }
 
+// statusField is one item of the line of an instrument's state: its
+// label, the label of the short form, where an empty one leaves the value
+// alone, and the value, tinted where busy says so. long says that the
+// short form leaves the item out.
+type statusField struct {
+	label, short, value string
+	busy                *RGB
+	long                bool
+}
+
+// statusWidth is how wide the line of fields is, in full or short.
+func (w *window) statusWidth(fields []statusField, short bool) float32 {
+	total := float32(0)
+	for _, f := range fields {
+		if f.value == "" || short && f.long {
+			continue
+		}
+		label, gap := f.label, float32(20)
+		if short {
+			label, gap = f.short, 12
+		}
+		if label != "" {
+			total += width(w.sans, label, sizeText) + 6
+		}
+		total += width(w.mono, f.value, sizeMono) + gap
+	}
+	return total - 20
+}
+
 // drawSign draws the sign of the lights of a keyboard, the logo of
-// OpenRGB, with its right edge at right. It is in colour where HIDI
-// drives the keyboard's lights through OpenRGB and grey where it does
-// not. A click on a grey one shows the lights in the window all the same,
-// as they would be: the sign is yellow then, and a second click ends it.
+// OpenRGB, with its right edge at right, and turns what is done with the
+// lights over when it is clicked: on, off, shown in the window only, and
+// on again. On, it is in colour where HIDI lights the keyboard and grey
+// where it cannot; off, faded halfway to grey; shown only, yellow. The
+// pointer resting on it says what it is now and what a click makes it.
 func (w *window) drawSign(in ipc.Instrument, right, y float32) {
 	const high = 21
-	picture := w.signs[icon.RGBGrey]
+	now, next := LightStates(in)
+	look := icon.RGBGrey
 	switch {
+	case in.LightMode == LightsSimulated:
+		look = icon.RGBYellow
+	case in.LightMode == LightsOff:
+		look = icon.RGBMuted
 	case in.Lit:
-		picture = w.signs[icon.RGBColour]
-	case in.Simulated:
-		picture = w.signs[icon.RGBYellow]
+		look = icon.RGBColour
 	}
+	picture := w.signs[look]
 	wide := high * float32(picture.Width) / float32(picture.Height)
 	area := rl.NewRectangle(right-wide, y, wide, high)
+	over := w.hovered(area)
+	// Whatever it shows, the sign lights up under the pointer, as a
+	// button does: a ground behind it, and a grey or turned-off sign
+	// comes up from faint.
 	strength := uint8(255)
-	if !in.Lit {
-		if w.hovered(area) {
-			w.setCursor(rl.MouseCursorPointingHand)
-		} else if !in.Simulated {
-			strength = 170
+	switch {
+	case over:
+		pad := float32(3)
+		rl.DrawRectangleRounded(rl.NewRectangle(area.X-pad, area.Y-pad, area.Width+2*pad, area.Height+2*pad), 0.4, 6, col(colPanelEdge))
+	case look == icon.RGBGrey:
+		strength = 170
+	case look == icon.RGBMuted:
+		strength = 140
+	}
+	w.hint(area, "current: "+now+"\nnext: "+next)
+	if w.clicked(area) {
+		id, mode := in.ID, NextLightMode(in)
+		// Lights that are only shown are shown on the drawn keyboard, so
+		// that is brought into view with them.
+		if key := EntryKey(in); mode == LightsSimulated && !slices.Contains(w.shown.ShowInput, key) {
+			w.shown.ShowInput = append(slices.Clone(w.shown.ShowInput), key)
+			w.saveShown()
 		}
-		if w.clicked(area) {
-			name, kind, location, on := in.Name, in.Type, in.Location, !in.Simulated
-			// The lights are shown on the drawn keyboard, so that is
-			// brought into view with them.
-			if key := EntryKey(in); on && !slices.Contains(w.shown.ShowInput, key) {
-				w.shown.ShowInput = append(slices.Clone(w.shown.ShowInput), key)
-				w.saveShown()
-			}
-			w.ask(func(ctx context.Context) { w.hidi.Simulate(ctx, name, kind, location, on) })
-		}
+		w.ask(func(ctx context.Context) { w.hidi.SetLights(ctx, id, mode) })
 	}
 	rl.DrawTexturePro(picture, rl.NewRectangle(0, 0, float32(picture.Width), float32(picture.Height)), area, rl.NewVector2(0, 0), 0, rl.NewColor(255, 255, 255, strength))
 }
@@ -940,15 +1011,14 @@ func (w *window) drawSends(in ipc.Instrument, x, y, inner float32) {
 		cy := y + float32(i/cols)*axisRowH
 		label := ControllerLabel(c, in.Channel)
 		w.text(w.mono, label, cx+labelW-width(w.mono, label, axisSize), cy+3, axisSize, col(colFaint))
-		bar := rl.NewRectangle(float32(int(cx+labelW+8)), cy+(axisRowH-axisBarH)/2, cell-axisGap-labelW-16-valueW, axisBarH)
-		rl.DrawRectangleRounded(bar, 1, 4, col(colBar))
+		bar := w.drawBar(rl.NewRectangle(cx+labelW+8, cy+(axisRowH-axisBarH)/2, cell-axisGap-labelW-16-valueW, axisBarH))
 		from, to := ControllerLevel(c)
-		if filled := bar.Width * float32(to-from); filled >= 1 {
-			rl.DrawRectangleRounded(rl.NewRectangle(bar.X+bar.Width*float32(from), bar.Y, filled, bar.Height), 1, 4, col(colMIDI))
-		}
+		w.fillBar(bar, from, to, colMIDI)
 		if c.Bend {
-			// No bend is in the middle.
-			rl.DrawRectangleRec(rl.NewRectangle(bar.X+bar.Width/2, bar.Y-2, 1, bar.Height+4), col(colOff))
+			// No bend is in the middle: on the pixel edge the fill of a
+			// bend either way stops at.
+			mid := w.span(bar, 0.5, 0.5).X
+			rl.DrawRectangleRec(rl.NewRectangle(mid, bar.Y-2, 1/w.px(), bar.Height+4), col(colOff))
 		}
 		value := ControllerValue(c)
 		w.text(w.mono, value, bar.X+bar.Width+8+valueW-width(w.mono, value, axisSize), cy+3, axisSize, col(colText))
@@ -981,6 +1051,34 @@ func (w *window) pressed() RGB {
 	return colIdleDown
 }
 
+// downChip draws a control of the device as a chip with its name over r:
+// filled while it is down, an outline while it is not.
+func (w *window) downChip(r rl.Rectangle, label string, down bool) {
+	if down {
+		rl.DrawRectangleRounded(r, 0.4, 6, col(w.pressed()))
+		w.text(w.mono, label, r.X+7, r.Y+3, sizeMono, col(colBar))
+		return
+	}
+	rl.DrawRectangleRoundedLinesEx(r, 0.4, 6, w.hair(), col(colPanelEdge))
+	w.text(w.mono, label, r.X+7, r.Y+3, sizeMono, col(colFaint))
+}
+
+// drawBar draws the ground of a bar over r, with each end on a pixel edge,
+// and returns where it is drawn: what fillBar fills.
+func (w *window) drawBar(r rl.Rectangle) rl.Rectangle {
+	bar := w.span(r, 0, 1)
+	rl.DrawRectangleRounded(bar, 1, 4, col(colBar))
+	return bar
+}
+
+// fillBar fills a bar from the share from of its width to the share to,
+// where that is a pixel wide at least, each end on a pixel edge by itself.
+func (w *window) fillBar(bar rl.Rectangle, from, to float64, c RGB) {
+	if fill := w.span(bar, from, to); fill.Width >= 1 {
+		rl.DrawRectangleRounded(fill, 1, 4, col(c))
+	}
+}
+
 func (w *window) drawInput(in ipc.Instrument, x, y, inner float32) {
 	if isKeyboard(in) {
 		w.drawKeyboard(in, x, y, inner)
@@ -996,14 +1094,7 @@ func (w *window) drawInput(in ipc.Instrument, x, y, inner float32) {
 		label := ButtonLabel(in, i, w.names)
 		cw := w.chipWidth(label)
 		cx, cy := row.put(cw)
-		chip := rl.NewRectangle(cx, cy, cw, chipH)
-		if b.Down {
-			rl.DrawRectangleRounded(chip, 0.4, 6, col(w.pressed()))
-			w.text(w.mono, label, cx+7, cy+3, sizeMono, col(colBar))
-		} else {
-			rl.DrawRectangleRoundedLinesEx(chip, 0.4, 6, w.hair(), col(colPanelEdge))
-			w.text(w.mono, label, cx+7, cy+3, sizeMono, col(colFaint))
-		}
+		w.downChip(rl.NewRectangle(cx, cy, cw, chipH), label, b.Down)
 	}
 	cy := row.y
 	if !row.empty() {
@@ -1017,11 +1108,9 @@ func (w *window) drawInput(in ipc.Instrument, x, y, inner float32) {
 		ay := cy + float32(i/cols)*axisRowH
 		label := AxisLabel(in, i, w.names)
 		w.text(w.mono, label, ax+labelW-width(w.mono, label, axisSize), ay+3, axisSize, col(colFaint))
-		bar := rl.NewRectangle(float32(int(ax+labelW+8)), ay+(axisRowH-axisBarH)/2, cell-axisGap-labelW-16-valueW, axisBarH)
-		rl.DrawRectangleRounded(bar, 1, 4, col(colBar))
-		value := float32(min(max(a.Value, 0), 1))
-		if filled := bar.Width * value; filled >= 1 && a.Known {
-			rl.DrawRectangleRounded(rl.NewRectangle(bar.X, bar.Y, filled, bar.Height), 1, 4, col(w.pressed()))
+		bar := w.drawBar(rl.NewRectangle(ax+labelW+8, ay+(axisRowH-axisBarH)/2, cell-axisGap-labelW-16-valueW, axisBarH))
+		if a.Known {
+			w.fillBar(bar, 0, min(max(a.Value, 0), 1), w.pressed())
 		}
 		// A mark where the axis rests, as the profile reads it.
 		if a.Bound {
@@ -1044,6 +1133,7 @@ func (w *window) drawInput(in ipc.Instrument, x, y, inner float32) {
 // shows what the keyboard shows. Keys that are down stand out, and those
 // that are not on the drawing are named in a line below it.
 func (w *window) drawKeyboard(in ipc.Instrument, x, y, inner float32) {
+	drawn := map[string]bool{}
 	down := map[string]bool{}
 	for _, b := range in.Buttons {
 		if b.Down {
@@ -1054,9 +1144,12 @@ func (w *window) drawKeyboard(in ipc.Instrument, x, y, inner float32) {
 	for _, k := range in.Keys {
 		roles[k.Name] = k
 	}
+	// glowing says that the keys glow in the colours of their lights:
+	// those HIDI sets on the keyboard, or shows in the window only.
+	glowing := in.Lit || in.Simulated
 	var lights map[string]RGB
 	var rest RGB
-	if in.Lit || in.Simulated {
+	if glowing {
 		rest = ParseColour(in.LightRest)
 		lights = make(map[string]RGB, len(in.Lights))
 		for _, l := range in.Lights {
@@ -1065,7 +1158,7 @@ func (w *window) drawKeyboard(in ipc.Instrument, x, y, inner float32) {
 	}
 	// light is the colour a key glows in; black for none.
 	light := func(name string) RGB {
-		if !(in.Lit || in.Simulated) {
+		if !glowing {
 			return RGB{}
 		}
 		if c, own := lights[name]; own {
@@ -1087,13 +1180,13 @@ func (w *window) drawKeyboard(in ipc.Instrument, x, y, inner float32) {
 		role := roles[key.Name]
 		// What the key does shows at half strength here: the view is of
 		// what is pressed, with the roles as a background to it.
-		fill := Mix(colBar, KeyColour(role.Role, role.Note, in.Octave, in.Transpose), 0.5)
-		if down[key.Name] && !(in.Lit || in.Simulated) {
+		fill := Mix(colBar, KeyColour(role.Role, role.Note, in.Octave, in.Transpose, w.caps()), 0.5)
+		if down[key.Name] && !glowing {
 			fill = pressed
 		}
 		rl.DrawRectangleRounded(rect(key), 0.25, 4, col(fill))
 	}
-	if in.Lit || in.Simulated {
+	if glowing {
 		rl.BeginBlendMode(rl.BlendAdditive)
 		src := rl.NewRectangle(0, 0, float32(w.glow.Width), float32(w.glow.Height))
 		for _, key := range keys {
@@ -1106,13 +1199,13 @@ func (w *window) drawKeyboard(in ipc.Instrument, x, y, inner float32) {
 	for _, key := range keys {
 		r := rect(key)
 		isDown := down[key.Name]
-		delete(down, key.Name)
+		drawn[key.Name] = true
 		ink := colFaint
 		switch c := light(key.Name); {
-		case (in.Lit || in.Simulated) && isDown:
+		case glowing && isDown:
 			rl.DrawRectangleRoundedLinesEx(r, 0.25, 4, 2, col(pressed))
 			fallthrough
-		case (in.Lit || in.Simulated):
+		case glowing:
 			// Dark letters on a bright light, bright ones on a dim one.
 			ink = colText
 			if (int(c.R)*299+int(c.G)*587+int(c.B)*114)/1000 > 150 {
@@ -1127,15 +1220,18 @@ func (w *window) drawKeyboard(in ipc.Instrument, x, y, inner float32) {
 			w.text(w.mono, key.Label, r.X+(r.Width-width(w.mono, key.Label, labelSize))/2, r.Y+(r.Height-labelSize)/2, labelSize, col(ink))
 		}
 	}
-	// What is left is down and has no key on the drawing.
-	if len(down) == 0 {
+	// The keys the device sent that have no place on the drawing, in
+	// the order they first came: they stay, lit while they are down, so
+	// that nothing comes and goes and nothing moves.
+	var others []string
+	for _, b := range in.Buttons {
+		if name := controlName(b.Part, b.Name); !drawn[name] {
+			others = append(others, name)
+		}
+	}
+	if len(others) == 0 {
 		return
 	}
-	others := make([]string, 0, len(down))
-	for name := range down {
-		others = append(others, name)
-	}
-	slices.Sort(others)
 	oy := y + unit*KeyboardUnitsH + 5
 	w.text(w.sans, "other keys", x, oy, sizeText, col(colFaint))
 	ox := x + width(w.sans, "other keys", sizeText) + 10
@@ -1144,8 +1240,7 @@ func (w *window) drawKeyboard(in ipc.Instrument, x, y, inner float32) {
 		if ox+cw > x+inner {
 			break
 		}
-		rl.DrawRectangleRounded(rl.NewRectangle(ox, oy-2, cw, chipH), 0.4, 6, col(pressed))
-		w.text(w.mono, name, ox+7, oy+1, sizeMono, col(colBar))
+		w.downChip(rl.NewRectangle(ox, oy-2, cw, chipH), name, down[name])
 		ox += cw + 6
 	}
 }
@@ -1284,20 +1379,22 @@ func (n *newest) words() (label string, news bool, page string) {
 // drawUpdate draws what is known of newer releases at the right end of
 // the status bar and returns how much of the bar that takes. A click
 // opens the page of the release.
-func (w *window) drawUpdate(bar rl.Rectangle) float32 {
+func (w *window) drawUpdate(bar rl.Rectangle, right float32) float32 {
 	w.newest.look(w.ctx, time.Now(), w.model.Touch)
 	label, news, page := w.newest.words()
 	if label == "" {
 		return 0
 	}
 	lw := width(w.sans, label, sizeText-1)
-	area := rl.NewRectangle(bar.X+bar.Width-margin-lw-6, bar.Y+4, lw+12, bar.Height-8)
+	area := rl.NewRectangle(right-lw-6, bar.Y+4, lw+12, bar.Height-8)
 	ink := colA(colFaint, 150)
 	if news {
 		ink = col(colUnsaved)
 	}
+	// The pointer stays as it is on the whole bar; the note says what
+	// a click does.
+	w.hint(area, "Open GitHub releases")
 	if w.hovered(area) {
-		w.setCursor(rl.MouseCursorPointingHand)
 		if !news {
 			ink = col(colFaint)
 		}
@@ -1311,6 +1408,44 @@ func (w *window) drawUpdate(bar rl.Rectangle) float32 {
 	return area.Width + 10
 }
 
+// warningChip is where the warning about keyboards held as one stands in
+// the status bar, at its right end; empty while there is none.
+func (w *window) warningChip(bar rl.Rectangle) rl.Rectangle {
+	right := bar.X + bar.Width - margin
+	if len(w.heldAsOne) < 2 || w.shown.HeldAsOneSeen {
+		return rl.NewRectangle(right, bar.Y, 0, 0)
+	}
+	cw := width(w.sans, w.warningLabel(), sizeText-1) + 32
+	return rl.NewRectangle(right-cw, bar.Y+(barH-22)/2, cw, 22)
+}
+
+func (w *window) warningLabel() string {
+	return fmt.Sprintf("%d keyboards held as one", len(w.heldAsOne))
+}
+
+// drawWarning draws the warning about keyboards held as one, which says
+// all of it when the pointer rests on it: Windows keeps every keyboard
+// from typing while HIDI keeps one, and does not say which one a key
+// comes from. A right click acknowledges it: it is not shown again, also
+// after a restart.
+func (w *window) drawWarning(chip rl.Rectangle) {
+	if chip.Width == 0 {
+		return
+	}
+	rl.DrawRectangleRounded(chip, 0.5, 8, col(Mix(colBar, colUnsaved, 0.14)))
+	rl.DrawRectangleRoundedLinesEx(chip, 0.5, 8, w.hair(), col(colUnsaved))
+	rl.DrawCircle(int32(chip.X+12), int32(chip.Y+chip.Height/2), 7, col(colUnsaved))
+	w.text(w.bold, "!", chip.X+10, chip.Y+3, sizeText, col(colBar))
+	w.text(w.sans, w.warningLabel(), chip.X+24, chip.Y+3, sizeText-1, col(colUnsaved))
+	w.hint(chip, "Windows cannot tell keyboards apart while HIDI holds them: none of them "+
+		"types, and every key plays on the one typed on last. Turn off \"Keyboards do not "+
+		"type while HIDI is on\" in the settings to use them apart.\n\nRight-click to hide this for good.")
+	if w.hovered(chip) && rl.IsMouseButtonPressed(rl.MouseButtonRight) {
+		w.shown.HeldAsOneSeen = true
+		w.saveShown()
+	}
+}
+
 // drawLog draws the status bar with the last line of the log and, above
 // it, the log itself as far as it is pulled up.
 func (w *window) drawLog(area rl.Rectangle) {
@@ -1319,18 +1454,19 @@ func (w *window) drawLog(area rl.Rectangle) {
 	open := w.logHeight > 0
 
 	// Pulling the bar up and down changes the height of the log; a click
-	// on it opens and closes the log.
-	if w.hovered(bar) || w.dragging {
-		w.setCursor(rl.MouseCursorResizeNS)
-	}
-	// What is known of newer releases has the right end of the bar; a
+	// on it opens and closes the log. The pointer stays as it is.
+	// The warning about keyboards held as one has the right end of the
+	// bar, and what is known of newer releases stands left of it; a
 	// click there is not a pull at the bar.
-	label, _, _ := w.newest.words()
-	corner := rl.NewRectangle(bar.X+bar.Width, bar.Y, 0, bar.Height)
-	if label != "" {
-		cw := width(w.sans, label, sizeText-1) + 12 + margin
-		corner = rl.NewRectangle(bar.X+bar.Width-cw, bar.Y, cw, bar.Height)
+	warning := w.warningChip(bar)
+	cornerX := warning.X
+	if warning.Width > 0 {
+		cornerX -= 10
 	}
+	if label, _, _ := w.newest.words(); label != "" {
+		cornerX -= width(w.sans, label, sizeText-1) + 12
+	}
+	corner := rl.NewRectangle(cornerX, bar.Y, bar.X+bar.Width-cornerX, bar.Height)
 	if w.clicked(bar) && !rl.CheckCollisionPointRec(w.mouse(), corner) {
 		w.dragging, w.dragMoved = true, false
 	}
@@ -1357,12 +1493,23 @@ func (w *window) drawLog(area rl.Rectangle) {
 	rl.DrawRectangleRec(area, col(colBar))
 	rl.DrawRectangleRec(rl.NewRectangle(area.X, area.Y, area.Width, 1), col(colPanelEdge))
 
-	// The bar always says the same: the last line, in its colours but
-	// faint, so that it informs without drawing the eye, and what is
-	// known of newer releases.
-	taken := w.drawUpdate(bar)
+	// The bar always says the same: the last line up to its message,
+	// without what follows it, in its colours but faint, so that it
+	// informs without drawing the eye, and what is known of newer
+	// releases. The whole line is in the log above.
+	taken := bar.X + bar.Width - margin - warning.X
+	w.drawWarning(warning)
+	right := bar.X + bar.Width - margin
+	if warning.Width > 0 {
+		right = warning.X - 10
+	}
+	taken += w.drawUpdate(bar, right)
 	if n := len(lines); n > 0 {
-		w.drawLine(lines[n-1].Text, margin, area.Y+9, area.Width-2*margin-taken, 120)
+		last := lines[n-1].Brief
+		if last == "" {
+			last = lines[n-1].Text // from a HIDI that does not say
+		}
+		w.drawLine(last, margin, area.Y+9, area.Width-2*margin-taken, 120)
 	} else {
 		w.text(w.mono, "no log yet", margin, area.Y+9, sizeMono, colA(colFaint, 120))
 	}
@@ -1419,9 +1566,6 @@ func (w *window) drawFilter(bar rl.Rectangle) {
 	label := "show from"
 	w.text(w.sans, label, buttons[0].X-width(w.sans, label, sizeText)-10, bar.Y+9, sizeText, col(colFaint))
 	for i, b := range buttons {
-		if w.hovered(b) {
-			w.setCursor(rl.MouseCursorPointingHand)
-		}
 		if w.clicked(b) {
 			w.model.SetMinLevel(i)
 			w.logScroll = 0

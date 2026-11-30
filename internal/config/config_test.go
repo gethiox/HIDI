@@ -1,6 +1,7 @@
 package config
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -18,7 +19,7 @@ func mustCode(t *testing.T, name string) control.Code {
 }
 
 const fullProfile = `
-schema = 2
+schema = 1
 name = "Test"
 
 [match]
@@ -33,10 +34,9 @@ transpose = -2
 channel = 3
 velocity = 90
 layout = "Second"
-collision = "no_repeat"
 
 [global]
-"KEY_LEFTCTRL+KEY_CAPSLOCK" = "hidi_toggle"
+"KEY_LEFTCTRL+KEY_CAPSLOCK" = "hidi_global_toggle"
 
 [[layout]]
 name = "First"
@@ -65,8 +65,8 @@ func TestParse(t *testing.T) {
 		t.Fatalf("Parse:\n%v", err)
 	}
 
-	if p.Name != "Test" || p.WrittenFor != 2 {
-		t.Errorf("Name = %q, WrittenFor = %d", p.Name, p.WrittenFor)
+	if p.Name != "Test" {
+		t.Errorf("Name = %q", p.Name)
 	}
 	m := p.Match
 	if m.Type != control.DeviceGamepad || m.Vendor == nil || *m.Vendor != 0x054c ||
@@ -77,9 +77,6 @@ func TestParse(t *testing.T) {
 	wantDefaults := engine.Defaults{Octave: 1, Transpose: -2, Channel: 2, Velocity: 90, Layout: "Second"}
 	if p.Engine.Defaults != wantDefaults {
 		t.Errorf("Defaults = %+v, want %+v", p.Engine.Defaults, wantDefaults)
-	}
-	if p.Engine.Collision != engine.CollisionNoRepeat {
-		t.Errorf("Collision = %v", p.Engine.Collision)
 	}
 	if len(p.Engine.Layouts) != 2 || p.Engine.Layouts[0].Name != "First" || p.Engine.Layouts[1].Name != "Second" {
 		t.Fatalf("Layouts = %+v", p.Engine.Layouts)
@@ -122,7 +119,7 @@ func TestParse(t *testing.T) {
 	}
 
 	capsLock := mustCode(t, "KEY_CAPSLOCK")
-	if g := p.Engine.Global; len(g) != 1 || g[0].Action != engine.CommandToggle || g[0].Source.Code != capsLock {
+	if g := p.Engine.Global; len(g) != 1 || g[0].Action != engine.CommandGlobalToggle || g[0].Source.Code != capsLock {
 		t.Errorf("Global = %+v", g)
 	}
 	if want := []control.Code{mustCode(t, "KEY_LEFTCTRL"), capsLock}; len(p.Toggle) != 2 || p.Toggle[0] != want[0] || p.Toggle[1] != want[1] {
@@ -143,8 +140,8 @@ func TestParseMinimal(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := engine.Defaults{Velocity: DefaultVelocity}
-	if p.Engine.Defaults != want || p.Engine.Collision != engine.CollisionInterrupt {
-		t.Errorf("defaults = %+v, collision = %v", p.Engine.Defaults, p.Engine.Collision)
+	if p.Engine.Defaults != want {
+		t.Errorf("defaults = %+v", p.Engine.Defaults)
 	}
 	if p.Match != (Match{}) {
 		t.Errorf("Match = %+v, want the zero value", p.Match)
@@ -180,7 +177,7 @@ func TestParseErrors(t *testing.T) {
 		{"syntax", "schema = ", "line 1"},
 		{"no schema", "name = \"x\"", `missing "schema"`},
 		{"schema type", "schema = \"1\"", "whole number"},
-		{"schema zero", "schema = 0", "first schema version is 1"},
+		{"schema zero", "schema = 0", "this HIDI reads schema 1"},
 		{"schema newer", "schema = 99", "update HIDI"},
 		{"unknown top-level", "schema = 1\nbogus = 1\n[[layout]]\nname = \"L\"", `unknown setting "bogus"`},
 		{"unknown default", "schema = 1\n[defaults]\nsemitone = 1\n[[layout]]\nname = \"L\"", `unknown setting "semitone"`},
@@ -190,7 +187,7 @@ func TestParseErrors(t *testing.T) {
 		{"match id range", "schema = 1\n[match]\nvendor = 70000\n[[layout]]\nname = \"L\"", "vendor is 70000"},
 		{"channel range", "schema = 1\n[defaults]\nchannel = 0\n[[layout]]\nname = \"L\"", "channel is 0; it must be from 1 to 16"},
 		{"velocity type", "schema = 1\n[defaults]\nvelocity = \"loud\"\n[[layout]]\nname = \"L\"", "velocity must be a whole number"},
-		{"collision", "schema = 1\n[defaults]\ncollision = \"explode\"\n[[layout]]\nname = \"L\"", "explode"},
+		{"collision", "schema = 1\n[defaults]\ncollision = \"interrupt\"\n[[layout]]\nname = \"L\"", `unknown setting "collision"`},
 		{"axis mode", "schema = 1\n[defaults]\naxis_on_change = \"drop\"\n[[layout]]\nname = \"L\"", "use keep or rest"},
 		{"axis rate", "schema = 1\n[defaults]\naxis_rate = 5000\n[[layout]]\nname = \"L\"", "axis_rate"},
 		{"axis threshold", "schema = 1\n[defaults]\naxis_threshold = 0.9\n[[layout]]\nname = \"L\"", "axis_threshold"},
@@ -266,52 +263,26 @@ func TestMatchScore(t *testing.T) {
 	}
 }
 
-func TestMigrate(t *testing.T) {
-	steps := map[int]migration{
-		1: func(doc map[string]any) error {
-			doc["renamed"] = doc["old"]
-			delete(doc, "old")
-			return nil
-		},
-		2: func(doc map[string]any) error {
-			doc["renamed"] = doc["renamed"].(string) + "!"
-			return nil
-		},
-	}
-
-	doc := map[string]any{"schema": int64(1), "old": "value"}
-	from, err := migrate(doc, steps, 3)
-	if err != nil || from != 1 {
-		t.Fatalf("migrate = %d, %v", from, err)
-	}
-	if doc["renamed"] != "value!" || doc["schema"] != int64(3) {
-		t.Errorf("document after migration = %v", doc)
-	}
-	if _, stale := doc["old"]; stale {
-		t.Error("old key survived the migration")
-	}
-
-	// A file already at the current version is left alone.
-	doc = map[string]any{"schema": int64(3), "renamed": "kept"}
-	if from, err := migrate(doc, steps, 3); err != nil || from != 3 || doc["renamed"] != "kept" {
-		t.Errorf("current-version file: from = %d, err = %v, doc = %v", from, err, doc)
-	}
-
-	// A gap in the table is reported rather than skipped.
-	if _, err := migrate(map[string]any{"schema": int64(1)}, map[int]migration{}, 2); err == nil {
-		t.Error("migrate with a missing step succeeded")
+// A profile is written for the one schema there is: a file without one,
+// with one that is no number, or with another number is not read.
+func TestSchema(t *testing.T) {
+	for text, want := range map[string]string{
+		"name = \"P\"\n":                 "missing \"schema\"",
+		"schema = \"1\"\nname = \"P\"\n": "must be a whole number",
+		"schema = 2\nname = \"P\"\n":     "written for schema 2, by a newer HIDI",
+		"schema = 0\nname = \"P\"\n":     "written for schema 0",
+	} {
+		if _, err := Parse([]byte(text + "[[layout]]\nname = \"main\"\n")); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%q: %v, want %q", text, err, want)
+		}
 	}
 }
 
-// The migrations table must cover every older schema version.
-func TestMigrationsAreComplete(t *testing.T) {
-	for v := 1; v < Schema; v++ {
-		if migrations[v] == nil {
-			t.Errorf("no migration from schema %d", v)
-		}
-	}
-	if len(migrations) != Schema-1 {
-		t.Errorf("migrations has %d entries, want %d", len(migrations), Schema-1)
+// [global] holds the toggles and nothing else.
+func TestGlobalHoldsOnlyTheToggles(t *testing.T) {
+	_, err := Parse([]byte("schema = 1\nname = \"P\"\n[global]\nKEY_CAPSLOCK = \"hidi_global_toggle\"\nKEY_F1 = \"octave_up\"\nKEY_F2 = \"C3\"\n[[layout]]\nname = \"main\"\n"))
+	if err == nil || strings.Count(err.Error(), "only hidi_global_toggle and hidi_device_toggle belong in [global]") != 2 {
+		t.Errorf("Parse: %v", err)
 	}
 }
 
@@ -331,9 +302,6 @@ func TestBuiltin(t *testing.T) {
 			t.Errorf("profile name %q is empty or repeated", p.Name)
 		}
 		names[p.Name] = true
-		if p.WrittenFor != Schema {
-			t.Errorf("%s is written for schema %d, want the current schema %d", p.Name, p.WrittenFor, Schema)
-		}
 		if _, err := engine.New(p.Engine); err != nil {
 			t.Errorf("%s: %v", p.Name, err)
 		}
@@ -471,6 +439,37 @@ func TestParsePassthrough(t *testing.T) {
 		_, err := Parse([]byte("schema = 1\nname = \"P\"\n[[layout]]\nname = \"L\"\n[layout.bindings]\n" + bad + "\n"))
 		if err == nil || !strings.Contains(err.Error(), "passed through") {
 			t.Errorf("%s: error = %v", bad, err)
+		}
+	}
+}
+
+// A profile has one toggle of HIDI and one of its device, both in
+// [global], on keys of their own.
+func TestDeviceToggle(t *testing.T) {
+	p, err := Parse([]byte("schema = 1\nname = \"T\"\n[global]\nKEY_CAPSLOCK = \"hidi_global_toggle\"\n\"KEY_LEFTCTRL+KEY_CAPSLOCK\" = \"hidi_device_toggle\"\n[[layout]]\nname = \"main\"\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	capsLock, ctrl := mustCode(t, "KEY_CAPSLOCK"), mustCode(t, "KEY_LEFTCTRL")
+	if !slices.Equal(p.Toggle, []control.Code{capsLock}) || !slices.Equal(p.DeviceToggle, []control.Code{ctrl, capsLock}) {
+		t.Errorf("Toggle = %v, DeviceToggle = %v", p.Toggle, p.DeviceToggle)
+	}
+	only, err := Parse([]byte("schema = 1\nname = \"T\"\n[global]\nKEY_F12 = \"hidi_device_toggle\"\n[[layout]]\nname = \"main\"\n"))
+	if err != nil || len(only.Toggle) != 0 || !slices.Equal(only.DeviceToggle, []control.Code{mustCode(t, "KEY_F12")}) {
+		t.Errorf("a device toggle alone: %v, %v, %v", only.Toggle, only.DeviceToggle, err)
+	}
+	for name, text := range map[string]string{
+		"two of a kind": "[global]\nKEY_F11 = \"hidi_device_toggle\"\nKEY_F12 = \"hidi_device_toggle\"\n[[layout]]\nname = \"main\"\n",
+		"the same keys": "[global]\n\"KEY_LEFTCTRL+KEY_F12\" = \"hidi_device_toggle\"\n\"KEY_F12+KEY_LEFTCTRL\" = \"hidi_global_toggle\"\n[[layout]]\nname = \"main\"\n",
+		"in a layout":   "[[layout]]\nname = \"main\"\n[layout.bindings]\nKEY_F12 = \"hidi_device_toggle\"\n",
+		"not a key":     "[global]\nABS_X = { command = \"hidi_device_toggle\" }\n[[layout]]\nname = \"main\"\n",
+		"the old name":  "[global]\nKEY_CAPSLOCK = \"hidi_toggle\"\n[[layout]]\nname = \"main\"\n",
+	} {
+		_, err := Parse([]byte("schema = 1\nname = \"T\"\n" + text))
+		if err == nil {
+			t.Errorf("%s: no error", name)
+		} else if name == "the same keys" && !strings.Contains(err.Error(), "the same keys") {
+			t.Errorf("%s: %v", name, err)
 		}
 	}
 }

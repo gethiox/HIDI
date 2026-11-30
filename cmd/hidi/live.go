@@ -129,35 +129,23 @@ func (l *liveSettings) fileChanged(s settings.Settings) {
 // l.mu.
 func (l *liveSettings) apply(s settings.Settings) {
 	o := l.started
-	toggle, keyboards, gamepads, tap := o.toggle, o.grabKeyboards, o.grabGamepads, o.toggleTap
-	if !o.given["toggle"] {
-		toggle = s.Input.Toggle
-	}
-	for _, from := range []struct {
-		option string
-		value  *bool
-		is     bool
-	}{
-		{"no-grab", &keyboards, s.Input.GrabKeyboards},
-		{"grab-gamepads", &gamepads, s.Input.GrabGamepads},
-		{"toggle-tap", &tap, s.Input.ToggleTap},
-	} {
-		if !o.given[from.option] {
-			*from.value = from.is
-		}
-	}
+	toggle, keyboards, gamepads, tap := o.input(s)
 	if input := fmt.Sprint(toggle, keyboards, gamepads, tap); input != l.input {
 		l.input = input
 		l.manager.SetToggleAndGrab(toggle, grabPolicy(keyboards, gamepads), tap)
 		l.showToggle(toggle)
 		l.log.Info("settings changed", "toggle", formatToggle(toggle), "grab_keyboards", keyboards, "grab_gamepads", gamepads)
 	}
+	if !slices.Equal(s.Devices.ByModel, l.devices.ByModel) {
+		l.manager.SetByModel(byModel(s.Devices.ByModel))
+		l.log.Info("settings changed", "by_model", s.Devices.ByModel)
+	}
 	if s.Devices.Mode != l.devices.Mode || !slices.Equal(s.Devices.List, l.devices.List) {
-		l.devices = s.Devices
 		l.manager.SetAllow(allowed(s.Devices))
 		l.changed()
 		l.log.Info("settings changed", "devices", s.Devices.Mode, "listed", len(s.Devices.List))
 	}
+	l.devices = s.Devices
 	if s.Input.LearnThreshold != l.learn {
 		l.learn = s.Input.LearnThreshold
 		l.manager.SetLearnThreshold(float64(l.learn) / 100)
@@ -192,4 +180,13 @@ func (l *liveSettings) apply(s settings.Settings) {
 		l.router.Choose(l.connect)
 		l.log.Info("settings changed", "connect", strings.Join(l.connect, ", "))
 	}
+}
+
+// byModel says which kinds of device are remembered by their model, as
+// the settings name them.
+func byModel(kinds []string) func(control.DeviceType) bool {
+	if len(kinds) == 0 {
+		return nil
+	}
+	return func(d control.DeviceType) bool { return slices.Contains(kinds, d.String()) }
 }

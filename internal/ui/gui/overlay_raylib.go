@@ -1,4 +1,4 @@
-//go:build (linux || windows) && (amd64 || arm64) && !cgo
+//go:build (linux || windows) && (amd64 || arm64) && !cgo && !headless
 
 package gui
 
@@ -36,10 +36,6 @@ func (k *kit) hint(r rl.Rectangle, text string) {
 		k.hints.want = text
 	}
 }
-
-// Nothing in the window has a note yet: that is to come, and this keeps
-// the tools that look for code nobody calls from taking hint for some.
-var _ = (*kit).hint
 
 // drawHint draws the note the frame asked for, once the pointer has
 // rested long enough.
@@ -122,8 +118,8 @@ func (k *kit) drawQuestion() {
 		k.text(k.sans, line, box.X+pad, box.Y+pad+float32(i)*lineH, sizeText, col(colText))
 	}
 	by := box.Y + box.Height - pad - 24
-	cancelW := width(k.sans, "Cancel", sizeText) + 20
-	yesW := width(k.sans, q.yes, sizeText) + 20
+	cancelW := k.buttonWidth("Cancel")
+	yesW := k.buttonWidth(q.yes)
 	cancel, _ := k.button("Cancel", box.X+box.Width-pad-cancelW, by)
 	yes, _ := k.button(q.yes, box.X+box.Width-pad-cancelW-8-yesW, by)
 	switch {

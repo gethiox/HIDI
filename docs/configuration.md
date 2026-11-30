@@ -16,8 +16,10 @@ HIDI/
 ```
 
 What HIDI notes for itself is not in this directory: which files it wrote
-there, and how the window was left (which instruments show their input and
-output). That is state, not something you set, and it stays on the machine:
+there (`written.json`), which devices are turned off and what HIDI does
+with their lights (`devices.json`), and how the window was left, such as
+which instruments show their input and output (`window.json`). That is
+state, not something you set, and it stays on the machine:
 
 | System | Directory |
 |---|---|
@@ -26,11 +28,13 @@ output). That is state, not something you set, and it stays on the machine:
 
 A directory named with `--config` that is not the usual one keeps its state
 in a directory `.state` inside itself. HIDI keeps no list of the devices it
-has met: the settings offer the devices seen since it started.
+has met beyond those turned off: the settings offer the devices seen since
+it started.
 
-`hidi config` prints these places. The `--config DIR` option of every command
-names another directory, and `--config ""` uses no directory at all: HIDI then
-runs with what it comes with.
+`hidi config` prints these places. The `--config DIR` option of the commands
+that read the directory (`hidi`, `hidi run`, `gui`, `devices`, `profiles`
+and `config`) names another directory, and `--config ""` uses no directory
+at all: HIDI then runs with what it comes with.
 
 On its first start HIDI creates the directory and fills it: the
 settings with their defaults, and the profiles HIDI comes with in
@@ -45,13 +49,14 @@ settings with their defaults, and the profiles HIDI comes with in
   factory profile in `profiles/user`. "Customise" in the window makes that
   copy, and "Customise for specific device" makes one for a single
   product.
-- A directory from an earlier HIDI 2, with the profiles in `profiles`
-  itself, is brought into this shape on the first start: files HIDI wrote
-  and you did not change are dropped, since `factory` has them, and the
-  others move to `profiles/user`. HIDI logs each one.
-- A directory that HIDI did not make, with things in it that HIDI 2 does not
-  keep there, is left untouched. HIDI says so and runs with what it comes
-  with until you move the directory away or name another.
+- A `HIDI` directory that HIDI 2 did not make, with something in it that
+  HIDI 2 does not keep there, of another program with the same name for
+  instance, is moved aside to `HIDI-old` (`HIDI-old_1`, `HIDI-old_2` and so
+  on where that name is taken), and HIDI makes a new one. Nothing in it is
+  removed, and HIDI logs where it went. The same goes for HIDI's own notes
+  in `%LocalAppData%\HIDI` or `~/.local/state/HIDI`. A directory named with
+  `--config` is never moved: HIDI leaves it untouched, says so and runs
+  with what it comes with.
 
 ## Settings
 
@@ -93,6 +98,7 @@ velocity_step = 16
 [devices]
 mode = "blacklist"
 list = []
+by_model = []
 
 [output]
 connect = []
@@ -101,7 +107,7 @@ reset_controllers = false
 
 [lights]
 openrgb = false
-address = "127.0.0.1:6742"
+address = ""
 
 [lights.colours]
 white = "#005500"
@@ -110,20 +116,19 @@ c = "#555500"
 unbound = "#440000"
 playing = "#ffffff"
 external = "#ffffff"
-command = "#ffffff"
+command = "#ff00ff"
 panic = "#ff0000"
 learn = "#ffd000"
-chord = "#a030ff"
 velocity = "#00e0ff"
 other = "#003030"
-passthrough = "#400040"
+passthrough = "#404040"
 idle = "#181818"
 pressed = "#ffffff"
 
 [window]
 show_at_start = true
 fps = 0
-background_fps = 0
+background_fps = 60
 scale = 100
 check_updates = false
 control_names = false
@@ -131,16 +136,17 @@ control_names = false
 
 | Setting | Meaning | Option |
 |---|---|---|
-| `input.toggle` | One toggle for every device: a key, or several to be pressed together, that turns HIDI off and on whatever the profiles say. Empty, as HIDI comes, leaves it to the profiles, each of which binds a key to `hidi_toggle`. | `--toggle` |
+| `input.toggle` | One toggle for every device: a key, or several to be pressed together, that turns HIDI off and on whatever the profiles say. Empty, as HIDI comes, leaves it to the profiles, each of which binds a key to `hidi_global_toggle`. The toggle of a device alone is always its profile's. | `--toggle` |
 | `input.grab_keyboards` | Keep keyboards from typing while HIDI is on. A keyboard that has no toggle, by its profile or by the setting above, is left typing all the same: nothing on it could turn HIDI off again. HIDI says so in its log and on the instrument's card. | `--no-grab` |
 | `input.grab_gamepads` | Also keep game controllers from other programs. | `--grab-gamepads` |
 | `input.start_on` | Whether HIDI is on when it starts. | `--on`, `--off` |
 | `input.toggle_tap` | Pass a toggle of one key through to the system when it is held: a tap toggles and is hidden, held longer the key does what it normally does. Off, the key toggles as it is pressed and is HIDI's alone. See below. | `--toggle-tap` |
-| `input.learn_threshold` | How far an axis has to move to get through in learning mode, in hundredths of its range, 1 to 100. See the `learn` command. | |
+| `input.learn_threshold` | How far an axis has to move to get through in learning mode, in hundredths of the longest way it can go from where it stood, 1 to 75; 50 as HIDI comes. See the `learn` command. | |
 | `devices.mode` | How `devices.list` is read: with `"blacklist"` every keyboard and game controller plays except the listed ones, with `"whitelist"` only the listed ones do. | |
 | `devices.list` | Names of devices, as HIDI shows them. Two devices of one name are treated alike. | |
-| `input.hysteresis` | The hysteresis of an axis that acts as a button, in hundredths of its travel, 0 to 100. An axis that plays a note or runs a command has to pass its trigger point by half of this to count as pressed, and to come back behind the point by half of this to count as let go, so that an axis resting near the point does not trigger over and over. Neither goes past the ends of the travel: with the point at 50 % and a hysteresis of 100, the axis is pressed at its far end and let go at rest. 0 turns it off. | |
-| `input.velocity_step` | How far `velocity_up` and `velocity_down` move the velocity, 1 to 127. The velocity goes along the values this far apart from the velocity the profile starts with, and stops at 127 and 1; the step back from either end goes to the value before, so the velocity of the profile is always reached again. With 16, as HIDI comes, and a profile at 64: 80, 96, 112, 127 up, and 48, 32, 16, 1 down. | |
+| `devices.by_model` | The kinds of device, `"keyboard"` and `"gamepad"`, that HIDI remembers by their model rather than by the port they are plugged into: whether one is turned off by itself, and what is done with its lights. Such a device keeps that in any port, and every device of one model shares it: two keyboards of one model are turned off and on together. Empty as HIDI comes. | |
+| `input.hysteresis` | The hysteresis of an axis that acts as a button, in hundredths of its travel, 0 to 100; 2 as HIDI comes. An axis that plays a note or runs a command has to pass its trigger point by half of this to count as pressed, and to come back behind the point by half of this to count as let go, so that an axis resting near the point does not trigger over and over. Neither goes past the ends of the travel: with the point at 50 % and a hysteresis of 100, the axis is pressed at its far end and let go at rest. 0 turns it off. | |
+| `input.velocity_step` | How far `velocity_up` and `velocity_down` move the velocity, 1 to 127 ("Velocity increment value" in the window). The velocity goes along the values this far apart from the velocity the profile starts with, and stops at 127 and 1; the step back from either end goes to the value before, so the velocity of the profile is always reached again. With 16, as HIDI comes, and a profile at 64: 80, 96, 112, 127 up, and 48, 32, 16, 1 down. | |
 | `output.connect` | Existing MIDI ports every instrument also sends to. | `--connect` |
 | `output.reset_pitch_bend` | Turning HIDI off puts the pitch bend back to no bend. `true` as HIDI comes. | |
 | `output.reset_controllers` | Turning HIDI off puts every controller back to its rest. `false` as HIDI comes: a controller stays as it was last sent, and is not sent again on turning on while its axis is where it was. | |
@@ -150,12 +156,12 @@ control_names = false
 | `window.show_at_start` | Open the window when HIDI starts; without it HIDI starts as an icon in the tray. | |
 | `window.check_updates` | Let the window ask GitHub, once when it opens and once a day after, whether a newer HIDI has been released. The answer is shown in the lower right corner; a click opens the release. Nothing is installed, and the request says nothing but the version of HIDI that asks. Off unless turned on. | |
 | `window.control_names` | The window numbers the buttons and axes of game controllers from 0, in an order that is the same whenever a controller of that kind is plugged in. With this the names profiles use, such as `BTN_SOUTH`, stand beside the numbers. | |
-| `window.fps` | The most the window is drawn per second; 0 sets no limit, and the window keeps to the monitor's refresh rate. | `--fps` |
-| `window.background_fps` | The same limit for while another window has the focus; 0 sets none of its own. | `--background-fps` |
-| `window.scale` | The size of everything the window draws, in hundredths of its ordinary size, 50 to 300. | |
+| `window.fps` | The most the window is drawn per second; 0 sets no limit, and the window keeps to the monitor's refresh rate. The window offers none, 30, 60, 120, 144 and 240, and takes any number from 0 to 1000 typed beside "custom". | `hidi gui --fps` |
+| `window.background_fps` | The same limit for while another window has the focus: 60 as HIDI comes; 0 sets none of its own. The window offers 10, 15, 30 and 60, and takes any number from 0 to 1000 typed beside "custom". | `hidi gui --background-fps` |
+| `window.scale` | The size of everything the window draws, in hundredths of its ordinary size, 50 to 300; the window offers 85 to 200. | |
 
 What a fresh HIDI does, then: Caps Lock, which the keyboard profile binds
-to `hidi_toggle`, turns it off and on with a tap and does nothing else any
+to `hidi_global_toggle`, turns it off and on with a tap and does nothing else any
 more, and HIDI starts turned off with its window open, so that the keyboard
 types until it is asked to play.
 
@@ -165,17 +171,6 @@ toggle of several keys is pressed, and it does not apply.
 A setting that only one system has, `grab_gamepads` for one, is shown on
 the sheet of the other system too, greyed out and not to be changed there.
 
-`always_grab` and `toggle_exclusive` were settings of earlier HIDI 2
-builds, about how a toggle of one key is kept from the system, which
-`toggle_tap` alone says now. A file that still has them is read without
-complaint, and the lines are gone the next time the file is saved.
-
-`window.log_height`, `window.show_input` and `window.show_output` were
-settings of earlier HIDI 2 builds. A file that still has them is read
-without complaint, and the lines are gone the next time the file is saved:
-the window always opens with the log folded away, and which instruments
-show their input and output is kept with HIDI's state.
-
 #### The colours of the lights
 
 | Colour | What it lights |
@@ -184,10 +179,9 @@ show their input and output is kept with HIDI's state.
 | `unbound` | Keys that do nothing. |
 | `playing` | A key whose note sounds because of this instrument. |
 | `external` | A key whose note another program sent on the instrument's channel. |
-| `command` | The keys that run commands. They show state in three steps of brightness, of which this colour is the brightest. |
+| `command` | The keys that run commands, magenta as HIDI comes. They show state in three steps of brightness, of which this colour is the brightest; the chord key is dim until a chord is remembered. |
 | `panic` | The panic key. |
-| `learn` | The key of learning mode: dim while the mode is off, this colour while it is on. Yellow as HIDI comes. |
-| `chord` | The key that remembers a chord: dim while none is remembered, this colour while one is. Purple as HIDI comes. |
+| `learn` | The key of learning mode: dim while the mode is off; while it is on, it blinks between dim and this colour, together with HIDI's icon in the tray and in the window. Yellow as HIDI comes. |
 | `velocity` | The keys that move the velocity, both alike: dim at velocity 1, this colour at 127, and in proportion between. Cyan as HIDI comes. |
 | `other` | Keys that send something else: a controller, a program change, a pitch bend. |
 | `passthrough` | Keys that are left to the system. |
@@ -204,7 +198,7 @@ This is how HIDI comes: the keyboard profile says
 
 ```toml
 [global]
-KEY_CAPSLOCK = "hidi_toggle"
+KEY_CAPSLOCK = "hidi_global_toggle"
 ```
 
 and the settings say
@@ -226,11 +220,27 @@ or off.
 
 Another key is another line in a profile of your own, and several keys
 pressed together are written as a combination:
-`"KEY_LEFTCTRL+KEY_LEFTSHIFT+KEY_LEFTALT" = "hidi_toggle"`. A profile has one
-such line, in `[global]`, since the toggle has to work in every layout and
-while HIDI is off. `toggle = ["KEY_SCROLLLOCK"]` in the settings names one
-toggle for every device instead, and the profiles' are then not looked at.
-A combination is never kept from the system.
+`"KEY_LEFTCTRL+KEY_LEFTSHIFT+KEY_LEFTALT" = "hidi_global_toggle"`. A profile
+has one such line, in `[global]`, since the toggle has to work in every
+layout and while HIDI is off. The window writes it there when you give a
+key or a button that command, also in a profile that has no `[global]` yet,
+such as the one for game controllers HIDI comes with.
+`toggle = ["KEY_SCROLLLOCK"]` in the settings
+names one toggle for every device instead, and the profiles' are then not
+looked at. A combination is never kept from the system.
+
+`hidi_device_toggle` is the same for one device alone: bound in `[global]`,
+to a key or a combination of keys other than those of `hidi_global_toggle`,
+it turns the device it is pressed on off and on, as the switch on its card
+in the window does. A device that is off plays nothing and is given back to
+the system; it plays only while HIDI is on and it is on, so turning HIDI off
+and on leaves it as it was. A key of one does the same with `toggle_tap` as
+that of HIDI's toggle, and both are kept from the system while the device
+is off. Where both share a key, as Caps Lock and Ctrl+Caps Lock, the
+combination comes first and is no tap of the key alone. Which devices are
+off HIDI keeps in `devices.json` among its notes, by the name of the device,
+its kind and the port it is plugged into: the same keyboard in another port
+is another device, unless `devices.by_model` names its kind.
 
 The key is kept from the system only where keyboards are grabbed
 (`grab_keyboards`, as HIDI comes); otherwise the keyboard is the system's,
@@ -264,8 +274,7 @@ controllers does not name plays by a rule (see `[generate]` below), so a
 pad of ten buttons and a stick of forty are both instruments from the
 start.
 
-Profiles written for single products, which earlier HIDI 2 builds came
-with, are kept as examples in
+Profiles written for single products are kept as examples in
 [`docs/examples/profiles`](examples/profiles): a PS4 controller with its
 touchpad, the two halves of a Saitek X-56, the Steam Controller. Copy one
 into `profiles/user` to use it.
@@ -348,7 +357,7 @@ with status 1, which makes it usable as a check.
 ## Example
 
 ```toml
-schema = 2
+schema = 1
 name = "My keyboard"
 
 [match]
@@ -360,7 +369,7 @@ velocity = 100
 layout = "Piano"
 
 [global]
-KEY_CAPSLOCK = "hidi_toggle"
+KEY_CAPSLOCK = "hidi_global_toggle"
 
 [[layout]]
 name = "Piano"
@@ -380,7 +389,7 @@ KEY_SPACE = { cc = 64 }
 
 | Setting | Meaning |
 |---|---|
-| `schema` | Required. The version of this format the file is written for. The current version is `2`. HIDI reads files written for older versions and upgrades them as it loads them; the window writes a file in the current version with the first change made to it there. |
+| `schema` | Required. The version of this format the file is written for: `1`. A file written for another version is not read; one of a later version says to update HIDI. |
 | `name` | A name for the profile, shown in logs and the user interface. |
 | `enabled` | `false` switches a profile of your own off: HIDI reads it and does not use it. Left out, the profile is used. A factory profile is always used. |
 
@@ -407,7 +416,6 @@ These are also the values the reset combinations return to.
 | `channel` | `1` | MIDI channel, from 1 to 16. |
 | `velocity` | `100` | Note velocity, from 1 to 127. |
 | `layout` | the first layout | Name of the layout selected at start. |
-| `collision` | `"interrupt"` | What happens when a note that is already sounding is played again, which is possible when two controls are bound to the same note. See below. |
 | `axis_on_change` | `"keep"` | What happens to a controller when a change of channel or layout takes its axis away. See below. |
 | `axis_rate` | `120` | How many positions a second an axis passes on, from 1 to 1000; `0` passes every one. |
 | `axis_threshold` | `0.01` | How far a resting axis has to move before it counts as moved, as a fraction of its travel, from 0 to 0.5; `0` passes everything. See below. |
@@ -438,15 +446,6 @@ rest position. A slow movement is not lost: it leaves the rest position
 behind like a fast one. The two ends of the travel always arrive. Raise the
 value for a worn lever that wanders more; `0` turns this off.
 
-Collision modes:
-
-| Mode | A second press of a sounding note | The note ends when |
-|---|---|---|
-| `interrupt` | ends the note and starts it again | the last control holding it is released |
-| `no_repeat` | does nothing | the last control holding it is released |
-| `retrigger` | starts it again without ending it first | the last control holding it is released |
-| `off` | starts it again without ending it first | any control holding it is released |
-
 ## `[generate]`: the controls the profile does not name
 
 A game controller can have a dozen controls or a hundred, under names that
@@ -470,8 +469,9 @@ device that has no line gets a part by its number:
 - Controllers that mean something of their own are stepped over: 0 and 6,
   32 to 69, 96 to 101, and 120 to 127. From 16 that is room for sixty axes.
 - In each layout, a control is filled in if it has no line in that layout
-  and is not the toggle in `[global]`. A line for one half of an axis, or for a
-  combination that ends in the control, counts as a line.
+  and is not the toggle in `[global]`. A line for one half of an axis counts
+  as a line; a combination that ends in the control does not, so the
+  control alone keeps its part.
 - Only the main part of a device is filled in, not a touchpad or motion
   sensors, which would send all the time. Name those to use them.
 - A device that cannot say what it has gets what the profile names and
@@ -503,15 +503,10 @@ layout the commands of the one it is made from, and the keys that one
 leaves to the system or keeps silent; they can be changed apart from then
 on.
 
-`[global]` holds one binding, if any: that of `hidi_toggle`, which turns
-HIDI off and on the same way in every layout and while HIDI is off. Nothing
-else may stand there.
-
-Profiles written for schema 1 shared the rest of `[global]` among the
-layouts as well. HIDI still reads them so: every layout gets the bindings
-of `[global]` it does not replace with its own. The window writes such a
-file in the current form with the first change made to it there, and that
-change can be taken back.
+`[global]` holds the bindings of `hidi_global_toggle` and
+`hidi_device_toggle`, one of each at most, which turn HIDI and the device
+off and on the same way in every layout and while they are off. Nothing else
+may stand there.
 
 ## Bindings
 
@@ -531,7 +526,7 @@ underscores must be put in quotes.
 | Form | Meaning |
 |---|---|
 | `KEY_A` | The control itself. |
-| `"KEY_LEFTSHIFT+KEY_A"` | A combination: `KEY_A` while `KEY_LEFTSHIFT` is held. Any number of keys can be required. When several bindings fit, the one requiring the most held keys is used. |
+| `"KEY_LEFTSHIFT+KEY_A"` | A combination: `KEY_A` while `KEY_LEFTSHIFT` is held. Any number of keys can be required, and the buttons of a game controller combine the same way, `"BTN_TL+BTN_SOUTH"`. When several bindings fit, the one requiring the most held keys is used. A combination cannot be `"passthrough"`. |
 | `"ABS_Y+"`, `"ABS_Y-"` | The upper or lower half of an axis, starting from its middle. This lets the two directions of a stick or a hat do different things. |
 | `"Touchpad:ABS_X"` | A control on a named part of a device that has several, such as the touchpad of a game controller. |
 
@@ -635,7 +630,8 @@ that.
 | `panic` | Silence everything on every channel the instrument has played on. |
 | `chord` | Remember a chord, or forget it. See below. |
 | `learn` | Turn learning mode on, or off: axes stand still until they are moved far. See below. |
-| `hidi_toggle` | Turn HIDI off and on, for all instruments. One for a profile, in `[global]`, on a key or on several pressed together. See "One key that turns HIDI off and on". |
+| `hidi_global_toggle` | Turn HIDI off and on, for all instruments. One for a profile, in `[global]`, on a key or on several pressed together. See "One key that turns HIDI off and on". |
+| `hidi_device_toggle` | Turn the device it is pressed on off and on by itself. One for a profile, in `[global]`, on other keys than `hidi_global_toggle`. |
 
 Holding both commands of an up/down pair at once resets that value to its
 default.
@@ -649,18 +645,38 @@ chord stays through `panic` and through turning HIDI off and on; it is
 forgotten when the profile is loaded again.
 
 **`learn`** turns learning mode on, and off again. The mode is for teaching
-a program which controller to listen to ("MIDI learn"). Such a program takes
-the first controller it hears, and a game controller has many axes that are
-touched by accident or do not rest quite still: a change of one step is
-enough to be taken.
+a program which controller or note to listen to ("MIDI learn"). Such a
+program takes the first one it hears, and a game controller has many axes
+that are touched by accident or do not rest quite still: a change of one
+step is enough to be taken.
 
 Learning mode is one for all instruments. When it begins, every axis is
-taken to stand where it stands, and what it sends stays exactly there until
-the axis has moved by more than half of its range (`learn_threshold` in
-the settings). Beyond that it sends where it is, so the program hears just
-the one you mean. Back within that distance it sends the place it stood at
-again. When the mode ends, every axis that is somewhere else by then sends
-where it really is. Keys that send a controller are not held back.
+taken to stand where it stands, and everything it does stays exactly there
+until the axis has moved by half of its way (`learn_threshold` in the
+settings): the controller or the pitch bend it drives, and the note, program
+change or command it plays as a button. Beyond that it acts on where it is,
+so the program hears just the one you mean. Back within that distance it
+acts on the place it stood at again. When the mode ends, every axis that was
+held back acts on where it really is.
+
+How far that is:
+
+- The way is measured on what the device reports, before the dead zone.
+- It is a share of the longest way the axis can go from where it stood. From
+  the middle of a stick that is the way to either end, whether or not the
+  profile says the stick is `centered`; from the rest of a trigger, a pedal
+  or a throttle, all of its way. An axis that stood near one end is measured
+  against the way to the other, so a tremble there does not get through.
+- An axis split into two halves (`ABS_X-`, `ABS_X+`) is measured on each
+  half, from the middle to its end.
+- An axis that first says anything during the mode, or after HIDI was turned
+  off and on in it, only says where it stands and does nothing until it is
+  moved.
+- An axis held back does only what it did: when a modifier key, a layout or
+  a channel gives it another controller or note, it lets go of the old one
+  and waits until it is moved before it touches the new one.
+
+Keys are never held back, also keys that send a controller.
 
 The mode is also turned on and off with the small switch at the top of the
 window and from the menu of the icon in the tray, which blinks between green
@@ -671,6 +687,9 @@ with HIDI has the command on F10.
 
 - A note always ends correctly. Changing octave, transposition, channel or
   layout while holding keys does not leave notes hanging.
+- Several controls can play the same note. Each press is heard: a note
+  that sounds already is ended and started again. It ends when the last
+  control holding it is let go.
 - When you change channel or layout, pitch bend and the controllers driven by
   keys and centered axes return to rest on the old channel, so nothing is left
   bent or modulated. An axis that is not centered, such as a throttle lever,

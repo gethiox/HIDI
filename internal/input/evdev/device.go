@@ -12,15 +12,17 @@ import (
 )
 
 var (
-	_ input.Device = (*Device)(nil)
-	_ input.Passer = (*Device)(nil)
+	_ input.Device    = (*Device)(nil)
+	_ input.Passer    = (*Device)(nil)
+	_ input.Describer = (*Device)(nil)
 )
 
 // ErrClosed is reported by [Device.Err] after the device was closed.
 var ErrClosed = errors.New("input device closed")
 
 // Device is one piece of input hardware, made of all the event nodes the
-// kernel created for it. It implements [input.Device].
+// kernel created for it. It implements [input.Device], [input.Passer] and
+// [input.Describer].
 type Device struct {
 	info  control.DeviceInfo
 	nodes []*Node
@@ -151,17 +153,7 @@ func (d *Device) Err() error {
 // keys is down. If one node cannot be grabbed, none stays grabbed.
 func (d *Device) Grab() error {
 	d.pass.stop()
-	for i, n := range d.nodes {
-		if err := n.Grab(); err != nil {
-			// The node that failed is released too: it still wants the
-			// grab, and would take it once whatever held it lets go.
-			for _, grabbed := range d.nodes[:i+1] {
-				grabbed.Release()
-			}
-			return err
-		}
-	}
-	return nil
+	return d.hold(func(*Node) bool { return true })
 }
 
 // Release ends a grab on every node.

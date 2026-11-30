@@ -30,13 +30,19 @@ type place struct {
 
 // placeFlags adds the options that say where HIDI's files are.
 func placeFlags(fs *pflag.FlagSet) (root, profiles *string) {
+	root = configFlag(fs)
+	profiles = fs.String("profiles", "", "read profiles from this `directory` instead, beside the built-in ones")
+	return root, profiles
+}
+
+// configFlag adds the option that names HIDI's directory, alone, for a
+// command that reads no profiles of its own.
+func configFlag(fs *pflag.FlagSet) *string {
 	dir, err := settings.DefaultRoot()
 	if err != nil {
 		dir = "" // no home directory: what HIDI comes with only
 	}
-	root = fs.String("config", dir, "HIDI's `directory`, with its settings and profiles; empty uses what HIDI comes with only")
-	profiles = fs.String("profiles", "", "read profiles from this `directory` instead, beside the built-in ones")
-	return root, profiles
+	return fs.String("config", dir, "HIDI's `directory`, with its settings and profiles; empty uses what HIDI comes with only")
 }
 
 // findPlace reads HIDI's directory. With prepare it also makes the
@@ -67,10 +73,10 @@ func findPlace(root, profiles string, prepare bool) place {
 			pl.notes = append(pl.notes, "factory profile brought up to date with this HIDI: "+file)
 		}
 		for _, file := range report.Removed {
-			pl.notes = append(pl.notes, "removed, HIDI keeps the factory profiles elsewhere now or no longer has this one: "+file)
+			pl.notes = append(pl.notes, "factory profile removed, this HIDI no longer has it: "+file)
 		}
-		for _, move := range report.Moved {
-			pl.notes = append(pl.notes, fmt.Sprintf("your profile %s is now kept in %s", move[0], move[1]))
+		for _, aside := range report.MovedAside {
+			pl.problems = append(pl.problems, fmt.Sprintf("%s held what HIDI 2 did not make (%s); it was moved to %s, and HIDI made a new one", aside.From, aside.Why, aside.To))
 		}
 		if !report.Created {
 			for _, file := range report.Written {

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -213,5 +214,51 @@ func TestMonitorRedraw(t *testing.T) {
 	v.log(ipc.LogLine{Text: "newest"})
 	if got := out.String(); strings.Count(got, clearScreen) != 1 || !strings.Contains(got, "newest") {
 		t.Errorf("a new log line did not redraw the screen once: %q", got)
+	}
+}
+
+// HIDI keeps the details of its log for the window; the monitor shows them
+// only with --verbose.
+func TestMonitorDetails(t *testing.T) {
+	var out bytes.Buffer
+	plain := &monitorView{out: &out}
+	plain.log(ipc.LogLine{Level: "DEBUG", Text: "a detail"})
+	plain.log(ipc.LogLine{Level: "INFO", Text: "news"})
+	if got := out.String(); got != "news\n" {
+		t.Errorf("without --verbose: %q", got)
+	}
+	out.Reset()
+	verbose := &monitorView{out: &out, details: true}
+	verbose.log(ipc.LogLine{Level: "DEBUG", Text: "a detail"})
+	if got := out.String(); got != "a detail\n" {
+		t.Errorf("with --verbose: %q", got)
+	}
+}
+
+type heldKeyboards struct {
+	names []string
+	held  bool
+}
+
+func (h heldKeyboards) KeyboardsHeld() ([]string, bool) { return slices.Clone(h.names), h.held }
+
+// Only Windows keeps keyboards as one, and only with two or more of them
+// of which one is kept.
+func TestHeldAsOne(t *testing.T) {
+	two := heldKeyboards{[]string{"A", "B"}, true}
+	if got := heldAsOne("windows", two); !slices.Equal(got, []string{"A", "B"}) {
+		t.Errorf("Windows, two kept: %v", got)
+	}
+	for name, tt := range map[string]struct {
+		system string
+		h      heldKeyboards
+	}{
+		"Linux":        {"linux", two},
+		"none kept":    {"windows", heldKeyboards{[]string{"A", "B"}, false}},
+		"one keyboard": {"windows", heldKeyboards{[]string{"A"}, true}},
+	} {
+		if got := heldAsOne(tt.system, tt.h); got != nil {
+			t.Errorf("%s: %v", name, got)
+		}
 	}
 }

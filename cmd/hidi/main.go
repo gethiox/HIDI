@@ -3,6 +3,7 @@ package main
 
 import (
 	"context"
+	_ "embed"
 	"errors"
 	"fmt"
 	"io"
@@ -59,10 +60,10 @@ Commands:
   help      show this help
 
 Options are written with two dashes, as in --no-grab or --toggle=KEY_CAPSLOCK;
-those of one letter take one, as in -v. "hidi run --help" lists the options
-of HIDI itself, and "hidi <command> --help" those of a command.
+those of one letter take one, as in -v. "hidi --headless --help" lists the
+options of HIDI itself, and "hidi <command> --help" those of a command.
 
-On Windows hidi.exe opens no console window. Started from a command line it
+On Windows HIDI.exe opens no console window. Started from a command line it
 writes there; --console, with any command, gives it a console window of its
 own.
 `
@@ -89,7 +90,18 @@ func guarded(ctx context.Context, args []string) (code int) {
 	if !startsHIDI(args) && args[0] != "doctor" {
 		return run(ctx, args, os.Stdout, os.Stderr)
 	}
-	dir, err := crashlog.Dir()
+	dir, err := settings.CrashDir()
+	if err == nil {
+		// The crash report goes into HIDI's state directory, which is
+		// claimed first: one that holds what HIDI did not put there is
+		// moved aside before anything is written into it.
+		var aside string
+		if aside, err = settings.ClaimState(dir); aside != "" {
+			note := fmt.Sprintf("%s held files HIDI 2 does not keep there; it was moved to %s, and HIDI made a new one", dir, aside)
+			fmt.Fprintln(os.Stderr, note)
+			ctx = context.WithValue(ctx, startNote{}, note)
+		}
+	}
 	if err == nil {
 		var previous string
 		if previous, err = crashlog.Start(dir); previous != "" {
@@ -111,6 +123,16 @@ func guarded(ctx context.Context, args []string) (code int) {
 	}()
 	return run(ctx, args, os.Stdout, os.Stderr)
 }
+
+// pony says goodbye when HIDI stops, as it did in HIDI 1; --no-pony
+// leaves it out.
+//
+//go:embed pony.txt
+var pony string
+
+// startNote is the key of what the start found before the log ran and
+// the log is to say: that HIDI's state directory was moved aside.
+type startNote struct{}
 
 // startsHIDI reports whether the command line starts HIDI itself: as the
 // application, which is what no command means, or with "run".
@@ -217,6 +239,10 @@ func cmdRun(ctx context.Context, args []string, stderr io.Writer, app bool) int 
 	if !ok {
 		return code
 	}
+	if !o.noPony {
+		// When HIDI has stopped, the pony of HIDI 1 says goodbye.
+		defer fmt.Fprint(os.Stdout, pony)
+	}
 	if !o.headless {
 		// Started by a double click on Windows, HIDI has a console
 		// window of its own that nobody asked for.
@@ -239,11 +265,16 @@ func cmdRun(ctx context.Context, args []string, stderr io.Writer, app bool) int 
 		footer.Rows = func() int { return logging.TerminalRows(file) }
 		logOutput = footer
 	}
+	// What is written follows --verbose; what is kept for the window and
+	// the monitor is everything, details too, so that the window's log
+	// can show them when asked, whatever HIDI was started with. None of
+	// the details comes with every event, but for --log-midi, which is
+	// asked for.
 	logs := logging.New(logging.Options{
 		Output:    logOutput,
 		Colour:    colour,
 		Level:     level,
-		KeepLevel: level,
+		KeepLevel: slog.LevelDebug,
 		// Writing the log must never hold up an instrument.
 		Queue: 4096,
 	})
@@ -259,11 +290,7 @@ func cmdRun(ctx context.Context, args []string, stderr io.Writer, app bool) int 
 		switch {
 		case errors.Is(err, ipc.ErrRunning) && !o.headless:
 			// Starting the application again shows the one that runs.
-			windowArgs := []string{"--socket", o.socket}
-			if o.given["config"] {
-				windowArgs = append(windowArgs, "--config", o.root)
-			}
-			return cmdGui(ctx, windowArgs, stderr)
+			return cmdGui(ctx, o.windowArgs(), stderr)
 		case errors.Is(err, ipc.ErrRunning):
 			log.Error("HIDI is already running; see \"hidi status\"", "socket", o.socket)
 			return 1
@@ -282,6 +309,9 @@ func cmdRun(ctx context.Context, args []string, stderr io.Writer, app bool) int 
 	}
 	// Now HIDI's directory is made ready: filled on the first start.
 	pl := findPlace(o.root, o.profilesDir, true)
+	if note, ok := ctx.Value(startNote{}).(string); ok {
+		configLog.Warn(note)
+	}
 	for _, note := range pl.notes {
 		configLog.Info(note)
 	}
@@ -311,7 +341,7 @@ func cmdRun(ctx context.Context, args []string, stderr io.Writer, app bool) int 
 	log.Info("HIDI started; press Ctrl+C to stop", "version", buildinfo.Get().String())
 	switch {
 	case len(o.toggle) == 0:
-		log.Info("the toggle that turns HIDI off and on is each profile's own (" + engine.ToggleName + "); the keyboard profile HIDI comes with has it on Caps Lock")
+		log.Info("the toggle that turns HIDI off and on is each profile's own (" + engine.GlobalToggleName + "); the keyboard profile HIDI comes with has it on Caps Lock")
 	case o.toggleTap && len(o.toggle) == 1:
 		log.Info("tap the toggle key to turn HIDI off and on", "key", formatToggle(o.toggle))
 	default:
@@ -345,10 +375,12 @@ func cmdRun(ctx context.Context, args []string, stderr io.Writer, app bool) int 
 		defer close(lightsDone)
 		hub.Run(ctx)
 	}()
-	lights := func(info control.DeviceInfo) instrument.Light { return hub.Attach(info) }
-	// Two-way MIDI devices, so that the notes other programs send show on
-	// the keys when the lights are on.
-	openEndpoint := backend.OpenDuplexEndpoint
+	lights := func(info control.DeviceInfo, preview bool) instrument.Light {
+		if preview {
+			return hub.Preview(info)
+		}
+		return hub.Attach(info)
+	}
 	if lightsOn {
 		log.Info("keys are lit through OpenRGB", "address", lightsAddress)
 	}
@@ -356,12 +388,13 @@ func cmdRun(ctx context.Context, args []string, stderr io.Writer, app bool) int 
 	// yet is connected when it appears, so a MIDI interface can be
 	// plugged in later; and which ports these are can change while HIDI
 	// runs.
-	plainEndpoint := openEndpoint
 	router := output.NewRouter(backend.Ports, output.MatchPorts(nil), logs.Logger("output"))
 	router.Choose(o.connect)
 	go router.Run(ctx, time.Second)
-	openEndpoint = func(name string) (output.Endpoint, error) {
-		e, err := plainEndpoint(name)
+	openEndpoint := func(name string) (output.Endpoint, error) {
+		// Two-way MIDI devices, so that the notes other programs send
+		// show on the keys when the lights are on.
+		e, err := backend.OpenDuplexEndpoint(name)
 		if err != nil {
 			return nil, err
 		}
@@ -370,7 +403,14 @@ func cmdRun(ctx context.Context, args []string, stderr io.Writer, app bool) int 
 	if len(o.connect) > 0 {
 		log.Info("instruments also send to the MIDI ports matching", "ports", strings.Join(o.connect, ", "))
 	}
+	// What was chosen for single devices, kept between runs in the
+	// state directory.
+	prefs := &prefsWriter{path: pl.paths.Devices(), log: configLog}
+	defer prefs.wait()
 	manager := instrument.NewManager(instrument.Options{
+		Prefs:          loadPrefs(prefs.path, configLog),
+		ByModel:        byModel(pl.settings.Devices.ByModel),
+		SavePrefs:      prefs.save,
 		Allow:          allowed(pl.settings.Devices),
 		LearnThreshold: float64(pl.settings.Input.LearnThreshold) / 100,
 		Playing:        playingOf(pl.settings),
@@ -393,12 +433,8 @@ func cmdRun(ctx context.Context, args []string, stderr io.Writer, app bool) int 
 	}
 	showToggle(o.toggle)
 	footerDone := make(chan struct{})
-	stopFooter := func() {}
 	if footer != nil {
 		changed, stop := changes.Listen()
-		ctx, cancel := context.WithCancel(ctx)
-		defer cancel()
-		stopFooter = cancel
 		go func() {
 			defer close(footerDone)
 			defer stop()
@@ -424,9 +460,15 @@ func cmdRun(ctx context.Context, args []string, stderr io.Writer, app bool) int 
 	// their files.
 	tried := &previews{profiles: profiles, use: manager.SetProfiles}
 	host := controlHost(manager, logs, &changes, &seenDevices{})
+	withLights := host.Snapshot
+	host.Snapshot = func() ipc.Snapshot {
+		s := withLights()
+		s.OpenRGB, s.OpenRGBProblem = openRGBState(hub.Connection())
+		return s
+	}
 	// The settings HIDI runs by. The window changes them as the user
 	// does, without writing anything; a changed file changes them too.
-	live := newLiveSettings(o, pl.settings, manager, hub, &address, router, configLog, func(keys []control.Code) { showToggle(keys) }, changes.Notify)
+	live := newLiveSettings(o, pl.settings, manager, hub, &address, router, configLog, showToggle, changes.Notify)
 	host.TrySettings = func(text string) error {
 		s, err := settings.Parse([]byte(text))
 		if err != nil {
@@ -474,10 +516,7 @@ func cmdRun(ctx context.Context, args []string, stderr io.Writer, app bool) int 
 		d := desktop{show: o.showWindow || pl.settings.Window.ShowAtStart, host: host, log: logs.Logger("desktop"), quit: quit}
 		d.failed = func() { nothingToShow.Store(true) }
 		if server != nil {
-			d.windowArgs = []string{"--socket", o.socket}
-			if o.given["config"] {
-				d.windowArgs = append(d.windowArgs, "--config", o.root)
-			}
+			d.windowArgs = o.windowArgs()
 		}
 		go func() {
 			defer close(desktopDone)
@@ -503,7 +542,6 @@ func cmdRun(ctx context.Context, args []string, stderr io.Writer, app bool) int 
 	}
 	manager.Run(ctx, source.Devices)
 	quit() // also when the manager ended by itself
-	stopFooter()
 	<-footerDone
 	<-served
 	<-desktopDone
@@ -597,10 +635,6 @@ func cmdProfiles(args []string, stdout, stderr io.Writer) int {
 	}
 	pl := findPlace(*root, *profilesDir, false)
 	pl.tell(stderr, "profiles")
-	dir := &pl.profiles
-	if *dir == "" && pl.paths.Root != "" {
-		dir = &pl.paths.Profiles // not in use yet: where the profiles will be
-	}
 
 	if *export {
 		if *profilesDir == "" {
@@ -612,7 +646,7 @@ func cmdProfiles(args []string, stdout, stderr io.Writer) int {
 			}
 			return 2
 		}
-		written, skipped, err := config.WriteBuiltin(*dir)
+		written, skipped, err := config.WriteBuiltin(*profilesDir)
 		for _, file := range written {
 			fmt.Fprintf(stdout, "written  %s\n", file)
 		}

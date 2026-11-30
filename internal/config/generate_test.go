@@ -13,7 +13,7 @@ import (
 )
 
 const ruleProfile = `
-schema = 2
+schema = 1
 name = "Rule"
 [match]
 type = "gamepad"
@@ -21,7 +21,7 @@ type = "gamepad"
 notes = "C1"
 controllers = 16
 [global]
-BTN_START = "hidi_toggle"
+BTN_START = "hidi_global_toggle"
 [[layout]]
 name = "One"
 [layout.bindings]
@@ -282,7 +282,7 @@ func TestExampleProfiles(t *testing.T) {
 	}
 }
 
-// The toggle of a profile is its binding of hidi_toggle: one, among the
+// The toggle of a profile is its binding of hidi_global_toggle: one, among the
 // bindings for every layout, of a key or of several pressed together.
 func TestProfileToggle(t *testing.T) {
 	profiles, err := Builtin()
@@ -312,7 +312,7 @@ func TestProfileToggle(t *testing.T) {
 	}
 	head := "schema = 1\nname = \"P\"\n"
 	layout := "[[layout]]\nname = \"L\"\n[layout.bindings]\n"
-	p, err := Parse([]byte(head + "[global]\n\"KEY_LEFTCTRL+KEY_LEFTSHIFT+KEY_LEFTALT\" = \"hidi_toggle\"\n" + layout))
+	p, err := Parse([]byte(head + "[global]\n\"KEY_LEFTCTRL+KEY_LEFTSHIFT+KEY_LEFTALT\" = \"hidi_global_toggle\"\n" + layout))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -320,10 +320,10 @@ func TestProfileToggle(t *testing.T) {
 		t.Errorf("a combination: %v, want %v", p.Toggle, want)
 	}
 	for text, want := range map[string]string{
-		head + layout + "KEY_F1 = \"hidi_toggle\"\n":                                     "belongs in [global]",
-		head + "[global]\nKEY_F1 = \"hidi_toggle\"\nKEY_F2 = \"hidi_toggle\"\n" + layout: "has one hidi_toggle",
-		head + "[global]\nABS_X = \"hidi_toggle\"\n" + layout:                            "a key or a button",
-		head + "[global]\n\"Touchpad:BTN_LEFT\" = \"hidi_toggle\"\n" + layout:            "a key or a button",
+		head + layout + "KEY_F1 = \"hidi_global_toggle\"\n":                                            "belongs in [global]",
+		head + "[global]\nKEY_F1 = \"hidi_global_toggle\"\nKEY_F2 = \"hidi_global_toggle\"\n" + layout: "has one hidi_global_toggle",
+		head + "[global]\nABS_X = \"hidi_global_toggle\"\n" + layout:                                   "a key or a button",
+		head + "[global]\n\"Touchpad:BTN_LEFT\" = \"hidi_global_toggle\"\n" + layout:                   "a key or a button",
 	} {
 		if _, err := Parse([]byte(text)); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("error %v, want one that mentions %q, for\n%s", err, want, text)
@@ -342,11 +342,10 @@ deadzone = 0.05
 [generate]
 controllers = 16
 notes = "C1"
-[global]
-ABS_Z = { cc = 7 }
 [[layout]]
 name = "L"
 [layout.bindings]
+ABS_Z = { cc = 7 }
 ABS_Y = { pitch_bend = true, centered = true }
 ABS_RX = { cc = 1, deadzone = 0.2 }
 ABS_RY = { cc = 2, deadzone = 0 }
@@ -366,7 +365,7 @@ KEY_A = { cc = 64 }
 	}{
 		"ABS_Y": {0.05, false}, "ABS_RX": {0.2, true}, "ABS_RY": {0, true}, "ABS_RZ": {0.05, false},
 		"KEY_A": {0, false}, "ABS_X": {0.05, false}, "ABS_HAT0X": {0.05, false},
-		"ABS_Z": {0.05, false}, // of [global] in schema 1, in the layout now
+		"ABS_Z": {0.05, false},
 	}
 	seen := 0
 	for _, b := range made.Layouts[0].Bindings {
@@ -405,5 +404,35 @@ KEY_A = { cc = 64 }
 		if b.Match.Type == control.DeviceGamepad && (len(b.Engine.Global) != 0 || len(b.Engine.Layouts) != 1 || len(b.Engine.Layouts[0].Bindings) != 1) {
 			t.Errorf("%s names more than the pitch bend: %+v, %+v", b.Name, b.Engine.Global, b.Engine.Layouts)
 		}
+	}
+}
+
+// A combination that ends in a button does not name the button: alone it
+// keeps the part the rule gives it.
+func TestGenerateBesideCombination(t *testing.T) {
+	text := strings.Replace(ruleProfile, `BTN_B = "nothing"`, "BTN_B = \"nothing\"\n\"BTN_WEST+BTN_NORTH\" = \"panic\"", 1)
+	p, err := Parse([]byte(text))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var alone, combo bool
+	for _, l := range p.For(stick()).Layouts {
+		if l.Name != "One" {
+			continue
+		}
+		for _, b := range l.Bindings {
+			if b.Source.Code != control.Key(0x133) { // BTN_NORTH
+				continue
+			}
+			switch n, isNote := b.Action.(engine.Note); {
+			case len(b.Source.Modifiers) == 1 && b.Action == engine.CommandPanic:
+				combo = true
+			case len(b.Source.Modifiers) == 0 && isNote && n.Note.String() == "D1":
+				alone = true
+			}
+		}
+	}
+	if !alone || !combo {
+		t.Errorf("BTN_NORTH alone by the rule: %v, with BTN_WEST held: %v", alone, combo)
 	}
 }

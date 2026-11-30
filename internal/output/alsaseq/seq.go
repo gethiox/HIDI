@@ -179,6 +179,22 @@ func (c *client) createPort(name string, capability, typ uint32) (addr, error) {
 	return info.Addr, nil
 }
 
+// openDevice opens a client with one port, both called name, which is how
+// HIDI's MIDI devices appear to other programs. flags are those of
+// openClient.
+func openDevice(name string, flags int, capability uint32) (*client, addr, error) {
+	c, err := openClient(name, flags)
+	if err != nil {
+		return nil, addr{}, err
+	}
+	port, err := c.createPort(name, capability, portTypeMIDIGeneric|portTypeSoftware|portTypeApplication)
+	if err != nil {
+		c.close()
+		return nil, addr{}, err
+	}
+	return c, port, nil
+}
+
 // subscribe connects a sender port to a destination port, so that events the
 // sender addresses to its subscribers reach the destination. The client must
 // own one of the two ports.

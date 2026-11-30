@@ -6,7 +6,7 @@ package main
 //	go generate ./cmd/hidi
 //
 // draws the icon in the sizes Windows asks for and packs them into files
-// "go build" links into hidi.exe by itself. Without them the program is
+// "go build" links into HIDI.exe by itself. Without them the program is
 // the same, with the icon Windows gives a program that has none. A
 // release is built with them, see scripts/release.sh.
 

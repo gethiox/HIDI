@@ -17,12 +17,12 @@ func TestWindowState(t *testing.T) {
 		t.Errorf("keeping nothing: %v", err)
 	}
 
-	s := State{ShowInput: []string{"Pad | gamepad | usb-1"}, ShowOutput: []string{"Board | keyboard | "}}
+	s := State{ShowInput: []string{"Pad | gamepad | usb-1"}, ShowOutput: []string{"Board | keyboard | "}, HeldAsOneSeen: true}
 	if err := s.Save(path); err != nil {
 		t.Fatal(err)
 	}
 	got := LoadState(path)
-	if !slices.Equal(got.ShowInput, s.ShowInput) || !slices.Equal(got.ShowOutput, s.ShowOutput) {
+	if !slices.Equal(got.ShowInput, s.ShowInput) || !slices.Equal(got.ShowOutput, s.ShowOutput) || !got.HeldAsOneSeen {
 		t.Errorf("read back: %+v", got)
 	}
 	// A file that is no state gives a window as it first is.

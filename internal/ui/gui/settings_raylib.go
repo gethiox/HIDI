@@ -1,4 +1,4 @@
-//go:build (linux || windows) && (amd64 || arm64) && !cgo
+//go:build (linux || windows) && (amd64 || arm64) && !cgo && !headless
 
 package gui
 
@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -332,6 +331,12 @@ func (sh *sheet) switches(items ...toggleItem) {
 // choices draws a row of buttons of which one is chosen, beginning at
 // vx, and reports the one that was clicked.
 func (sh *sheet) choices(vx float32, chosen int, values []int, label func(int) string) (int, bool) {
+	picked, hit, _ := sh.choicesTo(vx, chosen, values, label)
+	return picked, hit
+}
+
+// choicesTo is choices that also says where the row ends.
+func (sh *sheet) choicesTo(vx float32, chosen int, values []int, label func(int) string) (int, bool, float32) {
 	picked, hit := 0, false
 	for _, value := range values {
 		text := label(value)
@@ -343,7 +348,30 @@ func (sh *sheet) choices(vx float32, chosen int, values []int, label func(int) s
 		}
 		vx += sh.chipWidth(text) + 6
 	}
-	return picked, hit
+	return picked, hit, vx
+}
+
+// choicesOrTyped is a row of choices with a field behind it, "custom",
+// for a number that is not among them: the field shows the number in
+// use, and one typed there, within spec, is taken with Enter.
+func (sh *sheet) choicesOrTyped(name string, vx float32, value *int, values []int, label func(int) string, spec numberSpec) {
+	picked, hit, end := sh.choicesTo(vx, *value, values, label)
+	if hit {
+		*value = picked
+		sh.changed()
+	}
+	w := sh.window
+	ink := colFaint
+	if !slices.Contains(values, *value) {
+		ink = colText // the number in use is this one
+	}
+	end += 8
+	w.text(w.sans, "custom", end, sh.y+2, sizeText-1, col(ink))
+	end += width(w.sans, "custom", sizeText-1) + 8
+	if typed, ok, _ := w.numberField("settings "+name, float64(*value), spec, !sh.editable, end, sh.y-2); ok && int(typed) != *value {
+		*value = int(typed)
+		sh.changed()
+	}
 }
 
 func percent(n int) string { return fmt.Sprintf("%d%%", n) }
@@ -411,7 +439,7 @@ func (w *window) drawSettings(state *ipc.Snapshot, area rl.Rectangle) {
 	sh.windowSettings()
 	sh.devices(state)
 	sh.midi()
-	sh.lights()
+	sh.lights(state)
 	sh.profiles()
 }
 
@@ -425,7 +453,7 @@ func (sh *sheet) onOff(state *ipc.Snapshot) {
 	}
 	// The toggle is each profile's own unless one is named here for
 	// every device.
-	vx := sh.row("One toggle for every device", "otherwise each profile has its own, as hidi_toggle")
+	vx := sh.row("One toggle for every device", "otherwise each profile has its own, as hidi_global_toggle")
 	combination := strings.Join(toggleNames, " + ")
 	if combination == "" {
 		combination = "by profile"
@@ -500,28 +528,50 @@ func (sh *sheet) devices(state *ipc.Snapshot) {
 		toggleItem{"Game controllers are kept from other programs", "Linux only: Windows cannot", &sh.s.Input.GrabGamepads, "linux"},
 	)
 	sh.y = w.drawDeviceList(state, sh.s, sh.editable, sh.x, sh.y, sh.right)
-	// How far an axis has to move in learning mode.
-	vx := sh.row("Learning mode lets an axis through", "when it moved by this much of its range")
-	if picked, hit := sh.choices(vx, sh.s.Input.LearnThreshold, []int{5, 10, 20, 30, 50}, percent); hit {
-		sh.s.Input.LearnThreshold = picked
+	// Devices remembered by their model rather than their port, kind by
+	// kind: two of one model then share their switch and their lights.
+	keyboards := slices.Contains(sh.s.Devices.ByModel, "keyboard")
+	gamepads := slices.Contains(sh.s.Devices.ByModel, "gamepad")
+	sh.switches(
+		toggleItem{"Keyboards are remembered by model", "not by port: all of one model share their switch and lights", &keyboards, ""},
+		toggleItem{"Game controllers are remembered by model", "not by port: all of one model share their switch", &gamepads, ""},
+	)
+	var kinds []string
+	for _, k := range []struct {
+		on   bool
+		kind string
+	}{{keyboards, "keyboard"}, {gamepads, "gamepad"}} {
+		if k.on {
+			kinds = append(kinds, k.kind)
+		}
+	}
+	if !slices.Equal(kinds, sh.s.Devices.ByModel) && (len(kinds) > 0 || len(sh.s.Devices.ByModel) > 0) {
+		sh.s.Devices.ByModel = kinds
 		sh.changed()
 	}
-	sh.y += 46
-	// How far past its trigger point an axis has to go to count as
-	// pressed, and behind it to count as let go, halved each way.
-	vx = sh.row("Hysteresis of axes that act as buttons", "pressed half of this past the trigger point, let go half of it before")
-	if picked, hit := sh.choices(vx, sh.s.Input.Hysteresis, []int{0, 2, 5, 10, 20, 50, 100}, percent); hit {
-		sh.s.Input.Hysteresis = picked
-		sh.changed()
+	// The numbers of the input: how far an axis has to move in learning
+	// mode, the hysteresis of axes that act as buttons, and the step of
+	// the velocity. Typed, and taken with Enter; out of range, a number is
+	// red.
+	for _, n := range []struct {
+		name, label, about string
+		value              *int
+		spec               numberSpec
+	}{
+		{"learn threshold", "Learning mode lets an axis through", "moved this share of its way, a stick's middle to end; 1 to 75",
+			&sh.s.Input.LearnThreshold, numberSpec{lo: 1, hi: settings.MaxLearnThreshold, whole: true, unit: "%"}},
+		{"hysteresis", "Hysteresis of axes that act as buttons", "pressed half of this past the trigger point, let go half of it before; 0 to 100",
+			&sh.s.Input.Hysteresis, numberSpec{lo: 0, hi: 100, whole: true, unit: "%"}},
+		{"velocity step", "Velocity increment value", "1 to 127, from the profile's velocity, stopping at 1 and 127",
+			&sh.s.Input.VelocityStep, numberSpec{lo: 1, hi: 127, whole: true}},
+	} {
+		vx := sh.row(n.label, n.about)
+		if typed, ok, _ := w.numberField("settings "+n.name, float64(*n.value), n.spec, !sh.editable, vx, sh.y-2); ok && int(typed) != *n.value {
+			*n.value = int(typed)
+			sh.changed()
+		}
+		sh.y += 46
 	}
-	sh.y += 46
-	// How far the velocity commands move the velocity.
-	vx = sh.row("Velocity up and down move by", "from the profile's velocity, stopping at 1 and 127")
-	if picked, hit := sh.choices(vx, sh.s.Input.VelocityStep, []int{1, 4, 8, 10, 16, 20, 32}, strconv.Itoa); hit {
-		sh.s.Input.VelocityStep = picked
-		sh.changed()
-	}
-	sh.y += 46
 }
 
 // midi draws where else the instruments send: the ports that exist, and
@@ -580,10 +630,10 @@ func (sh *sheet) midi() {
 }
 
 // lights draws the settings of the lights.
-func (sh *sheet) lights() {
+func (sh *sheet) lights(state *ipc.Snapshot) {
 	w := sh.window
 	sh.section("Lights")
-	sh.y = w.drawLights(sh.s, sh.editable, sh.x, sh.y, sh.right)
+	sh.y = w.drawLights(state, sh.s, sh.editable, sh.x, sh.y, sh.right)
 }
 
 // windowSettings draws the settings of the window, which follows them
@@ -608,17 +658,13 @@ func (sh *sheet) windowSettings() {
 		}
 		return fmt.Sprintf("%d", n)
 	}
-	vx = sh.row("Frame limit", "none keeps to the monitor's refresh rate")
-	if picked, hit := sh.choices(vx, sh.s.Window.FPS, []int{0, 30, 60, 120, 144, 240}, fps); hit {
-		sh.s.Window.FPS = picked
-		sh.changed()
-	}
+	// Any number can be typed as well; 0 is none.
+	frames := numberSpec{lo: 0, hi: 1000, whole: true}
+	vx = sh.row("Frame limit", "none (0) keeps to the monitor's refresh rate")
+	sh.choicesOrTyped("fps", vx, &sh.s.Window.FPS, []int{0, 30, 60, 120, 144, 240}, fps, frames)
 	sh.y += 46
-	vx = sh.row("Frame limit while unfocused", "for less work while another window is in use")
-	if picked, hit := sh.choices(vx, sh.s.Window.BackgroundFPS, []int{0, 15, 30, 60}, fps); hit {
-		sh.s.Window.BackgroundFPS = picked
-		sh.changed()
-	}
+	vx = sh.row("Frame limit while unfocused", "for less work while another window is in use; 0 sets none")
+	sh.choicesOrTyped("background fps", vx, &sh.s.Window.BackgroundFPS, []int{10, 15, 30, 60}, fps, frames)
 	sh.y += 46
 }
 
@@ -641,16 +687,27 @@ func (sh *sheet) profiles() {
 	w.drawPath(p.Root, bx, sh.y+6, sh.right-bx)
 	sh.y += 44
 
-	var own, factory []*config.Profile
+	// Yours: those that stand in for a factory profile first, then those
+	// for single products, each group in the order it comes in.
+	var overrides, own, factory []*config.Profile
 	mine := map[string]bool{}
 	for _, profile := range v.profiles {
-		if profile.Kind == config.KindUser {
-			own = append(own, profile)
-			mine[filepath.Base(profile.Source)] = true
-		} else {
+		switch {
+		case profile.Kind != config.KindUser:
 			factory = append(factory, profile)
+			continue
+		case Overrides(profile, v.profiles):
+			overrides = append(overrides, profile)
+		default:
+			own = append(own, profile)
 		}
+		mine[filepath.Base(profile.Source)] = true
 	}
+	gapAfter := len(overrides) - 1 // a little room between the two groups
+	if len(overrides) == 0 || len(own) == 0 {
+		gapAfter = -1
+	}
+	own = append(overrides, own...)
 	// about writes what is said of a profile after its name, cut off at
 	// its end where the sheet is too narrow.
 	about := func(profile *config.Profile, from float32, ink RGB) {
@@ -680,7 +737,10 @@ func (sh *sheet) profiles() {
 		w.text(w.sans, "None yet. \"Customise\" makes one of a factory profile.", sh.x, sh.y, sizeText, col(colFaint))
 		sh.y += 26
 	}
-	for _, profile := range own {
+	for i, profile := range own {
+		if i == gapAfter+1 && gapAfter >= 0 {
+			sh.y += 10
+		}
 		// The switch says whether the profile is used; it is written
 		// into the profile at once.
 		lit := colOn
@@ -878,7 +938,7 @@ func (w *window) drawDeviceList(state *ipc.Snapshot, s *settings.Settings, edita
 
 // drawLights draws the settings of the lights: whether the keys are lit,
 // and the colours, of which the one that is clicked can be changed.
-func (w *window) drawLights(s *settings.Settings, editable bool, x, y, right float32) float32 {
+func (w *window) drawLights(state *ipc.Snapshot, s *settings.Settings, editable bool, x, y, right float32) float32 {
 	v := &w.settings
 	w.text(w.sans, "Light the keys through OpenRGB", x, y+2, sizeText, col(colText))
 	w.text(w.sans, "needs an OpenRGB server, a program of its own", x, y+20, sizeText-2, col(colFaint))
@@ -901,12 +961,14 @@ func (w *window) drawLights(s *settings.Settings, editable bool, x, y, right flo
 	// What is typed is taken as it is; whether it is an address is
 	// said when it is to be used.
 	address := s.Lights.Address
-	look := fieldLook{hint: settings.DefaultOpenRGBAddress, most: 64, locked: !editable || s.Lights.OpenRGB,
-		accept: func(c rune) bool { return c > 0x20 && c < 0x7f }}
-	if changed, _ := w.field(&v.address, rl.NewRectangle(vx, y-2, min(200, right-vx), 24), &address, look); changed {
+	look := fieldLook{hint: settings.DefaultOpenRGBAddress, live: true, locked: !editable || s.Lights.OpenRGB,
+		rules: fieldRules{most: 64, accept: func(c rune) bool { return c > 0x20 && c < 0x7f }}}
+	fieldW := min(200, right-vx-34)
+	if changed, _ := w.field(&v.address, rl.NewRectangle(vx, y-2, fieldW, 24), &address, look); changed {
 		s.Lights.Address = address
 		w.set(*s)
 	}
+	w.connectionMark(state, s.Lights.OpenRGB, rl.NewRectangle(vx+fieldW+10, y-2, 24, 24))
 	y += 46
 
 	w.text(w.sans, "Colours of the keys", x, y+2, sizeText, col(colText))
@@ -997,4 +1059,42 @@ func (w *window) drawPath(s string, x, y, room float32) {
 		s = CutStart(s, most)
 	}
 	w.text(w.mono, s, x, y, sizeMono, col(colFaint))
+}
+
+// connectionMark draws how HIDI stands with the OpenRGB server, as a
+// square beside its address: empty while the lights are off or no
+// keyboard is to be lit yet, a green tick while HIDI has the server, a
+// red cross while it cannot reach it. The pointer on it says which, and
+// why the server cannot be reached.
+func (w *window) connectionMark(state *ipc.Snapshot, on bool, r rl.Rectangle) {
+	how := ""
+	if state != nil && on {
+		how = state.OpenRGB
+	}
+	var says string
+	switch how {
+	case "connected":
+		rl.DrawRectangleRounded(r, 0.3, 4, col(colOn))
+		// A tick, as a box that is ticked has one.
+		rl.DrawLineEx(rl.NewVector2(r.X+6, r.Y+12.5), rl.NewVector2(r.X+10.5, r.Y+17), 2.5, col(colText))
+		rl.DrawLineEx(rl.NewVector2(r.X+10.5, r.Y+17), rl.NewVector2(r.X+18, r.Y+7), 2.5, col(colText))
+		says = "connected to the OpenRGB server"
+	case "failed":
+		rl.DrawRectangleRounded(r, 0.3, 4, col(colDeadzone))
+		rl.DrawLineEx(rl.NewVector2(r.X+7, r.Y+7), rl.NewVector2(r.X+17, r.Y+17), 2.5, col(colText))
+		rl.DrawLineEx(rl.NewVector2(r.X+17, r.Y+7), rl.NewVector2(r.X+7, r.Y+17), 2.5, col(colText))
+		says = "the OpenRGB server cannot be reached; HIDI tries again every few seconds"
+		if state.OpenRGBProblem != "" {
+			says += "\n" + state.OpenRGBProblem
+		}
+	default:
+		rl.DrawRectangleRoundedLinesEx(r, 0.3, 4, 1.5, col(colOff))
+		switch {
+		case !on:
+			says = "the lights are off"
+		case how == "waiting":
+			says = "HIDI reaches for the server once a keyboard is to be lit"
+		}
+	}
+	w.hint(r, says)
 }

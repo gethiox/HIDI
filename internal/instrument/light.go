@@ -19,6 +19,8 @@ type Light interface {
 	// Preview returns what the keyboard would show if it were lit, as
 	// [light.Lamp.Preview] does.
 	Preview() (keys map[control.Code]light.RGB, rest light.RGB)
+	// Why says why the keyboard is not lit, as [light.Lamp.Why] does.
+	Why() string
 	// Close ends the use of the lights.
 	Close()
 }

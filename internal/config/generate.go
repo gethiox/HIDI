@@ -179,14 +179,16 @@ func (p *Profile) For(controls []control.Input) engine.Profile {
 }
 
 // named returns the controls of the main part that bindings have a line
-// for, in whatever way, added to those of base.
+// for, alone or by a half, added to those of base. A combination that
+// ends in a control does not name it: the control alone keeps what the
+// rule gives it.
 func named(base map[control.Code]bool, bindings []engine.Binding) map[control.Code]bool {
 	out := make(map[control.Code]bool, len(base)+len(bindings))
 	for code := range base {
 		out[code] = true
 	}
 	for _, b := range bindings {
-		if b.Source.Part == "" {
+		if b.Source.Part == "" && len(b.Source.Modifiers) == 0 {
 			out[b.Source.Code] = true
 		}
 	}

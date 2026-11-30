@@ -18,8 +18,8 @@ type Event struct {
 }
 
 // Pressed reports whether a key or button event is a press rather than a
-// release. Controls that report intermediate values count as pressed past
-// the halfway point.
+// release. Controls that report intermediate values count as pressed from
+// the halfway point on.
 func (e Event) Pressed() bool { return e.Value >= 0.5 }
 
 // Input names one control of a device: its code, and the part of the

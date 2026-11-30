@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/hidi-logo.png" alt="HIDI logo" width="320">
+</p>
+
 # HIDI
 
 HIDI turns computer keyboards and game controllers into MIDI instruments.
@@ -5,23 +9,31 @@ Play notes on the letter keys, bend pitch with a stick, send control changes
 from a throttle: every input device becomes a MIDI device of its own that a
 DAW or a synthesizer can listen to.
 
-![HIDI logo](./docs/hidi-logo.png)
+It runs on Linux and on Windows 11, with a window and an icon in the tray,
+or in a terminal on a machine without a screen. On Windows it rests on
+Windows MIDI Services, which Microsoft still has in preview; see
+[Windows](#windows).
 
-> **This is HIDI 2.0 before its release.** It runs on Linux and on
-> Windows 11, where it is a preview. The released version is 1.x, on the
-> [`main` branch](https://github.com/gethiox/HIDI/tree/main) and the
-> [releases page](https://github.com/gethiox/HIDI/releases). Configuration
-> files from HIDI 1.x do not work with 2.0.
+[![Latest release](https://img.shields.io/github/v/release/gethiox/HIDI)](https://github.com/gethiox/HIDI/releases/latest)
+![Platforms](https://img.shields.io/badge/platform-Linux%20%7C%20Windows%2011-blue)
+![Go version](https://img.shields.io/github/go-mod/go-version/gethiox/HIDI)
+[![License](https://img.shields.io/github/license/gethiox/HIDI)](LICENSE)
 
-![The window with a keyboard and two game controllers](docs/images/gui-bar.png)
+**[Download HIDI](https://github.com/gethiox/HIDI/releases/latest)** ·
+[Installing](#installing) ·
+[Configuration reference](docs/configuration.md) ·
+[Coming from HIDI 1.x](#coming-from-hidi-1x)
+
+![The window with a keyboard lit through OpenRGB and a flight stick, both showing what comes in and what goes out](docs/images/gui.png)
 
 ## What it does
 
 - Every keyboard and game controller becomes one MIDI device, named `HIDI`
   followed by the device's name. It appears when the device is plugged in
   and goes when it is unplugged.
-- Keyboards do not type while you play them. A key combination turns HIDI
-  off and gives them back, and on again.
+- Keyboards do not type while you play them. A tap of Caps Lock turns HIDI
+  off and gives them back, and on again; every device can also be turned
+  off by itself.
 - What each key, button and axis does is written in a profile, a text file
   for each kind of device. HIDI follows changes to it while it runs, and the
   window can change it for you.
@@ -30,8 +42,18 @@ DAW or a synthesizer can listen to.
 - It can send to a hardware MIDI interface directly, and light the keys of a
   keyboard by what they play.
 
+### Coming from HIDI 1.x
+
+HIDI 2.0 is written anew. It runs without root, on Windows too, has a
+window that shows and changes everything, and keeps its settings and
+profiles in a directory of its own. The configuration files of HIDI 1.x
+are not read: start from the profiles HIDI 2.0 comes with and change them
+in the window. HIDI 1.x stays on its
+[releases page](https://github.com/gethiox/HIDI/releases).
+
 ## Contents
 
+- [Coming from HIDI 1.x](#coming-from-hidi-1x)
 - [Installing](#installing)
 - [Starting HIDI](#starting-hidi)
 - [Playing](#playing)
@@ -50,8 +72,10 @@ and [what is done and what remains](docs/roadmap.md).
 
 ## Installing
 
-HIDI is one program file, `hidi` (`hidi.exe` on Windows), without
-dependencies. Take the archive for your system from the
+HIDI is the program `HIDI` (`HIDI.exe` on Windows), and beside it in the
+archive the libraries that draw its window, except in the `-headless`
+archives for Linux, which have no window: keep the files of the archive
+together. Take the archive for your system from the
 [releases page](https://github.com/gethiox/HIDI/releases) and unpack it, or
 [build it from source](#building-from-source).
 
@@ -88,14 +112,38 @@ sudo usermod -aG input,audio "$USER"
 Either way, every program you run can then read every key pressed on the
 machine, which programs under X11 can do anyway.
 
+To have `hidi` on your `PATH`, the command this README writes, link the
+program there under that name rather than copying it: it finds
+`libraylib.so.6.2.0`, which draws its window, in the folder it really is
+in. (On Windows `HIDI.exe` answers to `hidi` as it is.)
+
+```bash
+ln -s "$PWD/HIDI" ~/.local/bin/hidi
+```
+
 `hidi.desktop` is an entry for the desktop's menu. Copy it to
 `~/.local/share/applications/` once `hidi` is somewhere on your `PATH`.
+
+HIDI with the window (`linux-amd64`, `linux-arm64`) needs a few
+libraries of the system, which a desktop has: the C library (glibc),
+`libX11.so.6` for the window, and `libffi.so.8` (`libffi8` on Debian and
+Ubuntu, `libffi` on Fedora and Arch), and `libraylib.so.6.2.0` from its
+archive beside it. Without them it does not start at all, also without a
+window. On Wayland the window runs through XWayland.
+
+For a machine without a desktop, a server or Raspberry Pi OS Lite, take
+`linux-amd64-headless` or `linux-arm64-headless`: HIDI without the window,
+which needs no library at all and runs in a terminal or as a service.
+There are no programs for 32-bit systems, such as the 32-bit Raspberry Pi
+OS; take the 64-bit one.
 
 ### Windows
 
 HIDI needs Windows 11 25H2 or later, because it creates its MIDI devices
-through Windows MIDI Services. See [Windows](#windows) for what else there
-is to know before the first start.
+through Windows MIDI Services. `HIDI.exe` is not signed, so on the first
+start Windows SmartScreen may warn about it: "More info", then "Run
+anyway". See [Windows](#windows) for what else there is to know before the
+first start.
 
 ## Starting HIDI
 
@@ -126,7 +174,9 @@ window of the one that runs.
 On Linux the icon needs a desktop that shows such icons the modern way
 (StatusNotifierItem): KDE, Xfce, the bars of Wayland compositors such as
 Waybar, and GNOME with the AppIndicator extension. On a desktop without one,
-HIDI opens its window instead, and closing the window ends HIDI.
+HIDI opens its window instead, and closing the window ends HIDI, unless
+the icon has appeared by then: HIDI shows its icon also where the panel
+that shows such icons starts after HIDI, or starts again.
 
 For a machine without a screen, or to have nothing but the instruments, see
 [In a terminal](#in-a-terminal).
@@ -147,9 +197,10 @@ rows, laid out like a piano.
 | F11, F12 | Previous, next layout |
 | Escape | Silence everything |
 
-The modifier keys, the space bar, the arrows, the six keys above them and
-Print Screen, Scroll Lock and Pause are left to the system in the two
-layouts that play notes: they type, also while HIDI plays, so that the
+Tab, the modifier keys but the right Shift, the menu key, the space bar,
+the arrows, the six keys above them, Print Screen, Scroll Lock and Pause,
+and the media keys (previous, play/pause, next, stop, mute, volume down and
+up) are left to the system in the two layouts that play notes: they type, also while HIDI plays, so that the
 program played into can still be worked. Every layout has its own commands
 and keys of this kind, and the window changes them layout by layout.
 
@@ -185,12 +236,26 @@ HIDI; see "One key that turns HIDI off and on" in the
 [configuration reference](docs/configuration.md).
 
 The toggle belongs to the profile: the keyboard profile HIDI comes with
-binds Caps Lock to the command `hidi_toggle`, and a profile of your own can
-bind another key, or several pressed together such as left Ctrl, Shift and
-Alt. The settings can name one toggle for every device instead. A keyboard
-that has no toggle either way is not taken away: it plays and keeps typing,
-since nothing on it could turn HIDI off again, and its card in the window
-says so.
+binds Caps Lock to the command `hidi_global_toggle`, and a profile of your
+own can bind another key, or several pressed together such as left Ctrl,
+Shift and Alt. The settings can name one toggle for every device instead. A
+keyboard that has no toggle either way is not taken away: it plays and keeps
+typing, since nothing on it could turn HIDI off again, and its card in the
+window says so.
+
+Every device can also be turned off and on by itself, with the switch at
+the left of its card in the window, or with a key its profile binds to
+`hidi_device_toggle`. A device that is off plays nothing and is given back
+to the system while the others play on; it plays again only when HIDI is
+on and it is on too, so turning HIDI off and on leaves it off. While HIDI
+is off, the switch of a device that is on is half lit. HIDI remembers which
+devices are off, by name and the port they are plugged into, also after a
+restart, in its notes (`devices.json`, see
+[Settings and profiles](#settings-and-profiles)). The settings can have
+keyboards or game controllers remembered by model instead, in any port;
+every device of one model then shares one switch. On Windows, mind that a
+device that is off gives its keys back only where no other keyboard is kept
+from typing: Windows keeps all keyboards or none.
 
 ## The window
 
@@ -219,21 +284,32 @@ controller that cannot say what it has shows its controls by name as they
 are used.
 While HIDI is off, what is pressed shows in grey.
 
-Every keyboard has the sign of OpenRGB, a ring of colours, beside "show". It is
-in colour where HIDI drives the keyboard's lights and grey where it does
-not: no OpenRGB, or a keyboard OpenRGB does not know. Click a grey one and
-the drawn keyboard shows what the lights would show; the sign is yellow
-meanwhile, and another click ends it. Nothing is sent to the keyboard.
+Every keyboard has the sign of OpenRGB, a ring of colours, beside "show". A
+click on it goes round what HIDI does with the keyboard's lights:
 
-The small switch beside it is learning mode, for teaching a program which
-controller to listen to: every axis stands still until it is moved by more
-than half of its range, so that the program hears only the one you mean.
-The icon in the tray blinks green and yellow meanwhile, and its menu has the
-switch too.
+- **Enabled**, as HIDI comes: the sign is in colour where HIDI drives the
+  lights, and grey where it cannot: OpenRGB is off in the settings, no
+  OpenRGB server runs, or OpenRGB does not know the keyboard.
+- **Disabled**: HIDI leaves the lights alone, and the sign is faded.
+- **Simulated**: HIDI leaves the lights alone too, and the drawn keyboard
+  shows what they would show; the sign is yellow, and choosing it turns on
+  "input" so that the drawing is there. Nothing is sent to the keyboard.
 
-![The instruments as they are first shown, in two lines each](docs/images/gui-compact.png)
+A keyboard HIDI cannot light goes from Enabled to Simulated at once. With the
+pointer resting on the sign, a note says what it is now and what a click
+makes it. HIDI remembers the choice for each keyboard, also after a restart,
+with the devices that are turned off.
+
+Every card has a switch at its left end, which turns the device off and on
+by itself; see [Turning HIDI off and on](#turning-hidi-off-and-on).
 
 The switch at the top turns HIDI on and off.
+
+The smaller switch beside it, "learning mode", is for teaching a program
+which controller or note to listen to: every axis stands still until it is
+moved by half of the way it can go, a stick from the middle to an end, so
+that the program hears only the one you mean. The icon in the tray blinks
+green and yellow meanwhile, and its menu has the switch too.
 
 The log lives in the bar at the bottom, which shows its last line, faint.
 Pull the bar up, or click it, for the whole log; the row below the bar
@@ -242,14 +318,10 @@ played, a changed octave or channel, a chord, and HIDI being turned on and
 off, is logged at the lowest level, DEBUG, and shows when that is chosen.
 The window always opens with the log folded away.
 
-![The window with the log pulled up](docs/images/gui.png)
-
 ### Settings
 
 The gear in the upper right corner opens the settings as a sheet over the
 instruments. A click beside the sheet closes it.
-
-![The settings](docs/images/gui-settings.png)
 
 What is in `settings.toml` can be changed there, in sections: state
 control, the window, the devices, MIDI, the lights, and the profiles.
@@ -267,16 +339,26 @@ greyed out.
 - "One toggle for every device" shows "by profile" as HIDI comes: each
   profile says which key turns HIDI off and on. "Set one" takes a key, or
   several pressed together, from the keyboard and makes it the toggle for
-  all devices; "Use the profiles'" goes back.
-- "Pass the toggle key through to the system when held": a toggle of one
-  key works by a tap, and held longer the key does what it normally does.
+  all devices; "Change" takes another, and "Use the profiles'" goes back.
+- "Pass the toggle key through to the system when held" lets a toggle of
+  one key, such as Caps Lock, work by a tap and do what it normally does
+  when it is held; turned off, the key is HIDI's alone, held or tapped.
 - "Reset the pitch bend when HIDI is turned off", on as HIDI comes, and
   "Reset controllers when HIDI is turned off", off as HIDI comes: what
   turning off puts back to rest beside ending the notes.
+- "Keyboards do not type while HIDI is on", on as HIDI comes, and "Game
+  controllers are kept from other programs", off as HIDI comes and on
+  Linux only. "Keyboards are remembered by model" and "Game controllers are
+  remembered by model" make every device of one model share its switch,
+  and a keyboard its lights, in any port.
+- "Learning mode lets an axis through": how far an axis has to move in
+  learning mode, from 1 to 75 % of its way; 50 % as HIDI comes.
 - "Hysteresis of axes that act as buttons": how far past its trigger point
   an axis has to go to count as pressed, and behind it to count as let go,
   half of the value each way. 2 % as HIDI comes; 100 % means pressed at
   the far end and let go at rest.
+- "Velocity increment value": how far F7 and F8 (`velocity_down` and
+  `velocity_up`) move the velocity, from 1 to 127; 16 as HIDI comes.
 - "Devices that play" chooses which devices become instruments: with
   "blacklist" every one except those you tick, with "whitelist" only those
   you tick. The list has the devices that are connected and, after them and
@@ -286,15 +368,15 @@ greyed out.
   makes every instrument send there as well.
 - "OpenRGB server" is where the lights are sent: an address and a port.
   Left empty it is the usual place, shown faintly. It can be changed while
-  the switch above it is off.
+  the switch above it is off. The square beside it shows how HIDI stands
+  with the server: a green tick while it has it, a red cross while it
+  cannot reach it (the pointer on it says why), and empty while the
+  lights are off or no keyboard is to be lit yet.
 - "Colours of the keys" are the colours of the lights. Click one and move
   the three sliders.
 - "Size of the interface" draws everything in the window smaller or larger,
   from 85 % to 200 %. The window follows at once, and keeps the size when
   you save.
-- "Pass the toggle key through to the system when held" lets a toggle of
-  one key, such as Caps Lock, do what it normally does when it is held;
-  turned off, the key is HIDI's alone, held or tapped.
 - "Look for a newer HIDI" lets the window ask GitHub once a day whether
   there is a newer release. It is off unless you turn it on. The answer is
   in the lower right corner of the window, grey while HIDI is up to date
@@ -305,17 +387,20 @@ Below them is HIDI's directory, with a button that opens it in the file
 manager, and every profile, also those of devices that are not connected,
 in two groups. "Yours" are your own: each has a switch that turns it off
 without removing it, "Edit", "Show in folder", and "Delete", which asks
-before it removes the file. One that stands in for a factory profile, for
-every device of a kind, says "(factory override)" in yellow and has a
-yellow switch; one for a single product looks like any other. "Factory"
-are the ones
-HIDI comes with, which it keeps as they are: "View" shows one, and
-"Customise" makes a copy of your own, used in its place, and opens it.
+before it removes the file. Those that stand in for a factory profile,
+for every device of a kind, come first, say "(factory override)" in
+yellow and have a yellow switch; those for a single product follow,
+a little apart. "Factory" are the ones HIDI comes with, which it keeps as
+they are: "View" shows one, and "Customise" makes a copy of your own,
+used in its place, and opens it; once you have that copy, the button says
+"Edit yours".
 
 The window is drawn at the refresh rate of the monitor it is on, and only
 when something it shows has changed, so an idle window costs next to
-nothing. "Frame limit" lowers that rate, and "Frame limit while the window
-is unfocused" lowers it only while another window is in use.
+nothing. "Frame limit" lowers that rate, and "Frame limit while
+unfocused" lowers it only while another window is in use, to 60 as HIDI
+comes. Besides the choices, any number from 0 to 1000 can be typed in the
+field beside "custom" and taken with Enter; 0 sets no limit.
 
 ### Changing a profile
 
@@ -339,14 +424,32 @@ and the keys that are down are marked. Keys the drawing has no place for,
 media keys for one, show up in a row "Other keys" once they have been
 pressed, and are changed like the rest.
 
+Key combinations have a row of their own, "Combinations": those the
+profile binds, and those pressed on the device while the page is open (a
+key pressed while Ctrl, Shift, Alt or Win is held). Each is changed like a
+key, and only counts when its keys are held together: Ctrl+Z can run a
+command while Z alone plays a note. "+ Combination" puts one together
+without pressing it: click its keys on the drawing, or press them on the
+device, in any order, and "Add"; picking a key again takes it out. The
+last key picked that is not Ctrl, Shift, Alt or Win is the one pressed
+while the others are held. A combination cannot be left to the system;
+only a key alone can.
+
+A game controller's buttons make combinations the same way, in a row
+"Combinations" below the buttons: "+ Combination", then the buttons
+clicked or pressed in any order, the last one picked being the one pressed
+while the others are held. A combination does not take a button's part
+from the profile's rule: the button alone plays as before.
+
 A game controller's profile has three groups:
 
 - **Buttons** are chips, lit while pressed: the number of the button,
   "=>", and what it does ("12 => C2").
 - **Axes** are lines: the number, a bar for where the axis stands, "=>",
-  and what it is mapped to. A small blue triangle above the bar points at
+  and what it is mapped to. A small grey triangle above the bar points at
   where the axis rests as the profile reads it: in the middle for a
-  stick, at an end for a lever. A controller ("cc16") or the pitch bend
+  stick, at an end for a lever. The dead zone lies faintly red over the
+  bar. A controller ("cc16") or the pitch bend
   ("PB") is a chip that fills by the value it sends; a note or a command
   lights up while it counts as held.
 - **Hats** are lines with their two directions as two chips, each a
@@ -364,18 +467,40 @@ Mappings ringed in yellow send a controller, or bend the pitch, that
 another control sends too. That is allowed, and the two overwrite each
 other.
 
-"Detect axes that rest in the middle", below the axes of a profile of your
-own, looks at where the axes stand at that moment: one within the given
-distance of its middle (10 % as it comes) is taken for a stick, the others
-for levers, and "rests in the middle" is set for all of them at once.
+"Detect axes rest position", below the axes of a profile of your own
+while the controller is connected, looks at where the axes stand at that
+moment. Behind it, "( within 10 % of the middle, reverse if needed )" says
+how it decides: an axis within that distance of its middle, which can be
+changed, is taken for a stick, the others for levers, and "rests in the
+middle" is set at once for every axis that sends a controller or bends the
+pitch. With the box "reverse if needed" ticked, a lever that stands nearer
+its upper end is also reversed, and one nearer its lower end is not, so
+that every lever starts from its rest. The button is yellow while a press
+would change the profile, and green while the profile says so already.
 Leave the controller alone when you press it.
 
 Click a control, or press it on the device, and make it play a note, send a
-controller, run a command, or do nothing. Drag one onto another to move
-what it does there, and hold Ctrl while doing so to copy it instead. The
-right mouse button empties a control; with Ctrl it leaves a key to the
-system. Among the commands of a key is `hidi_toggle`, which makes it the
-key that turns HIDI off and on for devices with this profile.
+controller, run a command, or do nothing. Drag one onto another and the
+two swap what they do; hold Ctrl while doing so to copy it instead. A
+control that does nothing is carried like any other. The right mouse
+button empties a control; with Ctrl it leaves a key to the system, and
+with Alt it gives the control back to the profile's rule, as "Back to the
+rule" does. The foot of the page lists what the mouse does. Whatever does
+nothing says "nothing", whether a line says so, the rule gives it
+nothing, or nothing names it at all. Among the commands of a key or a button, and of a combination of
+them, are `hidi_global_toggle`, which makes it the one that turns HIDI off
+and on for devices with this profile, and `hidi_device_toggle`, which turns
+the device alone off and on. Each is one for the profile, and works in
+every layout.
+
+On a game controller's profile, what the profile's rule gives a control by
+its number is drawn hollow; a control with a line of its own is filled.
+"Back to the rule" takes a control's own lines out of the layout, and the
+rule's part comes back. "Reset" makes the whole profile anew of what it was
+made of: your copy of a factory profile of that factory profile, and a
+profile for one device of your profile for its kind of device, where you
+have one that is used, or else of the factory one. Undo takes a reset back,
+and nothing is written until you save.
 
 An axis can be anything a button can, and more:
 
@@ -408,7 +533,7 @@ green; a click on one makes a profile of your own for that product alone,
 out of what the page shows, and opens it. The device plays with it from
 then on; the others stay as they were.
 
-![Changing a keyboard's profile](docs/images/gui-profile.png)
+![Changing a keyboard's profile](docs/images/gui-keyboard.png)
 
 Nothing is written until you save, with the disk in the corner or Ctrl+S.
 The disk is yellow while what is shown differs from the file: a key dragged
@@ -429,9 +554,8 @@ The keys for all this reach the window only while the keyboard is not
 HIDI's alone: turn HIDI off, or use the buttons.
 
 Saving changes the lines that changed and nothing else: notes you wrote into
-the file by hand stay. Program changes, keys that need a modifier and the
-options of a note are shown where they apply and changed in the file. So is
-making a new profile.
+the file by hand stay. Program changes and the options of a note are shown
+where they apply and changed in the file. So is making a new profile.
 
 The window needs 64-bit Linux or Windows with OpenGL 3.3.
 
@@ -448,7 +572,7 @@ octave, the notes that sound, and how many events came in from the device
 and how many MIDI messages went out in the last second. The log runs above
 them.
 
-![The log with the state of HIDI below it](docs/images/run-status.png)
+![The log of hidi --headless, with the state of HIDI and its instruments below it](docs/images/headless.png)
 
 HIDI starts turned off here too, and says so in its log. Tap Caps Lock, or
 run `hidi on` from elsewhere, to turn it on; `hidi --headless --on` starts
@@ -477,10 +601,12 @@ same for `hidi` and `hidi --headless`, and each overrides its setting in
 | `--openrgb ADDRESS` | Light the keys through OpenRGB; see below. |
 | `--config DIR` | Use another directory for HIDI's settings and profiles. |
 | `--profiles DIR` | Read profiles from another directory, beside the built-in ones. |
+| `--socket PATH` | Use another control socket, the one `hidi status`, the window and the icon reach HIDI by; they take the same option. |
 | `-v`, `--verbose` | Also log details, such as every ignored device. |
 | `--log-midi` | Also log every MIDI message sent. It is for finding faults: an instrument sends hundreds a second. |
 | `--no-status` | Write the log only, without the lines about HIDI's state. |
 | `--no-color` | Write the log without colours. |
+| `--no-pony` | When HIDI stops, no pony says goodbye. |
 
 The log is coloured when it goes to a terminal, and plain when it goes to a
 file or a pipe; then the lines about the state are left out too. Setting the
@@ -494,7 +620,7 @@ From another terminal, or from a script:
 | Command | What it does |
 |---|---|
 | `hidi status` | Show the instruments and their state. |
-| `hidi monitor` | The same, kept up to date, with the end of the log. |
+| `hidi monitor` | The same, kept up to date, with the end of the log; `--verbose` shows its details too. |
 | `hidi off`, `hidi on`, `hidi toggle` | Turn HIDI off or on, like the toggle. |
 | `hidi gui` | Open the window. |
 | `hidi tray` | Show an icon for a HIDI that runs without one. |
@@ -512,8 +638,6 @@ nothing, and they wait for a HIDI that is not running yet. The icon of
 `hidi tray` turns HIDI on and off with a click, and removing it leaves HIDI
 running. It is for a HIDI started with `--headless`, by a service for
 instance.
-
-![The icon while HIDI is on, in the other half of the blinking of learning mode, off, and not running](docs/images/tray.png)
 
 ## Settings and profiles
 
@@ -581,9 +705,10 @@ also when it starts later.
 - The command keys show state: the octave and transpose keys grow brighter
   the further they have been used, the layout keys dim at the first and last
   layout, the channel keys take the colour of the channel, panic is red.
-  The key of learning mode is yellow and the chord key purple, each dim
-  until it is in use; the two velocity keys are cyan, as bright as the
-  velocity is high.
+  The key of learning mode is yellow, dim until the mode is on, and then
+  blinks together with HIDI's icon; the chord key is bright while a chord
+  is remembered; the two velocity keys are cyan, as bright as the velocity
+  is high.
 - Keys that are left to the system have a colour of their own.
 - While HIDI is off the keyboard is lit evenly, and types; a key that is
   held lights up.
@@ -612,18 +737,26 @@ rough edges, and please report what you find.
 - Windows 11 25H2 or later.
 - The Windows MIDI Services API, which Microsoft is to make part of
   Windows from 2027. Until then `Windows.Devices.Midi2.dll` has to lie in
-  the same folder as `hidi.exe`, with the `.pri` file of the same name. The
-  zip archive of a release has both, Microsoft's preview of the API under
-  its own licence, so keep the files of the archive together. `hidi doctor`
-  says whether the API was found. If you build HIDI yourself, take the two
+  the same folder as `HIDI.exe`, with the `.pri` file of the same name. The
+  zip archive of a release has both, Microsoft's preview of the API
+  ("In-box Preview 11", 0.99.92-preview.11) under its own licence, so keep
+  the files of the archive together. Where Windows has the API itself, HIDI
+  uses Windows' copy and not the one beside it. `hidi doctor` says whether
+  the API was found, and where. If you build HIDI yourself, take the two
   files from the NuGet package `Windows.Devices.Midi2.<version>.nupkg` on
   the releases page of [microsoft/MIDI](https://github.com/microsoft/MIDI/releases);
   the package is a zip archive. Do not use the copy that Microsoft's Tools
   installer places next to its own programs.
+- `raylib.dll`, which draws the window, and `libffi-8.dll`, through which
+  HIDI calls it, beside `HIDI.exe`, as the archive has them. They are under
+  their own licences, in `raylib-LICENSE.txt` and `libffi-LICENSE.txt`.
+  HIDI built yourself without the tags `extlib` and `ffi_no_embed` carries
+  them inside and writes them out at the start, under `%TEMP%` and
+  `%LocalAppData%`; see [Building from source](#building-from-source).
 
 ### In a command line
 
-`hidi.exe` opens no console window: a double click starts the icon in the
+`HIDI.exe` opens no console window: a double click starts the icon in the
 tray and nothing else. Started from a command line it writes there, so
 `hidi status`, `hidi doctor` and the others work as on Linux, with one
 difference: the command line does not wait for a program of this kind. The
@@ -631,7 +764,7 @@ prompt returns at once and HIDI writes below it. `start /wait hidi doctor`
 makes `cmd` wait, and sending the output somewhere, as in
 `hidi doctor > report.txt`, works as usual. `--console`, with any command,
 gives HIDI a console window of its own, which suits a shortcut:
-`hidi.exe --console --headless`.
+`HIDI.exe --console --headless`.
 
 ### What is different from Linux
 
@@ -644,7 +777,12 @@ gives HIDI a console window of its own, which suits a shortcut:
   before HIDI was turned on. With one keyboard this does not matter. With
   two, turn HIDI off, press a key on the one you want to play, and turn it
   on again. With `--no-grab` every keyboard is its own instrument at all
-  times, and types while you play.
+  times, and types while you play. While two or more keyboards are
+  connected and HIDI keeps one from typing, the status bar of the window
+  says "keyboards held as one"; keyboards that do not play, turned off or
+  not among the devices that play, are kept from typing too. Some mice and
+  receivers are keyboards as well, for their extra buttons, and count. A
+  right click on the warning hides it for good.
 - **Game controllers always keep working in other programs.**
   `--grab-gamepads` has no effect.
 - **Xbox controllers**, and those that imitate one, are read through XInput
@@ -690,13 +828,15 @@ checks what HIDI needs, step by step, and says where it fails: whether the
 input devices can be read, and whether a MIDI device can be created. It
 creates three MIDI devices, plays a C major chord on the first, removes
 them, and creates one more to see that removing left the MIDI system
-working. On Windows it also prints the Windows build and where it found
+working. The chord plays note by note until you press Ctrl+C, so that you
+can look for the device in another program; `--seconds` sets a time
+instead. On Windows it also prints the Windows build and where it found
 Windows MIDI Services.
 
 | What you see | What to try |
 |---|---|
 | No instruments | `hidi devices` lists what HIDI finds. On Linux, see [the access to input devices](#linux). |
-| The keyboard does nothing | HIDI is on and has it. Press Left Ctrl + Left Shift + Left Alt together. |
+| The keyboard does not type | HIDI is on and has it. Tap Caps Lock, the toggle of the keyboard profile HIDI comes with, or turn HIDI off in the window or with `hidi off`. |
 | A device plays the wrong things | `hidi devices` names the profile it uses; change it, or write one for the device. |
 | A profile is ignored | `hidi profiles` says what is wrong with it, line by line. |
 | Nothing arrives in the DAW | Look for a MIDI input named `HIDI` and the device's name. On Linux, `aconnect -l` lists them. |
@@ -751,23 +891,39 @@ forwarded one. What the remapper types by itself arrives through its
 HIDI needs Go 1.27 or later and no C toolchain.
 
 ```bash
-CGO_ENABLED=0 go build ./cmd/hidi
+CGO_ENABLED=0 go build -o HIDI ./cmd/hidi
 ```
 
-Without `CGO_ENABLED=0` the program is built without the window.
+Without `CGO_ENABLED=0` the program is built without the window. The tag
+`headless` leaves the window out on purpose, for the programs of the
+release for machines without a desktop: `go build -tags headless` makes a
+HIDI that loads no library of the system.
 Cross-compiling works with the usual Go variables:
 
 ```bash
-CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build ./cmd/hidi
+CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -o HIDI.exe ./cmd/hidi
 ```
 
 A release for Windows is built with two things more. `go generate ./cmd/hidi`
 draws the icon and packs it, with the version, into files the build links
-into `hidi.exe`; it runs a tool, [go-winres](https://github.com/tc-hib/go-winres),
+into `HIDI.exe`; it runs a tool, [go-winres](https://github.com/tc-hib/go-winres),
 on the machine that builds. And `-ldflags "-H windowsgui"` makes a program
 without a console window. Without either, HIDI works the same: it has the
 icon Windows gives a program without one, and a double click shows a console
 window for a moment.
+
+A release for Windows is also built with `-tags extlib,ffi_no_embed`, and
+carries `raylib.dll` and `libffi-8.dll` beside `HIDI.exe`: those of the
+module versions in `go.sum`, from the module cache, as `scripts/release.sh`
+takes them. Without the tags the two libraries carry the files inside the
+program and write them out where it starts: raylib-go into a new directory
+under `%TEMP%`, which stays behind unless the process closes a window, and
+the ffi library into `%LocalAppData%\github.com\jupiterrider\ffi`.
+
+The Linux release with the window is built with `-tags extlib`
+and `-ldflags "-r \$ORIGIN"`, and carries `libraylib.so.6.2.0` beside
+`hidi`; the program looks for it in its own folder. Built without, raylib-go
+writes the library under `$TMPDIR` at every start and removes it.
 
 ### Checking a release
 
@@ -806,7 +962,9 @@ go vet ./...
 go test -race ./...
 ```
 
-The tests that need the kernel's input and MIDI interfaces run in a virtual
+CI also runs staticcheck, checks `go mod tidy`, builds the program without
+the window (`-tags headless`), and runs the tests as 32-bit (`GOARCH=386`)
+and on Windows. The tests that need the kernel's input and MIDI interfaces run in a virtual
 machine in CI, and locally with `scripts/vm-test.sh`.
 
 ## License

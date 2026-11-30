@@ -78,9 +78,34 @@ func (s *Source) selfCentering() bool {
 // from 0 to 1.
 func (s *Source) bipolar() bool { return s.Range == RangeWhole && s.Centered }
 
+// way returns where a raw control value (0 to 1) stands on the way the
+// source follows, from 0 to 1, before the dead zone: the control's own
+// value for a source of the whole travel, and for one half of an axis how
+// far it is out from the middle, 0 anywhere in the other half. It is what
+// learning mode measures movement on.
+func (s *Source) way(v float64) float64 {
+	if s.Range == RangeWhole {
+		return v // which end is which says nothing of a distance
+	}
+	return max(0, s.half(v))
+}
+
+// half returns how far a raw control value (0 to 1) is out from the
+// middle into the half a source of [RangeUpper] or [RangeLower] reads,
+// from -1 to 1: negative in the other half.
+func (s *Source) half(v float64) float64 {
+	if s.Range == RangeLower {
+		v = 1 - v
+	}
+	if s.Invert {
+		v = 1 - v
+	}
+	return 2*v - 1
+}
+
 // Action is what a binding does. The implementations are [Note],
-// [ControlChange], [PitchBend], [ProgramChange], [Command] and
-// [Passthrough] and [Nothing].
+// [ControlChange], [PitchBend], [ProgramChange], [Command], [Passthrough]
+// and [Nothing].
 type Action interface {
 	// momentary reports whether the action reads its source as pressed or
 	// released, as opposed to following its position.
@@ -197,18 +222,27 @@ const (
 	// instruments, so the engine only notes the wish
 	// ([Engine.LearnRequested]).
 	CommandLearn
-	// CommandToggle turns HIDI off and on, for all instruments. The
-	// engine does nothing for it: it does not run while HIDI is off, and
-	// the key has to work then. Whoever holds the device watches the key
-	// or the keys of the binding itself.
-	CommandToggle
+	// CommandGlobalToggle turns HIDI off and on, for all instruments,
+	// and CommandDeviceToggle the instrument of the device it is pressed
+	// on alone. The engine does nothing for either: it does not run while
+	// the instrument is off, and the key has to work then. Whoever holds
+	// the device watches the key or the keys of the binding itself.
+	CommandGlobalToggle
+	CommandDeviceToggle
 
 	commandCount
 )
 
-// ToggleName is how the command that turns HIDI off and on is written in
-// a profile.
-const ToggleName = "hidi_toggle"
+// GlobalToggleName and DeviceToggleName are how the commands that turn
+// HIDI, and one device, off and on are written in a profile.
+const (
+	GlobalToggleName = "hidi_global_toggle"
+	DeviceToggleName = "hidi_device_toggle"
+)
+
+// IsToggle reports whether the command turns HIDI or a device off and
+// on, which a profile binds in [Profile.Global].
+func (c Command) IsToggle() bool { return c == CommandGlobalToggle || c == CommandDeviceToggle }
 
 var commandNames = [commandCount]string{
 	CommandOctaveUp: "octave_up", CommandOctaveDown: "octave_down",
@@ -217,7 +251,7 @@ var commandNames = [commandCount]string{
 	CommandLayoutNext: "layout_next", CommandLayoutPrevious: "layout_previous",
 	CommandVelocityUp: "velocity_up", CommandVelocityDown: "velocity_down",
 	CommandPanic: "panic", CommandChord: "chord", CommandLearn: "learn",
-	CommandToggle: ToggleName,
+	CommandGlobalToggle: GlobalToggleName, CommandDeviceToggle: DeviceToggleName,
 }
 
 // String returns the name used for the command in configuration files, such
@@ -275,50 +309,6 @@ type Layout struct {
 	Bindings []Binding
 }
 
-// CollisionMode decides what happens when a note that is already sounding is
-// played again, which occurs when two sources are bound to the same note.
-type CollisionMode uint8
-
-const (
-	// CollisionInterrupt ends the sounding note and starts it again. The
-	// note ends when the last source holding it is released.
-	CollisionInterrupt CollisionMode = iota
-	// CollisionNoRepeat ignores the second press. The note ends when the
-	// last source holding it is released.
-	CollisionNoRepeat
-	// CollisionRetrigger sends another note on without ending the first.
-	// The note ends when the last source holding it is released.
-	CollisionRetrigger
-	// CollisionOff does not track collisions: every press sends a note on
-	// and every release a note off, so the first release ends the note for
-	// all sources.
-	CollisionOff
-)
-
-var collisionNames = [...]string{
-	CollisionInterrupt: "interrupt", CollisionNoRepeat: "no_repeat",
-	CollisionRetrigger: "retrigger", CollisionOff: "off",
-}
-
-// String returns the name used for the mode in configuration files.
-func (m CollisionMode) String() string {
-	if int(m) < len(collisionNames) {
-		return collisionNames[m]
-	}
-	return fmt.Sprintf("CollisionMode(%d)", uint8(m))
-}
-
-// ParseCollisionMode converts a configuration name such as "interrupt" to a
-// [CollisionMode].
-func ParseCollisionMode(name string) (CollisionMode, error) {
-	for m, n := range collisionNames {
-		if n == name {
-			return CollisionMode(m), nil
-		}
-	}
-	return 0, fmt.Errorf("unknown collision mode %q", name)
-}
-
 // Limits of the instrument state.
 const (
 	// MaxOctave bounds the octave shift in both directions.
@@ -350,13 +340,12 @@ type Profile struct {
 	Layouts []Layout
 	// Global bindings apply in every layout. When a layout binding and a
 	// global binding match equally well, the layout binding wins. The
-	// profiles HIDI reads put the binding of [CommandToggle] here and
-	// nothing else; every layout holds the rest of its bindings itself.
+	// profiles HIDI reads put the bindings of [CommandGlobalToggle] and
+	// [CommandDeviceToggle] here and nothing else; every layout holds the
+	// rest of its bindings itself.
 	Global []Binding
 	// Defaults is the initial state.
 	Defaults Defaults
-	// Collision decides how a repeated note is handled.
-	Collision CollisionMode
 	// RestAxes decides what happens to a controller when a change of
 	// channel or layout takes its control away. Pitch bend, and a
 	// controller driven by a control that centres itself, always return to
@@ -385,9 +374,6 @@ func (p *Profile) Validate() error {
 	}
 	if d.Velocity < 1 || d.Velocity > 127 {
 		fail("default velocity %d is outside 1-127", d.Velocity)
-	}
-	if int(p.Collision) >= len(collisionNames) {
-		fail("invalid collision mode %d", p.Collision)
 	}
 
 	if len(p.Layouts) == 0 {

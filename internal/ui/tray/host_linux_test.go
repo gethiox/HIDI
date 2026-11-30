@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/godbus/dbus/v5"
+	"github.com/godbus/dbus/v5/prop"
 )
 
 // sessionBus starts a D-Bus session of its own for the test.
@@ -202,6 +203,81 @@ func TestLinuxHost(t *testing.T) {
 	if err := menu.Call(menuIface+".GetGroupProperties", 0, []int32{idToggle}, []string{}).Store(&props); err != nil || len(props) != 1 || props[0].Props["label"].Value() != "Turn HIDI off" {
 		t.Errorf("GetGroupProperties = %+v, %v", props, err)
 	}
+
+	// A blinking icon changes its look only, and the desktop is not told
+	// to read the menu again; it is when the menu changes.
+	revision, _ = getLayout()
+	lit := View{Look: LookLearning, Title: "HIDI is on", Lines: []string{"HIDI is on", "Keyboard (channel 1)"}, Toggle: "Turn HIDI off"}
+	if err := host.Show(lit); err != nil {
+		t.Fatalf("Show: %v", err)
+	}
+	if now, _ := getLayout(); now != revision {
+		t.Errorf("the menu counted a change of the look: revision %d, then %d", revision, now)
+	}
+	lit.Toggle = "Turn HIDI on"
+	if err := host.Show(lit); err != nil {
+		t.Fatalf("Show: %v", err)
+	}
+	newIcon := false
+	for {
+		select {
+		case sig := <-signals:
+			switch sig.Name {
+			case itemIface + ".NewIcon":
+				newIcon = true
+				continue
+			case menuIface + ".LayoutUpdated":
+			default:
+				continue
+			}
+			if !newIcon || len(sig.Body) == 0 || sig.Body[0] != revision+1 {
+				t.Errorf("after a new look and a new menu: LayoutUpdated%v, a new icon before it: %v; want revision %d", sig.Body, newIcon, revision+1)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("no LayoutUpdated after the menu changed")
+		}
+		break
+	}
+}
+
+// The icon is shown once something that shows icons starts beside the
+// notification area, and no longer when that goes away.
+func TestLinuxHostShownLater(t *testing.T) {
+	sessionBus(t)
+	conn, a := startArea(t)
+	shows, err := prop.Export(conn, watcherPath, prop.Map{watcherName: {
+		"IsStatusNotifierHostRegistered": {Value: false, Emit: prop.EmitFalse},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	host, err := NewHost()
+	if err != nil {
+		t.Fatalf("NewHost: %v", err)
+	}
+	defer host.Close()
+	a.expect(t)
+	if Shown(host) {
+		t.Error("the icon is taken for shown with nothing to show it")
+	}
+	wait := func(want bool) {
+		t.Helper()
+		for deadline := time.Now().Add(5 * time.Second); Shown(host) != want; time.Sleep(5 * time.Millisecond) {
+			if time.Now().After(deadline) {
+				t.Fatalf("Shown is not %v", want)
+			}
+		}
+	}
+	shows.SetMust(watcherName, "IsStatusNotifierHostRegistered", true)
+	if err := conn.Emit(watcherPath, hostAddedSig); err != nil {
+		t.Fatal(err)
+	}
+	wait(true)
+	shows.SetMust(watcherName, "IsStatusNotifierHostRegistered", false)
+	if err := conn.Emit(watcherPath, hostGoneSig); err != nil {
+		t.Fatal(err)
+	}
+	wait(false)
 }
 
 // A notification area that starts again gets the icon again.

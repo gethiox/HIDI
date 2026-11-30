@@ -1,6 +1,5 @@
 // Command render draws HIDI's icon into PNG files, for what wants the
-// icon as a picture: the resources of the Windows program, and a desktop
-// entry on Linux.
+// icon as a picture, such as the resources of the Windows program.
 //
 //	go run ./internal/assets/icon/render DIRECTORY [SIZE...]
 //

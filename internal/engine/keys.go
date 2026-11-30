@@ -18,20 +18,10 @@ type KeyRole struct {
 // ordered by code, and which of the profile's layouts that is. It is for
 // showing the instrument, on the keyboard's own lights for one.
 func (e *Engine) Keys() (keys []KeyRole, layout, layouts int) {
-	for key, bindings := range e.index[e.layout] {
-		if key.part != "" || key.code.Kind != control.KindKey {
-			continue
-		}
-		// The layout's own bindings come first in the index, so the first
-		// binding without modifiers is the one a lone press gets.
-		for _, b := range bindings {
-			if len(b.Source.Modifiers) == 0 && b.Source.Range == RangeWhole {
-				// A key that is to do nothing has no part to show.
-				if _, none := b.Action.(Nothing); !none {
-					keys = append(keys, KeyRole{Code: key.code, Action: b.Action})
-				}
-				break
-			}
+	for code, b := range e.alone {
+		// A key that is to do nothing has no part to show.
+		if _, none := b.Action.(Nothing); !none {
+			keys = append(keys, KeyRole{Code: code, Action: b.Action})
 		}
 	}
 	slices.SortFunc(keys, func(a, b KeyRole) int { return cmp.Compare(a.Code.Num, b.Code.Num) })
@@ -42,21 +32,33 @@ func (e *Engine) Keys() (keys []KeyRole, layout, layouts int) {
 // system (see [Passthrough]), ordered by code.
 func (e *Engine) Passed() []control.Code {
 	var out []control.Code
+	for code, b := range e.alone {
+		if _, passed := b.Action.(Passthrough); passed {
+			out = append(out, code)
+		}
+	}
+	slices.SortFunc(out, func(a, b control.Code) int { return cmp.Compare(a.Num, b.Num) })
+	return out
+}
+
+// alone yields every key of the main part that the selected layout binds,
+// with the binding a press of it alone gets, in no particular order. The
+// layout's own bindings come first in the index, so that is the first
+// binding without modifiers.
+func (e *Engine) alone(yield func(control.Code, *Binding) bool) {
 	for key, bindings := range e.index[e.layout] {
 		if key.part != "" || key.code.Kind != control.KindKey {
 			continue
 		}
 		for _, b := range bindings {
 			if len(b.Source.Modifiers) == 0 && b.Source.Range == RangeWhole {
-				if _, passed := b.Action.(Passthrough); passed {
-					out = append(out, key.code)
+				if !yield(key.code, b) {
+					return
 				}
 				break
 			}
 		}
 	}
-	slices.SortFunc(out, func(a, b control.Code) int { return cmp.Compare(a.Num, b.Num) })
-	return out
 }
 
 // Sent is something the selected layout sends by the position of a
@@ -73,9 +75,9 @@ type Sent struct {
 	PitchBend  bool
 	Controller uint8
 	Channel    uint8
-	// Value is what was last sent, in MIDI's own units (see
-	// [midi.To7] and [midi.To14]), if Known; nothing was sent yet
-	// otherwise.
+	// Value is what was last sent, if Known, over the full range a
+	// [midi.Message] carries: [midi.To7] or [midi.To14] reduce it to
+	// what went out. Nothing was sent yet otherwise.
 	Value uint32
 	Known bool
 }
@@ -123,6 +125,22 @@ func (e *Engine) Controllers() []Sent {
 func (e *Engine) Held(code control.Code, part string, rng Range) bool {
 	st := e.states[sourceKey{control: controlKey{part, code}, rng: rng}]
 	return st != nil && st.pressed
+}
+
+// HeldWith is Held for the binding with these modifiers: a key pressed as
+// part of a combination counts for the combination, and not for the key
+// alone, nor the other way round.
+func (e *Engine) HeldWith(code control.Code, part string, rng Range, modifiers []control.Code) bool {
+	st := e.states[sourceKey{control: controlKey{part, code}, rng: rng}]
+	if st == nil || !st.pressed || st.latched == nil || len(st.latched.Source.Modifiers) != len(modifiers) {
+		return false
+	}
+	for _, m := range modifiers {
+		if !slices.Contains(st.latched.Source.Modifiers, m) {
+			return false
+		}
+	}
+	return true
 }
 
 // Sends returns what a control, or one half of an axis, sends by its
@@ -177,6 +195,52 @@ func neutral(bindings []*Binding) (float64, bool) {
 		bound = true
 	}
 	return at, bound
+}
+
+// deadRange returns the part of an axis's travel, from 0 to 1, that the
+// dead zone of a source reads as rest: around the middle for an axis that
+// rests there, at its rest end for one that does not, and next to the
+// middle on its own side for a half. It reports false for a source
+// without a dead zone. It says in positions what shape does with values.
+func deadRange(s *Source) (lo, hi float64, ok bool) {
+	z := s.Deadzone
+	if z <= 0 {
+		return 0, 0, false
+	}
+	switch {
+	case s.Range == RangeWhole && s.Centered:
+		return 0.5 - z/2, 0.5 + z/2, true
+	case s.Range == RangeWhole && s.Invert:
+		return 1 - z, 1, true
+	case s.Range == RangeWhole:
+		return 0, z, true
+	}
+	if up := s.Range == RangeUpper; up != s.Invert {
+		return 0.5, 0.5 + z/2, true
+	}
+	return 0.5 - z/2, 0.5, true
+}
+
+// Deadzones returns the parts of an axis's travel, from 0 to 1, that the
+// selected layout reads as rest by their dead zones, in order and with
+// those that touch made one.
+func (e *Engine) Deadzones(code control.Code, part string) [][2]float64 {
+	var out [][2]float64
+	for _, b := range e.index[e.layout][controlKey{part, code}] {
+		if lo, hi, ok := deadRange(&b.Source); ok {
+			out = append(out, [2]float64{lo, hi})
+		}
+	}
+	slices.SortFunc(out, func(a, b [2]float64) int { return cmp.Compare(a[0], b[0]) })
+	merged := out[:0]
+	for _, r := range out {
+		if n := len(merged); n > 0 && r[0] <= merged[n-1][1] {
+			merged[n-1][1] = max(merged[n-1][1], r[1])
+			continue
+		}
+		merged = append(merged, r)
+	}
+	return merged
 }
 
 // Neutral returns where an axis rests as the selected layout reads it,

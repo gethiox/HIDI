@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"github.com/spf13/pflag"
 	"io"
+	"log/slog"
 	"os"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -19,6 +21,7 @@ import (
 	"github.com/gethiox/HIDI/internal/engine"
 	"github.com/gethiox/HIDI/internal/instrument"
 	"github.com/gethiox/HIDI/internal/ipc"
+	"github.com/gethiox/HIDI/internal/light"
 	"github.com/gethiox/HIDI/internal/logging"
 	"github.com/gethiox/HIDI/internal/midi"
 	"github.com/gethiox/HIDI/internal/settings"
@@ -26,7 +29,7 @@ import (
 
 // socketFlag adds the option that names the control socket.
 func socketFlag(fs *pflag.FlagSet) *string {
-	path, err := ipc.DefaultPath()
+	path, err := settings.SocketPath()
 	if err != nil {
 		path = ""
 	}
@@ -36,23 +39,53 @@ func socketFlag(fs *pflag.FlagSet) *string {
 // controlHost is the running HIDI as the control interface sees it.
 func controlHost(manager *instrument.Manager, logs *logging.Log, changes *ipc.Notifier, seen *seenDevices) ipc.Host {
 	return ipc.Host{
-		Snapshot:       func() ipc.Snapshot { return withDevices(snapshot(manager), manager, seen) },
+		Snapshot: func() ipc.Snapshot {
+			s := withDevices(snapshot(manager), manager, seen)
+			s.HeldAsOne = heldAsOne(runtime.GOOS, manager)
+			return s
+		},
 		SetActive:      manager.SetActive,
 		SetLearning:    manager.SetLearning,
 		Toggle:         manager.Toggle,
 		ToggleLearning: manager.ToggleLearning,
-		Simulate:       manager.SetSimulated,
-		Changes:        changes,
+		SetLights: func(id, mode string) error {
+			m, ok := instrument.ParseLightMode(mode)
+			if !ok {
+				return fmt.Errorf("no light mode %q; it is on, off or simulated", mode)
+			}
+			manager.SetLights(id, m)
+			return nil
+		},
+		ToggleDevice: manager.ToggleDevice,
+		Changes:      changes,
 		LogLines: func(from, to int) []ipc.LogLine {
 			lines, first := logs.Lines(from, to)
 			out := make([]ipc.LogLine, len(lines))
 			for i, l := range lines {
-				out[i] = ipc.LogLine{Seq: first + i, Time: l.Time, Level: l.Level.String(), Component: l.Component, Text: l.Text}
+				out[i] = ipc.LogLine{Seq: first + i, Time: l.Time, Level: l.Level.String(), Component: l.Component, Text: l.Text, Brief: l.Brief}
 			}
 			return out
 		},
 		LogTotal: logs.Total,
 	}
+}
+
+// heldAsOne names the keyboards that are kept from the system as one: on
+// Windows, whose keyboard hook keeps all keyboards or none and does not say
+// which one a key it keeps comes from, two or more keyboards of which one
+// is kept. Elsewhere every keyboard is kept by itself.
+func heldAsOne(system string, manager interface{ KeyboardsHeld() ([]string, bool) }) []string {
+	if system != "windows" {
+		return nil
+	}
+	names, held := manager.KeyboardsHeld()
+	if !held || len(names) < 2 {
+		return nil
+	}
+	for i, name := range names {
+		names[i] = logging.Printable(name)
+	}
+	return names
 }
 
 // withDevices adds the devices to a snapshot: those connected, and those
@@ -110,11 +143,11 @@ func snapshot(manager *instrument.Manager) ipc.Snapshot {
 	for _, st := range manager.Status() {
 		buttons := make([]ipc.Button, len(st.Input.Buttons))
 		for i, b := range st.Input.Buttons {
-			buttons[i] = ipc.Button{Name: b.Code.String(), Part: b.Part, Down: b.Down}
+			buttons[i] = ipc.Button{Name: b.Code.String(), Part: b.Part, Down: b.Down, Unlisted: b.Unlisted}
 		}
 		axes := make([]ipc.Axis, len(st.Input.Axes))
 		for i, a := range st.Input.Axes {
-			axes[i] = ipc.Axis{Name: a.Code.String(), Part: a.Part, Value: a.Value, Hat: a.Hat, Known: a.Said}
+			axes[i] = ipc.Axis{Name: a.Code.String(), Part: a.Part, Value: a.Value, Hat: a.Hat, Known: a.Said, Unlisted: a.Unlisted}
 			for _, n := range st.Neutrals {
 				if n.Code == a.Code && n.Part == a.Part {
 					axes[i].Bound, axes[i].Rest = true, n.At
@@ -155,36 +188,41 @@ func snapshot(manager *instrument.Manager) ipc.Snapshot {
 				Seq: st.Trail.Seq, StepMS: int(st.Trail.Step / time.Millisecond), AgeMS: float64(st.Trail.Age) / float64(time.Millisecond),
 				Input: st.Trail.Input, MIDI: st.Trail.MIDI,
 			},
-			Keys:        keys,
-			Lit:         st.Lit,
-			Lights:      lights,
-			LightRest:   rest,
-			Simulated:   st.Simulated,
-			Complete:    st.Input.Complete,
-			Buttons:     buttons,
-			Axes:        axes,
-			Name:        logging.Printable(st.Device.Name),
-			Type:        st.Device.Type.String(),
-			Hardware:    st.Device.Hardware.String(),
-			Location:    logging.Printable(st.Device.Location),
-			Profile:     st.Profile,
-			ProfileFile: profileFile(st.ProfileSource),
-			ProfileKind: st.ProfileKind,
-			Generated:   st.Generated,
-			Octave:      st.State.Octave,
-			Transpose:   st.State.Transpose,
-			Channel:     int(st.State.Channel) + 1,
-			Velocity:    int(st.State.Velocity),
-			Layout:      st.State.Layout,
-			Chord:       st.State.Chord,
-			Learning:    st.State.Learning,
-			Sounding:    st.State.Sounding,
-			Notes:       st.State.NoteNumbers(),
-			Controllers: sends,
-			Toggle:      codeNames(st.Toggle),
-			Typing:      st.Left,
-			InputRate:   st.InputRate,
-			MIDIRate:    st.MIDIRate,
+			Keys:         keys,
+			Lit:          st.Lit,
+			Lights:       lights,
+			LightRest:    rest,
+			Simulated:    st.Simulated,
+			LightMode:    string(st.LightMode),
+			LightNote:    st.LightNote,
+			Complete:     st.Input.Complete,
+			Buttons:      buttons,
+			Axes:         axes,
+			ID:           st.Key,
+			Name:         logging.Printable(st.Device.Name),
+			Type:         st.Device.Type.String(),
+			Hardware:     st.Device.Hardware.String(),
+			Location:     logging.Printable(st.Device.Location),
+			Profile:      st.Profile,
+			ProfileFile:  profileFile(st.ProfileSource),
+			ProfileKind:  st.ProfileKind,
+			Generated:    st.Generated,
+			Octave:       st.State.Octave,
+			Transpose:    st.State.Transpose,
+			Channel:      int(st.State.Channel) + 1,
+			Velocity:     int(st.State.Velocity),
+			Layout:       st.State.Layout,
+			Chord:        st.State.Chord,
+			Learning:     st.State.Learning,
+			Sounding:     st.State.Sounding,
+			Notes:        st.State.NoteNumbers(),
+			Controllers:  sends,
+			Toggle:       codeNames(st.Toggle),
+			DeviceToggle: codeNames(st.DeviceToggle),
+			Off:          st.Off,
+			Typing:       st.Left,
+			InputRate:    st.InputRate,
+			MIDIRate:     st.MIDIRate,
 		})
 	}
 	// Two devices of the same model have the same name; where they are
@@ -198,8 +236,9 @@ func snapshot(manager *instrument.Manager) ipc.Snapshot {
 	return s
 }
 
-// describe writes a snapshot as text: a line for HIDI and two for each
-// instrument.
+// describe writes a snapshot as text: a line for HIDI, and for each
+// instrument its name and two lines of numbers, with its chord and
+// learning mode where those are set.
 func describe(w io.Writer, s ipc.Snapshot) {
 	state := "on"
 	if !s.Active {
@@ -273,11 +312,12 @@ const monitorLogLines = 12
 func cmdMonitor(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	fs := pflag.NewFlagSet("monitor", pflag.ContinueOnError)
 	socket := socketFlag(fs)
+	verbose := fs.BoolP("verbose", "v", false, "also show the details HIDI logs, such as every ignored device")
 	if ok, code := parseFlags(fs, args, stderr); !ok {
 		return code
 	}
 	file, isFile := stdout.(*os.File)
-	view := &monitorView{out: stdout, redraw: isFile && logging.TerminalColour(file)}
+	view := &monitorView{out: stdout, redraw: isFile && logging.TerminalColour(file), details: *verbose}
 
 	err := ipc.NewClient(*socket).Watch(ctx, monitorLogLines, view.snapshot, view.log)
 	if view.redraw {
@@ -300,6 +340,9 @@ const (
 type monitorView struct {
 	out    io.Writer
 	redraw bool
+	// details shows the lines of the debug level, which HIDI keeps
+	// whatever it writes.
+	details bool
 
 	mu    sync.Mutex
 	state ipc.Snapshot
@@ -320,6 +363,9 @@ func (v *monitorView) snapshot(s ipc.Snapshot) {
 }
 
 func (v *monitorView) log(l ipc.LogLine) {
+	if l.Level == slog.LevelDebug.String() && !v.details {
+		return
+	}
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	if !v.redraw {
@@ -358,4 +404,18 @@ func profileFile(source string) string {
 		return ""
 	}
 	return source
+}
+
+// openRGBState writes how the lights hub stands with the OpenRGB server as
+// the control protocol has it.
+func openRGBState(c light.Connection, problem string) (string, string) {
+	switch c {
+	case light.ConnectionWaiting:
+		return "waiting", ""
+	case light.ConnectionUp:
+		return "connected", ""
+	case light.ConnectionFailed:
+		return "failed", problem
+	}
+	return "", ""
 }

@@ -19,6 +19,17 @@ type Snapshot struct {
 	// Devices are the devices that are instruments or could be: those
 	// connected, and those HIDI has seen before.
 	Devices []Device `json:"devices,omitempty"`
+	// HeldAsOne names the keyboards that are kept from the rest of the
+	// system as one, where the system cannot tell them apart while it
+	// keeps them (Windows): two or more are connected and one is kept,
+	// so none of them types and every key goes to one instrument. Empty
+	// otherwise.
+	HeldAsOne []string `json:"held_as_one,omitempty"`
+	// OpenRGB is how HIDI stands with the OpenRGB server: "" while the
+	// lights are off, "waiting" until a keyboard is to be lit,
+	// "connected", or "failed", with OpenRGBProblem saying why.
+	OpenRGB        string `json:"openrgb,omitempty"`
+	OpenRGBProblem string `json:"openrgb_problem,omitempty"`
 }
 
 // Device is a keyboard, a game controller or another device that a
@@ -86,6 +97,10 @@ type KeyLight struct {
 
 // Instrument is one running instrument.
 type Instrument struct {
+	// ID names the device for the requests about it alone, such as
+	// "device_toggle": it is what HIDI knows the device by, not to be
+	// shown.
+	ID string `json:"id"`
 	// Name is the name of the input device, which is also the name of the
 	// instrument's MIDI device without its prefix.
 	Name string `json:"name"`
@@ -118,7 +133,12 @@ type Instrument struct {
 	Chord string `json:"chord,omitempty"`
 	// Toggle names the key, or the keys pressed together, that turn
 	// HIDI off and on from this device; none if it has no way to.
-	Toggle []string `json:"toggle,omitempty"`
+	// DeviceToggle names those that turn this device alone off and on.
+	Toggle       []string `json:"toggle,omitempty"`
+	DeviceToggle []string `json:"device_toggle,omitempty"`
+	// Off says that the device is turned off by itself: it plays only
+	// while HIDI is on and it is not off.
+	Off bool `json:"off,omitempty"`
 	// Typing says that the device is a keyboard that keeps typing while
 	// it plays, although keyboards are kept from that: nothing on it
 	// turns HIDI off, so HIDI does not take it.
@@ -150,11 +170,20 @@ type Instrument struct {
 	Lights    []KeyLight `json:"lights,omitempty"`
 	LightRest string     `json:"light_rest,omitempty"`
 	// Simulated says that HIDI does not control the lights and that
-	// Lights and LightRest are what they would show; a "simulate" request
-	// asked for it.
+	// Lights and LightRest are what they would show, as LightMode
+	// "simulated" asks for.
 	Simulated bool `json:"simulated,omitempty"`
+	// LightMode is what HIDI does with the lights of a keyboard: empty
+	// to light them where OpenRGB has the keyboard, "off" or
+	// "simulated"; see the "device_lights" request. LightNote says why
+	// they are not lit where they are to be, such as "unsupported
+	// device".
+	LightMode string `json:"light_mode,omitempty"`
+	LightNote string `json:"light_note,omitempty"`
 	// Complete says that Buttons and Axes list every control the device
-	// has; the place of a control in its list is then its number.
+	// has; the place of a control in its list is then its number. They
+	// are in the order of their codes, and after them, unlisted, those the
+	// device used beside them, in the order they first came.
 	Complete bool `json:"complete,omitempty"`
 	// Buttons and Axes are the controls of the device, all of them or
 	// those it has reported so far, and where each stands: its raw
@@ -171,6 +200,9 @@ type Button struct {
 	// device with several, such as "Touchpad"; empty for the main part.
 	Part string `json:"part,omitempty"`
 	Down bool   `json:"down"`
+	// Unlisted says that the device did not say it has the control; it
+	// came with an event, and has no number.
+	Unlisted bool `json:"unlisted,omitempty"`
 }
 
 // Axis is an axis of an input device, as the device reports it.
@@ -191,6 +223,8 @@ type Axis struct {
 	// at an end for a lever.
 	Bound bool    `json:"bound,omitempty"`
 	Rest  float64 `json:"rest,omitempty"`
+	// Unlisted is as for [Button].
+	Unlisted bool `json:"unlisted,omitempty"`
 }
 
 // LogLine is one line of the running HIDI's log.
@@ -203,6 +237,9 @@ type LogLine struct {
 	Component string `json:"component,omitempty"`
 	// Text is the whole line as HIDI writes it, with ANSI colour codes.
 	Text string `json:"text"`
+	// Brief is the line up to its message, without the attributes, in
+	// the same colours. Empty from a HIDI that does not say.
+	Brief string `json:"brief,omitempty"`
 }
 
 // request is what a client sends.
@@ -219,13 +256,11 @@ type request struct {
 	// Text ends that.
 	File string `json:"file,omitempty"`
 	Text string `json:"text,omitempty"`
-	// Name, Type and Location, for "simulate", name an instrument as a
-	// snapshot does, and On says whether the lights of its keyboard are
-	// to be shown though HIDI does not control them.
-	Name     string `json:"name,omitempty"`
-	Type     string `json:"type,omitempty"`
-	Location string `json:"location,omitempty"`
-	On       bool   `json:"on,omitempty"`
+	// ID, for "device_toggle" and "device_lights", is the
+	// [Instrument.ID] of a device, and Mode, for "device_lights", what
+	// is to be done with its lights: "on", "off" or "simulated".
+	ID   string `json:"id,omitempty"`
+	Mode string `json:"mode,omitempty"`
 }
 
 // previewHead is how a preview request begins, byte for byte: such a
@@ -259,10 +294,14 @@ type Host struct {
 	// same moment both count. Nil for a host that cannot: the state is
 	// then read and set the other way.
 	Toggle, ToggleLearning func()
-	// Simulate turns the showing of a keyboard's lights on or off for
-	// an instrument, named as a snapshot names it. Nil for a host that
+	// SetLights sets what is done with the lights of one keyboard,
+	// named by its [Instrument.ID]: "on", "off" or "simulated". Nil for
+	// a host that cannot.
+	SetLights func(id, mode string) error
+	// ToggleDevice turns one device over by itself, named by its
+	// [Instrument.ID], in one step like Toggle. Nil for a host that
 	// cannot.
-	Simulate func(name, kind, location string, on bool)
+	ToggleDevice func(id string)
 	// Reload makes HIDI look at its profile files now, where it would
 	// otherwise notice a change within a second or two. Whoever wrote
 	// one asks for it. Nil for a host that does not follow its files.

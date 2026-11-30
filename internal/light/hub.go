@@ -8,6 +8,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/gethiox/HIDI/internal/blink"
 	"github.com/gethiox/HIDI/internal/control"
 	"github.com/gethiox/HIDI/internal/light/openrgb"
 )
@@ -39,8 +40,8 @@ type Options struct {
 	// Disabled makes the hub start turned off: it reaches for no server
 	// until [Hub.SetEnabled] turns it on.
 	Disabled bool
-	// Changed, if set, is called when what a lamp shows has changed. It
-	// must return quickly.
+	// Changed, if set, is called when what a lamp shows, or what it says
+	// of why its keyboard is dark, has changed. It must return quickly.
 	Changed func()
 	// Interval is how often the hub looks after what is not a change of
 	// the lights: the server, keyboards that show up, and the repeats of
@@ -73,7 +74,11 @@ type Hub struct {
 	wake chan struct{}
 	// disabled says that the hub is turned off, and renew that the
 	// connection is to be made anew, to another server for one.
-	disabled, renew atomic.Bool
+	// connected says that it has a server.
+	disabled, renew, connected atomic.Bool
+	// problem is why the server could not be reached at the last try,
+	// while the hub has none; nil before a try, and once one is reached.
+	problem atomic.Pointer[string]
 
 	mu    sync.Mutex
 	lamps []*Lamp
@@ -102,6 +107,9 @@ type Lamp struct {
 	lit     bool
 	painted map[control.Code]RGB
 	rest    RGB
+	// absent says that the server has no lights for the keyboard, and
+	// preview that the lamp is one of [Hub.Preview], which never has.
+	absent, preview bool
 
 	// The fields below belong to the hub's goroutine.
 	bound    bool
@@ -112,6 +120,7 @@ type Lamp struct {
 	sentAt   time.Time     // when they last changed
 	repeated int           // how many of the repeats were sent since
 	missed   bool          // no lights were found for it, and that was said
+	blinked  bool          // the half of the blinking that was last painted
 }
 
 // Painted returns what the keyboard shows: the colour of every key that
@@ -132,12 +141,9 @@ func (l *Lamp) Preview() (keys map[control.Code]RGB, rest RGB) {
 	l.mu.Lock()
 	scene := l.scene
 	l.mu.Unlock()
+	scene.Blink = blink.Lit(time.Now())
 	c := *l.hub.colours.Load()
-	rest = c.Unbound
-	if !scene.Active {
-		rest = c.Idle
-	}
-	return Paint(scene, c), rest
+	return Paint(scene, c), restColour(scene, c)
 }
 
 type ledKey struct {
@@ -181,6 +187,47 @@ func NewHub(opts Options) *Hub {
 func (h *Hub) SetEnabled(on bool) {
 	if h.disabled.Swap(!on) != !on {
 		h.poke()
+		h.opts.Changed() // what a lamp says of why it is dark is another
+	}
+}
+
+// Connection is how the hub stands with the OpenRGB server.
+type Connection int
+
+const (
+	// ConnectionOff: the hub is turned off and reaches for no server.
+	ConnectionOff Connection = iota
+	// ConnectionWaiting: the hub is on but has not reached for the server
+	// yet, which it does once a keyboard is to be lit.
+	ConnectionWaiting
+	// ConnectionUp: the hub has a server.
+	ConnectionUp
+	// ConnectionFailed: the server could not be reached at the last try,
+	// or the connection was lost; the hub tries again every so often.
+	ConnectionFailed
+)
+
+// Connection says how the hub stands with the server, and where it could
+// not reach it, why.
+func (h *Hub) Connection() (Connection, string) {
+	switch {
+	case h.disabled.Load():
+		return ConnectionOff, ""
+	case h.connected.Load():
+		return ConnectionUp, ""
+	}
+	if p := h.problem.Load(); p != nil {
+		return ConnectionFailed, *p
+	}
+	return ConnectionWaiting, ""
+}
+
+// failed notes why the server could not be reached, and says so to whoever
+// follows the hub where that is news.
+func (h *Hub) failed(err error) {
+	why := err.Error()
+	if old := h.problem.Swap(&why); old == nil || *old != why {
+		h.opts.Changed()
 	}
 }
 
@@ -209,6 +256,34 @@ func (h *Hub) poke() {
 	case h.wake <- struct{}{}:
 	default: // the hub is about to look anyway
 	}
+}
+
+// Preview returns a lamp for an instrument's device that never lights the
+// keyboard: it only says, by [Lamp.Preview], what the keyboard would show.
+// The caller closes it.
+func (h *Hub) Preview(info control.DeviceInfo) *Lamp {
+	return &Lamp{hub: h, info: info, preview: true}
+}
+
+// Why says why the keyboard of a lamp does not show what the lamp is
+// given: the hub is turned off, it has no server, or the server has no
+// lights for the keyboard. It is empty while the keyboard is lit or is
+// still being looked for, and for a lamp of [Hub.Preview].
+func (l *Lamp) Why() string {
+	l.mu.Lock()
+	lit, absent, preview := l.lit, l.absent, l.preview
+	l.mu.Unlock()
+	switch {
+	case lit, preview:
+		return ""
+	case l.hub.disabled.Load():
+		return "OpenRGB is off in the settings"
+	case !l.hub.connected.Load():
+		return "no OpenRGB server"
+	case absent:
+		return "unsupported device"
+	}
+	return ""
 }
 
 // Attach returns the lamp for an instrument's device. It lights up when
@@ -253,6 +328,8 @@ func (h *Hub) Run(ctx context.Context) {
 		h.log.Warn("the connection to OpenRGB is lost; the lights stay as they are", "error", err)
 		server.Close()
 		server = nil
+		h.connected.Store(false)
+		h.failed(err) // calls Changed
 		nextTry = time.Now().Add(h.opts.Retry)
 		open, _ := h.current()
 		for _, l := range open {
@@ -297,7 +374,13 @@ func (h *Hub) Run(ctx context.Context) {
 				}
 				server.Close()
 				server = nil
+				h.connected.Store(false)
 				h.log.Info("the connection to OpenRGB is closed")
+			}
+			// What was wrong with the server before says nothing of the
+			// next one.
+			if h.problem.Swap(nil) != nil {
+				h.opts.Changed()
 			}
 			nextTry, announced = time.Time{}, false
 			if off {
@@ -315,6 +398,7 @@ func (h *Hub) Run(ctx context.Context) {
 			nextTry = now.Add(h.opts.Retry)
 			s, err := h.opts.Connect()
 			if err != nil {
+				h.failed(err)
 				if !announced {
 					announced = true
 					h.log.Info("no OpenRGB server yet; the lights follow when one runs", "error", err)
@@ -322,6 +406,9 @@ func (h *Hub) Run(ctx context.Context) {
 				continue
 			}
 			server, announced = s, false
+			h.connected.Store(true)
+			h.problem.Store(nil)
+			h.opts.Changed()
 			h.log.Info("connected to OpenRGB")
 		}
 		// Lamps without lights look for them: at once after connecting,
@@ -439,7 +526,7 @@ func (h *Hub) bind(server Server, lamps []*Lamp) error {
 				}
 			}
 			l.mu.Lock()
-			l.dirty = true
+			l.dirty, l.absent = true, false
 			l.mu.Unlock()
 			taken[c.Index] = true
 			h.log.Info("lighting the keys", "device", l.info.Name, "openrgb", c.Name, "lights", len(c.LEDs), "keys", keys)
@@ -447,7 +534,11 @@ func (h *Hub) bind(server Server, lamps []*Lamp) error {
 		}
 		if !l.bound && !l.missed {
 			l.missed = true
-			h.log.Info("OpenRGB has no lights for this device", "device", l.info.Name)
+			l.mu.Lock()
+			l.absent = true
+			l.mu.Unlock()
+			h.opts.Changed()
+			h.log.Debug("OpenRGB has no lights for this device", "device", l.info.Name)
 		}
 	}
 	return nil
@@ -461,6 +552,12 @@ func (h *Hub) send(server Server, l *Lamp, now time.Time) error {
 	scene, dirty := l.scene, l.dirty
 	l.dirty = false
 	l.mu.Unlock()
+	// The key of learning mode blinks with HIDI's icon: a scene that
+	// shows it is painted anew whenever the blinking turns.
+	scene.Blink = blink.Lit(now)
+	if scene.blinks() && scene.Blink != l.blinked {
+		dirty = true
+	}
 	if !dirty {
 		if l.sent == nil || l.repeated >= len(h.opts.Repeats) || now.Sub(l.sentAt) < h.opts.Repeats[l.repeated] {
 			return nil
@@ -472,11 +569,8 @@ func (h *Hub) send(server Server, l *Lamp, now time.Time) error {
 		return server.Sync(l.index)
 	}
 	c := *h.colours.Load()
-	painted := Paint(scene, c)
-	rest := c.Unbound
-	if !scene.Active {
-		rest = c.Idle
-	}
+	painted, rest := Paint(scene, c), restColour(scene, c)
+	l.blinked = scene.Blink
 	colours := make([]openrgb.RGB, len(l.keys))
 	for i, key := range l.keys {
 		switch colour, bound := painted[key.code]; {

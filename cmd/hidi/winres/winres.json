@@ -22,9 +22,9 @@
           "0409": {
             "CompanyName": "",
             "FileDescription": "HIDI",
-            "InternalName": "hidi",
+            "InternalName": "HIDI",
             "LegalCopyright": "HIDI's authors; GNU General Public License",
-            "OriginalFilename": "hidi.exe",
+            "OriginalFilename": "HIDI.exe",
             "ProductName": "HIDI",
             "Comments": "Keyboards and game controllers as MIDI instruments"
           }

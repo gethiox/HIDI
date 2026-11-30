@@ -23,8 +23,8 @@ SUBSYSTEM=="input", KERNEL=="event*", TAG+="uaccess"
 
 # Needed for two things a keyboard does while HIDI holds it: the toggle
 # key, Caps Lock as HIDI comes, is kept from the system, and the keys a
-# profile leaves to the system (the modifiers, the arrows and the space
-# bar of the factory keyboard profile) still type. For both HIDI types
+# profile leaves to the system (among them the modifiers, the arrows, the
+# space bar and the media keys of the factory keyboard profile) still type. For both HIDI types
 # keys again on a keyboard it makes through uinput. This lets whoever is
 # logged in at the machine make input devices in software, which also
 # means typing into any program of theirs. Without the line the toggle key

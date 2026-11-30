@@ -58,7 +58,7 @@ func TestLightsAreLeftEvenOnExit(t *testing.T) {
 			OpenEndpoint: func(name string) (output.Endpoint, error) {
 				return &fakeEndpoint{name: name, incoming: make(chan []midi.Message, 8), gone: make(chan struct{})}, nil
 			},
-			Lights: func(info control.DeviceInfo) Light { return hub.Attach(info) }})
+			Lights: func(info control.DeviceInfo, _ bool) Light { return hub.Attach(info) }})
 		devices := make(chan input.Device)
 		done := make(chan struct{})
 		go func() { m.Run(ctx, devices); close(done) }()

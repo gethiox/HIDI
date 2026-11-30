@@ -87,3 +87,14 @@ func TestLiveSettings(t *testing.T) {
 		t.Error("changed colours were not announced")
 	}
 }
+
+// The kinds the settings name are remembered by model; none is nil.
+func TestByModel(t *testing.T) {
+	if byModel(nil) != nil {
+		t.Error("no kinds, and still a policy")
+	}
+	keyboards := byModel([]string{"keyboard"})
+	if !keyboards(control.DeviceKeyboard) || keyboards(control.DeviceGamepad) {
+		t.Error("keyboards only")
+	}
+}

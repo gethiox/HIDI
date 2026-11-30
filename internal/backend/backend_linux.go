@@ -24,13 +24,12 @@ func Devices(problem func(what string, err error)) (*Source, error) {
 		return nil, err
 	}
 	devices := make(chan input.Device)
+	source := newSource(devices, w.Close)
 	go func() {
 		defer close(devices)
-		for d := range w.Devices() {
-			devices <- d
-		}
+		forward(source, w.Devices(), devices)
 	}()
-	return &Source{Devices: devices, close: w.Close}, nil
+	return source, nil
 }
 
 // Ports lists the existing MIDI ports an instrument can be connected to.
