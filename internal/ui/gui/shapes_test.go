@@ -113,7 +113,11 @@ func TestControlLabels(t *testing.T) {
 	if got := AxisLabel(pad, 1, false); got != "1" {
 		t.Errorf("axis 1: %q", got)
 	}
-	if got := ButtonLabel(pad, 2, true); got != "2 · Touchpad:BTN_TOUCH" {
+	// Another part is not numbered: profiles number the main part only.
+	if got := ButtonLabel(pad, 2, false); got != "Touchpad:BTN_TOUCH" {
+		t.Errorf("a button of another part: %q", got)
+	}
+	if got := ButtonLabel(pad, 2, true); got != "Touchpad:BTN_TOUCH" {
 		t.Errorf("a named button on a part: %q", got)
 	}
 	if got := AxisLabel(pad, 0, true); got != "0 · X" {

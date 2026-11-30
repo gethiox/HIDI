@@ -114,21 +114,28 @@ func idOf(in ipc.Instrument) entryID { return entryID{in.Name, in.Type, in.Locat
 // device of that kind is plugged in; names adds the names profiles use
 // to the numbers. A device that says nothing has only names: its lists
 // grow as it is used, and a number would not stay with its button.
+//
+// Only the controls of the main part are numbered, as profiles number
+// them: one of another part, such as the keyboard a game controller also
+// is, goes by its part and name, so that no number is shown that a
+// profile would take for another control.
 func ButtonLabel(in ipc.Instrument, i int, names bool) string {
 	b := in.Buttons[i]
-	return numbered(in, i, b.Unlisted, names, controlName(b.Part, b.Name))
+	return numbered(in, i, b.Unlisted || b.Part != "", names, controlName(b.Part, b.Name))
 }
 
 func AxisLabel(in ipc.Instrument, i int, names bool) string {
 	a := in.Axes[i]
-	return numbered(in, i, a.Unlisted, names, controlName(a.Part, strings.TrimPrefix(a.Name, "ABS_")))
+	return numbered(in, i, a.Unlisted || a.Part != "", names, controlName(a.Part, strings.TrimPrefix(a.Name, "ABS_")))
 }
 
-// numbered is the label of the control at place i of its list. One the
-// device did not list has no number, and goes by its name.
-func numbered(in ipc.Instrument, i int, unlisted, names bool, name string) string {
+// numbered is the label of the control at place i of its list. One that
+// has no number, because the device did not list it or it is of another
+// part, goes by its name. The main part comes first in the lists, so the
+// places of its controls are their numbers.
+func numbered(in ipc.Instrument, i int, unnumbered, names bool, name string) string {
 	switch {
-	case !in.Complete || unlisted:
+	case !in.Complete || unnumbered:
 		return name
 	case names:
 		return strconv.Itoa(i) + " · " + name
