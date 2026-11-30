@@ -480,9 +480,13 @@ Leave the controller alone when you press it.
 
 Click a control, or press it on the device, and make it play a note, send a
 controller, run a command, or do nothing. Drag one onto another and the
-two swap what they do; hold Ctrl while doing so to copy it instead. The
-right mouse button empties a control; with Ctrl it leaves a key to the
-system. Among the commands of a key or a button, and of a combination of
+two swap what they do; hold Ctrl while doing so to copy it instead. A
+control that does nothing is carried like any other. The right mouse
+button empties a control; with Ctrl it leaves a key to the system, and
+with Alt it gives the control back to the profile's rule, as "Back to the
+rule" does. The foot of the page lists what the mouse does. Whatever does
+nothing says "nothing", whether a line says so, the rule gives it
+nothing, or nothing names it at all. Among the commands of a key or a button, and of a combination of
 them, are `hidi_global_toggle`, which makes it the one that turns HIDI off
 and on for devices with this profile, and `hidi_device_toggle`, which turns
 the device alone off and on. Each is one for the profile, and works in

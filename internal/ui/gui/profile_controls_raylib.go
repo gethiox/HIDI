@@ -57,8 +57,9 @@ func liveOf(device *ipc.Instrument) live {
 }
 
 // pointAt handles the pointer on one spot of the page: a click chooses
-// it, a press begins carrying it, and the right button empties it, or
-// with Ctrl leaves a key to the system. It lays a light over the spot the
+// it, a press begins carrying it, and the right button empties it, with
+// Ctrl leaves a key to the system, and with Alt gives the control back to
+// the profile's rule. It lays a light over the spot the
 // pointer is on, and marks the one a carried spot would land on.
 func (w *window) pointAt(e *editor, at Spot, r rl.Rectangle, roundness float32) {
 	if !w.hovered(r) {
@@ -88,6 +89,14 @@ func (w *window) pointAt(e *editor, at Spot, r rl.Rectangle, roundness float32) 
 		} else {
 			e.try(e.doc.SetPassthrough(e.layout, at.Code))
 		}
+	case rl.IsMouseButtonPressed(rl.MouseButtonRight) && altHeld():
+		e.at, e.chosen = at, true
+		switch {
+		case at.With != "" || e.doc.ReadOnly || !e.doc.CanToRule(e.layout, at.Code):
+			e.message = "There is nothing to give back to the profile's rule here: no line of its own, or no rule for it."
+		default:
+			e.try(e.doc.ToRule(e.layout, at.Code))
+		}
 	case rl.IsMouseButtonPressed(rl.MouseButtonRight):
 		e.at, e.chosen = at, true
 		if role := e.doc.RoleAt(e.layout, at); role.Kind != RoleNone {
@@ -99,7 +108,9 @@ func (w *window) pointAt(e *editor, at Spot, r rl.Rectangle, roundness float32) 
 // carry follows a spot that is being carried, once all controls of the
 // frame are drawn: it draws what is carried at the pointer, and when the
 // button is let go over another spot, the two swap what they do. With
-// Ctrl the other spot gets a copy instead, and both do the same.
+// Ctrl the other spot gets a copy instead, and both do the same. A spot
+// that does nothing is carried like any other: its nothing is swapped or
+// copied.
 func (w *window) carry(e *editor, device *ipc.Instrument) {
 	if !e.pressing {
 		return
@@ -107,8 +118,9 @@ func (w *window) carry(e *editor, device *ipc.Instrument) {
 	at := w.mouse()
 	far := func(a, b float32) bool { return a-b > 6 || b-a > 6 }
 	if !e.carrying && (far(at.X, e.pressAt.X) || far(at.Y, e.pressAt.Y)) {
-		// Only a spot that does something can be carried.
-		e.carrying = e.doc.RoleAt(e.layout, e.press).Kind != RoleNone
+		// An axis bound by its halves is carried by its halves.
+		role := e.doc.RoleAt(e.layout, e.press)
+		e.carrying = !(role.Kind == RoleNone && role.Split)
 		if !e.carrying {
 			e.pressing = false
 			return
@@ -132,9 +144,15 @@ func (w *window) carry(e *editor, device *ipc.Instrument) {
 	}
 	if rl.IsMouseButtonReleased(rl.MouseButtonLeft) || !rl.IsMouseButtonDown(rl.MouseButtonLeft) {
 		if e.carrying && e.overAny && e.over != e.press {
-			if copying {
+			switch {
+			case copying && e.doc.RoleAt(e.layout, e.press).Kind == RoleNone:
+				// A copy of nothing: the other does nothing too.
+				if e.doc.RoleAt(e.layout, e.over).Kind != RoleNone {
+					e.try(e.doc.ClearAt(e.layout, e.over))
+				}
+			case copying:
 				e.try(e.doc.CarryAt(e.layout, e.press, e.over, false))
-			} else {
+			default:
 				e.try(e.doc.SwapAt(e.layout, e.press, e.over))
 			}
 			e.at, e.chosen = e.over, true
@@ -684,15 +702,9 @@ func (w *window) axisLine(e *editor, device *ipc.Instrument, now live, code cont
 // the pitch, as a whole or by its two halves apart.
 func (w *window) editChosen(e *editor, device *ipc.Instrument, x, y, inner float32) float32 {
 	if !e.chosen {
-		for _, line := range []string{
-			"Click a control, or press it on the device, to change what it does.",
-			"Drag one onto another to move what it does there; hold Ctrl to copy it instead.",
-			"The right button empties a control; with Ctrl it leaves a key to the system.",
-		} {
-			w.text(w.sans, fit(w.sans, line, sizeText, inner), x, y, sizeText, col(colFaint))
-			y += 20
-		}
-		return y + 4
+		line := "Click a control, or press it on the device, to change what it does."
+		w.text(w.sans, fit(w.sans, line, sizeText, inner), x, y, sizeText, col(colFaint))
+		return y + 24
 	}
 	at := e.at
 	role := e.doc.RoleAt(e.layout, at)
@@ -965,6 +977,27 @@ func (w *window) editShape(e *editor, at Spot, role Role, x, y, inner float32) f
 		line := "Rests in the middle: for a stick. A dead zone is then around the middle, the pitch bends both ways from there, and a controller counts 64 as its rest."
 		w.text(w.sans, fit(w.sans, line, sizeText-1, inner), x, y, sizeText-1, col(colFaint))
 		y += 22
+	}
+	return y
+}
+
+// mouseHelp lists what the mouse does on the profile page, at its foot.
+var mouseHelp = []string{
+	"Click: choose a control, or press it on the device. Drag onto another: the two swap what they do; with Ctrl held, the other gets a copy.",
+	"Right click: it does nothing. Ctrl + right click: a key alone is left to the system. Alt + right click: back to what the profile's rule gives it.",
+	"+ Combination: click keys or buttons to pick them, again to take them out; Add makes the combination of them.",
+}
+
+// editHelp draws mouseHelp below a line across the page.
+func (w *window) editHelp(x, y, inner float32) float32 {
+	y += 8
+	rl.DrawRectangleRec(rl.NewRectangle(x, y, inner, 1), col(colPanelEdge))
+	y += 10
+	for _, line := range mouseHelp {
+		for _, l := range Wrap(line, inner, func(s string) float32 { return width(w.sans, s, sizeText-1) }) {
+			w.text(w.sans, l, x, y, sizeText-1, col(colFaint))
+			y += 17
+		}
 	}
 	return y
 }

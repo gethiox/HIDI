@@ -237,6 +237,11 @@ func (k *kit) wheel(r rl.Rectangle) float32 {
 	return rl.GetMouseWheelMove()
 }
 
+// altHeld reports whether an Alt key is held.
+func altHeld() bool {
+	return rl.IsKeyDown(rl.KeyLeftAlt) || rl.IsKeyDown(rl.KeyRightAlt)
+}
+
 // ctrlHeld reports whether a Ctrl key is held.
 func ctrlHeld() bool {
 	return rl.IsKeyDown(rl.KeyLeftControl) || rl.IsKeyDown(rl.KeyRightControl)

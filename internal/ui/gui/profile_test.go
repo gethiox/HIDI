@@ -830,7 +830,7 @@ func TestProfileDocHalvesTrade(t *testing.T) {
 func TestRoleLabels(t *testing.T) {
 	for role, want := range map[Role]string{
 		{Kind: RoleController, Controller: 16}: "cc16", {Kind: RoleBend}: "PB", {Kind: RoleBend, Down: true}: "PB↓",
-		{Kind: RoleNote, Text: "C3"}: "C3", {Silent: true}: "nothing", {}: "",
+		{Kind: RoleNote, Text: "C3"}: "C3", {Silent: true}: "nothing", {}: "nothing", {Split: true}: "",
 	} {
 		if got := role.Short(); got != want {
 			t.Errorf("%+v in short: %q, want %q", role, got, want)

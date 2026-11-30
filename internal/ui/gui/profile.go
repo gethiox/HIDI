@@ -387,8 +387,9 @@ func (r *Role) take(action engine.Action) {
 
 // Short says what the role is in as few characters as a label on the
 // page has room for: "C3", "cc16", "PB", "octave_up", and "nothing" for a
-// control that is told to do nothing. A control that simply does nothing
-// has no word.
+// control that does nothing, whether a line says so, the profile's rule
+// gives it nothing, or nothing names it at all: the page shows them alike.
+// An axis bound by its halves has no word as a whole; its halves have.
 func (r Role) Short() string {
 	switch r.Kind {
 	case RoleController:
@@ -399,10 +400,10 @@ func (r Role) Short() string {
 		}
 		return "PB"
 	case RoleNone:
-		if r.Silent {
-			return engine.NothingName
+		if r.Split {
+			return ""
 		}
-		return ""
+		return engine.NothingName
 	}
 	return r.Text
 }
