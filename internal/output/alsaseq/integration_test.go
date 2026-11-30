@@ -598,6 +598,11 @@ func TestVirtualRawMIDI(t *testing.T) {
 		t.Fatalf("opening the raw MIDI device %s: %v", path, err)
 	}
 	defer unix.Close(fd)
+	// And it reads: snd-virmidi passes an event on to a raw device only
+	// once its input has been started, which the first read or poll does.
+	// Bitwig reads all along.
+	buf := make([]byte, 64)
+	unix.Read(fd, buf)
 
 	e, err := Open("HIDI raw MIDI test")
 	if err != nil {
@@ -611,7 +616,6 @@ func TestVirtualRawMIDI(t *testing.T) {
 		t.Fatal(err)
 	}
 	var got []byte
-	buf := make([]byte, 64)
 	deadline := time.Now().Add(2 * time.Second)
 	for len(got) < 3 && time.Now().Before(deadline) {
 		fds := []unix.PollFd{{Fd: int32(fd), Events: unix.POLLIN}}
