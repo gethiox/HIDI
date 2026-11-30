@@ -196,6 +196,18 @@ func TestPartNames(t *testing.T) {
 			[]string{"", "Touchpad", "Motion Sensors"},
 		},
 		{
+			// VKB's sticks present a keyboard, to type what their buttons
+			// are set up to type, and media keys; their codes come before
+			// the buttons'.
+			"controller: nodes of keys alone are parts of their own",
+			[]Info{
+				{Name: "VKBsim Gladiator EVO R", Keys: keyCodes(0x120, 0x121, 0x2c0), Axes: axisCodes(0, 1)},
+				{Name: "VKBsim Gladiator EVO R", Keys: typingKeys(100)},
+				{Name: "VKBsim Gladiator EVO R Consumer Control", Keys: keyCodes(113, 114, 115)},
+			},
+			[]string{"", "Keyboard", "Consumer Control"},
+		},
+		{
 			"axes that do not collide join the main part",
 			[]Info{
 				{Name: "Stick", Axes: axisCodes(0, 1)},

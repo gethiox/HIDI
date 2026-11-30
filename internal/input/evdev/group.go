@@ -156,16 +156,37 @@ func deviceName(infos []Info) string {
 // main part, because then the code alone no longer says which control moved:
 // the touchpad of a game controller reports ABS_X just like its left stick.
 // Nodes that only add keys, such as the media keys of a keyboard, join the
-// main part, so that a profile can name every key the same way.
+// main part, so that a profile can name every key the same way; but not
+// those of a game controller: there a node with keys and neither axes nor
+// buttons of a game controller is a part of its own, named by what its
+// name adds, or "Keyboard". A flight stick such as VKB's presents a
+// keyboard to type what its buttons are set up to type, and a controller
+// a node for its media keys; their codes come before those of buttons,
+// and in the main part they would come first among the controller's
+// buttons and move all their numbers. On Windows those are devices of
+// their own, and the numbers are the same on both.
 func partNames(infos []Info) []string {
 	parts := make([]string, len(infos))
 	if len(infos) == 0 {
 		return parts
 	}
 	name := deviceName(infos)
+	controller := deviceType(infos) == control.DeviceGamepad
 	mainAxes := map[control.Code]bool{}
 	used := map[string]bool{"": true}
 	for i, info := range infos {
+		if controller && len(info.Axes) == 0 && len(info.Keys) > 0 && nodeType(info) != control.DeviceGamepad {
+			part := strings.TrimSpace(strings.TrimPrefix(info.Name, name))
+			if part == "" || used[part] {
+				part = "Keyboard"
+			}
+			if used[part] {
+				part = fmt.Sprintf("part %d", i+1)
+			}
+			used[part] = true
+			parts[i] = part
+			continue
+		}
 		collides := false
 		for _, axis := range info.Axes {
 			if mainAxes[axis] {

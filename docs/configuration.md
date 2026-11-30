@@ -531,7 +531,7 @@ underscores must be put in quotes.
 | `KEY_A` | The control itself. |
 | `"KEY_LEFTSHIFT+KEY_A"` | A combination: `KEY_A` while `KEY_LEFTSHIFT` is held. Any number of keys can be required, and the buttons of a game controller combine the same way, `"BTN_TL+BTN_SOUTH"`. When several bindings fit, the one requiring the most held keys is used. A combination cannot be `"passthrough"`. |
 | `"ABS_Y+"`, `"ABS_Y-"` | The upper or lower half of an axis, starting from its middle. This lets the two directions of a stick or a hat do different things. |
-| `"Touchpad:ABS_X"` | A control on a named part of a device that has several, such as the touchpad of a game controller. |
+| `"Touchpad:ABS_X"` | A control on a named part of a device that has several, such as the touchpad of a game controller. On Linux, a game controller's keys that come apart from its buttons, the keyboard a VKB stick presents to type with or a node of media keys, are a part of their own too (`"Keyboard:KEY_A"`, `"Consumer Control:KEY_VOLUMEUP"`), so that its buttons have the numbers they have on Windows. |
 
 ### What it does
 
