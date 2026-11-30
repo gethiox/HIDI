@@ -217,7 +217,7 @@ func (s *server) serve(conn net.Conn) {
 }
 
 func TestClient(t *testing.T) {
-	for _, serverVersion := range []uint32{0, 1, 4} {
+	for _, serverVersion := range []uint32{0, 1, 4, 6} {
 		s := startServer(t, serverVersion)
 		c, err := Connect(s.listener.Addr().String(), "HIDI")
 		if err != nil {
@@ -226,9 +226,19 @@ func TestClient(t *testing.T) {
 		if want := min(serverVersion, 1); c.version != want {
 			t.Errorf("server version %d: the client uses version %d, want %d", serverVersion, c.version, want)
 		}
+		if keeps := c.KeepsUpdates(); keeps != (serverVersion >= 6) {
+			t.Errorf("server version %d: KeepsUpdates = %v", serverVersion, keeps)
+		}
+		if c.ListChanged() {
+			t.Errorf("server version %d: the list changed before the server said so", serverVersion)
+		}
 		controllers, err := c.Controllers()
 		if err != nil {
 			t.Fatalf("server version %d: Controllers: %v", serverVersion, err)
+		}
+		// The server told of a change in between; that is said once.
+		if !c.ListChanged() || c.ListChanged() {
+			t.Errorf("server version %d: the news of a changed list is not said once", serverVersion)
 		}
 		if len(controllers) != 2 {
 			t.Fatalf("server version %d: %d controllers", serverVersion, len(controllers))

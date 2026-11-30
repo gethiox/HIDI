@@ -16,6 +16,7 @@ import (
 	"io"
 	"net"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -31,6 +32,7 @@ const (
 	packetControllerData  = 1
 	packetProtocolVersion = 40
 	packetSetClientName   = 50
+	packetListChanged     = 100
 	packetUpdateLEDs      = 1050
 	packetSetCustomMode   = 1100
 )
@@ -40,7 +42,7 @@ const (
 // [Client.ask]).
 var (
 	answerWait = 3 * time.Second
-	askAgain   = 50 * time.Millisecond
+	askAgain   = 20 * time.Millisecond
 )
 
 const (
@@ -81,8 +83,11 @@ type Controller struct {
 type Client struct {
 	conn net.Conn
 	// version is the protocol version in use: the lower of the server's
-	// and this client's.
-	version uint32
+	// and this client's; server is the server's own.
+	version, server uint32
+	// listChanged says that the server told of a change to its list of
+	// controllers since [Client.ListChanged] was last asked.
+	listChanged atomic.Bool
 
 	// mu lets one question, or one packet, out at a time.
 	mu sync.Mutex
@@ -125,7 +130,8 @@ func Connect(address, name string) (*Client, error) {
 	reply, err := c.ask(0, packetProtocolVersion, binary.LittleEndian.AppendUint32(nil, version), time.Second)
 	switch {
 	case err == nil && len(reply) >= 4:
-		c.version = min(binary.LittleEndian.Uint32(reply), version)
+		c.server = binary.LittleEndian.Uint32(reply)
+		c.version = min(c.server, version)
 	case errors.Is(err, ErrNoAnswer):
 		c.version = 0
 	default:
@@ -197,6 +203,9 @@ func (c *Client) read() {
 			return
 		}
 		q := question{binary.LittleEndian.Uint32(header[4:]), binary.LittleEndian.Uint32(header[8:])}
+		if q.id == packetListChanged {
+			c.listChanged.Store(true)
+		}
 		c.wmu.Lock()
 		switch w := c.waiting; {
 		case c.late[q] > 0:
@@ -280,6 +289,21 @@ func (c *Client) ask(device, id uint32, data []byte, wait time.Duration) ([]byte
 	}
 	return nil, err
 }
+
+// ListChanged reports whether the server told of a change to its list of
+// controllers, by a rescan or a device plugged in or out, since it was
+// last asked: what [Client.Controllers] said may be out of date, and a
+// controller's index another.
+func (c *Client) ListChanged() bool { return c.listChanged.Swap(false) }
+
+// KeepsUpdates reports whether the server takes every update of the
+// lights it is sent. Before protocol version 6 (OpenRGB 1.0) a controller
+// noted that there was something to write and forgot the note when the
+// write in progress ended, so an update that came during a write was
+// lost. OpenRGB 1.0 stores a controller's colours only between its
+// writes and notes the next write after that, so the last update always
+// reaches the hardware.
+func (c *Client) KeepsUpdates() bool { return c.server >= 6 }
 
 // Controllers lists the hardware the server controls. A controller the
 // server does not describe in time, because it is busy with the hardware,
