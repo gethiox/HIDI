@@ -85,10 +85,13 @@ func (d *Device) Controls() []control.Input {
 // read forwards the events of one node until the device shuts down.
 func (d *Device) read(node *Node, part string) {
 	defer d.readers.Done()
-	var buf []control.Event
+	// First where everything stands: the kernel tells only of changes.
+	buf := node.State(nil)
 	for {
 		var err error
-		buf, err = node.Read(buf[:0])
+		if len(buf) == 0 {
+			buf, err = node.Read(buf[:0])
+		}
 		d.pass.forward(node, buf)
 		for _, ev := range buf {
 			ev.Part = part
@@ -103,6 +106,7 @@ func (d *Device) read(node *Node, part string) {
 			d.shutdown(err)
 			return
 		}
+		buf = buf[:0]
 	}
 }
 

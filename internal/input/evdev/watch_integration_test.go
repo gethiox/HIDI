@@ -4,6 +4,7 @@ package evdev
 
 import (
 	"errors"
+	"maps"
 	"testing"
 	"time"
 
@@ -142,6 +143,17 @@ func TestWatcherMergesNodes(t *testing.T) {
 	}
 	if len(has) != 5 {
 		t.Errorf("the device lists %d controls, want 5: %+v", len(has), d.Controls())
+	}
+
+	// First where every axis of every part stands.
+	state := map[control.Input]float64{}
+	for range 3 {
+		ev := awaitEvent(t, d)
+		state[control.Input{Code: ev.Code, Part: ev.Part}] = ev.Value
+	}
+	want := map[control.Input]float64{{Code: control.Axis(0)}: 0, {Code: control.Axis(0x10)}: 0.5, {Code: control.Axis(0), Part: "Touchpad"}: 0}
+	if !maps.Equal(state, want) {
+		t.Errorf("the device starts with %v, want %v", state, want)
 	}
 
 	pad.emit(evAbs, 0, 255)

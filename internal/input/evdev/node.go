@@ -245,8 +245,8 @@ func (n *Node) describe() error {
 			n.info.Relative = true
 		}
 	}
-	// Keys that are already down when the node is opened are recorded but
-	// not reported: HIDI did not see them go down.
+	// Keys that are already down when the node is opened are recorded;
+	// [Node.State] reports the buttons among them.
 	if err := n.ioctl(reqKeyState(len(n.keysDown)), unsafe.Pointer(&n.keysDown[0])); err != nil {
 		return fmt.Errorf("reading the key state: %w", err)
 	}
@@ -407,6 +407,27 @@ func (n *Node) translate(raw []byte, dst []control.Event) []control.Event {
 		}
 		n.absValue[code] = value
 		dst = append(dst, axisEvent(code, value, r, eventTime(raw)))
+	}
+	return dst
+}
+
+// State appends an event for where every axis stands and for every button
+// that is down, as the device was when it was opened: a program that
+// starts, or a device that is plugged in, would otherwise know of a lever
+// or a held button only once it moves. What the kernel reports after that
+// follows on from it. Keys of a keyboard are left out: one held as HIDI
+// starts is most likely the one that started it, and it would play.
+func (n *Node) State(dst []control.Event) []control.Event {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	now := time.Now()
+	for _, key := range n.info.Keys {
+		if key.Num >= keyTyping && n.keyDown(key.Num) {
+			dst = append(dst, keyEvent(key.Num, true, now))
+		}
+	}
+	for _, axis := range n.info.Axes {
+		dst = append(dst, axisEvent(axis.Num, n.absValue[axis.Num], n.ranges[axis.Num], now))
 	}
 	return dst
 }
