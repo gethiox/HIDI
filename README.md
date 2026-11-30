@@ -707,27 +707,31 @@ is. The kernel can make such devices that lead to a sequencer port, with the
 module `snd-virmidi`, and HIDI can give each instrument one of them:
 
 ```bash
-sudo modprobe snd-virmidi midi_devs=8
+sudo modprobe snd-virmidi enable=1,1 midi_devs=4,4
 ```
 
 ```bash
 hidi --raw-midi
 ```
 
-`midi_devs` is how many there are: one for each instrument. Turn on "Every
+That makes eight, one for each instrument: the module makes at most four
+on a card, and `enable=1,1` asks for two cards (`1,1,1` for three, with
+`midi_devs=4,4,4`). Turn on "Every
 instrument is a raw MIDI device too" in the settings (`raw_midi = true`
 under `[output]`) to have it at every start. Each instrument then also sends
 to a Virtual Raw MIDI port of its own, and its card in the window, and
-`hidi status`, say which: "Virtual Raw MIDI 2-0" is the one Bitwig lists as
-device 0 of card 2. HIDI hands them out in the order of the instruments'
-names, so the same devices get the same ports at every start. In Bitwig,
-add a controller under Settings → Controllers (a generic keyboard, for one)
-and choose that port as its input.
+`hidi status`, say which: "Virtual Raw MIDI 2-0" is device 0 of card 2.
+HIDI hands them out in the order of the instruments' names, so the same
+devices get the same ports at every start. In Bitwig, add a controller
+under Settings → Controllers (a generic keyboard, for one) and choose that
+port as its input. Bitwig lists each port sixteen times, "/0" to "/15":
+those are the sixteen ways the kernel lets a raw MIDI device be opened at
+once, not MIDI channels, and any of them will do.
 
 To load the module at every start of the machine:
 
 ```bash
-echo "options snd-virmidi midi_devs=8" | sudo tee /etc/modprobe.d/snd-virmidi.conf
+echo "options snd-virmidi enable=1,1 midi_devs=4,4" | sudo tee /etc/modprobe.d/snd-virmidi.conf
 ```
 
 ```bash

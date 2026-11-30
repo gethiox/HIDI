@@ -486,8 +486,8 @@ connect = %s
 # Give every instrument a Virtual Raw MIDI port of its own too, for
 # programs that read raw MIDI devices only and not the ports of other
 # programs, such as Bitwig Studio. Linux only; the kernel module
-# snd-virmidi makes the ports: "modprobe snd-virmidi midi_devs=8" for
-# eight instruments.
+# snd-virmidi makes the ports, at most four on a card:
+# "modprobe snd-virmidi enable=1,1 midi_devs=4,4" makes eight, on two.
 raw_midi = %t
 
 # What turning HIDI off does to what the instruments sent, beside ending

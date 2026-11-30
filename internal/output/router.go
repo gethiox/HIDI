@@ -307,7 +307,7 @@ func (r *Router) giveRaw(ports []Port, there map[string]bool) {
 		if i < 0 {
 			if !e.noRaw {
 				e.noRaw = true
-				r.log.Warn("no free raw MIDI port for the instrument; load snd-virmidi, with midi_devs as many as there are instruments", "instrument", e.name, "raw ports", len(raw))
+				r.log.Warn("no free raw MIDI port for the instrument; snd-virmidi makes at most 4 on a card: modprobe snd-virmidi enable=1,1 midi_devs=4,4 makes 8", "instrument", e.name, "raw ports", len(raw))
 			}
 			continue
 		}
