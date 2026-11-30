@@ -294,7 +294,11 @@ from 0: the numbers are the same whenever a controller of that kind is
 plugged in. "Name the controls of game controllers" in the settings shows
 the names profiles use beside the numbers, such as BTN_SOUTH and ABS_X. A
 controller that cannot say what it has shows its controls by name as they
-are used.
+are used. Some controllers are more than one device to the system, such as
+a flight stick that also types keys or sends media keys; what is not part
+of the controller itself is shown after it, on a line of its own named
+"Keyboard" or "Consumer Control", by the names of its keys. Only the
+controller itself is numbered, as profiles number it.
 While HIDI is off, what is pressed shows in grey.
 
 Every keyboard has the sign of OpenRGB, a ring of colours, beside "show". A
@@ -915,10 +919,46 @@ Windows MIDI Services.
 | A profile is ignored | `hidi profiles` says what is wrong with it, line by line. |
 | Nothing arrives in the DAW | Look for a MIDI input named `HIDI` and the device's name. On Linux, `aconnect -l` lists them. |
 | Bitwig Studio lists no HIDI device | Bitwig reads raw MIDI devices only; see [Bitwig Studio](#bitwig-studio-and-other-programs-that-read-raw-midi-devices-only). |
+| A game controller on Linux has fewer buttons, or fewer hats, than on Windows | The kernel takes 80 buttons and one hat of most controllers; see [Many buttons and hats on Linux](#many-buttons-and-hats-on-linux). |
 | HIDI ended badly | The next start names a file with what happened. Please include it when you report the fault. |
 
 `hidi --headless -v` logs every device HIDI looked at and why it left it
 alone, and `--log-midi` every MIDI message it sends.
+
+### Many buttons and hats on Linux
+
+Some controllers, flight sticks and throttles above all, say they have more
+than Linux takes. HIDI shows what the kernel reports, and no program gets
+more:
+
+- **80 buttons.** The kernel has 16 codes for a joystick's first buttons
+  and 64 more for those after them, and drops any button beyond. A stick
+  that says it has 128, as VKB's do, has buttons 0 to 79 in HIDI on Linux
+  and all 128 on Windows.
+- **One hat.** Every hat asks for the same pair of axes, ABS_HAT0X and
+  ABS_HAT0Y. The first gets it and the kernel drops the others, which then
+  do nothing.
+
+The simplest way round both is in the controller's own configuration
+program, such as VKBDevCfg: give the buttons that matter the first 80
+numbers, keep one hat a hat, and make the other hats send buttons, one
+for each direction. They then play notes as any button does, the same on
+Linux and on Windows.
+
+If the other hats are to stay hats, the kernel can be told to give each
+further hat the next pair of axes (ABS_HAT1X and ABS_HAT1Y, and so on),
+as it already does for some controllers such as Saitek's X52. That is a
+quirk of the controller's USB vendor and product number, here those of a
+VKB Gladiator EVO, set on the kernel's command line:
+
+```
+usbhid.quirks=0x231d:0x0200:0x100000
+```
+
+`lsusb` gives the two numbers of another controller. After a restart the
+hats are there, in HIDI as in every other program. The quirk also moves any
+other control the controller says twice onto a free code instead of
+dropping it. It does not raise the number of buttons.
 
 ### Valve's Steam Controller
 
