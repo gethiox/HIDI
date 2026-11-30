@@ -328,6 +328,11 @@ func (w *window) editKeyboard(e *editor, now live, x, y, inner float32) float32 
 
 	// The keys the drawing has no place for.
 	others := slices.DeleteFunc(e.named(control.KindKey, now), func(c control.Code) bool { return drawn[c] })
+	// The chosen key stays in the row also when it no longer does
+	// anything, so that nothing moves while its buttons are clicked.
+	if at := e.at; e.chosen && at.With == "" && at.Code.Kind == control.KindKey && !drawn[at.Code] && !slices.Contains(others, at.Code) {
+		others = append(others, at.Code)
+	}
 	if len(others) > 0 {
 		y = w.heading("Other keys", x, y)
 		row := newFlow(x, x+inner, y, chipH+6, 6)
@@ -346,6 +351,11 @@ func (w *window) editKeyboard(e *editor, now live, x, y, inner float32) float32 
 // device. pad says that they are a game controller's buttons, which
 // device, where there is one, names by their numbers.
 func (w *window) editCombos(e *editor, device *ipc.Instrument, pad bool, now live, x, y, inner float32) float32 {
+	// The chosen one stays in the row also when it no longer does
+	// anything, so that nothing moves while its buttons are clicked.
+	if e.chosen && e.at.With != "" {
+		e.remember(e.at)
+	}
 	combos := e.doc.Combos()
 	for _, at := range e.combos {
 		if !slices.Contains(combos, at) {
@@ -365,13 +375,14 @@ func (w *window) editCombos(e *editor, device *ipc.Instrument, pad bool, now liv
 		if hit, _ := w.button(label, cx, cy-2); hit {
 			e.building, e.parts = true, nil
 		}
-		y = row.y + chipH + 10
 		if len(combos) == 0 && !pad {
-			line := "Press a key on the device while Ctrl, Shift, Alt or Win is held, and the combination shows here."
-			w.text(w.sans, fit(w.sans, line, sizeText-1, inner), x, y, sizeText-1, col(colFaint))
-			y += 20
+			// Beside the button, on its line: a line of its own would
+			// come and go above what follows.
+			line := "or press a key on the device while Ctrl, Shift, Alt or Win is held"
+			hx := cx + bw + 12
+			w.text(w.sans, fit(w.sans, line, sizeText-1, x+inner-hx), hx, cy+3, sizeText-1, col(colFaint))
 		}
-		return y
+		return row.y + chipH + 10
 	}
 	if !row.empty() {
 		y = row.y + chipH + 10
@@ -553,11 +564,9 @@ func (w *window) editControls(e *editor, device *ipc.Instrument, now live, x, y,
 			y = w.detectResting(e, now, group.codes, x, y, inner)
 		}
 	}
-	if len(e.doubled) > 0 {
-		line := "Ringed in yellow: more than one control sends this controller or bends the pitch. They overwrite each other."
-		w.text(w.sans, fit(w.sans, line, sizeText-1, inner), x, y, sizeText-1, col(colUnsaved))
-		y += 22
-	}
+	// What is ringed in yellow is said at the foot of the page (editHelp):
+	// here it would come and go above the buttons of the chosen control as
+	// they are clicked, and move them from under the pointer.
 	return y
 }
 
@@ -988,11 +997,19 @@ var mouseHelp = []string{
 	"+ Combination: click keys or buttons to pick them, again to take them out; Add makes the combination of them.",
 }
 
-// editHelp draws mouseHelp below a line across the page.
-func (w *window) editHelp(x, y, inner float32) float32 {
+// editHelp draws mouseHelp below a line across the page, after what the
+// yellow rings mean where there are any. Notes that come and go are said
+// here, below every button, so that none moves from under the pointer as
+// they do.
+func (w *window) editHelp(e *editor, x, y, inner float32) float32 {
 	y += 8
 	rl.DrawRectangleRec(rl.NewRectangle(x, y, inner, 1), col(colPanelEdge))
 	y += 10
+	if len(e.doubled) > 0 {
+		line := "Ringed in yellow: more than one control sends this controller or bends the pitch. They overwrite each other."
+		w.text(w.sans, fit(w.sans, line, sizeText-1, inner), x, y, sizeText-1, col(colUnsaved))
+		y += 20
+	}
 	for _, line := range mouseHelp {
 		for _, l := range Wrap(line, inner, func(s string) float32 { return width(w.sans, s, sizeText-1) }) {
 			w.text(w.sans, l, x, y, sizeText-1, col(colFaint))

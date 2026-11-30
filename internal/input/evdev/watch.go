@@ -257,7 +257,30 @@ func formDevices(pending map[string]*Node) []*Device {
 
 	devices := make([]*Device, 0, len(order))
 	for _, key := range order {
-		devices = append(devices, newDevice(groups[key]))
+		nodes := groups[key]
+		infos := make([]Info, len(nodes))
+		for i, n := range nodes {
+			infos[i] = n.Info()
+		}
+		// Every kind of device the hardware is goes by the hardware's
+		// name, as on Windows, where the name is the product's: not
+		// by the name of its interface, which the kernel makes of the
+		// product's name and what the interface is ("… Keyboard").
+		// Hardware that holds devices of other names, as a receiver
+		// may, keeps theirs.
+		hardware := deviceName(infos)
+		for _, part := range splitByKind(infos) {
+			sub := make([]*Node, len(part))
+			subInfos := make([]Info, len(part))
+			for i, at := range part {
+				sub[i], subInfos[i] = nodes[at], infos[at]
+			}
+			name := deviceName(subInfos)
+			if strings.HasPrefix(name, hardware) {
+				name = hardware
+			}
+			devices = append(devices, newDevice(sub, name))
+		}
 	}
 	return devices
 }

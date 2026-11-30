@@ -120,3 +120,41 @@ func encodePrefs(prefs map[string]instrument.Prefs) []byte {
 	data, _ := json.MarshalIndent(saved, "", "  ")
 	return append(data, '\n')
 }
+
+// loadRawPorts reads which Virtual Raw MIDI port each instrument had, by
+// the name of its MIDI device without its prefix, as the port's place
+// among those ports; none where nothing is kept, or the file cannot be
+// read, which is said.
+func loadRawPorts(path string, log *slog.Logger) map[string]int {
+	if path == "" {
+		return nil
+	}
+	data, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	var places map[string]int
+	if err == nil {
+		err = json.Unmarshal(data, &places)
+	}
+	if err != nil {
+		log.Warn("which raw MIDI port each instrument had is forgotten", "file", path, "error", err)
+		return nil
+	}
+	return places
+}
+
+// saveRawPorts keeps which Virtual Raw MIDI port each instrument had, for
+// the next start.
+func saveRawPorts(path string, places map[string]int, log *slog.Logger) {
+	if path == "" {
+		return
+	}
+	data, err := json.MarshalIndent(places, "", "  ")
+	if err == nil {
+		err = settings.WriteNote(path, append(data, '\n'))
+	}
+	if err != nil {
+		log.Warn("which raw MIDI port each instrument has cannot be kept for the next start", "file", path, "error", err)
+	}
+}

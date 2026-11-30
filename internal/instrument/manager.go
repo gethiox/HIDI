@@ -769,6 +769,9 @@ func (m *Manager) takeName(wanted string) string {
 type Status struct {
 	// Device is the input device.
 	Device control.DeviceInfo
+	// MIDIName is the name of the instrument's MIDI device, with its
+	// prefix ([EndpointPrefix]) and its number among devices of one name.
+	MIDIName string
 	// Profile is the name of the profile in use.
 	Profile string
 	// ProfileSource is where that profile comes from: its file, or a name
@@ -878,7 +881,7 @@ func (m *Manager) Status() []Status {
 				status.Toggle, status.DeviceToggle = rules.toggles[toggleGlobal].keys, rules.toggles[toggleDevice].keys
 				status.Left = rules.left
 			}
-			status.Off, status.Key = m.prefs[r.key].Off, r.key
+			status.Off, status.Key, status.MIDIName = m.prefs[r.key].Off, r.key, r.endpointName
 			out = append(out, status)
 		}
 	}

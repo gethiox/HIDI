@@ -84,7 +84,9 @@ requests.
 ### Output
 
 - Linux: virtual ALSA sequencer devices, and sending to existing ports
-  (`--connect`), which reconnects when a port comes back.
+  (`--connect`), which reconnects when a port comes back. For programs
+  that read raw MIDI devices only, such as Bitwig Studio, each instrument
+  can have a Virtual Raw MIDI port of its own (`raw_midi`, snd-virmidi).
 - Windows: Windows MIDI Services, through the API Windows has, or else the
   preview copy beside `HIDI.exe`; HIDI refuses Windows older than 25H2. A
   long burst of messages is sent in parts. A restarted MIDI service is

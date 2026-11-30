@@ -16,6 +16,7 @@ import (
 	"io"
 	"net"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -31,14 +32,23 @@ const (
 	packetControllerData  = 1
 	packetProtocolVersion = 40
 	packetSetClientName   = 50
+	packetListChanged     = 100
 	packetUpdateLEDs      = 1050
 	packetSetCustomMode   = 1100
+)
+
+// answerWait is how long a question waits for its answer, and askAgain
+// how often a question about a controller is asked again meanwhile (see
+// [Client.ask]).
+var (
+	answerWait = 3 * time.Second
+	askAgain   = 20 * time.Millisecond
 )
 
 const (
 	// version is the protocol version asked for.
 	version = 1
-	// timeout limits every exchange with the server.
+	// timeout limits connecting and writing.
 	timeout = 3 * time.Second
 	// maxPacket bounds what the server may send in one packet.
 	maxPacket = 4 << 20
@@ -64,12 +74,49 @@ type Controller struct {
 
 // Client is a connection to an OpenRGB server. It is safe for concurrent
 // use.
+//
+// An answer that is late does not end the connection: a server answers a
+// question about a controller only when it is done with what was sent to
+// the controller before, and a slow keyboard, or a device that hangs,
+// keeps it waiting. The client gives up on the answer, takes the next one
+// to the same question for the late one, and goes on.
 type Client struct {
-	mu   sync.Mutex
 	conn net.Conn
 	// version is the protocol version in use: the lower of the server's
-	// and this client's.
-	version uint32
+	// and this client's; server is the server's own.
+	version, server uint32
+	// describe is the data of a question for a controller's description:
+	// the version it is to be in, from version 1; none before.
+	describe []byte
+	// listChanged says that the server told of a change to its list of
+	// controllers since [Client.ListChanged] was last asked.
+	listChanged atomic.Bool
+
+	// mu lets one question, or one packet, out at a time.
+	mu sync.Mutex
+
+	// The fields below are shared with the goroutine that reads what the
+	// server sends.
+	wmu sync.Mutex
+	// waiting is the question that waits for its answer, if any.
+	waiting *waiter
+	// late counts the answers still to come to questions given up on, by
+	// question: they are thrown away when they come.
+	late map[question]int
+	// done is closed once nothing more can be read, err says why.
+	done chan struct{}
+	err  error
+}
+
+// question is what an answer is known by: the controller asked about and
+// the kind of packet.
+type question struct{ device, id uint32 }
+
+type waiter struct {
+	question
+	answer chan []byte
+	// sent counts the times the question was sent; each is answered.
+	sent int
 }
 
 // Connect opens a connection to the server at address and introduces
@@ -79,14 +126,19 @@ func Connect(address, name string) (*Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	c := &Client{conn: conn}
+	c := &Client{conn: conn, late: map[question]int{}, done: make(chan struct{})}
+	go c.read()
 	// A server that does not know the question does not answer it: that
 	// is version 0.
 	reply, err := c.ask(0, packetProtocolVersion, binary.LittleEndian.AppendUint32(nil, version), time.Second)
 	switch {
 	case err == nil && len(reply) >= 4:
-		c.version = min(binary.LittleEndian.Uint32(reply), version)
-	case errors.Is(err, errNoAnswer):
+		c.server = binary.LittleEndian.Uint32(reply)
+		c.version = min(c.server, version)
+		if c.version >= 1 {
+			c.describe = binary.LittleEndian.AppendUint32(nil, c.version)
+		}
+	case errors.Is(err, ErrNoAnswer):
 		c.version = 0
 	default:
 		conn.Close()
@@ -102,9 +154,19 @@ func Connect(address, name string) (*Client, error) {
 // Close ends the connection.
 func (c *Client) Close() error { return c.conn.Close() }
 
-var errNoAnswer = errors.New("the OpenRGB server did not answer")
+// ErrNoAnswer is the error of a question the server did not answer in
+// time. The connection still stands.
+var ErrNoAnswer = errors.New("the OpenRGB server did not answer in time")
 
+// send writes one packet.
 func (c *Client) send(device uint32, id uint32, data []byte) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.write(device, id, data)
+}
+
+// write writes one packet; the caller holds mu.
+func (c *Client) write(device uint32, id uint32, data []byte) error {
 	packet := make([]byte, 0, 16+len(data))
 	packet = append(packet, "ORGB"...)
 	packet = binary.LittleEndian.AppendUint32(packet, device)
@@ -116,45 +178,146 @@ func (c *Client) send(device uint32, id uint32, data []byte) error {
 	return err
 }
 
-// ask sends a packet and returns the data of the answer, which has the
-// same identifier. Other packets the server sends in between, such as the
-// news that its list of devices changed, are passed over.
-func (c *Client) ask(device, id uint32, data []byte, wait time.Duration) ([]byte, error) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if err := c.send(device, id, data); err != nil {
-		return nil, err
-	}
-	c.conn.SetReadDeadline(time.Now().Add(wait))
+// read reads what the server sends, as long as the connection stands, and
+// hands each answer to the question that waits for it. Everything else,
+// such as the news that the server's list of devices changed, and
+// answers that come too late, is passed over.
+func (c *Client) read() {
+	var err error
+	defer func() {
+		c.wmu.Lock()
+		c.err = err
+		c.wmu.Unlock()
+		close(c.done)
+	}()
 	for {
 		var header [16]byte
-		if _, err := io.ReadFull(c.conn, header[:]); err != nil {
-			var timedOut net.Error
-			if errors.As(err, &timedOut) && timedOut.Timeout() {
-				return nil, errNoAnswer
-			}
-			return nil, err
+		if _, err = io.ReadFull(c.conn, header[:]); err != nil {
+			return
 		}
 		if string(header[:4]) != "ORGB" {
-			return nil, errors.New("what answered is not an OpenRGB server")
+			err = errors.New("what answered is not an OpenRGB server")
+			return
 		}
 		size := binary.LittleEndian.Uint32(header[12:])
 		if size > maxPacket {
-			return nil, fmt.Errorf("the OpenRGB server sent a packet of %d bytes", size)
+			err = fmt.Errorf("the OpenRGB server sent a packet of %d bytes", size)
+			return
 		}
 		body := make([]byte, size)
-		if _, err := io.ReadFull(c.conn, body); err != nil {
-			return nil, err
+		if _, err = io.ReadFull(c.conn, body); err != nil {
+			return
 		}
-		if binary.LittleEndian.Uint32(header[8:]) == id {
-			return body, nil
+		q := question{binary.LittleEndian.Uint32(header[4:]), binary.LittleEndian.Uint32(header[8:])}
+		if q.id == packetListChanged {
+			c.listChanged.Store(true)
 		}
+		c.wmu.Lock()
+		switch w := c.waiting; {
+		case c.late[q] > 0:
+			if c.late[q]--; c.late[q] == 0 {
+				delete(c.late, q)
+			}
+		case w != nil && w.question == q:
+			// The answers to the times it was asked again come too.
+			if w.sent > 1 {
+				c.late[q] += w.sent - 1
+			}
+			c.waiting = nil
+			w.answer <- body
+		}
+		c.wmu.Unlock()
 	}
 }
 
-// Controllers lists the hardware the server controls.
+// ask sends a question and returns the data of its answer, which has the
+// same identifier and is about the same controller. Without an answer in
+// the given time it returns [ErrNoAnswer].
+//
+// A question about a controller is asked again every [askAgain] while
+// there is no answer. OpenRGB 1.x hands such a question to a thread of
+// the controller's own, and wakes the thread for it; a thread that is
+// busy with the one before misses being woken, and the question then
+// waits until something else is sent to that controller. Asking again
+// wakes it. The answers to the questions asked again are thrown away.
+func (c *Client) ask(device, id uint32, data []byte, wait time.Duration) ([]byte, error) {
+	w := &waiter{question: question{device, id}, answer: make(chan []byte, 1), sent: 1}
+	c.mu.Lock() // one question at a time
+	defer c.mu.Unlock()
+	c.wmu.Lock()
+	c.waiting = w
+	c.wmu.Unlock()
+	err := c.write(device, id, data)
+	if err == nil {
+		timer := time.NewTimer(wait)
+		defer timer.Stop()
+		var again <-chan time.Time
+		if id == packetControllerData {
+			ticker := time.NewTicker(askAgain)
+			defer ticker.Stop()
+			again = ticker.C
+		}
+	wait:
+		for {
+			select {
+			case answer := <-w.answer:
+				return answer, nil
+			case <-c.done:
+				err = c.err
+				break wait
+			case <-timer.C:
+				err = ErrNoAnswer
+				break wait
+			case <-again:
+				c.wmu.Lock()
+				waiting := c.waiting == w
+				if waiting {
+					w.sent++
+				}
+				c.wmu.Unlock()
+				if !waiting {
+					continue // the answer is on its way to w.answer
+				}
+				if err = c.write(device, id, data); err != nil {
+					break wait
+				}
+			}
+		}
+	}
+	c.wmu.Lock()
+	defer c.wmu.Unlock()
+	if c.waiting != w {
+		return <-w.answer, nil // it came after all
+	}
+	c.waiting = nil
+	if errors.Is(err, ErrNoAnswer) {
+		c.late[w.question] += w.sent
+	}
+	return nil, err
+}
+
+// ListChanged reports whether the server told of a change to its list of
+// controllers, by a rescan or a device plugged in or out, since it was
+// last asked: what [Client.Controllers] said may be out of date, and a
+// controller's index another.
+func (c *Client) ListChanged() bool { return c.listChanged.Swap(false) }
+
+// KeepsUpdates reports whether the server takes every update of the
+// lights it is sent. Before protocol version 6 (OpenRGB 1.0) a controller
+// noted that there was something to write and forgot the note when the
+// write in progress ended, so an update that came during a write was
+// lost. OpenRGB 1.0 stores a controller's colours only between its
+// writes and notes the next write after that, so the last update always
+// reaches the hardware.
+func (c *Client) KeepsUpdates() bool { return c.server >= 6 }
+
+// Controllers lists the hardware the server controls. A controller the
+// server does not describe in time, because it is busy with the hardware,
+// is left out, and may be there when asked again; so is one whose
+// description cannot be read. Neither ends the connection, nor keeps the
+// others from being lit.
 func (c *Client) Controllers() ([]Controller, error) {
-	reply, err := c.ask(0, packetControllerCount, nil, timeout)
+	reply, err := c.ask(0, packetControllerCount, nil, answerWait)
 	if err != nil {
 		return nil, err
 	}
@@ -165,19 +328,18 @@ func (c *Client) Controllers() ([]Controller, error) {
 	if count > 1024 {
 		return nil, fmt.Errorf("the OpenRGB server claims %d controllers", count)
 	}
-	var request []byte
-	if c.version >= 1 {
-		request = binary.LittleEndian.AppendUint32(nil, c.version)
-	}
 	controllers := make([]Controller, 0, count)
 	for i := range count {
-		reply, err := c.ask(i, packetControllerData, request, timeout)
+		reply, err := c.ask(i, packetControllerData, c.describe, answerWait)
+		if errors.Is(err, ErrNoAnswer) {
+			continue
+		}
 		if err != nil {
 			return nil, err
 		}
 		ctl, err := parseController(reply, c.version)
 		if err != nil {
-			return nil, fmt.Errorf("controller %d: %w", i, err)
+			continue // not a keyboard HIDI could light, whatever it is
 		}
 		ctl.Index = int(i)
 		controllers = append(controllers, ctl)
@@ -188,8 +350,6 @@ func (c *Client) Controllers() ([]Controller, error) {
 // SetCustomMode puts a controller into the mode in which each light takes
 // the colour it is sent.
 func (c *Client) SetCustomMode(index int) error {
-	c.mu.Lock()
-	defer c.mu.Unlock()
 	return c.send(uint32(index), packetSetCustomMode, nil)
 }
 
@@ -203,8 +363,6 @@ func (c *Client) SetLEDs(index int, colours []RGB) error {
 	for _, colour := range colours {
 		data = append(data, colour.R, colour.G, colour.B, 0)
 	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
 	return c.send(uint32(index), packetUpdateLEDs, data)
 }
 
@@ -213,13 +371,10 @@ func (c *Client) SetLEDs(index int, colours []RGB) error {
 // answers in the order it gets to it: newer servers take an update of the
 // lights only when the keyboard is done with the one before, so the answer
 // also tells that the keyboard keeps up. The protocol has no lighter
-// question that waits its turn.
+// question that waits its turn. It returns [ErrNoAnswer] after a while of
+// waiting.
 func (c *Client) Sync(index int) error {
-	var request []byte
-	if c.version >= 1 {
-		request = binary.LittleEndian.AppendUint32(nil, c.version)
-	}
-	_, err := c.ask(uint32(index), packetControllerData, request, timeout)
+	_, err := c.ask(uint32(index), packetControllerData, c.describe, answerWait)
 	return err
 }
 

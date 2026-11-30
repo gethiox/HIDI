@@ -750,7 +750,12 @@ func (w *window) drawCard(in ipc.Instrument, r rl.Rectangle) {
 		if in.Generated {
 			profile += " (generated)"
 		}
-		about := fit(w.sans, in.Type+" · profile "+profile, sizeText, left)
+		said := in.Type + " · profile " + profile
+		if in.RawMIDI != "" {
+			// Where programs that read raw MIDI devices find it.
+			said += " · " + in.RawMIDI
+		}
+		about := fit(w.sans, said, sizeText, left)
 		ax := x + width(w.bold, name, sizeName) + 12
 		w.text(w.sans, about, ax, y+3, sizeText, col(colFaint))
 		if left -= width(w.sans, about, sizeText) + 12; in.Typing && left > 60 {
@@ -960,10 +965,46 @@ func (w *window) chipRows(in ipc.Instrument, inner float32) int {
 		return 0
 	}
 	row := newFlow(0, inner, 0, 1, 6)
-	for i := range in.Buttons {
-		row.put(w.chipWidth(ButtonLabel(in, i, w.names)))
-	}
+	w.buttonChips(in, row, nil)
 	return row.lines
+}
+
+// newline makes the next thing start a line of its own, unless the line
+// it is on is still empty.
+func (f *flow) newline() {
+	if f.x > f.left {
+		f.x, f.y = f.left, f.y+f.step
+		f.lines++
+	}
+}
+
+// buttonChips sets out the buttons of an instrument, one after another,
+// and calls draw, when it is given, for each with where it goes. Those of
+// the main part come first; each other part, such as the keyboard a game
+// controller also is, starts a line with its name, and its buttons follow
+// by their names: profiles number the main part only.
+func (w *window) buttonChips(in ipc.Instrument, row *flow, draw func(r rl.Rectangle, label string, down bool)) {
+	part := ""
+	for i, b := range in.Buttons {
+		label := ButtonLabel(in, i, w.names)
+		if b.Part != "" {
+			if b.Part != part {
+				part = b.Part
+				row.newline()
+				hw := width(w.sans, part, sizeText)
+				hx, hy := row.put(hw)
+				if draw != nil {
+					w.text(w.sans, part, hx, hy+(chipH-sizeText)/2, sizeText, col(colFaint))
+				}
+			}
+			label = strings.TrimPrefix(label, b.Part+":")
+		}
+		cw := w.chipWidth(label)
+		cx, cy := row.put(cw)
+		if draw != nil {
+			draw(rl.NewRectangle(cx, cy, cw, chipH), label, b.Down)
+		}
+	}
 }
 
 // axisLayout says how the axes of an instrument are set out: how many
@@ -1090,12 +1131,7 @@ func (w *window) drawInput(in ipc.Instrument, x, y, inner float32) {
 	}
 	// The buttons, one after another.
 	row := newFlow(x, x+inner, y, chipH+6, 6)
-	for i, b := range in.Buttons {
-		label := ButtonLabel(in, i, w.names)
-		cw := w.chipWidth(label)
-		cx, cy := row.put(cw)
-		w.downChip(rl.NewRectangle(cx, cy, cw, chipH), label, b.Down)
-	}
+	w.buttonChips(in, row, w.downChip)
 	cy := row.y
 	if !row.empty() {
 		cy += chipH + 6

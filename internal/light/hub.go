@@ -2,8 +2,10 @@ package light
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -19,7 +21,8 @@ type Server interface {
 	SetCustomMode(index int) error
 	SetLEDs(index int, colours []openrgb.RGB) error
 	// Sync returns once the server has taken everything sent to a
-	// controller so far.
+	// controller so far, or [openrgb.ErrNoAnswer] once it waited too
+	// long; the connection stands then.
 	Sync(index int) error
 	Close() error
 }
@@ -54,6 +57,27 @@ type Options struct {
 	// Retry is how long the hub waits before it looks for the server, or
 	// for a keyboard's lights, again. Zero means three seconds.
 	Retry time.Duration
+	// Rescan is how long the hub waits before it looks for a keyboard's
+	// lights again with a server that tells when its list of devices
+	// changes (see [ListWatcher]), which is also when it looks. Zero
+	// means thirty seconds.
+	Rescan time.Duration
+}
+
+// UpdateKeeper is a [Server] that can say whether it takes every update
+// of the lights. One that does is not sent the same colours again (see
+// [DefaultRepeats]); *openrgb.Client is one.
+type UpdateKeeper interface {
+	KeepsUpdates() bool
+}
+
+// ListWatcher is a [Server] that tells when its list of devices changed.
+// The hub then looks for the keyboards' lights again when it changed,
+// and every [Options.Rescan] besides, rather than every [Options.Retry]:
+// looking stops the lights for as long as the server takes to describe
+// its devices. *openrgb.Client is one.
+type ListWatcher interface {
+	ListChanged() bool
 }
 
 // Hub lights the keyboards of the instruments through one OpenRGB server.
@@ -82,14 +106,20 @@ type Hub struct {
 
 	mu    sync.Mutex
 	lamps []*Lamp
+
+	// repeats are the repeats for the server the hub has; they belong to
+	// the hub's goroutine.
+	repeats []time.Duration
 }
 
 // DefaultRepeats are the times after a change at which the same colours
-// are sent once more. Released versions of OpenRGB lose an update that
-// arrives while the keyboard is still being written with the one before:
-// they note that there is something to write, and forget the note when
-// the write in progress ends. A key would then stay lit until something
-// else changed. The repeats make what was sent last arrive in the end.
+// are sent once more. OpenRGB before 1.0 loses an update that arrives
+// while the keyboard is still being written with the one before: it notes
+// that there is something to write, and forgets the note when the write
+// in progress ends. A key would then stay lit until something else
+// changed. The repeats make what was sent last arrive in the end. A
+// server that keeps every update ([UpdateKeeper]) is not sent them: each
+// would be a write of the keyboard that the next change waits for.
 var DefaultRepeats = []time.Duration{40 * time.Millisecond, 120 * time.Millisecond, 350 * time.Millisecond, time.Second}
 
 // Lamp is the lights of one instrument's keyboard.
@@ -170,6 +200,9 @@ func NewHub(opts Options) *Hub {
 	}
 	if opts.Retry == 0 {
 		opts.Retry = 3 * time.Second
+	}
+	if opts.Rescan == 0 {
+		opts.Rescan = 30 * time.Second
 	}
 	log := opts.Logger
 	if log == nil {
@@ -406,17 +439,33 @@ func (h *Hub) Run(ctx context.Context) {
 				continue
 			}
 			server, announced = s, false
+			h.repeats = h.opts.Repeats
+			if k, ok := server.(UpdateKeeper); ok && k.KeepsUpdates() {
+				h.repeats = nil
+			}
 			h.connected.Store(true)
 			h.problem.Store(nil)
 			h.opts.Changed()
 			h.log.Info("connected to OpenRGB")
 		}
 		// Lamps without lights look for them: at once after connecting,
-		// then every so often, since a keyboard may show up later.
+		// then every so often, since a keyboard may show up later. A
+		// server that tells when its list changed is asked then, and
+		// seldom besides; every lamp looks again then, since the
+		// keyboards may be numbered anew.
+		every := h.opts.Retry
+		if watch, ok := server.(ListWatcher); ok {
+			every = h.opts.Rescan
+			if watch.ListChanged() {
+				for _, l := range lamps {
+					l.bound, l.missed = false, false
+				}
+			}
+		}
 		fresh := slices.ContainsFunc(lamps, func(l *Lamp) bool { return !l.bound && !l.missed })
 		waiting := slices.ContainsFunc(lamps, func(l *Lamp) bool { return !l.bound })
 		if fresh || waiting && !now.Before(nextBind) {
-			nextBind = now.Add(h.opts.Retry)
+			nextBind = now.Add(every)
 			if err := h.bind(server, lamps); err != nil {
 				drop(err)
 				continue
@@ -534,11 +583,18 @@ func (h *Hub) bind(server Server, lamps []*Lamp) error {
 		}
 		if !l.bound && !l.missed {
 			l.missed = true
+			h.unlit(l) // it may have had lights before the list changed
 			l.mu.Lock()
 			l.absent = true
 			l.mu.Unlock()
 			h.opts.Changed()
-			h.log.Debug("OpenRGB has no lights for this device", "device", l.info.Name)
+			var offered []string
+			for _, c := range controllers {
+				if c.Type == openrgb.TypeKeyboard {
+					offered = append(offered, c.Name+" at "+c.Location)
+				}
+			}
+			h.log.Info("OpenRGB has no lights for this device", "device", l.info.Name, "keyboards", strings.Join(offered, "; "))
 		}
 	}
 	return nil
@@ -559,14 +615,14 @@ func (h *Hub) send(server Server, l *Lamp, now time.Time) error {
 		dirty = true
 	}
 	if !dirty {
-		if l.sent == nil || l.repeated >= len(h.opts.Repeats) || now.Sub(l.sentAt) < h.opts.Repeats[l.repeated] {
+		if l.sent == nil || l.repeated >= len(h.repeats) || now.Sub(l.sentAt) < h.repeats[l.repeated] {
 			return nil
 		}
 		l.repeated++
 		if err := server.SetLEDs(l.index, l.sent); err != nil {
 			return err
 		}
-		return server.Sync(l.index)
+		return h.sync(server, l)
 	}
 	c := *h.colours.Load()
 	painted, rest := Paint(scene, c), restColour(scene, c)
@@ -595,5 +651,17 @@ func (h *Hub) send(server Server, l *Lamp, now time.Time) error {
 	h.opts.Changed()
 	// Not before the server has taken this: what comes next is then the
 	// newest scene, not one of a row that waits for the keyboard.
-	return server.Sync(l.index)
+	return h.sync(server, l)
+}
+
+// sync waits until the server has taken what was sent to a lamp's
+// keyboard. A keyboard that takes long, or a server busy with other
+// hardware, keeps the connection: only the wait ends.
+func (h *Hub) sync(server Server, l *Lamp) error {
+	err := server.Sync(l.index)
+	if errors.Is(err, openrgb.ErrNoAnswer) {
+		h.log.Debug("OpenRGB is slow to take the lights", "device", l.info.Name)
+		return nil
+	}
+	return err
 }

@@ -104,6 +104,10 @@ type Instrument struct {
 	// Name is the name of the input device, which is also the name of the
 	// instrument's MIDI device without its prefix.
 	Name string `json:"name"`
+	// RawMIDI names the Virtual Raw MIDI port the instrument also sends
+	// to, where the settings give each one (output.raw_midi); empty
+	// otherwise.
+	RawMIDI string `json:"raw_midi,omitempty"`
 	// Type is the kind of device: "keyboard", "gamepad" and so on.
 	Type string `json:"type"`
 	// Hardware is the device's identifier as bus:vendor:product:version.

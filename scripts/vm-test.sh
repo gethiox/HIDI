@@ -33,10 +33,11 @@ cat > "$work/run.sh" <<SCRIPT
 exec > "$work/output.log" 2>&1
 status=0
 modprobe snd-seq || status=1
+modprobe snd-virmidi midi_devs=2 || status=1
 modprobe uinput 2>/dev/null
 for suite in alsaseq evdev e2e; do
 	echo "=== \$suite"
-	HIDI_REQUIRE_ALSA=1 HIDI_REQUIRE_UINPUT=1 HIDI_E2E_BINARY="$work/hidi" \\
+	HIDI_REQUIRE_ALSA=1 HIDI_REQUIRE_VIRMIDI=1 HIDI_REQUIRE_UINPUT=1 HIDI_E2E_BINARY="$work/hidi" \\
 		"$work/\$suite.test" $* || status=1
 done
 echo "tests exited with status \$status"

@@ -156,15 +156,27 @@ the connection to OpenRGB, finds for each instrument the keyboard among the
 server's controllers, and sends colours only when they changed.
 
 A keyboard takes some tens of milliseconds to be written, and how OpenRGB
-deals with updates that come faster differs between its versions. Released
-ones note that there is something to write and forget the note when the
-write in progress ends, so an update that arrives during a write is lost
-until the next one. Newer ones take an update only when the write before is
-done, so updates queue up in the connection and the lights fall behind. The
-hub is safe against both: it sends a change at once, then asks the server a
-question that is answered in order and waits for the answer before it sends
-the next change, which is then the newest scene; and it sends what it sent
-last a few more times over the following second. What the hub last sent is
+deals with updates that come faster differs between its versions. Before
+1.0 (protocol versions up to 5) a controller notes that there is something
+to write and forgets the note when the write in progress ends, so an update
+that arrives during a write is lost until the next one. From 1.0 (protocol
+6) an update waits until the write in progress is done, and the next write
+is noted after it, so the last update always arrives; but every
+controller's packets go through a queue of its own whose thread misses
+being woken when a packet comes while it is busy, and the packet then waits
+for the next one. The hub works with all of them at the keyboard's own
+pace: it sends a change at once, then asks the server a question that is
+answered in order, asked again every 20 ms until the answer comes (which
+wakes the forgetful thread), and waits for the answer before it sends the
+next change, which is then the newest scene. A server older than 1.0 is
+sent what it was sent last a few more times over the following second; a
+newer one is not, since every extra write would be one more that a change
+has to wait for. Nothing is sent while nothing changes. The hub looks for a
+keyboard's lights when it connects and when an instrument comes; a server
+that says when its list of devices changed, as OpenRGB does, is asked again
+then (the keyboards may have other numbers now) and every 30 seconds,
+others every 3 seconds while a keyboard has none: asking stops the lights
+for as long as the server takes to describe its devices. What the hub last sent is
 also what the window draws as the glow of the keys. OpenRGB says where it reaches a keyboard, not which
 input device that is, so the two are matched by model and, on Linux, by the
 port the system reports for both.
@@ -505,7 +517,7 @@ HIDI writes in its own directories and nowhere else, as released:
 | What | Windows | Linux |
 |---|---|---|
 | Settings and profiles | `%AppData%\HIDI` | `~/.config/HIDI` |
-| HIDI's own notes (`written.json`, `window.json`, `devices.json`), crash reports, the control socket | `%LocalAppData%\HIDI` | `~/.local/state/HIDI`; the socket in `$XDG_RUNTIME_DIR/HIDI` |
+| HIDI's own notes (`written.json`, `window.json`, `devices.json`, `rawmidi.json`), crash reports, the control socket | `%LocalAppData%\HIDI` | `~/.local/state/HIDI`; the socket in `$XDG_RUNTIME_DIR/HIDI` |
 
 A directory named with `--config` keeps its notes in `.state` inside it.
 The two usual directories are claimed when HIDI starts, the one of the

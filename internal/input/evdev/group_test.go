@@ -222,6 +222,75 @@ func TestPartNames(t *testing.T) {
 	}
 }
 
+func TestSplitByKind(t *testing.T) {
+	mouse := Info{Name: "X Mouse", Keys: keyCodes(0x110, 0x111), Relative: true}
+	tests := []struct {
+		name  string
+		nodes []Info
+		want  [][]int
+	}{
+		{
+			// VKB's sticks present a keyboard, to type what their buttons
+			// are set up to type, media keys and a mouse.
+			"a flight stick that types: a game controller, a keyboard with the media keys, a mouse",
+			[]Info{
+				{Name: "VKBsim Gladiator EVO R", Keys: keyCodes(0x120, 0x121, 0x2c0), Axes: axisCodes(0, 1)},
+				{Name: "VKBsim Gladiator EVO R Keyboard", Keys: typingKeys(100)},
+				{Name: "VKBsim Gladiator EVO R Consumer Control", Keys: keyCodes(113, 114, 115)},
+				mouse,
+			},
+			[][]int{{0}, {1, 2}, {3}},
+		},
+		{
+			"a game controller keeps its touchpad and motion sensors",
+			[]Info{
+				{Name: "Wireless Controller", Keys: keyCodes(0x130), Axes: axisCodes(0, 1, 3, 4)},
+				{Name: "Wireless Controller Touchpad", Keys: keyCodes(0x110), Axes: axisCodes(0, 1)},
+				{Name: "Wireless Controller Motion Sensors", Axes: axisCodes(0, 1, 2)},
+			},
+			[][]int{{0, 1, 2}},
+		},
+		{
+			"a keyboard keeps its media keys and second interface",
+			[]Info{
+				{Name: "ACME Keyboard", Keys: typingKeys(100)},
+				{Name: "ACME Keyboard Consumer Control", Keys: keyCodes(113, 114, 115)},
+				{Name: "ACME Keyboard Keyboard", Keys: typingKeys(100)},
+			},
+			[][]int{{0, 1, 2}},
+		},
+		{
+			"a keyboard with a pointing stick: a keyboard and a mouse",
+			[]Info{{Name: "Laptop Keyboard", Keys: typingKeys(100)}, mouse},
+			[][]int{{0}, {1}},
+		},
+		{
+			"a mouse with a keyboard for its buttons: a mouse and a keyboard",
+			[]Info{mouse, {Name: "X Mouse Keyboard", Keys: typingKeys(100)}},
+			[][]int{{0}, {1}},
+		},
+		{
+			"a game controller's media keys, with no keyboard, are a device of their own",
+			[]Info{
+				{Name: "Pad", Keys: keyCodes(0x130), Axes: axisCodes(0, 1)},
+				{Name: "Pad Consumer Control", Keys: keyCodes(113, 114)},
+			},
+			[][]int{{0}, {1}},
+		},
+		{
+			"a node that is no kind of device stays one",
+			[]Info{{Name: "Power Button", Keys: keyCodes(116)}},
+			[][]int{{0}},
+		},
+		{"no nodes", nil, nil},
+	}
+	for _, tt := range tests {
+		if got := splitByKind(tt.nodes); !slices.EqualFunc(got, tt.want, slices.Equal) {
+			t.Errorf("%s: splitByKind = %v, want %v", tt.name, got, tt.want)
+		}
+	}
+}
+
 func TestDescribeDevice(t *testing.T) {
 	hw := control.HardwareID{Bus: 5, Vendor: 0x054c, Product: 0x09cc, Version: 0x8111}
 	got := describeDevice([]Info{

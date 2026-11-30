@@ -27,6 +27,10 @@ type fakeServer struct {
 	slow    time.Duration
 	fail    error
 	closed  bool
+	// lists counts the times the list was asked for; moved puts the
+	// keyboard at index 2, as a rescan of the server may.
+	lists int
+	moved bool
 }
 
 func (s *fakeServer) Controllers() ([]openrgb.Controller, error) {
@@ -35,10 +39,12 @@ func (s *fakeServer) Controllers() ([]openrgb.Controller, error) {
 	if s.fail != nil {
 		return nil, s.fail
 	}
-	return []openrgb.Controller{
-		{Index: 0, Type: 6, Name: "Mouse", Location: "mouse"},
-		{Index: 1, Type: openrgb.TypeKeyboard, Name: "Keyboard", Location: "keyboard", LEDs: []string{"Key: A", "Key: S", "Logo", "Key: Escape"}},
-	}, nil
+	s.lists++
+	keyboard := openrgb.Controller{Index: 1, Type: openrgb.TypeKeyboard, Name: "Keyboard", Location: "keyboard", LEDs: []string{"Key: A", "Key: S", "Logo", "Key: Escape"}}
+	if s.moved {
+		keyboard.Index = 2
+	}
+	return []openrgb.Controller{{Index: 0, Type: 6, Name: "Mouse", Location: "mouse"}, keyboard}, nil
 }
 
 func (s *fakeServer) SetCustomMode(index int) error {
@@ -216,6 +222,64 @@ func startHub(t *testing.T, opts Options) (*fakeServer, *Lamp, *Hub) {
 	go func() { hub.Run(ctx); close(done) }()
 	t.Cleanup(func() { cancel(); <-done })
 	return server, hub.Attach(control.DeviceInfo{Name: "Kbd"}), hub
+}
+
+// modernServer is a server as OpenRGB 1.0 and later are: it takes every
+// update, and tells when its list of devices changed.
+type modernServer struct {
+	*fakeServer
+	changed atomic.Bool
+}
+
+func (m *modernServer) KeepsUpdates() bool { return true }
+func (m *modernServer) ListChanged() bool  { return m.changed.Swap(false) }
+
+// A server that takes every update is not sent the same colours again;
+// one that tells when its list changed is asked for it then, not every
+// so often, and the keyboard is looked for anew: it may have another
+// index now.
+func TestHubWithAModernServer(t *testing.T) {
+	server := &modernServer{fakeServer: &fakeServer{}}
+	hub := NewHub(Options{
+		Connect:  func() (Server, error) { return server, nil },
+		Matches:  func(location string, info control.DeviceInfo) bool { return location == "keyboard" },
+		Interval: time.Millisecond, Retry: 5 * time.Millisecond, Rescan: time.Hour,
+		Repeats: []time.Duration{5 * time.Millisecond, 15 * time.Millisecond},
+	})
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { hub.Run(ctx); close(done) }()
+	t.Cleanup(func() { cancel(); <-done })
+	lamp := hub.Attach(control.DeviceInfo{Name: "Kbd"})
+	// A second keyboard that the server has no lights for waits for the
+	// news, not for Retry.
+	other := hub.Attach(control.DeviceInfo{Name: "Other"})
+	defer other.Close()
+
+	lamp.Show(Scene{Active: true})
+	eventually(t, "the scene", func() bool { _, sends := server.lights(); return sends == 1 })
+	time.Sleep(40 * time.Millisecond)
+	server.mu.Lock()
+	sends, lists := server.sends, server.lists
+	server.mu.Unlock()
+	if sends != 1 {
+		t.Errorf("%d sends, want the scene alone", sends)
+	}
+	if lists != 1 {
+		t.Errorf("the list was asked for %d times while nothing changed", lists)
+	}
+
+	// The server rescans; the keyboard is at index 2 now.
+	server.mu.Lock()
+	server.moved = true
+	server.mu.Unlock()
+	server.changed.Store(true)
+	lamp.Show(Scene{Active: true, Pressed: []control.Code{control.Key(30)}})
+	eventually(t, "the lights on the keyboard's new index", func() bool {
+		server.mu.Lock()
+		defer server.mu.Unlock()
+		return len(server.colours[2]) == 4 && slices.Contains(server.custom, 2)
+	})
 }
 
 // What was sent last is sent again a few times, for servers that lose an

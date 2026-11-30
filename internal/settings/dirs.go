@@ -35,6 +35,7 @@ const (
 	recordName  = "written.json" // the record of what HIDI wrote
 	windowName  = "window.json"  // how the window was left
 	devicesName = "devices.json" // what was chosen for single devices
+	rawMIDIName = "rawmidi.json" // the raw MIDI port each instrument had
 	socketName  = "control.sock" // the control socket, and beside it its lock
 	crashName   = "crash.log"    // package crashlog: the report of a crash
 )
@@ -47,7 +48,7 @@ func ofState(e fs.DirEntry) bool {
 		return false
 	}
 	switch {
-	case name == recordName, name == windowName, name == devicesName, name == socketName, name == socketName+".lock", name == crashName:
+	case name == recordName, name == windowName, name == devicesName, name == rawMIDIName, name == socketName, name == socketName+".lock", name == crashName:
 		return true
 	case strings.HasPrefix(name, "crash-") && strings.HasSuffix(name, ".log"):
 		return true // an earlier crash report, kept

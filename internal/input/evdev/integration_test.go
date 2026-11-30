@@ -348,3 +348,37 @@ func TestNodeReleaseCancelsWaitingGrab(t *testing.T) {
 		t.Errorf("the other reader received %v, want KEY 31: the cancelled grab took effect", got)
 	}
 }
+
+// A device opened while a lever is off its rest and a button is held
+// tells so at once, not when they next move. A keyboard key that is held
+// is left out: it is most likely the one that started the program.
+func TestNodeStateOnOpen(t *testing.T) {
+	const keyA, btnTrigger, btnThumb = 30, 0x120, 0x121
+	d := newVirtualDevice(t, []uint16{keyA, btnTrigger, btnThumb}, testAxes)
+	d.emit(evKey, keyA, 1)
+	d.emit(evKey, btnTrigger, 1)
+	d.emit(evAbs, 0, 50)
+
+	n := openNode(t, d.path)
+	got := n.State(nil)
+	want := []control.Event{
+		{Code: control.Key(btnTrigger), Value: 1},
+		{Code: control.Axis(0), Value: 0.75},
+		{Code: control.Axis(2), Value: 0},
+	}
+	if len(got) != len(want) {
+		t.Fatalf("State = %v, want %v", got, want)
+	}
+	for i := range want {
+		if got[i].Code != want[i].Code || got[i].Value != want[i].Value {
+			t.Errorf("State[%d] = %v = %v, want %v = %v", i, got[i].Code, got[i].Value, want[i].Code, want[i].Value)
+		}
+	}
+
+	// What comes next follows on from it: the held button comes up once.
+	r := startReader(n)
+	d.emit(evKey, btnTrigger, 0)
+	if ev := r.next(t); ev.Code != control.Key(btnTrigger) || ev.Value != 0 {
+		t.Errorf("after the release: %v = %v", ev.Code, ev.Value)
+	}
+}

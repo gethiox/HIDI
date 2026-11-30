@@ -121,15 +121,28 @@ in. (On Windows `HIDI.exe` answers to `hidi` as it is.)
 ln -s "$PWD/HIDI" ~/.local/bin/hidi
 ```
 
-`hidi.desktop` is an entry for the desktop's menu. Copy it to
-`~/.local/share/applications/` once `hidi` is somewhere on your `PATH`.
+`hidi.desktop` is an entry for the desktop's menu, and `hidi.png` its
+icon. Copy them where the desktop looks, once `hidi` is somewhere on your
+`PATH`:
+
+```bash
+cp hidi.desktop ~/.local/share/applications/
+```
+
+```bash
+mkdir -p ~/.local/share/icons/hicolor/256x256/apps && cp hidi.png ~/.local/share/icons/hicolor/256x256/apps/
+```
 
 HIDI with the window (`linux-amd64`, `linux-arm64`) needs a few
 libraries of the system, which a desktop has: the C library (glibc),
 `libX11.so.6` for the window, and `libffi.so.8` (`libffi8` on Debian and
 Ubuntu, `libffi` on Fedora and Arch), and `libraylib.so.6.2.0` from its
 archive beside it. Without them it does not start at all, also without a
-window. On Wayland the window runs through XWayland.
+window. On Wayland the window is a Wayland window of its own. Wayland
+takes a window's icon from the desktop entry that names it, which the
+library HIDI draws its window with cannot do, so the title bar may show
+a generic icon there; a task bar that matches the program to
+`hidi.desktop` shows HIDI's.
 
 For a machine without a desktop, a server or Raspberry Pi OS Lite, take
 `linux-amd64-headless` or `linux-arm64-headless`: HIDI without the window,
@@ -281,7 +294,12 @@ from 0: the numbers are the same whenever a controller of that kind is
 plugged in. "Name the controls of game controllers" in the settings shows
 the names profiles use beside the numbers, such as BTN_SOUTH and ABS_X. A
 controller that cannot say what it has shows its controls by name as they
-are used.
+are used. Hardware that is more than one kind of device is an instrument of
+each kind, on Linux as on Windows: a flight stick that also types keys, as
+VKB's do, is a game controller and a keyboard, each with a card of its own,
+and a mouse in it is left alone, as every mouse is. A part of a controller
+that repeats its axes, such as the touchpad of a pad, is shown after the
+controller on a line of its own with the part's name.
 While HIDI is off, what is pressed shows in grey.
 
 Every keyboard has the sign of OpenRGB, a ring of colours, beside "show". A
@@ -598,6 +616,7 @@ same for `hidi` and `hidi --headless`, and each overrides its setting in
 | `--on` | Start turned on, whatever the settings say. |
 | `--off` | Start turned off, which HIDI does unless the settings say otherwise. |
 | `--connect PORT` | Also send to an existing MIDI port; see below. |
+| `--raw-midi` | Give every instrument a Virtual Raw MIDI port of its own too, for Bitwig Studio; see below. |
 | `--openrgb ADDRESS` | Light the keys through OpenRGB; see below. |
 | `--config DIR` | Use another directory for HIDI's settings and profiles. |
 | `--profiles DIR` | Read profiles from another directory, beside the built-in ones. |
@@ -683,6 +702,66 @@ of `hidi ports`, and may be given several times; `connect` under `[output]`
 in the settings does the same for every start. The port does not have to
 exist yet: HIDI connects when it appears, and again after it was unplugged.
 This works on Linux only so far.
+
+### Bitwig Studio, and other programs that read raw MIDI devices only
+
+HIDI's MIDI devices are ports of the ALSA sequencer, as those of most
+programs on Linux are. Bitwig Studio does not list such ports, whatever its
+audio system: it reads raw MIDI devices only, the kind a USB MIDI interface
+is. The kernel can make such devices that lead to a sequencer port, with the
+module `snd-virmidi`, and HIDI can give each instrument one of them:
+
+```bash
+sudo modprobe snd-virmidi enable=1,1 midi_devs=4,4
+```
+
+```bash
+hidi --raw-midi
+```
+
+That makes eight, one for each instrument: the module makes at most four
+on a card, and `enable=1,1` asks for two cards (`1,1,1` for three, with
+`midi_devs=4,4,4`). Turn on "Every
+instrument is a raw MIDI device too" in the settings (`raw_midi = true`
+under `[output]`) to have it at every start. Each instrument then also sends
+to a Virtual Raw MIDI port of its own, and its card in the window, and
+`hidi status`, say which: "Virtual Raw MIDI 2-0" is device 0 of card 2.
+HIDI remembers which port each instrument had (by its port's place among
+them, which stays when the cards get other numbers) and gives it the same
+one at every start, also when another device is unplugged meanwhile or
+not among the devices that play: a port someone remembers stays free for
+that one, and a new instrument takes one nobody remembers.
+
+In Bitwig, add a controller under Settings → Controllers (a generic
+keyboard, for one) and choose the instrument's port as its input. Bitwig
+names the ports its own way, and three things about its list are not
+HIDI's to change:
+
+- **The names.** The kernel gives every Virtual Raw MIDI port the same
+  name, so Bitwig numbers them: the ports of the first card are "Virtual
+  Raw MIDI", "Virtual Raw MIDI 2" and so on, in the order of their device
+  numbers, and those of the second card the same again with " #2" behind.
+  HIDI's "Virtual Raw MIDI 3-1" is device 1 of card 3: the second port of
+  the first card. To be sure which is which, play one instrument and see
+  which input Bitwig shows activity on.
+- **Sixteen of each.** Bitwig lists each port sixteen times, "/0" to
+  "/15". Those are not MIDI channels: a raw MIDI device of the kernel has
+  sixteen subdevices, so that sixteen programs can open it at once, and
+  Bitwig lists every one. What HIDI sends reaches every subdevice that is
+  open, so any of the sixteen will do.
+- **No names of the devices.** The kernel's module names its ports
+  itself, and no program can rename them. HIDI's cards and
+  `hidi status` say which port is which instrument's.
+
+To load the module at every start of the machine:
+
+```bash
+echo "options snd-virmidi enable=1,1 midi_devs=4,4" | sudo tee /etc/modprobe.d/snd-virmidi.conf
+```
+
+```bash
+echo snd-virmidi | sudo tee /etc/modules-load.d/snd-virmidi.conf
+```
 
 ## Lighting the keys
 
@@ -840,10 +919,47 @@ Windows MIDI Services.
 | A device plays the wrong things | `hidi devices` names the profile it uses; change it, or write one for the device. |
 | A profile is ignored | `hidi profiles` says what is wrong with it, line by line. |
 | Nothing arrives in the DAW | Look for a MIDI input named `HIDI` and the device's name. On Linux, `aconnect -l` lists them. |
+| Bitwig Studio lists no HIDI device | Bitwig reads raw MIDI devices only; see [Bitwig Studio](#bitwig-studio-and-other-programs-that-read-raw-midi-devices-only). |
+| A game controller on Linux has fewer buttons, or fewer hats, than on Windows | The kernel takes 80 buttons and one hat of most controllers; see [Many buttons and hats on Linux](#many-buttons-and-hats-on-linux). |
 | HIDI ended badly | The next start names a file with what happened. Please include it when you report the fault. |
 
 `hidi --headless -v` logs every device HIDI looked at and why it left it
 alone, and `--log-midi` every MIDI message it sends.
+
+### Many buttons and hats on Linux
+
+Some controllers, flight sticks and throttles above all, say they have more
+than Linux takes. HIDI shows what the kernel reports, and no program gets
+more:
+
+- **80 buttons.** The kernel has 16 codes for a joystick's first buttons
+  and 64 more for those after them, and drops any button beyond. A stick
+  that says it has 128, as VKB's do, has buttons 0 to 79 in HIDI on Linux
+  and all 128 on Windows.
+- **One hat.** Every hat asks for the same pair of axes, ABS_HAT0X and
+  ABS_HAT0Y. The first gets it and the kernel drops the others, which then
+  do nothing.
+
+The simplest way round both is in the controller's own configuration
+program, such as VKBDevCfg: give the buttons that matter the first 80
+numbers, keep one hat a hat, and make the other hats send buttons, one
+for each direction. They then play notes as any button does, the same on
+Linux and on Windows.
+
+If the other hats are to stay hats, the kernel can be told to give each
+further hat the next pair of axes (ABS_HAT1X and ABS_HAT1Y, and so on),
+as it already does for some controllers such as Saitek's X52. That is a
+quirk of the controller's USB vendor and product number, here those of a
+VKB Gladiator EVO, set on the kernel's command line:
+
+```
+usbhid.quirks=0x231d:0x0200:0x100000
+```
+
+`lsusb` gives the two numbers of another controller. After a restart the
+hats are there, in HIDI as in every other program. The quirk also moves any
+other control the controller says twice onto a free code instead of
+dropping it. It does not raise the number of buttons.
 
 ### Valve's Steam Controller
 

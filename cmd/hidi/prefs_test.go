@@ -40,3 +40,21 @@ func TestPrefsFile(t *testing.T) {
 	none.save(prefs) // no file to keep them in
 	(&prefsWriter{}).save(prefs)
 }
+
+// Which raw MIDI port each instrument had is kept in a file and read back;
+// no file is nothing remembered, and a broken one is forgotten.
+func TestRawPortsFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "rawmidi.json")
+	if got := loadRawPorts(path, slog.New(slog.DiscardHandler)); got != nil {
+		t.Errorf("without a file: %v", got)
+	}
+	want := map[string]int{"HP, Inc HyperX Alloy Elite 2": 2, "rp2350 gamepad": 6}
+	saveRawPorts(path, want, slog.New(slog.DiscardHandler))
+	if got := loadRawPorts(path, slog.New(slog.DiscardHandler)); !maps.Equal(got, want) {
+		t.Errorf("read back %v, want %v", got, want)
+	}
+	os.WriteFile(path, []byte("{"), 0o600)
+	if got := loadRawPorts(path, slog.New(slog.DiscardHandler)); got != nil {
+		t.Errorf("a broken file: %v", got)
+	}
+}

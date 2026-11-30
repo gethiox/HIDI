@@ -17,7 +17,8 @@ HIDI/
 
 What HIDI notes for itself is not in this directory: which files it wrote
 there (`written.json`), which devices are turned off and what HIDI does
-with their lights (`devices.json`), and how the window was left, such as
+with their lights (`devices.json`), which Virtual Raw MIDI port each
+instrument had (`rawmidi.json`), and how the window was left, such as
 which instruments show their input and output (`window.json`). That is
 state, not something you set, and it stays on the machine:
 
@@ -102,6 +103,7 @@ by_model = []
 
 [output]
 connect = []
+raw_midi = false
 reset_pitch_bend = true
 reset_controllers = false
 
@@ -148,6 +150,7 @@ control_names = false
 | `input.hysteresis` | The hysteresis of an axis that acts as a button, in hundredths of its travel, 0 to 100; 2 as HIDI comes. An axis that plays a note or runs a command has to pass its trigger point by half of this to count as pressed, and to come back behind the point by half of this to count as let go, so that an axis resting near the point does not trigger over and over. Neither goes past the ends of the travel: with the point at 50 % and a hysteresis of 100, the axis is pressed at its far end and let go at rest. 0 turns it off. | |
 | `input.velocity_step` | How far `velocity_up` and `velocity_down` move the velocity, 1 to 127 ("Velocity increment value" in the window). The velocity goes along the values this far apart from the velocity the profile starts with, and stops at 127 and 1; the step back from either end goes to the value before, so the velocity of the profile is always reached again. With 16, as HIDI comes, and a profile at 64: 80, 96, 112, 127 up, and 48, 32, 16, 1 down. | |
 | `output.connect` | Existing MIDI ports every instrument also sends to. | `--connect` |
+| `output.raw_midi` | Give every instrument a Virtual Raw MIDI port of its own too (made by the kernel module `snd-virmidi`), for programs such as Bitwig Studio that read raw MIDI devices only. Linux only. `false` as HIDI comes. | `--raw-midi` |
 | `output.reset_pitch_bend` | Turning HIDI off puts the pitch bend back to no bend. `true` as HIDI comes. | |
 | `output.reset_controllers` | Turning HIDI off puts every controller back to its rest. `false` as HIDI comes: a controller stays as it was last sent, and is not sent again on turning on while its axis is where it was. | |
 | `lights.openrgb` | Light the keys of keyboards through an OpenRGB server. | `--openrgb` |
@@ -177,7 +180,7 @@ the sheet of the other system too, greyed out and not to be changed there.
 |---|---|
 | `white`, `black`, `c` | Keys that play a white key of a piano, a black one, and a C. |
 | `unbound` | Keys that do nothing. |
-| `playing` | A key whose note sounds because of this instrument. |
+| `playing` | A key whose note sounds because of this instrument, or a key that sends something else (a controller, a program change, a pitch bend) while it is held. |
 | `external` | A key whose note another program sent on the instrument's channel. |
 | `command` | The keys that run commands, magenta as HIDI comes. They show state in three steps of brightness, of which this colour is the brightest; the chord key is dim until a chord is remembered. |
 | `panic` | The panic key. |
@@ -186,7 +189,7 @@ the sheet of the other system too, greyed out and not to be changed there.
 | `other` | Keys that send something else: a controller, a program change, a pitch bend. |
 | `passthrough` | Keys that are left to the system. |
 | `idle` | Every key while HIDI is off. |
-| `pressed` | A key that is held while HIDI is off. |
+| `pressed` | A key that is held while HIDI is off, or a key left to the system that is held while HIDI is on. |
 
 The keys that change the MIDI channel take the colour of the channel, and a
 note another program sends on another channel takes that channel's colour;
@@ -528,7 +531,7 @@ underscores must be put in quotes.
 | `KEY_A` | The control itself. |
 | `"KEY_LEFTSHIFT+KEY_A"` | A combination: `KEY_A` while `KEY_LEFTSHIFT` is held. Any number of keys can be required, and the buttons of a game controller combine the same way, `"BTN_TL+BTN_SOUTH"`. When several bindings fit, the one requiring the most held keys is used. A combination cannot be `"passthrough"`. |
 | `"ABS_Y+"`, `"ABS_Y-"` | The upper or lower half of an axis, starting from its middle. This lets the two directions of a stick or a hat do different things. |
-| `"Touchpad:ABS_X"` | A control on a named part of a device that has several, such as the touchpad of a game controller. |
+| `"Touchpad:ABS_X"` | A control on a named part of a device that has several, such as the touchpad of a game controller. Hardware that is also a keyboard, such as a VKB stick that types, is two devices, a game controller and a keyboard, on Linux as on Windows; their keys are not parts. |
 
 ### What it does
 

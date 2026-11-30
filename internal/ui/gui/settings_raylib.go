@@ -627,6 +627,9 @@ func (sh *sheet) midi() {
 		w.text(w.mono, "no MIDI ports found", vx, sh.y+3, sizeMono, col(colFaint))
 	}
 	sh.y = max(py+chipH+26, sh.y+46)
+	sh.switches(toggleItem{"Every instrument is a raw MIDI device too",
+		"for Bitwig, which reads raw MIDI devices only; needs snd-virmidi",
+		&sh.s.Output.RawMIDI, "linux"})
 }
 
 // lights draws the settings of the lights.

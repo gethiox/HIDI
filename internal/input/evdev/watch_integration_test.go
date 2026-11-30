@@ -4,6 +4,7 @@ package evdev
 
 import (
 	"errors"
+	"maps"
 	"testing"
 	"time"
 
@@ -142,6 +143,17 @@ func TestWatcherMergesNodes(t *testing.T) {
 	}
 	if len(has) != 5 {
 		t.Errorf("the device lists %d controls, want 5: %+v", len(has), d.Controls())
+	}
+
+	// First where every axis of every part stands.
+	state := map[control.Input]float64{}
+	for range 3 {
+		ev := awaitEvent(t, d)
+		state[control.Input{Code: ev.Code, Part: ev.Part}] = ev.Value
+	}
+	want := map[control.Input]float64{{Code: control.Axis(0)}: 0, {Code: control.Axis(0x10)}: 0.5, {Code: control.Axis(0), Part: "Touchpad"}: 0}
+	if !maps.Equal(state, want) {
+		t.Errorf("the device starts with %v, want %v", state, want)
 	}
 
 	pad.emit(evAbs, 0, 255)
@@ -488,5 +500,43 @@ func TestDeviceShare(t *testing.T) {
 	awaitEvent(t, d)
 	if !through.quiet() || !direct.quiet() {
 		t.Error("keys reached the system while the device was grabbed")
+	}
+}
+
+// Hardware that is a game controller and a keyboard, as a flight stick
+// that types keys is, arrives as two devices of the hardware's name, one
+// of each kind, as on Windows; each has only its own controls.
+func TestWatcherSplitsKinds(t *testing.T) {
+	stick := createVirtualDevice(t, virtualSpec{name: "HIDI test stick", phys: "hidi-split/input0", keys: []uint16{0x120, 0x121}, axes: map[uint16]axisRange{0: {min: 0, max: 255}}})
+	keys := createVirtualDevice(t, virtualSpec{name: "HIDI test stick Keyboard", phys: "hidi-split/input1", keys: typingNums(40)})
+	w := startWatcher(t)
+
+	pad := awaitDevice(t, w, "HIDI test stick")
+	kbd := awaitDevice(t, w, "HIDI test stick")
+	if pad.Info().Type != control.DeviceGamepad {
+		pad, kbd = kbd, pad
+	}
+	if pad.Info().Type != control.DeviceGamepad || kbd.Info().Type != control.DeviceKeyboard {
+		t.Fatalf("types %v and %v, want a game controller and a keyboard", pad.Info().Type, kbd.Info().Type)
+	}
+	if n := len(pad.Nodes()); n != 1 {
+		t.Errorf("the game controller has %d nodes", n)
+	}
+	for _, c := range pad.Controls() {
+		if c.Code.Kind == control.KindKey && c.Code.Num < 0x100 {
+			t.Errorf("the game controller has the key %v", c.Code)
+		}
+	}
+	// The axis says where it stands first.
+	if ev := awaitEvent(t, pad); ev.Code != control.Axis(0) {
+		t.Errorf("first event of the game controller: %+v", ev)
+	}
+	keys.emit(evKey, 30, 1)
+	if ev := awaitEvent(t, kbd); ev.Code != control.Key(30) || ev.Value != 1 || ev.Part != "" {
+		t.Errorf("event of the keyboard = %+v, want KEY_A pressed on its main part", ev)
+	}
+	stick.emit(evKey, 0x120, 1)
+	if ev := awaitEvent(t, pad); ev.Code != control.Key(0x120) || ev.Value != 1 {
+		t.Errorf("event of the game controller = %+v, want BTN_TRIGGER pressed", ev)
 	}
 }

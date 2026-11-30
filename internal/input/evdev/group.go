@@ -190,6 +190,78 @@ func partNames(infos []Info) []string {
 	return parts
 }
 
+// splitByKind divides the nodes of one piece of hardware, which must be
+// sorted, into the devices they make, as indexes into infos, each sorted.
+//
+// Hardware that is more than one kind of device is a device of each kind,
+// as Windows has it, where every kind is an interface of its own: a
+// flight stick that also types keys is a game controller and a keyboard,
+// a keyboard with a game controller in it the same, and a keyboard with a
+// pointing stick, or a mouse with a keyboard for its extra buttons, a
+// keyboard and a mouse. So a game controller's buttons are numbered the
+// same on both systems, and a keyboard is drawn as one wherever it is.
+// Nodes that are none of these by themselves go along: those with axes,
+// such as the touchpad and the motion sensors of a game controller, with
+// the game controller; those with keys alone, such as media keys, with
+// the keyboard. Where there is no such device, they go with the first
+// device; media keys that have no keyboard to go with but a game
+// controller, which Windows leaves alone, are a device of their own.
+func splitByKind(infos []Info) [][]int {
+	byKind := map[control.DeviceType][]int{}
+	var kinds []control.DeviceType // in the order they first come
+	var withAxes, keysAlone []int
+	for i, info := range infos {
+		switch t := nodeType(info); {
+		case t != control.DeviceUnknown:
+			if byKind[t] == nil {
+				kinds = append(kinds, t)
+			}
+			byKind[t] = append(byKind[t], i)
+		case len(info.Axes) == 0 && len(info.Keys) > 0:
+			keysAlone = append(keysAlone, i)
+		default:
+			withAxes = append(withAxes, i)
+		}
+	}
+	if len(kinds) == 0 {
+		// Nothing tells kinds apart: one device, as it comes.
+		if len(infos) == 0 {
+			return nil
+		}
+		all := make([]int, len(infos))
+		for i := range all {
+			all[i] = i
+		}
+		return [][]int{all}
+	}
+	add := func(kind control.DeviceType, nodes []int) {
+		byKind[kind] = append(byKind[kind], nodes...)
+		slices.Sort(byKind[kind])
+	}
+	if byKind[control.DeviceGamepad] != nil {
+		add(control.DeviceGamepad, withAxes)
+	} else {
+		add(kinds[0], withAxes)
+	}
+	var extra []int
+	switch {
+	case byKind[control.DeviceKeyboard] != nil:
+		add(control.DeviceKeyboard, keysAlone)
+	case byKind[control.DeviceGamepad] != nil:
+		extra = keysAlone
+	default:
+		add(kinds[0], keysAlone)
+	}
+	out := make([][]int, 0, len(kinds)+1)
+	for _, kind := range kinds {
+		out = append(out, byKind[kind])
+	}
+	if len(extra) > 0 {
+		out = append(out, extra)
+	}
+	return out
+}
+
 // describeDevice builds the description of a device from its nodes, which
 // must be sorted.
 func describeDevice(infos []Info) control.DeviceInfo {

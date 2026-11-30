@@ -90,6 +90,25 @@ func TestPassedKeys(t *testing.T) {
 	})
 }
 
+// A key left to the system lights up while it is held with HIDI on, as
+// every key does while HIDI is off.
+func TestLightsShowHeldPassedKeys(t *testing.T) {
+	lamp := &fakeLight{}
+	r := newRigWith(t, Options{Grab: GrabKeyboards, Toggle: toggleKeys, Lights: func(control.DeviceInfo, bool) Light { return lamp }}, passProfile(t))
+	kbd := &passingDevice{fakeDevice: newFakeDevice("Test Keyboard", control.DeviceKeyboard)}
+	r.devices <- kbd
+	eventually(t, "the keyboard to be grabbed with the space bar open", func() bool {
+		return kbd.isGrabbed() && slices.Equal(kbd.openKeys(), []control.Code{keySpace})
+	})
+	kbd.set(keySpace, 1)
+	eventually(t, "the held passed key to reach the lights", func() bool {
+		s, _ := lamp.last()
+		return s.Active && slices.Equal(s.Pressed, []control.Code{keySpace})
+	})
+	kbd.set(keySpace, 0)
+	eventually(t, "the released key to go dark", func() bool { s, _ := lamp.last(); return s.Active && len(s.Pressed) == 0 })
+}
+
 // A device that cannot let single keys through is grabbed whole.
 func TestPassedKeysFallBackToAGrab(t *testing.T) {
 	r := newRigWith(t, Options{Grab: GrabKeyboards, Toggle: toggleKeys}, passProfile(t))

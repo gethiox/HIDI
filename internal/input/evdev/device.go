@@ -42,15 +42,18 @@ type Device struct {
 	pass passing
 }
 
-// newDevice merges nodes into a device and starts reading them. The nodes
-// must belong to the same hardware. The device takes ownership of them.
-func newDevice(nodes []*Node) *Device {
+// newDevice merges nodes into a device named name and starts reading
+// them. The nodes must belong to the same hardware. The device takes
+// ownership of them.
+func newDevice(nodes []*Node, name string) *Device {
 	infos := make([]Info, len(nodes))
 	for i, n := range nodes {
 		infos[i] = n.Info()
 	}
+	info := describeDevice(infos)
+	info.Name = name
 	d := &Device{
-		info:   describeDevice(infos),
+		info:   info,
 		nodes:  nodes,
 		parts:  partNames(infos),
 		events: make(chan control.Event, 256),
@@ -85,10 +88,13 @@ func (d *Device) Controls() []control.Input {
 // read forwards the events of one node until the device shuts down.
 func (d *Device) read(node *Node, part string) {
 	defer d.readers.Done()
-	var buf []control.Event
+	// First where everything stands: the kernel tells only of changes.
+	buf := node.State(nil)
 	for {
 		var err error
-		buf, err = node.Read(buf[:0])
+		if len(buf) == 0 {
+			buf, err = node.Read(buf[:0])
+		}
 		d.pass.forward(node, buf)
 		for _, ev := range buf {
 			ev.Part = part
@@ -103,6 +109,7 @@ func (d *Device) read(node *Node, part string) {
 			d.shutdown(err)
 			return
 		}
+		buf = buf[:0]
 	}
 }
 
