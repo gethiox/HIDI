@@ -1,335 +1,762 @@
+// Command hidi turns keyboards and game controllers into MIDI instruments.
 package main
 
 import (
 	"context"
 	_ "embed"
-	"flag"
+	"errors"
 	"fmt"
-	"math/rand"
-	"net/http"
-	_ "net/http/pprof"
+	"io"
+	"log/slog"
 	"os"
 	"os/signal"
+	"slices"
 	"sort"
-	"sync"
+	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
-	"github.com/gethiox/HIDI/cmd/hidi/openrgb"
-	"github.com/gethiox/HIDI/internal/pkg/input"
-	"github.com/gethiox/HIDI/internal/pkg/logger"
-	"github.com/gethiox/HIDI/internal/pkg/midi"
-	"github.com/gethiox/HIDI/internal/pkg/midi/device"
-	"github.com/gethiox/HIDI/internal/pkg/midi/driver"
-	"github.com/gethiox/HIDI/internal/pkg/midi/driver/alsa"
-	"github.com/gethiox/HIDI/internal/pkg/utils"
-	"github.com/holoplot/go-evdev"
-	"github.com/logrusorgru/aurora"
-	gomidi "gitlab.com/gomidi/midi/v2"
+	"github.com/spf13/pflag"
+
+	"github.com/gethiox/HIDI/internal/backend"
+	"github.com/gethiox/HIDI/internal/buildinfo"
+	"github.com/gethiox/HIDI/internal/config"
+	"github.com/gethiox/HIDI/internal/control"
+	"github.com/gethiox/HIDI/internal/crashlog"
+	"github.com/gethiox/HIDI/internal/engine"
+	"github.com/gethiox/HIDI/internal/instrument"
+	"github.com/gethiox/HIDI/internal/ipc"
+	"github.com/gethiox/HIDI/internal/light"
+	"github.com/gethiox/HIDI/internal/light/openrgb"
+	"github.com/gethiox/HIDI/internal/logging"
+	"github.com/gethiox/HIDI/internal/output"
+	"github.com/gethiox/HIDI/internal/settings"
 )
 
-// TODO: change integers to string in device configuration files under mapping.analog section
+const usage = `HIDI turns keyboards and game controllers into MIDI instruments.
 
-var (
-	profile  = flag.Bool("profile", false, "runs web server for performance profiling (go tool pprof)")
-	grab     = flag.Bool("grab", false, "grab input devices for exclusive usage")
-	orgb     = flag.Bool("openrgb", false, "enable OpenRGB support")
-	nocolor  = flag.Bool("nocolor", false, "disable color")
-	logLevel = flag.Int("loglevel", 3,
-		"logging level, each level enables additional information class (0-4, default: 3)\n"+
-			"more verbose levels may slightly impact overall performance, try to not go beyond 3 when not necessary\n"+
-			"\navailable options:\n"+
-			"0: general info (eg. device appearance status)\n"+
-			"1: action events (octave_up, channel_down etc.)\n"+
-			"2: key events (keyboard keys and gamepad buttons)\n"+
-			"3: unassigned key events (keyboard keys and gamepad buttons not assigned to current mapping configuration)\n"+
-			"4: analog assigned and unassigned events",
-	)
-	noPony          = flag.Bool("nopony", false, "oh my... You can disable me if you want to, I.. I don't really mind. I'm fine")
-	midiDevice      = flag.Int("mididevice", 0, "select N-th midi device, default: 0 (first)")
-	orgbPort        = flag.Int("orgbport", -1, "use external opengrb server")
-	listMidiDevices = flag.Bool("listmididevices", false, "list available midi devices")
-	listDevices     = flag.Bool("listdevices", false, "list available keyboards/gamepads")
-	silent          = flag.Bool("silent", false, "no output logging, best performance")
-	virtual         = flag.Bool("virtual", false, "create virtual alsa midi port instead of connecting to existing one")
-	standalone      = flag.Bool("standalone", false, "start application and preserve selected by user keyboard as standard input device")
-)
+Usage:
+  hidi [options]            start HIDI: the instruments run, and an icon in
+                            the tray opens the window and turns HIDI on and off
+  hidi --headless [options] run the instruments only, in the terminal
+  hidi <command> [options]
 
-var log = logger.GetLogger()
+Commands:
+  run       the same as "hidi --headless"
+  devices   list the connected input devices and the profile each would use
+  status    show what the running HIDI is doing
+  monitor   keep showing it, with the log, until interrupted
+  on, off, toggle
+            turn the running HIDI on or off
+  gui       open the window of the running HIDI: the instruments, what is
+            played, the log and the settings
+  tray      show an icon for the running HIDI in the tray
+  ports     list the MIDI ports an instrument can be connected to
+  config    show where HIDI keeps its settings and profiles
+  profiles  list the profiles, check them, or write the built-in ones out
+  doctor    check that this system can do what HIDI needs, step by step
+  version   print version information
+  help      show this help
 
-func init() {
-	flag.Parse()
-	*logLevel += 2
-	rand.Seed(time.Now().Unix())
+Options are written with two dashes, as in --no-grab or --toggle=KEY_CAPSLOCK;
+those of one letter take one, as in -v. "hidi --headless --help" lists the
+options of HIDI itself, and "hidi <command> --help" those of a command.
+
+On Windows HIDI.exe opens no console window. Started from a command line it
+writes there; --console, with any command, gives it a console window of its
+own.
+`
+
+func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	// The first interrupt asks HIDI to stop cleanly. From then on the
+	// system's own handling is back, so that a second one ends a HIDI that
+	// does not manage to.
+	go func() {
+		<-ctx.Done()
+		stop()
+	}()
+	os.Exit(guarded(ctx, findConsole(os.Args[1:])))
 }
 
+// guarded runs the command line with crashes recorded. The commands that
+// run for long, and use the parts most likely to fail, keep a crash report:
+// when HIDI dies, the reason is written to a file, and the next start says
+// so. A crash needs no cleaning up after: the system takes back a grabbed
+// keyboard and removes the MIDI devices of a program that has ended.
+func guarded(ctx context.Context, args []string) (code int) {
+	if !startsHIDI(args) && args[0] != "doctor" {
+		return run(ctx, args, os.Stdout, os.Stderr)
+	}
+	dir, err := settings.CrashDir()
+	if err == nil {
+		// The crash report goes into HIDI's state directory, which is
+		// claimed first: one that holds what HIDI did not put there is
+		// moved aside before anything is written into it.
+		var aside string
+		if aside, err = settings.ClaimState(dir); aside != "" {
+			note := fmt.Sprintf("%s held files HIDI 2 does not keep there; it was moved to %s, and HIDI made a new one", dir, aside)
+			fmt.Fprintln(os.Stderr, note)
+			ctx = context.WithValue(ctx, startNote{}, note)
+		}
+	}
+	if err == nil {
+		var previous string
+		if previous, err = crashlog.Start(dir); previous != "" {
+			fmt.Fprintf(os.Stderr, "HIDI did not end properly the last time it ran. What happened is in\n  %s\nPlease include that file if you report it.\n\n", previous)
+		}
+	}
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "hidi: crashes will not be recorded: %v\n", err)
+		return run(ctx, args, os.Stdout, os.Stderr)
+	}
+	// This catches a failure in the command itself. One in another part
+	// that runs alongside ends the program at once; the runtime then
+	// prints the reason and writes it to the same file.
+	defer func() {
+		if r := recover(); r != nil {
+			fmt.Fprintln(os.Stderr, "\n"+crashlog.Report(r, dir))
+			code = 3
+		}
+	}()
+	return run(ctx, args, os.Stdout, os.Stderr)
+}
+
+// pony says goodbye when HIDI stops, as it did in HIDI 1; --no-pony
+// leaves it out.
+//
 //go:embed pony.txt
 var pony string
 
-func handleSigs(sigs <-chan os.Signal, cancel func()) {
-	var counter int
-	for sig := range sigs {
-		if counter > 0 {
-			fmt.Println("Dirty exit")
-			os.Exit(1)
+// startNote is the key of what the start found before the log ran and
+// the log is to say: that HIDI's state directory was moved aside.
+type startNote struct{}
+
+// startsHIDI reports whether the command line starts HIDI itself: as the
+// application, which is what no command means, or with "run".
+func startsHIDI(args []string) bool {
+	if len(args) == 0 || args[0] == "run" {
+		return true
+	}
+	switch args[0] {
+	case "-h", "--help", "--version":
+		return false
+	}
+	return strings.HasPrefix(args[0], "-")
+}
+
+// run executes the command line and returns the process exit code.
+func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	if startsHIDI(args) {
+		if len(args) > 0 && args[0] == "run" {
+			return cmdRun(ctx, args[1:], stderr, false)
 		}
-		log.Info(fmt.Sprintf("siganl received: %v", sig), logger.Debug)
-		cancel()
-		counter++
+		return cmdRun(ctx, args, stderr, true)
+	}
+	switch args[0] {
+	case "devices":
+		return cmdDevices(args[1:], stdout, stderr)
+	case "status", "on", "off", "toggle":
+		return cmdControl(ctx, args[0], args[1:], stdout, stderr)
+	case "monitor":
+		return cmdMonitor(ctx, args[1:], stdout, stderr)
+	case "gui":
+		return cmdGui(ctx, args[1:], stderr)
+	case "tray":
+		return cmdTray(ctx, args[1:], stderr)
+	case "ports":
+		return cmdPorts(args[1:], stdout, stderr)
+	case "doctor":
+		return cmdDoctor(ctx, args[1:], stdout, stderr)
+	case "config":
+		return cmdConfig(args[1:], stdout, stderr)
+	case "profiles":
+		return cmdProfiles(args[1:], stdout, stderr)
+	case "version", "--version":
+		fmt.Fprintln(stdout, buildinfo.Get())
+		return 0
+	case "help", "-h", "--help":
+		fmt.Fprint(stdout, usage)
+		return 0
+	default:
+		fmt.Fprintf(stderr, "hidi: unknown command %q\n\n%s", args[0], usage)
+		return 2
 	}
 }
 
-func runProfileServer(ctx context.Context) {
-	var server *http.Server
-
-	addr := "0.0.0.0:8080"
-	log.Info(fmt.Sprintf("profiling enabled and hosted on %s", addr), logger.Info)
-	server = &http.Server{Addr: addr, Handler: nil}
-
-	go func() {
-		defer server.Close()
-		<-ctx.Done()
-	}()
-
-	log.Info(fmt.Sprintf("starting server"), logger.Info)
-	err := server.ListenAndServe()
-	if err != nil {
-		log.Info(fmt.Sprintf("server exited with error: %s", err), logger.Warning)
-	} else {
-		log.Info("server exited", logger.Warning)
+// parseFlags parses the options of a command. It returns false if the
+// command should not run, with the exit code to use.
+func parseFlags(fs *pflag.FlagSet, args []string, stderr io.Writer) (ok bool, code int) {
+	fs.SetOutput(stderr)
+	who := "hidi " + fs.Name()
+	if fs.Name() == "hidi" {
+		who = "hidi"
 	}
+	fs.Usage = func() {
+		fmt.Fprintf(stderr, "Options of %q:\n%s", who, fs.FlagUsages())
+	}
+	switch err := fs.Parse(args); {
+	case err == pflag.ErrHelp:
+		return false, 0
+	case err != nil:
+		fmt.Fprintf(stderr, "%s: %v\n", who, err)
+		if long := oneDashLong(args); long != "" {
+			fmt.Fprintf(stderr, "Options of more than one letter take two dashes: -%s\n", long)
+		}
+		fmt.Fprintf(stderr, "Run \"%s --help\" for the options.\n", who)
+		return false, 2
+	case fs.NArg() > 0:
+		fmt.Fprintf(stderr, "%s: unexpected argument %q\n", who, fs.Arg(0))
+		return false, 2
+	}
+	return true, 0
 }
 
-type SortabeDevices []input.Device
-
-func (d SortabeDevices) Len() int           { return len(d) }
-func (d SortabeDevices) Swap(i, j int)      { d[i], d[j] = d[j], d[i] }
-func (d SortabeDevices) Less(i, j int) bool { return d[i].Name < d[j].Name }
-
-func collectDevices(s time.Duration) []input.Device {
-	ctx, cancel := context.WithCancel(context.Background())
-	devices := input.MonitorNewDevices(ctx, time.Millisecond*100, time.Millisecond*500)
-	time.Sleep(s)
-	cancel()
-
-	list := make([]input.Device, 0)
-	for d := range devices {
-		list = append(list, d)
+// oneDashLong returns the first argument that looks like an option of
+// several letters written with one dash, as Go's own tools take them, or
+// an empty string.
+func oneDashLong(args []string) string {
+	for _, arg := range args {
+		if arg == "--" {
+			break
+		}
+		name, _, _ := strings.Cut(arg, "=")
+		if len(name) > 2 && name[0] == '-' && name[1] != '-' {
+			return arg
+		}
 	}
-	return list
+	return ""
 }
 
-func main() {
-	defer gomidi.CloseDriver()
-
-	var ignoredIDs = make([]input.PhysicalID, 0)
-
-	switch {
-	case *listMidiDevices:
-		for i, p := range alsa.GetPorts() {
-			fmt.Printf("%d: %s\n", i, p.String())
-		}
-		os.Exit(0)
-	case *listDevices:
-		fmt.Printf("collecting devices...\n")
-		devices := collectDevices(time.Second)
-		for _, d := range devices {
-			fmt.Printf("%s # [%s] (%s)\n", d.ID.String(), d.Name, d.DeviceType.String())
-		}
-		os.Exit(0)
-	case *standalone:
-		ctx, cancel := context.WithCancel(context.Background())
-		go func() {
-			time.Sleep(time.Millisecond * 500)
-			cancel()
-		}()
-
-		var devices = make(SortabeDevices, 0)
-
-		for d := range input.MonitorNewDevices(ctx, time.Millisecond*100, time.Millisecond*500) {
-			if d.DeviceType != input.KeyboardDevice {
-				continue
-			}
-
-			devices = append(devices, d)
-		}
-
-		sort.Sort(devices)
-
-		var pattedKeyboards = make(chan input.PhysicalID)
-		wg := sync.WaitGroup{}
-		ctx, cancel = context.WithCancel(context.Background())
-
-		for i, d := range devices {
-			events, err := d.ProcessEvents(ctx, false, time.Millisecond*10)
-			if err != nil {
-				fmt.Printf("device %d: %s (warning: failed to monitor device for events)\n", i, d.String())
-				continue
-			}
-
-			fmt.Printf("device %d: %s (listening on this device)\n", i, d.String())
-
-			wg.Add(1)
-			go func(events <-chan *input.InputEvent, ID input.PhysicalID) {
-				defer wg.Done()
-				for ev := range events {
-					if ev.Event.Type != evdev.EV_KEY {
-						continue
-					}
-
-					pattedKeyboards <- ID
-				}
-			}(events, d.PhysicalUUID())
-		}
-
-		fmt.Printf("Pat the keyboard that you want to keep as computer input device\n")
-		pattedDevice := <-pattedKeyboards
-		cancel()
-		wg.Wait()
-		close(pattedKeyboards)
-
-		var found bool
-		for _, d := range devices {
-			if d.PhysicalUUID() == pattedDevice {
-				fmt.Printf("patted keybaord: %s\n", d.String())
-				found = true
-				ignoredIDs = append(ignoredIDs, pattedDevice)
-				break
-			}
-		}
-
-		if !found {
-			fmt.Printf("critical error: received device id: \"%s\", but device not found in listed ones", pattedDevice)
-			os.Exit(1)
-		}
+// cmdRun runs the instruments. As the application it also shows the icon
+// in the tray and opens the window; see [desktop].
+func cmdRun(ctx context.Context, args []string, stderr io.Writer, app bool) int {
+	ctx, quit := context.WithCancel(ctx)
+	defer quit()
+	o, code, ok := parseRunOptions(args, stderr, app)
+	if !ok {
+		return code
 	}
-
-	var midiPort driver.Port
+	if !o.noPony {
+		// When HIDI has stopped, the pony of HIDI 1 says goodbye.
+		defer fmt.Fprint(os.Stdout, pony)
+	}
+	if !o.headless {
+		// Started by a double click on Windows, HIDI has a console
+		// window of its own that nobody asked for.
+		leaveOwnConsole()
+	}
 	var err error
 
-	if *virtual {
-		midiPort, err = alsa.CreatePort("HIDI")
-	} else {
-		midiPort, err = alsa.PickMidiPort(*midiDevice)
+	level := slog.LevelInfo
+	if o.verbose || o.logMIDI {
+		level = slog.LevelDebug
 	}
-
-	if err != nil {
-		fmt.Printf("Failed to get midi port: %s\n", err)
-		os.Exit(1)
+	file, isFile := stderr.(*os.File)
+	colour := !o.noColour && isFile && logging.TerminalColour(file)
+	// On a terminal the last lines show the state of HIDI, and the log
+	// runs above them.
+	var footer *logging.Footer
+	logOutput := stderr
+	if !o.noStatus && isFile && logging.IsTerminal(file) {
+		footer = logging.NewFooter(stderr)
+		footer.Rows = func() int { return logging.TerminalRows(file) }
+		logOutput = footer
 	}
+	// What is written follows --verbose; what is kept for the window and
+	// the monitor is everything, details too, so that the window's log
+	// can show them when asked, whatever HIDI was started with. None of
+	// the details comes with every event, but for --log-midi, which is
+	// asked for.
+	logs := logging.New(logging.Options{
+		Output:    logOutput,
+		Colour:    colour,
+		Level:     level,
+		KeepLevel: slog.LevelDebug,
+		// Writing the log must never hold up an instrument.
+		Queue: 4096,
+	})
+	defer logs.Close()
+	log := logs.Logger("hidi")
+	inputLog := logs.Logger("input")
 
-	err = updateHIDIConfiguration()
-	if err != nil {
-		log.Info(fmt.Sprintf("configuration upkeep task failed: %s", err), logger.Warning)
-	}
-
-	cfg, err := LoadHIDIConfig(configDir + "/hidi.toml")
-	if err != nil {
-		fmt.Printf("Failed to load hidi.toml: %s\n", err)
-		os.Exit(1)
-	}
-
-	devBlacklist, err := loadDeviceBlacklist()
-	if err != nil {
-		log.Info(fmt.Sprintf("Failed to load device blacklist: %s", err), logger.Warning)
-	} else {
-		for _, dev := range devBlacklist {
-			log.Info(fmt.Sprintf("ignoring device %s", dev), logger.Warning)
-			ignoredIDs = append(ignoredIDs, dev)
+	// The control socket comes first: it is also what tells a second HIDI
+	// that one is running, before it would open any device.
+	var server *ipc.Server
+	if o.socket != "" {
+		server, err = ipc.Listen(o.socket)
+		switch {
+		case errors.Is(err, ipc.ErrRunning) && !o.headless:
+			// Starting the application again shows the one that runs.
+			return cmdGui(ctx, o.windowArgs(), stderr)
+		case errors.Is(err, ipc.ErrRunning):
+			log.Error("HIDI is already running; see \"hidi status\"", "socket", o.socket)
+			return 1
+		case err != nil:
+			log.Warn("no control socket; \"hidi status\" and the like will not reach this HIDI", "error", err)
+		default:
+			defer server.Close() // for every way out before it is served
 		}
 	}
 
-	ctx, cancel := context.WithCancel(context.Background())
-
-	var sigs = make(chan os.Signal, 1)
-	signal.Notify(sigs, syscall.SIGINT, syscall.SIGTERM)
-
-	go handleSigs(sigs, cancel)
-
-	if *profile {
-		go runProfileServer(ctx)
+	configLog := logs.Logger("config")
+	reportProblems := func(problems []config.Problem) {
+		for _, p := range problems {
+			configLog.Error("profile cannot be used", "file", p.File, "error", p.Err)
+		}
 	}
+	// Now HIDI's directory is made ready: filled on the first start.
+	pl := findPlace(o.root, o.profilesDir, true)
+	if note, ok := ctx.Value(startNote{}).(string); ok {
+		configLog.Warn(note)
+	}
+	for _, note := range pl.notes {
+		configLog.Info(note)
+	}
+	for _, problem := range pl.problems {
+		configLog.Warn(problem)
+	}
+	profiles, problems, err := pl.load()
+	if err != nil {
+		configLog.Error("loading the built-in profiles failed", "error", err)
+		return 1
+	}
+	reportProblems(problems)
+	if pl.profiles != "" {
+		configLog.Info("profiles loaded", "directory", pl.profiles, "profiles", len(profiles))
+	}
+	source, err := backend.Devices(func(what string, err error) {
+		inputLog.Warn("device cannot be used", "device", what, "error", err)
+	})
+	if err != nil {
+		log.Error("watching for input devices failed", "error", err)
+		return 1
+	}
+	defer source.Close()
 
-	wg := sync.WaitGroup{}
+	grab := grabPolicy(o.grabKeyboards, o.grabGamepads)
 
-	port := rand.Intn(65535-1024) + 1024
-
-	if *orgb {
-		if *orgbPort != -1 {
-			port = *orgbPort
-		} else {
-			if len(openrgb.OpenRGB) != 0 {
-				log.Info(fmt.Sprintf(
-					"starting OpenRGB %s server (%s)", openrgb.OpenRGBVersion, openrgb.OpenRGBArchitecture,
-				), logger.Info)
-				wg.Add(1)
-				go utils.RunBinary(&wg, ctx, openrgb.OpenRGB, port)
-			} else {
-				log.Info("OpenRGB is not included in that build", logger.Warning)
+	log.Info("HIDI started; press Ctrl+C to stop", "version", buildinfo.Get().String())
+	switch {
+	case len(o.toggle) == 0:
+		log.Info("the toggle that turns HIDI off and on is each profile's own (" + engine.GlobalToggleName + "); the keyboard profile HIDI comes with has it on Caps Lock")
+	case o.toggleTap && len(o.toggle) == 1:
+		log.Info("tap the toggle key to turn HIDI off and on", "key", formatToggle(o.toggle))
+	default:
+		log.Info("press the toggle combination to turn HIDI off and on", "keys", formatToggle(o.toggle))
+	}
+	if o.grabKeyboards {
+		log.Info("keyboards do not type while HIDI is on; turn it off to get them back")
+	}
+	if o.startOff {
+		// Said, because a HIDI that plays nothing looks broken: without
+		// a window nothing else tells.
+		log.Info("HIDI starts turned off; turn it on with the toggle, with \"hidi on\", or start it with --on")
+	}
+	// Lighting the keys: a hub that talks to OpenRGB, and MIDI devices
+	// that other programs can send to, so that their notes show too.
+	// The hub is always there and reaches for a server only while the
+	// lights are turned on, which the settings can change while HIDI runs.
+	lightsOn, lightsAddress := o.lightsOn, o.lightsAddress
+	var changes ipc.Notifier
+	var address atomic.Pointer[string]
+	address.Store(&lightsAddress)
+	hub := light.NewHub(light.Options{
+		Connect:  func() (light.Server, error) { return openrgb.Connect(*address.Load(), "HIDI") },
+		Colours:  pl.settings.Lights.Colours,
+		Changed:  changes.Notify,
+		Logger:   logs.Logger("lights"),
+		Disabled: !lightsOn,
+	})
+	lightsDone := make(chan struct{})
+	go func() {
+		defer close(lightsDone)
+		hub.Run(ctx)
+	}()
+	lights := func(info control.DeviceInfo, preview bool) instrument.Light {
+		if preview {
+			return hub.Preview(info)
+		}
+		return hub.Attach(info)
+	}
+	if lightsOn {
+		log.Info("keys are lit through OpenRGB", "address", lightsAddress)
+	}
+	// The ports every instrument also sends to. A port that is not there
+	// yet is connected when it appears, so a MIDI interface can be
+	// plugged in later; and which ports these are can change while HIDI
+	// runs.
+	router := output.NewRouter(backend.Ports, output.MatchPorts(nil), logs.Logger("output"))
+	router.Choose(o.connect)
+	router.SetRawMemory(loadRawPorts(pl.paths.RawMIDI(), configLog), func(m map[string]int) { saveRawPorts(pl.paths.RawMIDI(), m, configLog) })
+	router.SetRaw(o.rawMIDI)
+	go router.Run(ctx, time.Second)
+	openEndpoint := func(name string) (output.Endpoint, error) {
+		// Two-way MIDI devices, so that the notes other programs send
+		// show on the keys when the lights are on.
+		e, err := backend.OpenDuplexEndpoint(name)
+		if err != nil {
+			return nil, err
+		}
+		return router.Add(strings.TrimPrefix(name, instrument.EndpointPrefix), e), nil
+	}
+	if len(o.connect) > 0 {
+		log.Info("instruments also send to the MIDI ports matching", "ports", strings.Join(o.connect, ", "))
+	}
+	if o.rawMIDI {
+		log.Info("every instrument is a Virtual Raw MIDI device too, where snd-virmidi has a port free for it")
+	}
+	// What was chosen for single devices, kept between runs in the
+	// state directory.
+	prefs := &prefsWriter{path: pl.paths.Devices(), log: configLog}
+	defer prefs.wait()
+	manager := instrument.NewManager(instrument.Options{
+		Prefs:          loadPrefs(prefs.path, configLog),
+		ByModel:        byModel(pl.settings.Devices.ByModel),
+		SavePrefs:      prefs.save,
+		Allow:          allowed(pl.settings.Devices),
+		LearnThreshold: float64(pl.settings.Input.LearnThreshold) / 100,
+		Playing:        playingOf(pl.settings),
+		Profiles:       profiles,
+		OpenEndpoint:   openEndpoint,
+		Logger:         logs.Logger("instrument"),
+		Grab:           grab,
+		Toggle:         o.toggle,
+		ToggleTap:      o.toggleTap,
+		StartInactive:  o.startOff,
+		Lights:         lights,
+		LogMIDI:        o.logMIDI,
+		Changed:        changes.Notify,
+	})
+	var shownToggle atomic.Pointer[string]
+	showToggle := func(keys []control.Code) {
+		text := formatToggle(keys)
+		shownToggle.Store(&text)
+		changes.Notify()
+	}
+	showToggle(o.toggle)
+	footerDone := make(chan struct{})
+	if footer != nil {
+		changed, stop := changes.Listen()
+		go func() {
+			defer close(footerDone)
+			defer stop()
+			for {
+				footer.Set(footerLines(snapshot(manager, nil), *shownToggle.Load(), colour))
+				select {
+				case <-ctx.Done():
+					// What is logged while stopping stays on the screen.
+					footer.Close()
+					return
+				case <-changed:
+				}
+				// A played instrument changes with every key; the eye
+				// does not need more than this.
+				time.Sleep(footerPause)
+			}
+		}()
+	} else {
+		close(footerDone)
+	}
+	served := make(chan struct{})
+	// Profiles the window tries before they are saved take the place of
+	// their files.
+	tried := &previews{profiles: profiles, use: manager.SetProfiles}
+	rawPort := func(midiName string) string {
+		return router.RawPort(strings.TrimPrefix(midiName, instrument.EndpointPrefix))
+	}
+	host := controlHost(manager, rawPort, logs, &changes, &seenDevices{})
+	withLights := host.Snapshot
+	host.Snapshot = func() ipc.Snapshot {
+		s := withLights()
+		s.OpenRGB, s.OpenRGBProblem = openRGBState(hub.Connection())
+		return s
+	}
+	// The settings HIDI runs by. The window changes them as the user
+	// does, without writing anything; a changed file changes them too.
+	live := newLiveSettings(o, pl.settings, manager, hub, &address, router, configLog, showToggle, changes.Notify)
+	host.TrySettings = func(text string) error {
+		s, err := settings.Parse([]byte(text))
+		if err != nil {
+			return err
+		}
+		live.try(s)
+		return nil
+	}
+	host.Settings = live.text
+	// The window says when it wrote a profile, so that nobody waits for
+	// the next look at the directory.
+	look := make(chan struct{}, 1)
+	if pl.profiles != "" {
+		host.Reload = func() {
+			select {
+			case look <- struct{}{}:
+			default: // a look is asked for already
 			}
 		}
 	}
-
-	var midiEventsOut = make(chan midi.Event, 8)
-	var midiEventsIn = make(chan midi.Event, 8)
-
-	score := midi.Score{}
-
-	midi.ProcessMidiEvents(ctx, midiPort, midiEventsOut, midiEventsIn, &score)
-
-	var devices = make(map[*device.Device]*device.Device, 16)
-	var devicesMutex = sync.Mutex{}
-
-	processLogs(ctx, sigs, cfg, devices, &devicesMutex)
-
-	managerConfig := ManagerConfig{
-		HIDI:           cfg,
-		Grab:           *grab,
-		NoLogs:         *silent,
-		OpenRGBPort:    port,
-		IgnoredDevices: ignoredIDs,
+	host.Preview = func(file, text string) error {
+		if _, err := tried.set(file, text); err != nil {
+			return err
+		}
+		if text == "" {
+			configLog.Debug("a profile is no longer tried; its file counts again", "file", file)
+		} else {
+			configLog.Debug("trying a profile that is not saved", "file", file)
+		}
+		return nil
 	}
-
-	manager := NewManager(managerConfig, midiEventsOut, midiEventsIn, &devicesMutex, devices, sigs)
-	manager.Run(ctx)
-
-	log.Info(fmt.Sprintf("waiting..."), logger.Debug)
-
-	close(midiEventsOut)
-
-	wg.Wait()
-
-	if !*noPony {
-		time.Sleep(time.Millisecond * 200)
-		fmt.Printf(pony, score.Score)
+	if server != nil {
+		go func() {
+			defer close(served)
+			server.Serve(ctx, host)
+		}()
+	} else {
+		close(served)
 	}
+	desktopDone := make(chan struct{})
+	var nothingToShow atomic.Bool
+	if o.headless {
+		close(desktopDone)
+	} else {
+		d := desktop{show: o.showWindow || pl.settings.Window.ShowAtStart, host: host, log: logs.Logger("desktop"), quit: quit}
+		d.failed = func() { nothingToShow.Store(true) }
+		if server != nil {
+			d.windowArgs = o.windowArgs()
+		}
+		go func() {
+			defer close(desktopDone)
+			d.run(ctx)
+		}()
+	}
+	if pl.profiles != "" {
+		go config.Watch(ctx, pl.profiles, time.Second, look, pl.load, func(profiles []*config.Profile, problems []config.Problem) {
+			configLog.Info("profiles changed; loading them again", "profiles", len(profiles))
+			reportProblems(problems)
+			tried.loaded(profiles) // and in use
+		})
+	}
+	if pl.settingsFile != "" {
+		settingsFile := pl.settingsFile
+		go settings.Watch(ctx, settingsFile, time.Second, func(s settings.Settings, err error) {
+			if err != nil {
+				configLog.Error("the changed settings have mistakes and are not used", "file", settingsFile, "error", err)
+				return
+			}
+			live.fileChanged(s)
+		})
+	}
+	manager.Run(ctx, source.Devices)
+	quit() // also when the manager ended by itself
+	<-footerDone
+	<-served
+	<-desktopDone
+	<-lightsDone // the lights are left evenly lit
+	if nothingToShow.Load() {
+		log.Error("HIDI stopped: it had neither an icon nor a window to show itself with; run it with --headless where there is no desktop")
+		return 1
+	}
+	log.Info("HIDI stopped")
+	return 0
 }
 
-func processLogs(
-	ctx context.Context, sigs chan os.Signal,
-	cfg HIDIConfig,
-	devices map[*device.Device]*device.Device,
-	devicesMutex *sync.Mutex,
-) {
-	go func() {
-		if *silent {
-			for range logger.Messages {
-				// silently consume incoming messages
-			}
-		} else {
-			au := aurora.NewAurora(!*nocolor)
-			for data := range logger.Messages {
-				msg, err := unpack(data)
-				if err != nil {
-					fmt.Printf("%s\n", string(data))
-					continue
-				}
-				m := prepareString(msg, au, -1, *logLevel)
-				if m != "" {
-					fmt.Printf("%s\n", m)
-				}
-			}
-		}
-	}()
+// footerPause is the least time between two drawings of the lines at the
+// bottom of the terminal.
+const footerPause = 100 * time.Millisecond
 
+// parseToggle reads a key combination written like "KEY_A+KEY_B".
+func parseToggle(s string) ([]control.Code, error) {
+	if strings.TrimSpace(s) == "" {
+		return nil, nil
+	}
+	var keys []control.Code
+	for _, name := range strings.Split(s, "+") {
+		code, err := control.ParseCode(strings.TrimSpace(name))
+		if err != nil {
+			return nil, err
+		}
+		if code.Kind != control.KindKey {
+			return nil, fmt.Errorf("%v is not a key", code)
+		}
+		if slices.Contains(keys, code) {
+			return nil, fmt.Errorf("%v is listed twice", code)
+		}
+		keys = append(keys, code)
+	}
+	return keys, nil
+}
+
+func formatToggle(keys []control.Code) string {
+	names := make([]string, len(keys))
+	for i, k := range keys {
+		names[i] = k.String()
+	}
+	return strings.Join(names, "+")
+}
+
+// listFlag is an option that may be given several times.
+type listFlag []string
+
+func (l *listFlag) String() string { return strings.Join(*l, ", ") }
+
+// Type names the value in the help.
+func (l *listFlag) Type() string { return "port" }
+
+func (l *listFlag) Set(value string) error {
+	if strings.TrimSpace(value) == "" {
+		return errors.New("must not be empty")
+	}
+	*l = append(*l, strings.TrimSpace(value))
+	return nil
+}
+
+// cmdPorts lists the MIDI ports that exist on the system and accept input.
+func cmdPorts(args []string, stdout, stderr io.Writer) int {
+	fs := pflag.NewFlagSet("ports", pflag.ContinueOnError)
+	if ok, code := parseFlags(fs, args, stderr); !ok {
+		return code
+	}
+	ports, err := backend.Ports()
+	if err != nil {
+		fmt.Fprintf(stderr, "hidi ports: %v\n", err)
+		return 1
+	}
+	for _, p := range ports {
+		fmt.Fprintf(stdout, "%-8s %s\n", p.ID, p.Name)
+	}
+	if len(ports) == 0 {
+		fmt.Fprintln(stderr, "hidi ports: no MIDI ports found")
+	}
+	return 0
+}
+
+// cmdProfiles lists the profiles and what is wrong with the files that
+// cannot be used, or writes the built-in profiles out as files to edit.
+func cmdProfiles(args []string, stdout, stderr io.Writer) int {
+	fs := pflag.NewFlagSet("profiles", pflag.ContinueOnError)
+	root, profilesDir := placeFlags(fs)
+	export := fs.Bool("export", false, "write the built-in profiles into the directory of profiles, as files to start from;\nfiles that are there are kept")
+	if ok, code := parseFlags(fs, args, stderr); !ok {
+		return code
+	}
+	pl := findPlace(*root, *profilesDir, false)
+	pl.tell(stderr, "profiles")
+
+	if *export {
+		if *profilesDir == "" {
+			// HIDI's own directory has them already, and keeps them.
+			if pl.paths.Factory != "" {
+				fmt.Fprintf(stderr, "hidi profiles: the profiles HIDI comes with are kept in\n  %s\nCopy one into\n  %s\nto change it; the window does that with \"Customise\". --export writes them into a directory named with --profiles.\n", pl.paths.Factory, pl.paths.User)
+			} else {
+				fmt.Fprintln(stderr, "hidi profiles: --export needs a directory; set --profiles")
+			}
+			return 2
+		}
+		written, skipped, err := config.WriteBuiltin(*profilesDir)
+		for _, file := range written {
+			fmt.Fprintf(stdout, "written  %s\n", file)
+		}
+		for _, file := range skipped {
+			fmt.Fprintf(stdout, "kept     %s (it exists already)\n", file)
+		}
+		if err != nil {
+			fmt.Fprintf(stderr, "hidi profiles: %v\n", err)
+			return 1
+		}
+		return 0
+	}
+
+	profiles, problems, err := pl.load()
+	if err != nil {
+		fmt.Fprintf(stderr, "hidi profiles: loading the built-in profiles failed: %v\n", err)
+		return 1
+	}
+	switch {
+	case pl.managed:
+		fmt.Fprintf(stdout, "The factory profiles are in %s\nYour own are in %s and come first where both fit a device\n\n", pl.paths.Factory, pl.paths.User)
+	case pl.profiles != "":
+		fmt.Fprintf(stdout, "Your profiles are read from %s, beside the built-in ones\n\n", pl.profiles)
+	default:
+		fmt.Fprint(stdout, "Only the built-in profiles are in use\n\n")
+	}
+	// Later profiles take precedence, so the user's own come first here.
+	for _, p := range slices.Backward(profiles) {
+		fmt.Fprintf(stdout, "%-26q %-8s %-34s for %s\n", p.Name, p.Kind, p.Source, p.Match)
+	}
+	for _, p := range problems {
+		fmt.Fprintf(stderr, "\nhidi profiles: cannot be used: %v\n", p)
+	}
+	if len(problems) > 0 {
+		return 1
+	}
+	return 0
+}
+
+func cmdDevices(args []string, stdout, stderr io.Writer) int {
+	fs := pflag.NewFlagSet("devices", pflag.ContinueOnError)
+	root, profilesDir := placeFlags(fs)
+	if ok, code := parseFlags(fs, args, stderr); !ok {
+		return code
+	}
+
+	pl := findPlace(*root, *profilesDir, false)
+	pl.tell(stderr, "devices")
+	profiles, problems, err := pl.load()
+	if err != nil {
+		fmt.Fprintf(stderr, "hidi devices: loading the built-in profiles failed: %v\n", err)
+		return 1
+	}
+	for _, p := range problems {
+		fmt.Fprintf(stderr, "hidi devices: profile cannot be used: %v\n", p)
+	}
+	source, err := backend.Devices(func(what string, err error) {
+		fmt.Fprintf(stderr, "hidi devices: %s cannot be used: %v\n", what, err)
+	})
+	if err != nil {
+		fmt.Fprintf(stderr, "hidi devices: %v\n", err)
+		return 1
+	}
+	defer source.Close()
+
+	// The devices that are already connected arrive right away. Listing
+	// ends once nothing new has arrived for a moment.
+	var lines []string
+	quiet := time.NewTimer(time.Second)
+	defer quiet.Stop()
+collect:
+	for {
+		select {
+		case dev, ok := <-source.Devices:
+			if !ok {
+				break collect
+			}
+			info := dev.Info()
+			dev.Close()
+			profile := "-"
+			if p := config.Select(profiles, info); p != nil {
+				profile = p.Name
+			}
+			line := fmt.Sprintf("%-10s %s  %-40q profile: %s", info.Type, info.Hardware, info.Name, profile)
+			if info.Location != "" {
+				// Where it is plugged in tells two devices of one
+				// model apart, and shows what HIDI took for one device.
+				line += "  at " + info.Location
+			}
+			lines = append(lines, line)
+			quiet.Reset(500 * time.Millisecond)
+		case <-quiet.C:
+			break collect
+		}
+	}
+
+	sort.Strings(lines)
+	for _, line := range lines {
+		fmt.Fprintln(stdout, line)
+	}
+	if len(lines) == 0 {
+		fmt.Fprintln(stderr, "hidi devices: no input devices found")
+	}
+	return 0
 }
