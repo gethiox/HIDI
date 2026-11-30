@@ -275,3 +275,63 @@ func TestRouterTriesAgainToDisconnect(t *testing.T) {
 		t.Errorf("the second try: ended %v", c.ended)
 	}
 }
+
+// With raw MIDI on, every endpoint gets a Virtual Raw MIDI port of its
+// own, in the order of the endpoints' names and of the ports' addresses;
+// one whose port goes gets another free one; one for which none is free
+// is told once; and turned off, the ports are let go of.
+func TestRouterRawPorts(t *testing.T) {
+	raw0 := Port{ID: "24:0", Name: "Virtual Raw MIDI 2-0: VirMIDI 2-0"}
+	raw1 := Port{ID: "25:0", Name: "Virtual Raw MIDI 2-1: VirMIDI 2-1"}
+	raw2 := Port{ID: "26:0", Name: "Virtual Raw MIDI 2-2: VirMIDI 2-2"}
+	s := &system{ports: []Port{synth, raw1, raw0}}
+	r, log := newTestRouter(s)
+	b, a, c := &fakeDisconnector{}, &fakeDisconnector{}, &fakeDisconnector{}
+	r.Add("B pad", b)
+	r.Add("A keyboard", a)
+	r.SetRaw(true)
+	if r.RawPort("A keyboard") != raw0.Name || r.RawPort("B pad") != raw1.Name {
+		t.Fatalf("A has %q, B has %q", r.RawPort("A keyboard"), r.RawPort("B pad"))
+	}
+	if a.calls(raw0.ID) != 1 || b.calls(raw1.ID) != 1 || a.calls(synth.ID) != 0 {
+		t.Errorf("connections: A %v, B %v", a.connected, b.connected)
+	}
+
+	// A third finds none free, and is told so once.
+	r.Add("C stick", c)
+	r.Sync()
+	if r.RawPort("C stick") != "" || strings.Count(log.String(), "no free raw MIDI port") != 1 {
+		t.Errorf("C has %q\n%s", r.RawPort("C stick"), log)
+	}
+	// A port comes: C gets it.
+	s.set(nil, synth, raw0, raw1, raw2)
+	r.Sync()
+	if r.RawPort("C stick") != raw2.Name {
+		t.Errorf("C has %q, want %q", r.RawPort("C stick"), raw2.Name)
+	}
+	// A's port goes; the one A gets back when it returns is its own.
+	s.set(nil, synth, raw1, raw2)
+	r.Sync()
+	if r.RawPort("A keyboard") != "" {
+		t.Errorf("A keeps a port that is gone: %q", r.RawPort("A keyboard"))
+	}
+	s.set(nil, synth, raw0, raw1, raw2)
+	r.Sync()
+	if r.RawPort("A keyboard") != raw0.Name {
+		t.Errorf("A has %q after its port came back", r.RawPort("A keyboard"))
+	}
+
+	// Turned off, every endpoint lets go of its port.
+	r.SetRaw(false)
+	for name, e := range map[string]*fakeDisconnector{"A keyboard": a, "B pad": b, "C stick": c} {
+		if r.RawPort(name) != "" || len(e.ended) != 1 {
+			t.Errorf("%s still has %q; ended %v", name, r.RawPort(name), e.ended)
+		}
+	}
+}
+
+func TestIsRawBridge(t *testing.T) {
+	if !IsRawBridge(Port{Name: "Virtual Raw MIDI 2-0: VirMIDI 2-0"}) || IsRawBridge(synth) || IsRawBridge(usb) {
+		t.Error("raw MIDI ports are told by VirMIDI in their name")
+	}
+}

@@ -154,8 +154,9 @@ jobs:
           sudo vng --run "$kernel" -- sh -c "
             status=0
             modprobe snd-seq || status=1
+            modprobe snd-virmidi midi_devs=2 || status=1
             modprobe uinput || status=1
-            HIDI_REQUIRE_ALSA=1 '$RUNNER_TEMP/tests/alsaseq.test' -test.v || status=1
+            HIDI_REQUIRE_ALSA=1 HIDI_REQUIRE_VIRMIDI=1 '$RUNNER_TEMP/tests/alsaseq.test' -test.v || status=1
             HIDI_REQUIRE_UINPUT=1 '$RUNNER_TEMP/tests/evdev.test' -test.v || status=1
             HIDI_E2E_BINARY='$RUNNER_TEMP/tests/hidi' '$RUNNER_TEMP/tests/e2e.test' -test.v || status=1
             echo \"tests exited with status \$status\"

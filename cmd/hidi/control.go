@@ -37,10 +37,10 @@ func socketFlag(fs *pflag.FlagSet) *string {
 }
 
 // controlHost is the running HIDI as the control interface sees it.
-func controlHost(manager *instrument.Manager, logs *logging.Log, changes *ipc.Notifier, seen *seenDevices) ipc.Host {
+func controlHost(manager *instrument.Manager, rawPort func(midiName string) string, logs *logging.Log, changes *ipc.Notifier, seen *seenDevices) ipc.Host {
 	return ipc.Host{
 		Snapshot: func() ipc.Snapshot {
-			s := withDevices(snapshot(manager), manager, seen)
+			s := withDevices(snapshot(manager, rawPort), manager, seen)
 			s.HeldAsOne = heldAsOne(runtime.GOOS, manager)
 			return s
 		},
@@ -138,7 +138,7 @@ func keyRole(action engine.Action) (role string, note int) {
 	return "program", 0
 }
 
-func snapshot(manager *instrument.Manager) ipc.Snapshot {
+func snapshot(manager *instrument.Manager, rawPort func(midiName string) string) ipc.Snapshot {
 	s := ipc.Snapshot{Version: buildinfo.Get().String(), Active: manager.Active(), Learning: manager.Learning(), Instruments: []ipc.Instrument{}}
 	for _, st := range manager.Status() {
 		buttons := make([]ipc.Button, len(st.Input.Buttons))
@@ -183,6 +183,12 @@ func snapshot(manager *instrument.Manager) ipc.Snapshot {
 			}
 			slices.SortFunc(lights, func(a, b ipc.KeyLight) int { return cmp.Compare(a.Name, b.Name) })
 		}
+		raw := ""
+		if rawPort != nil {
+			// The client's name, "Virtual Raw MIDI 2-0", is the closest to what
+			// programs that read raw MIDI devices list.
+			raw, _, _ = strings.Cut(rawPort(st.MIDIName), ": ")
+		}
 		s.Instruments = append(s.Instruments, ipc.Instrument{
 			Trail: &ipc.Trail{
 				Seq: st.Trail.Seq, StepMS: int(st.Trail.Step / time.Millisecond), AgeMS: float64(st.Trail.Age) / float64(time.Millisecond),
@@ -200,6 +206,7 @@ func snapshot(manager *instrument.Manager) ipc.Snapshot {
 			Axes:         axes,
 			ID:           st.Key,
 			Name:         logging.Printable(st.Device.Name),
+			RawMIDI:      raw,
 			Type:         st.Device.Type.String(),
 			Hardware:     st.Device.Hardware.String(),
 			Location:     logging.Printable(st.Device.Location),
@@ -237,8 +244,8 @@ func snapshot(manager *instrument.Manager) ipc.Snapshot {
 }
 
 // describe writes a snapshot as text: a line for HIDI, and for each
-// instrument its name and two lines of numbers, with its chord and
-// learning mode where those are set.
+// instrument its name and two lines of numbers, with its raw MIDI device,
+// its chord and learning mode where those are there.
 func describe(w io.Writer, s ipc.Snapshot) {
 	state := "on"
 	if !s.Active {
@@ -257,6 +264,9 @@ func describe(w io.Writer, s ipc.Snapshot) {
 		fmt.Fprintf(w, "  octave %+3d  transpose %+4d  channel %2d  velocity %3d  notes %2d  layout %s\n",
 			in.Octave, in.Transpose, in.Channel, in.Velocity, in.Sounding, in.Layout)
 		fmt.Fprintf(w, "  input %4d/s  MIDI %4d/s\n", in.InputRate, in.MIDIRate)
+		if in.RawMIDI != "" {
+			fmt.Fprintf(w, "  raw MIDI device %s\n", in.RawMIDI)
+		}
 		if in.Chord != "" {
 			fmt.Fprintf(w, "  chord %s\n", in.Chord)
 		}

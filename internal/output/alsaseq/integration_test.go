@@ -4,7 +4,9 @@ package alsaseq
 
 import (
 	"errors"
+	"fmt"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -555,5 +557,70 @@ func TestFrozenListenerDoesNotStopSending(t *testing.T) {
 	}
 	if got := decodeEvent(alive.read(1)[0]); got.typ != eventNoteOn || got.channel != 1 || got.note != 62 {
 		t.Errorf("the reading listener received %+v", got)
+	}
+}
+
+// What an instrument sends to a Virtual Raw MIDI port arrives as bytes on
+// its raw MIDI device, where a program such as Bitwig Studio, which reads
+// raw MIDI devices only, reads it. It needs the kernel module snd-virmidi;
+// CI loads it and sets HIDI_REQUIRE_VIRMIDI so that its absence fails
+// there.
+func TestVirtualRawMIDI(t *testing.T) {
+	requireSequencer(t)
+	ports, err := Ports()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var raw *output.Port
+	for i := range ports {
+		if output.IsRawBridge(ports[i]) {
+			raw = &ports[i]
+			break
+		}
+	}
+	if raw == nil {
+		if os.Getenv("HIDI_REQUIRE_VIRMIDI") != "" {
+			t.Fatalf("HIDI_REQUIRE_VIRMIDI is set but there is no Virtual Raw MIDI port among %v", ports)
+		}
+		t.Skip("no Virtual Raw MIDI port: snd-virmidi is not loaded")
+	}
+	// "Virtual Raw MIDI 2-0: VirMIDI 2-0" is card 2, device 0.
+	var card, device int
+	at := strings.LastIndex(raw.Name, "VirMIDI ")
+	if n, err := fmt.Sscanf(raw.Name[at+len("VirMIDI "):], "%d-%d", &card, &device); n != 2 || err != nil {
+		t.Fatalf("cannot tell the card and device of %q: %v", raw.Name, err)
+	}
+	// The raw device is opened first, as a DAW has it open: snd-virmidi
+	// passes on what arrives only while it is.
+	path := "/dev/snd/midiC" + strconv.Itoa(card) + "D" + strconv.Itoa(device)
+	fd, err := unix.Open(path, unix.O_RDONLY|unix.O_NONBLOCK|unix.O_CLOEXEC, 0)
+	if err != nil {
+		t.Fatalf("opening the raw MIDI device %s: %v", path, err)
+	}
+	defer unix.Close(fd)
+
+	e, err := Open("HIDI raw MIDI test")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer e.Close()
+	if _, err := e.Connect(raw.ID); err != nil {
+		t.Fatalf("connecting to %s: %v", raw.Name, err)
+	}
+	if err := e.Send([]midi.Message{midi.NoteOn(0, 60, midi.From7(100))}); err != nil {
+		t.Fatal(err)
+	}
+	var got []byte
+	buf := make([]byte, 64)
+	deadline := time.Now().Add(2 * time.Second)
+	for len(got) < 3 && time.Now().Before(deadline) {
+		fds := []unix.PollFd{{Fd: int32(fd), Events: unix.POLLIN}}
+		unix.Poll(fds, 100)
+		if n, err := unix.Read(fd, buf); n > 0 && err == nil {
+			got = append(got, buf[:n]...)
+		}
+	}
+	if want := []byte{0x90, 60, 100}; string(got) != string(want) {
+		t.Errorf("the raw MIDI device read % x, want % x", got, want)
 	}
 }

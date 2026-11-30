@@ -102,6 +102,7 @@ by_model = []
 
 [output]
 connect = []
+raw_midi = false
 reset_pitch_bend = true
 reset_controllers = false
 
@@ -148,6 +149,7 @@ control_names = false
 | `input.hysteresis` | The hysteresis of an axis that acts as a button, in hundredths of its travel, 0 to 100; 2 as HIDI comes. An axis that plays a note or runs a command has to pass its trigger point by half of this to count as pressed, and to come back behind the point by half of this to count as let go, so that an axis resting near the point does not trigger over and over. Neither goes past the ends of the travel: with the point at 50 % and a hysteresis of 100, the axis is pressed at its far end and let go at rest. 0 turns it off. | |
 | `input.velocity_step` | How far `velocity_up` and `velocity_down` move the velocity, 1 to 127 ("Velocity increment value" in the window). The velocity goes along the values this far apart from the velocity the profile starts with, and stops at 127 and 1; the step back from either end goes to the value before, so the velocity of the profile is always reached again. With 16, as HIDI comes, and a profile at 64: 80, 96, 112, 127 up, and 48, 32, 16, 1 down. | |
 | `output.connect` | Existing MIDI ports every instrument also sends to. | `--connect` |
+| `output.raw_midi` | Give every instrument a Virtual Raw MIDI port of its own too (made by the kernel module `snd-virmidi`), for programs such as Bitwig Studio that read raw MIDI devices only. Linux only. `false` as HIDI comes. | `--raw-midi` |
 | `output.reset_pitch_bend` | Turning HIDI off puts the pitch bend back to no bend. `true` as HIDI comes. | |
 | `output.reset_controllers` | Turning HIDI off puts every controller back to its rest. `false` as HIDI comes: a controller stays as it was last sent, and is not sent again on turning on while its axis is where it was. | |
 | `lights.openrgb` | Light the keys of keyboards through an OpenRGB server. | `--openrgb` |

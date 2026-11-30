@@ -67,6 +67,7 @@ type liveSettings struct {
 	devices settings.Devices
 	lights  settings.Lights
 	connect []string
+	rawMIDI bool
 	learn   int
 	playing instrument.Playing
 }
@@ -79,6 +80,7 @@ func newLiveSettings(o runOptions, s settings.Settings, manager *instrument.Mana
 		devices: s.Devices,
 		lights:  s.Lights,
 		connect: o.connect,
+		rawMIDI: o.rawMIDI,
 		learn:   s.Input.LearnThreshold,
 		playing: playingOf(s),
 	}
@@ -179,6 +181,11 @@ func (l *liveSettings) apply(s settings.Settings) {
 		l.connect = slices.Clone(s.Output.Connect)
 		l.router.Choose(l.connect)
 		l.log.Info("settings changed", "connect", strings.Join(l.connect, ", "))
+	}
+	if !o.given["raw-midi"] && s.Output.RawMIDI != l.rawMIDI {
+		l.rawMIDI = s.Output.RawMIDI
+		l.router.SetRaw(l.rawMIDI)
+		l.log.Info("settings changed", "raw_midi", l.rawMIDI)
 	}
 }
 

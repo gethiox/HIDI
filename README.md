@@ -598,6 +598,7 @@ same for `hidi` and `hidi --headless`, and each overrides its setting in
 | `--on` | Start turned on, whatever the settings say. |
 | `--off` | Start turned off, which HIDI does unless the settings say otherwise. |
 | `--connect PORT` | Also send to an existing MIDI port; see below. |
+| `--raw-midi` | Give every instrument a Virtual Raw MIDI port of its own too, for Bitwig Studio; see below. |
 | `--openrgb ADDRESS` | Light the keys through OpenRGB; see below. |
 | `--config DIR` | Use another directory for HIDI's settings and profiles. |
 | `--profiles DIR` | Read profiles from another directory, beside the built-in ones. |
@@ -683,6 +684,42 @@ of `hidi ports`, and may be given several times; `connect` under `[output]`
 in the settings does the same for every start. The port does not have to
 exist yet: HIDI connects when it appears, and again after it was unplugged.
 This works on Linux only so far.
+
+### Bitwig Studio, and other programs that read raw MIDI devices only
+
+HIDI's MIDI devices are ports of the ALSA sequencer, as those of most
+programs on Linux are. Bitwig Studio does not list such ports, whatever its
+audio system: it reads raw MIDI devices only, the kind a USB MIDI interface
+is. The kernel can make such devices that lead to a sequencer port, with the
+module `snd-virmidi`, and HIDI can give each instrument one of them:
+
+```bash
+sudo modprobe snd-virmidi midi_devs=8
+```
+
+```bash
+hidi --raw-midi
+```
+
+`midi_devs` is how many there are: one for each instrument. Turn on "Every
+instrument is a raw MIDI device too" in the settings (`raw_midi = true`
+under `[output]`) to have it at every start. Each instrument then also sends
+to a Virtual Raw MIDI port of its own, and its card in the window, and
+`hidi status`, say which: "Virtual Raw MIDI 2-0" is the one Bitwig lists as
+device 0 of card 2. HIDI hands them out in the order of the instruments'
+names, so the same devices get the same ports at every start. In Bitwig,
+add a controller under Settings → Controllers (a generic keyboard, for one)
+and choose that port as its input.
+
+To load the module at every start of the machine:
+
+```bash
+echo "options snd-virmidi midi_devs=8" | sudo tee /etc/modprobe.d/snd-virmidi.conf
+```
+
+```bash
+echo snd-virmidi | sudo tee /etc/modules-load.d/snd-virmidi.conf
+```
 
 ## Lighting the keys
 
@@ -840,6 +877,7 @@ Windows MIDI Services.
 | A device plays the wrong things | `hidi devices` names the profile it uses; change it, or write one for the device. |
 | A profile is ignored | `hidi profiles` says what is wrong with it, line by line. |
 | Nothing arrives in the DAW | Look for a MIDI input named `HIDI` and the device's name. On Linux, `aconnect -l` lists them. |
+| Bitwig Studio lists no HIDI device | Bitwig reads raw MIDI devices only; see [Bitwig Studio](#bitwig-studio-and-other-programs-that-read-raw-midi-devices-only). |
 | HIDI ended badly | The next start names a file with what happened. Please include it when you report the fault. |
 
 `hidi --headless -v` logs every device HIDI looked at and why it left it

@@ -30,8 +30,10 @@ type runOptions struct {
 	grabKeyboards, grabGamepads bool
 	startOff                    bool
 
-	// connect names the MIDI ports every instrument also sends to.
+	// connect names the MIDI ports every instrument also sends to, and
+	// rawMIDI says that each also gets a raw MIDI port of its own.
 	connect []string
+	rawMIDI bool
 	// lightsOn says that the keys are lit through the OpenRGB server at
 	// lightsAddress.
 	lightsOn      bool
@@ -73,6 +75,7 @@ func parseRunOptions(args []string, stderr io.Writer, app bool) (o runOptions, c
 	root, profilesDir := placeFlags(fs)
 	var connect listFlag
 	fs.Var(&connect, "connect", "also send to the existing MIDI `port` with this name or ID, as listed by \"hidi ports\"; may be repeated")
+	fs.BoolVar(&o.rawMIDI, "raw-midi", false, "give every instrument a Virtual Raw MIDI port of its own too (snd-virmidi), for programs such as Bitwig that read raw MIDI devices only")
 	lights := fs.String("openrgb", "", "light the keys through the OpenRGB server at this `address`, such as "+settings.DefaultOpenRGBAddress)
 	fs.BoolVar(&o.startOff, "off", false, "start turned off; the toggle turns HIDI on")
 	startOn := fs.Bool("on", false, "start turned on, whatever the settings say")
@@ -113,6 +116,9 @@ func parseRunOptions(args []string, stderr io.Writer, app bool) (o runOptions, c
 	o.connect = connect
 	if !o.given["connect"] {
 		o.connect = s.Output.Connect
+	}
+	if !o.given["raw-midi"] {
+		o.rawMIDI = s.Output.RawMIDI
 	}
 	o.lightsOn, o.lightsAddress = s.Lights.OpenRGB, s.Lights.Endpoint()
 	if o.given["openrgb"] {

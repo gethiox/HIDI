@@ -390,6 +390,7 @@ func cmdRun(ctx context.Context, args []string, stderr io.Writer, app bool) int 
 	// runs.
 	router := output.NewRouter(backend.Ports, output.MatchPorts(nil), logs.Logger("output"))
 	router.Choose(o.connect)
+	router.SetRaw(o.rawMIDI)
 	go router.Run(ctx, time.Second)
 	openEndpoint := func(name string) (output.Endpoint, error) {
 		// Two-way MIDI devices, so that the notes other programs send
@@ -402,6 +403,9 @@ func cmdRun(ctx context.Context, args []string, stderr io.Writer, app bool) int 
 	}
 	if len(o.connect) > 0 {
 		log.Info("instruments also send to the MIDI ports matching", "ports", strings.Join(o.connect, ", "))
+	}
+	if o.rawMIDI {
+		log.Info("every instrument is a Virtual Raw MIDI device too, where snd-virmidi has a port free for it")
 	}
 	// What was chosen for single devices, kept between runs in the
 	// state directory.
@@ -439,7 +443,7 @@ func cmdRun(ctx context.Context, args []string, stderr io.Writer, app bool) int 
 			defer close(footerDone)
 			defer stop()
 			for {
-				footer.Set(footerLines(snapshot(manager), *shownToggle.Load(), colour))
+				footer.Set(footerLines(snapshot(manager, nil), *shownToggle.Load(), colour))
 				select {
 				case <-ctx.Done():
 					// What is logged while stopping stays on the screen.
@@ -459,7 +463,10 @@ func cmdRun(ctx context.Context, args []string, stderr io.Writer, app bool) int 
 	// Profiles the window tries before they are saved take the place of
 	// their files.
 	tried := &previews{profiles: profiles, use: manager.SetProfiles}
-	host := controlHost(manager, logs, &changes, &seenDevices{})
+	rawPort := func(midiName string) string {
+		return router.RawPort(strings.TrimPrefix(midiName, instrument.EndpointPrefix))
+	}
+	host := controlHost(manager, rawPort, logs, &changes, &seenDevices{})
 	withLights := host.Snapshot
 	host.Snapshot = func() ipc.Snapshot {
 		s := withLights()

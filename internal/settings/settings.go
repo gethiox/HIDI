@@ -133,6 +133,10 @@ type Input struct {
 type Output struct {
 	// Connect names existing MIDI ports every instrument also sends to.
 	Connect []string
+	// RawMIDI gives every instrument a Virtual Raw MIDI port of its own
+	// too, of those the kernel module snd-virmidi makes, for programs that
+	// read raw MIDI devices only, such as Bitwig Studio on Linux.
+	RawMIDI bool
 	// ResetPitchBend returns the pitch bend to rest when HIDI is turned
 	// off, and ResetControllers every controller. What is not returned
 	// stays as it was last sent.
@@ -205,6 +209,7 @@ type file struct {
 	} `toml:"devices"`
 	Output struct {
 		Connect          *[]string `toml:"connect"`
+		RawMIDI          *bool     `toml:"raw_midi"`
 		ResetPitchBend   *bool     `toml:"reset_pitch_bend"`
 		ResetControllers *bool     `toml:"reset_controllers"`
 	} `toml:"output"`
@@ -281,6 +286,7 @@ func Parse(data []byte) (Settings, error) {
 		problems = append(problems, fmt.Sprintf("devices.mode: %q is neither %q nor %q", s.Devices.Mode, Blacklist, Whitelist))
 	}
 	set(&s.Output.Connect, f.Output.Connect)
+	set(&s.Output.RawMIDI, f.Output.RawMIDI)
 	set(&s.Output.ResetPitchBend, f.Output.ResetPitchBend)
 	set(&s.Output.ResetControllers, f.Output.ResetControllers)
 	set(&s.Input.Hysteresis, f.Input.Hysteresis)
@@ -477,6 +483,13 @@ by_model = %s
 # their name or by their ID as "hidi ports" lists them.
 connect = %s
 
+# Give every instrument a Virtual Raw MIDI port of its own too, for
+# programs that read raw MIDI devices only and not the ports of other
+# programs, such as Bitwig Studio. Linux only; the kernel module
+# snd-virmidi makes the ports: "modprobe snd-virmidi midi_devs=8" for
+# eight instruments.
+raw_midi = %t
+
 # What turning HIDI off does to what the instruments sent, beside ending
 # every note. The pitch bend goes back to no bend, so that nothing stays
 # out of tune. Controllers stay as they were last sent, a volume for one,
@@ -530,7 +543,7 @@ check_updates = %t
 control_names = %t
 `, Schema, list(toggle), s.Input.GrabKeyboards, s.Input.GrabGamepads, s.Input.StartOn, s.Input.ToggleTap, s.Input.LearnThreshold, s.Input.Hysteresis, s.Input.VelocityStep,
 		tomlString(s.Devices.Mode), list(s.Devices.List), list(s.Devices.ByModel),
-		list(s.Output.Connect), s.Output.ResetPitchBend, s.Output.ResetControllers, s.Lights.OpenRGB, tomlString(s.Lights.Address), colours.String(),
+		list(s.Output.Connect), s.Output.RawMIDI, s.Output.ResetPitchBend, s.Output.ResetControllers, s.Lights.OpenRGB, tomlString(s.Lights.Address), colours.String(),
 		s.Window.ShowAtStart, s.Window.FPS, s.Window.BackgroundFPS, s.Window.Scale,
 		s.Window.CheckUpdates, s.Window.ControlNames)
 	return []byte(b.String())

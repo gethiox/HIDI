@@ -750,7 +750,12 @@ func (w *window) drawCard(in ipc.Instrument, r rl.Rectangle) {
 		if in.Generated {
 			profile += " (generated)"
 		}
-		about := fit(w.sans, in.Type+" · profile "+profile, sizeText, left)
+		said := in.Type + " · profile " + profile
+		if in.RawMIDI != "" {
+			// Where programs that read raw MIDI devices find it.
+			said += " · " + in.RawMIDI
+		}
+		about := fit(w.sans, said, sizeText, left)
 		ax := x + width(w.bold, name, sizeName) + 12
 		w.text(w.sans, about, ax, y+3, sizeText, col(colFaint))
 		if left -= width(w.sans, about, sizeText) + 12; in.Typing && left > 60 {
