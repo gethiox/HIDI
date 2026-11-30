@@ -725,11 +725,28 @@ HIDI remembers which port each instrument had (by its port's place among
 them, which stays when the cards get other numbers) and gives it the same
 one at every start, also when another device is unplugged meanwhile or
 not among the devices that play: a port someone remembers stays free for
-that one, and a new instrument takes one nobody remembers. In Bitwig, add a controller
-under Settings → Controllers (a generic keyboard, for one) and choose that
-port as its input. Bitwig lists each port sixteen times, "/0" to "/15":
-those are the sixteen ways the kernel lets a raw MIDI device be opened at
-once, not MIDI channels, and any of them will do.
+that one, and a new instrument takes one nobody remembers.
+
+In Bitwig, add a controller under Settings → Controllers (a generic
+keyboard, for one) and choose the instrument's port as its input. Bitwig
+names the ports its own way, and three things about its list are not
+HIDI's to change:
+
+- **The names.** The kernel gives every Virtual Raw MIDI port the same
+  name, so Bitwig numbers them: the ports of the first card are "Virtual
+  Raw MIDI", "Virtual Raw MIDI 2" and so on, in the order of their device
+  numbers, and those of the second card the same again with " #2" behind.
+  HIDI's "Virtual Raw MIDI 3-1" is device 1 of card 3: the second port of
+  the first card. To be sure which is which, play one instrument and see
+  which input Bitwig shows activity on.
+- **Sixteen of each.** Bitwig lists each port sixteen times, "/0" to
+  "/15". Those are not MIDI channels: a raw MIDI device of the kernel has
+  sixteen subdevices, so that sixteen programs can open it at once, and
+  Bitwig lists every one. What HIDI sends reaches every subdevice that is
+  open, so any of the sixteen will do.
+- **No names of the devices.** The kernel's module names its ports
+  itself, and no program can rename them. HIDI's cards and
+  `hidi status` say which port is which instrument's.
 
 To load the module at every start of the machine:
 
