@@ -2,8 +2,10 @@ package light
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -19,7 +21,8 @@ type Server interface {
 	SetCustomMode(index int) error
 	SetLEDs(index int, colours []openrgb.RGB) error
 	// Sync returns once the server has taken everything sent to a
-	// controller so far.
+	// controller so far, or [openrgb.ErrNoAnswer] once it waited too
+	// long; the connection stands then.
 	Sync(index int) error
 	Close() error
 }
@@ -538,7 +541,13 @@ func (h *Hub) bind(server Server, lamps []*Lamp) error {
 			l.absent = true
 			l.mu.Unlock()
 			h.opts.Changed()
-			h.log.Debug("OpenRGB has no lights for this device", "device", l.info.Name)
+			var offered []string
+			for _, c := range controllers {
+				if c.Type == openrgb.TypeKeyboard {
+					offered = append(offered, c.Name+" at "+c.Location)
+				}
+			}
+			h.log.Info("OpenRGB has no lights for this device", "device", l.info.Name, "keyboards", strings.Join(offered, "; "))
 		}
 	}
 	return nil
@@ -566,7 +575,7 @@ func (h *Hub) send(server Server, l *Lamp, now time.Time) error {
 		if err := server.SetLEDs(l.index, l.sent); err != nil {
 			return err
 		}
-		return server.Sync(l.index)
+		return h.sync(server, l)
 	}
 	c := *h.colours.Load()
 	painted, rest := Paint(scene, c), restColour(scene, c)
@@ -595,5 +604,17 @@ func (h *Hub) send(server Server, l *Lamp, now time.Time) error {
 	h.opts.Changed()
 	// Not before the server has taken this: what comes next is then the
 	// newest scene, not one of a row that waits for the keyboard.
-	return server.Sync(l.index)
+	return h.sync(server, l)
+}
+
+// sync waits until the server has taken what was sent to a lamp's
+// keyboard. A keyboard that takes long, or a server busy with other
+// hardware, keeps the connection: only the wait ends.
+func (h *Hub) sync(server Server, l *Lamp) error {
+	err := server.Sync(l.index)
+	if errors.Is(err, openrgb.ErrNoAnswer) {
+		h.log.Debug("OpenRGB is slow to take the lights", "device", l.info.Name)
+		return nil
+	}
+	return err
 }

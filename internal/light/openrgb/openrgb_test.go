@@ -2,11 +2,13 @@ package openrgb
 
 import (
 	"encoding/binary"
+	"errors"
 	"io"
 	"net"
 	"slices"
 	"sync"
 	"testing"
+	"time"
 )
 
 // builder writes a controller description the way the server does.
@@ -83,7 +85,12 @@ type server struct {
 	version  uint32 // 0 for a server that does not know the question
 	leds     []string
 
-	mu      sync.Mutex
+	mu sync.Mutex
+	// slow keeps the server busy for a while before it describes a
+	// controller, once for each entry.
+	slow []time.Duration
+	// broken makes the server describe a controller cut short.
+	broken  map[uint32]bool
 	name    string
 	custom  []uint32
 	colours map[uint32][]RGB
@@ -151,8 +158,19 @@ func (s *server) serve(conn net.Conn) {
 			if asked > s.version {
 				s.t.Errorf("the client asked for version %d of a server that has %d", asked, s.version)
 			}
+			s.mu.Lock()
+			if device == 1 && len(s.slow) > 0 {
+				time.Sleep(s.slow[0])
+				s.slow = s.slow[1:]
+			}
+			broken := s.broken[device]
+			s.mu.Unlock()
 			name := []string{"First keyboard", "Second keyboard"}[device]
-			s.reply(conn, device, id, describe(asked, name, "HID: /dev/hidraw3", s.leds))
+			description := describe(asked, name, "HID: /dev/hidraw3", s.leds)
+			if broken {
+				description = description[:20]
+			}
+			s.reply(conn, device, id, description)
 		case packetSetCustomMode:
 			s.mu.Lock()
 			s.custom = append(s.custom, device)
@@ -212,6 +230,70 @@ func TestClient(t *testing.T) {
 			t.Errorf("server version %d: Sync returned before the colours had arrived", serverVersion)
 		}
 		c.Close()
+	}
+}
+
+// A server that is slow to answer keeps the connection: a controller it
+// does not describe in time is left out, a late answer is not taken for
+// the answer to the next question, and Sync says that it gave up.
+func TestSlowServer(t *testing.T) {
+	old := answerWait
+	answerWait = 100 * time.Millisecond
+	t.Cleanup(func() { answerWait = old })
+
+	s := startServer(t, 1)
+	s.slow = []time.Duration{300 * time.Millisecond, 300 * time.Millisecond}
+	c, err := Connect(s.listener.Addr().String(), "HIDI")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	controllers, err := c.Controllers()
+	if err != nil {
+		t.Fatalf("Controllers: %v", err)
+	}
+	if len(controllers) != 1 || controllers[0].Index != 0 {
+		t.Fatalf("the slow controller was not left out: %+v", controllers)
+	}
+	if err := c.Sync(1); !errors.Is(err, ErrNoAnswer) {
+		t.Fatalf("Sync of a slow controller: %v, want ErrNoAnswer", err)
+	}
+	// The two late descriptions are still to come; the colours are
+	// behind them, and Sync must wait for its own answer, which comes
+	// within a second.
+	answerWait = time.Second
+	want := []RGB{{1, 2, 3}, {4, 5, 6}, {7, 8, 9}}
+	if err := c.SetLEDs(1, want); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Sync(1); err != nil {
+		t.Fatalf("Sync once the server caught up: %v", err)
+	}
+	s.mu.Lock()
+	arrived := slices.Equal(s.colours[1], want)
+	s.mu.Unlock()
+	if !arrived {
+		t.Error("Sync took a late answer for its own")
+	}
+	controllers, err = c.Controllers()
+	if err != nil || len(controllers) != 2 {
+		t.Fatalf("Controllers once the server caught up: %d, %v", len(controllers), err)
+	}
+
+	// A controller whose description cannot be read is left out too.
+	s.mu.Lock()
+	s.broken = map[uint32]bool{0: true}
+	s.mu.Unlock()
+	controllers, err = c.Controllers()
+	if err != nil || len(controllers) != 1 || controllers[0].Index != 1 {
+		t.Fatalf("Controllers with one unreadable: %+v, %v", controllers, err)
+	}
+
+	// A connection that is lost is an error of its own, at once.
+	s.listener.Close()
+	c.conn.(*net.TCPConn).CloseRead()
+	if err := c.Sync(0); err == nil || errors.Is(err, ErrNoAnswer) {
+		t.Errorf("Sync on a lost connection: %v", err)
 	}
 }
 
