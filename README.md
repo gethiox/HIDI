@@ -294,11 +294,12 @@ from 0: the numbers are the same whenever a controller of that kind is
 plugged in. "Name the controls of game controllers" in the settings shows
 the names profiles use beside the numbers, such as BTN_SOUTH and ABS_X. A
 controller that cannot say what it has shows its controls by name as they
-are used. Some controllers are more than one device to the system, such as
-a flight stick that also types keys or sends media keys; what is not part
-of the controller itself is shown after it, on a line of its own named
-"Keyboard" or "Consumer Control", by the names of its keys. Only the
-controller itself is numbered, as profiles number it.
+are used. Hardware that is more than one kind of device is an instrument of
+each kind, on Linux as on Windows: a flight stick that also types keys, as
+VKB's do, is a game controller and a keyboard, each with a card of its own,
+and a mouse in it is left alone, as every mouse is. A part of a controller
+that repeats its axes, such as the touchpad of a pad, is shown after the
+controller on a line of its own with the part's name.
 While HIDI is off, what is pressed shows in grey.
 
 Every keyboard has the sign of OpenRGB, a ring of colours, beside "show". A

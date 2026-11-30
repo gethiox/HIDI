@@ -42,15 +42,18 @@ type Device struct {
 	pass passing
 }
 
-// newDevice merges nodes into a device and starts reading them. The nodes
-// must belong to the same hardware. The device takes ownership of them.
-func newDevice(nodes []*Node) *Device {
+// newDevice merges nodes into a device named name and starts reading
+// them. The nodes must belong to the same hardware. The device takes
+// ownership of them.
+func newDevice(nodes []*Node, name string) *Device {
 	infos := make([]Info, len(nodes))
 	for i, n := range nodes {
 		infos[i] = n.Info()
 	}
+	info := describeDevice(infos)
+	info.Name = name
 	d := &Device{
-		info:   describeDevice(infos),
+		info:   info,
 		nodes:  nodes,
 		parts:  partNames(infos),
 		events: make(chan control.Event, 256),
