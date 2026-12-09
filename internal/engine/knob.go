@@ -491,6 +491,40 @@ func (k *knobState) gripRelease() Release {
 	return k.def.Release
 }
 
+// Level is how far what a key does stands, from 0 to 1, for a key whose
+// light shows it: the place of a knob, the value the key moves of an XY
+// knob or both together, and the middle for an endless knob, which has no
+// place; for a latching controller key 1 while it is latched and 0 while
+// not. ok is false for any other key.
+func (e *Engine) Level(a Action) (level float64, ok bool) {
+	switch a := a.(type) {
+	case KnobAction:
+		k := e.knobs[a.Knob]
+		switch {
+		case k == nil:
+			return 0, false
+		case k.endless():
+			return 0.5, true
+		case k.def.XY && a.Role == KnobTurn:
+			i, _ := knobAxisOf(k, a)
+			return k.pos[i], true
+		case k.def.XY:
+			return (k.pos[0] + k.pos[1]) / 2, true
+		}
+		return k.pos[0], true
+	case ControlChange:
+		if !a.Latch {
+			return 0, false
+		}
+		t, _ := e.targetOf(a)
+		if ts := e.targets[t]; ts != nil && ts.latched {
+			return 1, true
+		}
+		return 0, true
+	}
+	return 0, false
+}
+
 // knobState is a knob of the running instrument.
 type knobState struct {
 	def *Knob

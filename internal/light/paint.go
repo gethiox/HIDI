@@ -30,6 +30,11 @@ type Scene struct {
 	// instrument and not ended yet, by channel: bit n%64 of element n/64
 	// for note n.
 	External [16][2]uint64
+	// Levels says, for the keys of Keys by their index, how far what the
+	// key moves stands, from 0 to 1, where its light shows it: a knob,
+	// or a controller a key latches (see [engine.Engine.Level]). NaN, or
+	// no entry, for a key that shows none.
+	Levels []float64
 	// Blink says that the blinking of learning mode is in its lit half
 	// (package blink). Whoever paints the scene sets it: the hub when it
 	// sends the lights.
@@ -77,6 +82,9 @@ type Colours struct {
 	// Velocity colours the keys that move the velocity, the brighter the
 	// higher it is.
 	Learn, Velocity RGB
+	// Knob colours the keys of knobs, the brighter the further the knob
+	// is turned.
+	Knob RGB
 	// Other colours a key that sends something else, a controller for
 	// one.
 	Other RGB
@@ -94,6 +102,7 @@ func DefaultColours() Colours {
 		Idle: RGB{0x18, 0x18, 0x18}, Pressed: RGB{0xff, 0xff, 0xff},
 		Command: RGB{0xff, 0x00, 0xff}, Panic: RGB{0xff, 0x00, 0x00},
 		Learn: RGB{0xff, 0xd0, 0x00}, Velocity: RGB{0x00, 0xe0, 0xff},
+		Knob:  RGB{0xff, 0x90, 0x00},
 		Other: RGB{0x00, 0x30, 0x30}, Passthrough: RGB{0x40, 0x40, 0x40},
 	}
 }
@@ -118,6 +127,7 @@ func (c *Colours) Named() []struct {
 		{"panic", "the panic key", &c.Panic},
 		{"learn", "the learning key, at its brightest", &c.Learn},
 		{"velocity", "the velocity keys, at their brightest", &c.Velocity},
+		{"knob", "the keys of a knob, at their brightest", &c.Knob},
 		{"other", "keys that send something else", &c.Other},
 		{"passthrough", "keys left to the system", &c.Passthrough},
 		{"idle", "every key while HIDI is off", &c.Idle},
@@ -195,7 +205,11 @@ func Paint(s Scene, c Colours) map[control.Code]RGB {
 		return out
 	}
 	channelColour := ChannelColour(s.State.Channel)
-	for _, key := range s.Keys {
+	for i, key := range s.Keys {
+		level := math.NaN()
+		if i < len(s.Levels) {
+			level = s.Levels[i]
+		}
 		switch action := key.Action.(type) {
 		case engine.Note:
 			out[key.Code] = paintNote(s, c, action)
@@ -207,6 +221,26 @@ func Paint(s Scene, c Colours) map[control.Code]RGB {
 			out[key.Code] = c.Passthrough
 			if slices.Contains(s.Pressed, key.Code) {
 				out[key.Code] = c.Pressed
+			}
+		case engine.KnobAction:
+			// As the velocity keys: dim at one end, full at the other.
+			if math.IsNaN(level) {
+				level = 0
+			}
+			out[key.Code] = scale(c.Knob, dim+int(float64(bright-dim)*min(max(level, 0), 1)+0.5))
+		case engine.ControlChange:
+			// A latching key is lit while its controller is on; any
+			// other as below.
+			if action.Latch && !math.IsNaN(level) {
+				out[key.Code] = c.Other
+				if level > 0 {
+					out[key.Code] = c.Playing
+				}
+				break
+			}
+			out[key.Code] = c.Other
+			if slices.Contains(s.Pressed, key.Code) {
+				out[key.Code] = c.Playing
 			}
 		default:
 			// A controller, a program change, the pitch bend: it sends

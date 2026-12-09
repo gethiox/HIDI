@@ -130,6 +130,7 @@ command = "#ff00ff"
 panic = "#ff0000"
 learn = "#ffd000"
 velocity = "#00e0ff"
+knob = "#ff9000"
 other = "#003030"
 passthrough = "#404040"
 idle = "#181818"
@@ -194,12 +195,13 @@ the sheet of the other system too, greyed out and not to be changed there.
 |---|---|
 | `white`, `black`, `c` | Keys that play a white key of a piano, a black one, and a C. |
 | `unbound` | Keys that do nothing. |
-| `playing` | A key whose note sounds because of this instrument, or a key that sends something else (a controller, a program change, a pitch bend) while it is held. |
+| `playing` | A key whose note sounds because of this instrument, or a key that sends something else (a controller, a program change, a pitch bend) while it is held; a latching controller key while its controller is on. |
 | `external` | A key whose note another program sent on the instrument's channel. |
 | `command` | The keys that run commands, magenta as HIDI comes. They show state in three steps of brightness, of which this colour is the brightest; the chord key is dim until a chord is remembered. |
 | `panic` | The panic key. |
 | `learn` | The key of learning mode: dim while the mode is off; while it is on, it blinks between dim and this colour, together with HIDI's icon in the tray and in the window. Yellow as HIDI comes. |
 | `velocity` | The keys that move the velocity, both alike: dim at velocity 1, this colour at 127, and in proportion between. Cyan as HIDI comes. |
+| `knob` | The keys of a knob: dim with the knob at the bottom, this colour at the top, and in proportion between, as the velocity keys. A key that moves one value of an XY knob follows that value, any other the middle of the two; the keys of an endless knob are half bright. Orange as HIDI comes. |
 | `other` | Keys that send something else: a controller, a program change, a pitch bend. |
 | `passthrough` | Keys that are left to the system. |
 | `idle` | Every key while HIDI is off. |

@@ -471,3 +471,51 @@ func TestKnobPlacedByTheTouchpad(t *testing.T) {
 	r.expect("endless", r.e.Touch(time.Time{}, Touch{Move: [2]float64{1.0 / 16, 0}, At: [2]float64{1, 1}, Known: [2]bool{true, true}}, nil),
 		midi.ControlChange(0, 20, midi.From7(72)).String())
 }
+
+func TestKeyLevels(t *testing.T) {
+	r := newRig(t, knobProfile([]Knob{
+		{Name: "k", X: KnobAxis{Controller: 1}},
+		{Name: "pad", XY: true, X: KnobAxis{Controller: 74}, Y: KnobAxis{Controller: 71}},
+		{Name: "enc", X: KnobAxis{Controller: 20}, Encoding: EncodingOffset},
+	},
+		key(keyA, KnobAction{Knob: "k", Role: KnobSet, Set: [2]float64{0.75, 0}}),
+		key(keyB, KnobAction{Knob: "pad", Role: KnobSet, Set: [2]float64{1, 0.5}}),
+		key(keyC, ControlChange{Controller: 64, Latch: true}),
+	))
+	level := func(a Action) float64 {
+		t.Helper()
+		v, ok := r.e.Level(a)
+		if !ok {
+			t.Errorf("no level for %v", a)
+		}
+		return v
+	}
+	if v := level(KnobAction{Knob: "k"}); v != 0 {
+		t.Errorf("a knob at rest: %v", v)
+	}
+	r.press(keyA, cc(1, 0.75))
+	r.press(keyB, cc(74, 1)+"; "+cc(71, 0.5))
+	if v := level(KnobAction{Knob: "k", Role: KnobTurn}); v != 0.75 {
+		t.Errorf("the knob: %v", v)
+	}
+	if v := level(KnobAction{Knob: "pad", Role: KnobTurn, Direction: DirectionRight}); v != 1 {
+		t.Errorf("X of the pad: %v", v)
+	}
+	if v := level(KnobAction{Knob: "pad"}); v != 0.75 {
+		t.Errorf("the pad as a whole: %v", v)
+	}
+	if v := level(KnobAction{Knob: "enc"}); v != 0.5 {
+		t.Errorf("an endless knob: %v", v)
+	}
+	latch := ControlChange{Controller: 64, Latch: true}
+	if v := level(latch); v != 0 {
+		t.Errorf("a latch that is off: %v", v)
+	}
+	r.press(keyC, midi.ControlChange(0, 64, midi.From7(127)).String())
+	if v := level(latch); v != 1 {
+		t.Errorf("a latch that is on: %v", v)
+	}
+	if _, ok := r.e.Level(ControlChange{Controller: 64}); ok {
+		t.Error("a level for a key that does not latch")
+	}
+}

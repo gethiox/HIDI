@@ -198,3 +198,28 @@ func TestTouchpadPlacesXYKnob(t *testing.T) {
 		return strings.HasSuffix(sent, placed+"; ControlChange ch=1 controller=20 value=0; ControlChange ch=1 controller=21 value=0")
 	})
 }
+
+// The light of a knob's key follows the knob as the pointer turns it.
+func TestKnobLightFollowsTheKnob(t *testing.T) {
+	lamp := &fakeLight{}
+	r := newRigWith(t, Options{Playing: Playing{Travel: 1000}, Lights: func(control.DeviceInfo, bool) Light { return lamp }}, knobProfile(t))
+	kbd := newFakeDevice("Knob Keyboard", control.DeviceKeyboard)
+	r.plug(kbd)
+	mouse := newFakeDevice("Mouse", control.DeviceMouse)
+	r.devices <- mouse
+	keyA := control.Key(30)
+	level := func() float64 {
+		s, _ := lamp.last()
+		for i, k := range s.Keys {
+			if k.Code == keyA && i < len(s.Levels) {
+				return s.Levels[i]
+			}
+		}
+		return -1
+	}
+	eventually(t, "the knob's key to show the knob at rest", func() bool { return level() == 0 })
+	kbd.set(keyA, 1)
+	eventually(t, "the mouse to be held", mouse.isGrabbed)
+	mouse.set(control.Relative(1), -500)
+	eventually(t, "the light to follow the knob", func() bool { return level() == 0.5 })
+}

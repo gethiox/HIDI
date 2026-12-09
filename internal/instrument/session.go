@@ -2,6 +2,7 @@ package instrument
 
 import (
 	"errors"
+	"math"
 	"slices"
 	"time"
 
@@ -352,6 +353,19 @@ func (s *session) show() {
 		s.shownFor, s.shownName = s.eng, s.state.Layout
 	}
 	scene := light.Scene{Active: s.active, Keys: s.keys, Layout: s.at, Layouts: s.layouts, State: s.state, External: s.heard.snapshot()}
+	// Knobs and latching keys show how far they stand. A new slice each
+	// time: the hub paints the scene later, on its own.
+	for i, k := range s.keys {
+		if level, ok := s.eng.Level(k.Action); ok {
+			if scene.Levels == nil {
+				scene.Levels = make([]float64, len(s.keys))
+				for j := range scene.Levels {
+					scene.Levels[j] = math.NaN()
+				}
+			}
+			scene.Levels[i] = level
+		}
+	}
 	// The keys that are down show while HIDI is off, and those left to
 	// the system while it is on.
 	s.mu.Lock()
@@ -664,6 +678,7 @@ func (s *session) moveOn() {
 	if len(s.out) > 0 {
 		s.publish(s.eng, &s.state)
 		s.sends(false, s.out)
+		s.show() // the lights of knobs follow them
 	}
 	s.schedule()
 	s.grip()
@@ -705,6 +720,7 @@ func (s *session) turn() {
 	if len(s.out) > 0 {
 		s.publish(s.eng, &s.state)
 		s.sends(false, s.out)
+		s.show()
 	}
 	s.schedule()
 }

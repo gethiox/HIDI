@@ -27,7 +27,7 @@ var (
 // note: those of the lights, as the settings have them, made into caps
 // the lettering stands out on (see capsOf).
 type caps struct {
-	command, other, pass, nothing RGB
+	command, other, knob, pass, nothing RGB
 }
 
 // The strength of a light's hue over the ground of a cap: a key that
@@ -60,6 +60,7 @@ func capsOf(c light.Colours) caps {
 	return caps{
 		command: hue(c.Command, capStrength, true),
 		other:   hue(c.Other, capStrength, true),
+		knob:    hue(c.Knob, capStrength, true),
 		pass:    hue(c.Passthrough, capStrength, true),
 		nothing: hue(c.Unbound, nothingStrength, false),
 	}
@@ -94,6 +95,8 @@ func KeyColour(role string, note, octave, transpose int, c caps) RGB {
 		return c.command
 	case "passthrough":
 		return c.pass
+	case "knob":
+		return c.knob
 	}
 	return c.other
 }
