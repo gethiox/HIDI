@@ -1,0 +1,206 @@
+# Emulated analog controls (knobs, glides, XY pad)
+
+Plan for gethiox/HIDI#59: controllers and pitch bend that move smoothly
+from keys and the pointer, for players without hardware knobs (a laptop on
+the go). Agreed with the maintainer on 2026-12-09; nothing is built yet.
+Each phase is one or more commits on `claude/issue-59-analog-controls`,
+written as before (what, why, what was tried). No pull request until the
+maintainer asks.
+
+## What exists
+
+- A key bound to `cc` sends 127 while held and 0 when released; a key
+  bound to `pitch_bend` bends fully while held. There is no latch, no fixed
+  value and no glide.
+- An axis already has everything a knob needs on the way out: centred or
+  one-sided values, rest positions, the rate limiter (`axis_rate`),
+  learning mode, the controller bars on the card ("output"), and values
+  kept at full resolution in the engine.
+- Mice play no part: on Linux they are devices HIDI leaves alone and
+  `Node.Read` drops relative axes; on Windows Raw Input is registered for
+  keyboards only.
+
+## The core: a knob is an axis whose position HIDI keeps
+
+A knob is a virtual axis. Its position lives in the engine, is moved by
+keys or the pointer, and goes out through the same path as a real axis,
+so everything an axis has, a knob has. Its value stays when the layout
+changes (knobs belong to the profile, not to a layout) and when HIDI is
+turned off and on, unless `output.reset_controllers` says otherwise.
+
+Time-based movement (a held turn key, a glide back to rest, a swell) is
+driven by a timer of the session, as the axis limiter already is; the time
+comes in with the events, so the engine stays deterministic and testable.
+
+### Profile format
+
+```toml
+[knobs.cutoff]
+cc = 74                  # or pitch_bend = true
+start = 64               # where it starts; the middle for a centred knob
+centered = false         # true: rests in the middle (pitch bend always does)
+release = "stay"         # "stay" (default) or "rest": back to rest when let go
+glide = "150ms"          # how long a move to a new value or back to rest takes
+output = "absolute"      # or "relative": see Endless encoder below
+encoding = "offset"      # for relative: "offset", "twos", "signed"
+
+[knobs.pad]              # an XY knob: two values moved together
+x = { cc = 74 }
+y = { cc = 71 }
+release = "stay"
+
+[[layout]]
+name = "Piano"
+[layout.bindings]
+KEY_F1 = { knob = "cutoff" }                  # hold and move the pointer
+KEY_F2 = { knob = "cutoff", turn = "up" }     # moves up while held, faster the longer
+KEY_F3 = { knob = "cutoff", turn = "down" }
+KEY_1  = { knob = "cutoff", set = 0 }         # jumps (glides) to a value on press
+KEY_F5 = { knob = "pad" }                     # hold: the pointer, or the touchpad, moves X and Y
+KEY_F6 = { knob = "swell", swell = true }     # rises while held, falls when let go
+```
+
+`release`, `glide` and the output options belong to the knob; a binding
+may override `release` and `glide` for itself (a key that springs a knob
+back, another that leaves it). Knob names are letters, digits and `_`.
+
+### Small additions to existing bindings (no knob needed)
+
+- `cc = 64, latch = true`: a tap switches between 0 and 127 (or `value`),
+  the next tap back; the key lights while latched. (Today a `cc` key is
+  only momentary.)
+- `cc = 1, value = 90`: the value sent while held (or latched) instead of
+  127.
+- `pitch_bend = true, glide = "120ms"`: a key's bend ramps over the time
+  instead of jumping, and back on release.
+
+## Inputs
+
+### Keys alone (phase 1)
+
+- `turn = "up" | "down"`: one step on a tap (`knobs.step`, default 1/16 of
+  the travel), and while held a movement that speeds up (`knobs.speed`:
+  full travel in about 2 s at the start, 0.5 s after a second of holding).
+- `set = N`: on press the knob goes to N, gliding if the knob has a glide.
+- `swell = true`: while held the knob rises over `knobs.swell` (default
+  1 s) to its end, and falls back over the same time when let go;
+  the "expression from a plain key" idea, also for channel pressure later.
+
+### The pointer (phase 2)
+
+While a knob key is held, the pointer turns it; several held knob keys
+turn together with one movement.
+
+- Single knobs follow vertical movement only (up increases); XY knobs
+  follow both. No wheel and no two-finger scrolling.
+- Settings (`[input]`): `knob_travel`, the pointer movement for the full
+  travel in device counts (default about 600, so a laptop touchpad's
+  height turns a knob most of the way); `knob_fine`, the share used while
+  Shift is held (default 0.1); `knob_hold_pointer` (default true): the
+  pointer stays still while a knob turns.
+- The mouse is not an instrument. The manager collects movement from every
+  pointer and hands it to the instruments that have a knob key held: a
+  device stays its own MIDI device, and a knob on keyboard A can be turned
+  with the touchpad.
+- Linux: `Node.Read` keeps `REL_X`/`REL_Y` for pointer nodes (dropped for
+  instruments as now). Mice and touchpads are opened as pointers, not
+  instruments. A touchpad reports absolute positions (`ABS_X`/`ABS_Y`,
+  `ABS_MT_*`, `BTN_TOUCH`); relative movement is the difference between
+  reports while a finger is down. Holding the pointer still is
+  `EVIOCGRAB` on the pointer nodes while a knob key is held, let go on
+  release.
+- Windows: Raw Input registered for mice too (`RIM_TYPEMOUSE`, input
+  sink) for the movement. Holding the pointer still is a low-level mouse
+  hook that swallows movement while a knob key is held, as the keyboard
+  hook swallows keys. To verify: whether Raw Input still reports what the
+  hook swallowed; if not, the hook's own positions against the held
+  cursor give the movement.
+
+### The touchpad as an XY pad (phase 3)
+
+While an XY knob's key is held, the finger's absolute position on the
+touchpad sets X and Y directly (Kaoss-pad style): left edge 0, right edge
+127, bottom 0, top 127. Lifting the finger leaves the values, or returns
+them to rest with `release = "rest"`. Where no absolute reading is to be
+had, the relative pointer movement moves X and Y instead.
+
+- Linux: absolute positions are in the touchpad's evdev node, with their
+  ranges (`EVIOCGABS`); the node is grabbed while the key is held, so the
+  pointer does not move.
+- Windows: a precision touchpad is a HID digitizer (usage page 0x0D,
+  usage 0x05). To research: whether Raw Input delivers its contact reports
+  to a program in the background, and how that sits with the mouse hook.
+  Relative movement is the fallback.
+
+## Output
+
+- **Glide and smoothing.** A knob's value goes out at the limiter's rate,
+  moving toward its target over `glide`; with no glide, at once. Pitch
+  bend glides are the main use, controllers may glide too.
+- **Endless encoder (relative output).** With `output = "relative"` a knob
+  sends changes instead of positions, as a DAW's "relative" controller
+  mode expects, so a DAW parameter changed elsewhere never jumps: `offset`
+  (64 plus the change, the common "binary offset"), `twos` (two's
+  complement: 1 to 63 up, 127 down to 65 down) or `signed` (bit 6 the
+  direction). One message per step of the limiter, the change clipped to
+  63. `release` and `set` mean nothing for such a knob.
+- **14-bit controllers** (not planned now; see the note below).
+
+## Showing it
+
+- **Card.** An emulated controller is marked in the "output" list: its bar
+  in yellow with a knob mark in front of its name, a level line always
+  drawn (so 0 and the middle are seen too), and pitch bend from the middle.
+  An XY knob is two bars, X and Y. The "input" side shows a held knob key
+  lit, and the pointer's movement while it turns.
+- **Profile page.** Knobs as a new kind of action: choose a knob, or make
+  one (controller or pitch bend, start, centred, release, glide, output);
+  the key's role (turn, set, swell, pointer). A list of the profile's knobs
+  with their bindings.
+- **Lights.** A knob key's brightness follows its knob, as the velocity
+  keys do; a latched `cc` key is lit while latched.
+- **Tray icon.** While a knob moves, the middle key of the icon (the "D")
+  shows its value in the yellow of learning mode, and for 2 s after the
+  last move; then the icon is as before. A controller fills the key from
+  the bottom; pitch bend from the middle up or down; an XY knob splits the
+  key, X on the left half and Y on the right. A level line is always drawn,
+  so a value at 0 or in the middle is seen. The icon is already drawn by
+  HIDI at any size (`icon.Render`), on Linux sent as a pixmap and on
+  Windows made with `CreateIcon`, so nothing is drawn beforehand: the value
+  is rounded to the rows of the key at the size drawn (about 8 to 12 rows
+  at tray sizes), an image is drawn once per row and size and kept, and
+  the icon changes only when the row changes, at most 10 times a second.
+  The running HIDI tells the tray the last moved knob in its snapshot
+  (instrument, kind, value or values, when).
+
+## Phases
+
+1. Engine: knobs, `[knobs]` in the profile format and the configuration
+   reference, keys alone (`turn`, `set`, `swell`), glide, release, latch
+   and `value` on `cc` keys, glide on key pitch bend, relative output.
+   Tests in `engine` and `config`.
+2. The pointer on Linux and Windows, the settings, holding the pointer
+   still. Tests with a uinput mouse in the VM; Windows tried by the
+   maintainer.
+3. The touchpad as an XY pad (absolute), with the relative fallback.
+4. The window (card, profile page), the lights and the tray icon.
+5. Review, README, roadmap.
+
+## Decided against, for now
+
+- The wheel and two-finger scrolling as knob input.
+- LFOs.
+- Changing the factory profiles: knobs are for profiles of one's own.
+
+## Note: 14-bit controllers in MIDI 1.0
+
+MIDI 1.0 controllers are 7-bit, but the specification pairs them: a
+controller 0 to 31 is the coarse half (MSB) and the one 32 higher (32 to
+63) the fine half (LSB) of one 14-bit value (16384 steps). The MSB is sent
+first; a receiver that knows the pair combines them, one that does not
+reads the MSB alone and still works. Pitch bend is 14-bit by itself, and
+RPN/NRPN carry 14-bit values to parameters by number. Support is uneven:
+many hardware synths and some DAWs (REAPER has 14-bit controller lanes
+and learning; others read only the MSB). MIDI 2.0 has 32-bit controllers.
+A pointer is fine enough for it, so it can come later as an output option
+of a knob (`resolution = 14`, only for controllers below 32), not now.
