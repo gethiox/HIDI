@@ -366,3 +366,40 @@ of a knob (`resolution = 14`, only for controllers below 32), not now.
   what is not checked on real hardware.
 - Left for the maintainer's tests on Linux and Windows; then any changes,
   then a pull request when asked.
+
+### After the first tests on Windows (done)
+
+- The pointer did not turn knobs while it was held, and a grip again
+  often made the value jump down. The low-level mouse hook tells places in
+  physical pixels, while `GetCursorPos` tells a program unaware of the
+  display's scaling scaled ones; the first place came from the one, the
+  next from the other. With scaling above 100 % the first movement after
+  a grip was off by a share of where the pointer stood, and while held,
+  every movement, which pinned the knob at an end. The pointer now starts
+  from the first place the hook tells (`cursor`, tested on any system).
+- The tray shows a knob while a key holds it (`Held` in the snapshot) and
+  is as before as soon as none does; a key tapped between two snapshots
+  shows for half a second (`Presses`). A knob gliding back after its key
+  was let go is not shown.
+- The knob's bar vanished from the card when a control sent the knob's
+  controller: of two entries for one controller the first was kept, the
+  control's. A knob is now always listed as itself. It happened easily: a
+  new knob took controller 1 where free, and so did the first click that
+  made a control a controller; that click now takes one no knob sends.
+- Profile page: the line of buttons at the top stays while the page
+  scrolls; each knob has a "now" bar from the device that plays with the
+  profile (the unsaved profile, as previews go to HIDI), or where it
+  starts without one; the chosen control's rows keep the room of their
+  largest form, and so does a knob (an endless knob's "let go", a single
+  knob's second value), so that nothing moves below as things change.
+- Combinations are made only with "+ Combination": a press with Ctrl,
+  Shift, Alt or Win held chooses one the profile has, or else the key
+  alone. A new one is written as "nothing" at once and stays listed until
+  Ctrl + right click or "Take the combination out" removes it from every
+  layout; "make it do nothing" keeps its line.
+- Windows tests: `TestPointerFollowsAndHolds` moves the pointer with
+  `SendInput` and checks what is reported free, held and followed again;
+  it skips where no movement reaches the hook. It runs in CI's Windows
+  job, which can now be started by hand for any branch
+  (`workflow_dispatch`). Wine does not start in the development sandbox,
+  and there is no KVM there for a Windows VM.
