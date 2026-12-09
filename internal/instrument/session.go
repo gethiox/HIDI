@@ -113,11 +113,13 @@ type session struct {
 	// The pointer, for a pointing device: follower is the device, if it
 	// reports its movement only while asked, and following says that it
 	// is asked to. touchAt is where the finger was last on a touchpad,
-	// for as far as touchKnown says.
+	// for as far as touchKnown says, and touchSeen when it was last
+	// reported.
 	follower   input.Follower
 	following  bool
 	touchAt    [2]float64
 	touchKnown [2]bool
+	touchSeen  time.Time
 	// gripped says that the instrument grips a knob, as the hub has it.
 	gripped bool
 }
@@ -684,11 +686,18 @@ func (s *session) grip() {
 // turn turns the knobs the instrument grips by the movement of the pointer
 // that gathered.
 func (s *session) turn() {
-	dx, dy := s.takeTurn()
+	dx, dy, touch, touched := s.takeTurn()
 	if s.eng == nil || !s.active || s.failed || !s.gripped {
 		return
 	}
-	s.out = s.eng.Turn(time.Now(), dx, dy, s.out[:0])
+	now := time.Now()
+	s.out = s.out[:0]
+	if dx != 0 || dy != 0 {
+		s.out = s.eng.Turn(now, dx, dy, s.out)
+	}
+	if touched {
+		s.out = s.eng.Touch(now, touch, s.out)
+	}
 	if !s.send(s.endpoint, s.out) {
 		s.fail()
 		return
@@ -708,7 +717,7 @@ func (s *session) follow() {
 		return
 	}
 	s.following = want
-	s.touchKnown = [2]bool{} // the finger may be anywhere now
+	s.touchKnown, s.touchSeen = [2]bool{}, time.Time{} // the finger may be anywhere now
 	if want && s.eng == nil {
 		// What a parked device reported before is no movement of now.
 		for len(s.events) > 0 {
@@ -725,11 +734,21 @@ func (s *session) follow() {
 // Codes of a touchpad: the finger touching it.
 var btnTouch = control.Key(0x14a)
 
+// padEdge is the share of a touchpad along each edge that counts as the
+// edge itself, for placing knobs: a finger hardly reaches the very edge of
+// what a touchpad reports.
+const padEdge = 0.05
+
+// touchWhile is how long after the last report of a finger on a touchpad
+// the pointer's own movement is taken for that finger's: the pointer of
+// Windows reports both.
+const touchWhile = 100 * time.Millisecond
+
 // pointed hands the movement of a pointing device to the hub, and reports
 // whether the event was that alone: a movement, which plays nothing. A
 // mouse moves in its own counts; a touchpad by where the finger is on it,
-// from one edge to the other, which counts as [DefaultTravel]. Right and
-// up are the positive ways.
+// from one edge to the other, which counts as [DefaultTravel], and the
+// finger's place places XY knobs. Right and up are the positive ways.
 func (s *session) pointed(ev control.Event) bool {
 	if !s.following { // or no pointing device: a keyboard's pointing stick
 		return ev.Code.Kind == control.KindRelative
@@ -737,6 +756,9 @@ func (s *session) pointed(ev control.Event) bool {
 	travel := s.rule.playing.travel()
 	switch {
 	case ev.Code.Kind == control.KindRelative:
+		if !s.touchSeen.IsZero() && ev.Time.Sub(s.touchSeen) < touchWhile {
+			return true // the finger's movement, which the touchpad told
+		}
 		switch ev.Code.Num {
 		case 0:
 			s.hub.move(ev.Value/travel, 0)
@@ -747,17 +769,28 @@ func (s *session) pointed(ev control.Event) bool {
 	case ev.Part != "":
 	case ev.Code == btnTouch:
 		s.touchKnown = [2]bool{} // a finger put down anywhere moves nothing
+		if ev.Value == 0 {
+			s.touchSeen = time.Time{}
+			s.hub.touch(func(t *engine.Touch) {
+				t.Lifted, t.Known = true, [2]bool{}
+			})
+		}
 	case ev.Code.Kind == control.KindAxis && ev.Code.Num < 2:
 		i := ev.Code.Num
+		var d float64
 		if s.touchKnown[i] {
-			d := (ev.Value - s.touchAt[i]) * DefaultTravel / travel
-			if i == 0 {
-				s.hub.move(d, 0)
-			} else {
-				s.hub.move(0, -d)
-			}
+			d = (ev.Value - s.touchAt[i]) * DefaultTravel / travel
 		}
 		s.touchAt[i], s.touchKnown[i] = ev.Value, true
+		s.touchSeen = ev.Time
+		at := min(max((ev.Value-padEdge)/(1-2*padEdge), 0), 1)
+		if i == 1 { // a touchpad counts from the top
+			d, at = -d, 1-at
+		}
+		s.hub.touch(func(t *engine.Touch) {
+			t.Move[i] += d
+			t.At[i], t.Known[i], t.Lifted = at, true, false
+		})
 	}
 	return false
 }

@@ -3,6 +3,8 @@ package instrument
 import (
 	"sync"
 	"sync/atomic"
+
+	"github.com/gethiox/HIDI/internal/engine"
 )
 
 // pointerHub joins the pointing devices to the instruments that have a
@@ -75,13 +77,29 @@ func (h *pointerHub) move(dx, dy float64) {
 	}
 }
 
+// touch hands what a finger does on a touchpad to every instrument that
+// grips a knob: change is applied to what gathered for each.
+func (h *pointerHub) touch(change func(*engine.Touch)) {
+	if h == nil || !h.on.Load() {
+		return
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for r := range h.grips {
+		r.addTouch(change)
+	}
+}
+
 // turns gathers the movement of the pointer for one instrument until its
 // goroutine takes it: a mouse reports a thousand times a second, and the
 // instrument turns its knobs by what gathered whenever it gets to it.
 type turns struct {
 	mu     sync.Mutex
 	dx, dy float64
-	ready  chan struct{} // holds a value while some movement waits
+	// touch is what a finger did on a touchpad, if touched says so.
+	touch   engine.Touch
+	touched bool
+	ready   chan struct{} // holds a value while some movement waits
 }
 
 // addTurn adds movement for the instrument to take.
@@ -91,18 +109,34 @@ func (r *runner) addTurn(dx, dy float64) {
 	t.dx += dx
 	t.dy += dy
 	t.mu.Unlock()
+	t.wake()
+}
+
+// addTouch changes what a finger did on a touchpad for the instrument to
+// take.
+func (r *runner) addTouch(change func(*engine.Touch)) {
+	t := &r.turns
+	t.mu.Lock()
+	change(&t.touch)
+	t.touched = true
+	t.mu.Unlock()
+	t.wake()
+}
+
+func (t *turns) wake() {
 	select {
 	case t.ready <- struct{}{}:
 	default:
 	}
 }
 
-// takeTurn takes the movement that gathered.
-func (r *runner) takeTurn() (dx, dy float64) {
+// takeTurn takes the movement that gathered: that of mice, and what a
+// finger did on a touchpad if touched says so.
+func (r *runner) takeTurn() (dx, dy float64, touch engine.Touch, touched bool) {
 	t := &r.turns
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	dx, dy = t.dx, t.dy
-	t.dx, t.dy = 0, 0
-	return dx, dy
+	dx, dy, touch, touched = t.dx, t.dy, t.touch, t.touched
+	t.dx, t.dy, t.touch, t.touched = 0, 0, engine.Touch{}, false
+	return dx, dy, touch, touched
 }

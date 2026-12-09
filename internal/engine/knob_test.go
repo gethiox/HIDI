@@ -437,3 +437,37 @@ func TestKnobTurnedByThePointer(t *testing.T) {
 	r.expect("fine", r.e.Turn(time.Time{}, 0, 1, nil), cc(2, 0.1))
 	r.release(keyC, cc(2, 0)) // the knob rests when let go
 }
+
+func TestKnobPlacedByTheTouchpad(t *testing.T) {
+	r := newRig(t, knobProfile([]Knob{
+		{Name: "k", X: KnobAxis{Controller: 1}},
+		{Name: "pad", XY: true, X: KnobAxis{Controller: 74}, Y: KnobAxis{Controller: 71, Rest: 0.5}},
+		{Name: "enc", XY: true, X: KnobAxis{Controller: 20}, Y: KnobAxis{Controller: 21}, Encoding: EncodingOffset},
+	},
+		key(keyA, KnobAction{Knob: "k"}),
+		key(keyB, KnobAction{Knob: "pad"}),
+		key(keyC, KnobAction{Knob: "pad", Release: ReleaseRest}),
+		key(keyUp, KnobAction{Knob: "enc"}),
+	))
+	r.expect("touch with nothing held", r.e.Touch(time.Time{}, Touch{At: [2]float64{1, 1}, Known: [2]bool{true, true}}, nil), "")
+	// The finger places an XY knob; a knob of one value turns by its
+	// movement, as with a mouse.
+	r.press(keyA, "")
+	r.press(keyB, "")
+	r.expect("touch", r.e.Touch(time.Time{}, Touch{Move: [2]float64{0.1, 0.25}, At: [2]float64{0.25, 1}, Known: [2]bool{true, true}}, nil),
+		cc(1, 0.25)+"; "+cc(74, 0.25)+"; "+cc(71, 1))
+	// What is not known yet stays.
+	r.expect("x alone", r.e.Touch(time.Time{}, Touch{At: [2]float64{0.5, 0}, Known: [2]bool{true, false}}, nil), cc(74, 0.5))
+	// The knob stays where the finger left it.
+	r.expect("lifted", r.e.Touch(time.Time{}, Touch{Lifted: true}, nil), "")
+	r.release(keyA, "")
+	r.release(keyB, "")
+	// A key that rests the knob when let go rests it when the finger lifts.
+	r.press(keyC, "")
+	r.expect("lifted to rest", r.e.Touch(time.Time{}, Touch{Lifted: true}, nil), cc(74, 0)+"; "+cc(71, 0.5))
+	r.release(keyC, "")
+	// An endless XY knob turns by the movement: a place means nothing to it.
+	r.press(keyUp, "")
+	r.expect("endless", r.e.Touch(time.Time{}, Touch{Move: [2]float64{1.0 / 16, 0}, At: [2]float64{1, 1}, Known: [2]bool{true, true}}, nil),
+		midi.ControlChange(0, 20, midi.From7(72)).String())
+}

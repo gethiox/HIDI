@@ -26,9 +26,16 @@ const (
 	wmApp       = 0x8000
 	pmNoRemove  = 0
 	// The messages that ask the pointer's thread to follow or not.
-	wmFollow   = wmApp + 1
-	wmUnfollow = wmApp + 2
+	wmFollow    = wmApp + 1
+	wmUnfollow  = wmApp + 2
+	ridevRemove = 0x00000001 // no more raw input of the kind
 )
+
+// rawHID is RAWHID: the reports of a HID device in one message of Raw
+// Input, count of them of size bytes each, after it.
+type rawHID struct {
+	size, count uint32
+}
 
 // msllHook is MSLLHOOKSTRUCT: what the mouse hook is told of a movement.
 type msllHook struct {
@@ -50,6 +57,12 @@ type msllHook struct {
 //
 // While it follows, Grab keeps the pointer where it is: the hook swallows
 // every movement, and reports how far the pointer would have gone.
+//
+// While it follows, it also reads precision touchpads through Raw Input,
+// and reports a finger on one as a touchpad does on Linux: BTN_TOUCH, and
+// the axes X and Y for where the finger is (see touch.go). The pointer's
+// own movement then comes from that finger too; what makes use of it
+// takes the one or the other.
 type Pointer struct {
 	queue  *queue
 	thread uint32
@@ -58,8 +71,13 @@ type Pointer struct {
 	close  sync.Once
 
 	// The fields below belong to the pointer's thread.
-	hook uintptr
-	last [2]int32 // where the pointer is
+	hook    uintptr
+	last    [2]int32 // where the pointer is
+	hwnd    uintptr  // the window Raw Input reports to
+	touch   bool     // Raw Input reports the touchpads
+	pads    map[uintptr]*touchReader
+	buf     []byte
+	touched []control.Event
 }
 
 // the pointer whose hook runs; there is only ever one.
@@ -99,8 +117,21 @@ func (p *Pointer) run(ready chan<- error) {
 	var msg message
 	procPeekMessage.Call(uintptr(unsafe.Pointer(&msg)), 0, 0, 0, pmNoRemove)
 	p.thread = windows.GetCurrentThreadId()
+	// A window for Raw Input to report touchpads to. Without one the
+	// pointer works still, without them.
+	className, _ := windows.UTF16PtrFromString("HIDI pointer")
+	class := wndClassEx{wndProc: pointerProcCallback, instance: instance, className: className}
+	class.size = uint32(unsafe.Sizeof(class))
+	if r, _, err := procRegisterClassEx.Call(uintptr(unsafe.Pointer(&class))); r != 0 || errors.Is(err, windows.ERROR_CLASS_ALREADY_EXISTS) {
+		p.hwnd, _, _ = procCreateWindowEx.Call(0, uintptr(unsafe.Pointer(className)), 0, 0, 0, 0, 0, 0, hwndMessage, 0, uintptr(instance), 0)
+	}
 	ready <- nil
 
+	defer func() {
+		if p.hwnd != 0 {
+			procDestroyWindow.Call(p.hwnd)
+		}
+	}()
 	defer p.unhook()
 	for {
 		r, _, _ := procGetMessage.Call(uintptr(unsafe.Pointer(&msg)), 0, 0, 0)
@@ -117,6 +148,7 @@ func (p *Pointer) run(ready chan<- error) {
 			p.last = pt
 			hook, _, _ := procSetWindowsHookEx.Call(whMouseLL, mouseHookCallback, uintptr(instance), 0)
 			p.hook = hook
+			p.readTouchpads(true)
 		case wmUnfollow:
 			p.unhook()
 		default:
@@ -133,6 +165,93 @@ func (p *Pointer) unhook() {
 	if p.hook != 0 {
 		procUnhookWindowsHookEx.Call(p.hook)
 		p.hook = 0
+	}
+	p.readTouchpads(false)
+}
+
+// readTouchpads asks Raw Input for the reports of precision touchpads, in
+// the background too, or asks it to stop.
+func (p *Pointer) readTouchpads(on bool) {
+	if p.hwnd == 0 || on == p.touch {
+		return
+	}
+	request := rawInputDevice{usagePage: pageDigitizer, usage: usageTouchpad, flags: ridevInputSink, target: p.hwnd}
+	if !on {
+		request.flags, request.target = ridevRemove, 0
+	}
+	if r, _, _ := procRegisterRawInputDevices.Call(uintptr(unsafe.Pointer(&request)), 1, unsafe.Sizeof(request)); r == 0 && on {
+		return // the pointer's movement still turns knobs
+	}
+	p.touch = on
+	for handle, r := range p.pads {
+		if r != nil {
+			r.follow.unfollow()
+		}
+		if !on {
+			delete(p.pads, handle) // the number may be given out again
+		}
+	}
+}
+
+// pointerProcCallback is pointerProc as Windows calls it, made once.
+var pointerProcCallback = windows.NewCallback(pointerProc)
+
+// pointerProc receives the messages of the pointer's window: the reports
+// of touchpads.
+func pointerProc(hwnd, msg, wParam, lParam uintptr) uintptr {
+	if p := currentPointer.Load(); p != nil && uint32(msg) == wmInput {
+		p.input(lParam)
+	}
+	r, _, _ := procDefWindowProc.Call(hwnd, msg, wParam, lParam)
+	return r
+}
+
+// input handles one message from Raw Input: reports of a touchpad.
+func (p *Pointer) input(lParam uintptr) {
+	if !p.touch {
+		return
+	}
+	headerSize := unsafe.Sizeof(rawInputHeader{})
+	var size uint32
+	procGetRawInputData.Call(lParam, ridInput, 0, uintptr(unsafe.Pointer(&size)), headerSize)
+	if uintptr(size) < headerSize+unsafe.Sizeof(rawHID{}) {
+		return
+	}
+	if int(size) > len(p.buf) {
+		p.buf = make([]byte, size)
+	}
+	r, _, _ := procGetRawInputData.Call(lParam, ridInput, uintptr(unsafe.Pointer(&p.buf[0])), uintptr(unsafe.Pointer(&size)), headerSize)
+	if int32(r) <= 0 || uintptr(r) < headerSize+unsafe.Sizeof(rawHID{}) {
+		return
+	}
+	data := p.buf[:r]
+	header := (*rawInputHeader)(unsafe.Pointer(&data[0]))
+	if header.typ != rimTypeHID {
+		return
+	}
+	if p.pads == nil {
+		p.pads = map[uintptr]*touchReader{}
+	}
+	reader, known := p.pads[header.device]
+	if !known {
+		reader, _ = newTouchReader(header.device) // nil: of no use
+		p.pads[header.device] = reader
+	}
+	if reader == nil {
+		return
+	}
+	hidHeader := (*rawHID)(unsafe.Pointer(&data[headerSize]))
+	reports := data[headerSize+unsafe.Sizeof(rawHID{}):]
+	now := time.Now()
+	for i := range int(hidHeader.count) {
+		size := int(hidHeader.size)
+		if size == 0 || (i+1)*size > len(reports) {
+			break
+		}
+		p.touched = reader.read(reports[i*size:(i+1)*size], now, p.touched[:0])
+		for _, ev := range p.touched {
+			p.queue.put(ev)
+		}
 	}
 }
 

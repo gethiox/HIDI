@@ -701,7 +701,7 @@ A key of a knob does one of these:
 | `{ knob = "cutoff", turn = "up" }` | A tap moves the knob a step: 8 steps of a controller unless the settings say otherwise (`knobs.step`). Held, the knob moves on after a moment, slowly, and faster the longer the key is held. `"down"` moves it the other way; an XY knob has `"up"` and `"down"` for Y and `"left"` and `"right"` for X. A knob stops at its ends. |
 | `{ knob = "cutoff", set = 0 }` | The knob goes to a value when the key is pressed: 0 to 127 for a controller, -8192 to 8191 for a pitch bend, one number for both values of an XY knob or `[x, y]`. |
 | `{ knob = "expression", swell = true }` | The knob rises while the key is held, from rest to the top in a second (`knobs.swell_time`), and falls back as fast when it is let go. For a knob of one value. |
-| `{ knob = "cutoff" }` | Grips the knob for the pointer: while the key is down, moving the mouse or a finger on the touchpad up raises it, and down lowers it; an XY knob follows every way, right and up raising X and Y. With Shift held the pointer turns it finely. See below. |
+| `{ knob = "cutoff" }` | Grips the knob for the pointer: while the key is down, moving the mouse or a finger on the touchpad up raises it, and down lowers it; an XY knob follows every way, right and up raising X and Y. On a touchpad an XY knob goes where the finger is instead, as on a pad. With Shift held the pointer turns it finely. See below. |
 
 A key may say `release` and `glide` for itself, in place of the knob's:
 one key can set a knob and spring it back (`release = "rest"`), another
@@ -725,12 +725,24 @@ and the pointer stays where it is meanwhile unless `knobs.hold_pointer` is
 `false`. A finger that is put down on a touchpad turns nothing until it
 moves. The wheel turns nothing.
 
+**A touchpad is an XY pad** for an XY knob that a key grips: the finger
+puts the knob where it is on the touchpad, X from 0 at the left edge to
+127 at the right and Y from 0 at the bottom to 127 at the top (a thin
+strip along each edge counts as the edge, which a finger hardly reaches
+otherwise). Lifting the finger leaves the knob there, or returns it to
+rest where the knob or the gripping key says `release = "rest"`; letting
+go of the key does the same as ever. A knob of one value, and an endless
+XY knob, are turned by the finger's movement as before, and a mouse turns
+an XY knob as before.
+
 On Linux the mouse is held by taking it from the system for as long as a
 knob is gripped, once none of its buttons is down. On Windows the pointer
 is followed only while a knob is gripped, by a hook that sees the
 movement before the system does; the pointer held there stops at the edge
 of the screen like the pointer itself, so a knob is best turned with the
-pointer away from the edges.
+pointer away from the edges. Where the finger is on a touchpad Windows
+tells of precision touchpads, which most laptops of the last years have;
+another touchpad moves an XY knob as a mouse does.
 
 **An endless knob** (`output = "relative"`) sends how far it turned rather
 than where it stands, as the "relative" controller modes of many programs

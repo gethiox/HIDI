@@ -2,8 +2,8 @@
 
 Plan for gethiox/HIDI#59: controllers and pitch bend that move smoothly
 from keys and the pointer, for players without hardware knobs (a laptop on
-the go). Agreed with the maintainer on 2026-12-09. Phase 1 is built (see
-"Status" at the end).
+the go). Agreed with the maintainer on 2026-12-09. Phases 1 to 3 are built
+(see "Status" at the end).
 Each phase is one or more commits on `claude/issue-59-analog-controls`,
 written as before (what, why, what was tried). No pull request until the
 maintainer asks.
@@ -279,3 +279,33 @@ of a knob (`resolution = 14`, only for controllers below 32), not now.
   real hardware yet; at the screen's edge the held movement is clipped.
 - Settings: `[knobs]` `travel` (600), `fine` (10 %), `hold_pointer`
   (true), also on the settings sheet.
+
+### Phase 3 (done)
+
+- Engine: `Engine.Touch(now, Touch)`: the finger's place (`At`, per axis
+  as far as `Known`) places gripped XY knobs that are not endless;
+  `Lifted` returns them to rest where the gripping key, or else the knob,
+  says `release = "rest"`. The finger's movement (`Move`) turns the other
+  gripped knobs (one value, or endless) as `Turn` does, Shift included;
+  the place ignores Shift.
+- Manager: the hub gathers a touch per gripping instrument beside the
+  mouse's movement (`pointerHub.touch`); the session takes both and calls
+  `Turn` and `Touch`. A touchpad's ABS X/Y place (a 5 % strip along each
+  edge counts as the edge; Y counts from the bottom) and move;
+  `BTN_TOUCH` 0 lifts. Relative movement of a device within 100 ms of
+  its last absolute report is dropped: on Windows the pointer reports
+  both for one finger.
+- Linux: nothing new below the session; the touchpad node already
+  reports ABS X/Y and `BTN_TOUCH` and is grabbed while following.
+- Windows: the Pointer has a message-only window and, while it follows,
+  registers Raw Input for precision touchpads (page 0x0D, usage 0x05,
+  `RIDEV_INPUTSINK`), removed again when it stops. Reports are read with
+  hid.dll (`HidP_GetUsageValue`, `HidP_GetUsages`) by the finger
+  collections the touchpad declares (X/Y ranges from the value caps); the
+  contact count, for touchpads that send a frame in several reports. One
+  finger is followed, the first put down; another takes over once it is
+  lifted, or after 250 ms unreported (`touch.go`, tested on every
+  system). Not verified on real hardware: whether Raw Input delivers the
+  reports in the background as documented (the program in front must not
+  have asked for them itself), and the report parsing on real touchpads.
+  A touchpad that is not a precision touchpad moves XY knobs relatively.

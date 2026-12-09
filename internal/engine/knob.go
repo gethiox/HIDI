@@ -413,6 +413,84 @@ func (e *Engine) Turn(now time.Time, dx, dy float64, out []midi.Message) []midi.
 	return out
 }
 
+// Touch is what a finger did on a touchpad while keys hold knobs for the
+// pointer: the pad places an XY knob where the finger is, as a Kaoss pad
+// does, and turns the other knobs by how far it moved.
+type Touch struct {
+	// Move is how far the finger moved, as [Engine.Turn] has it.
+	Move [2]float64
+	// At is where the finger is, from 0 to 1: left to right and bottom to
+	// top. Known says which of the two is known; a finger whose place
+	// has not been reported yet places nothing.
+	At    [2]float64
+	Known [2]bool
+	// Lifted says that the finger was lifted after it was last at At:
+	// a knob that rests when let go rests then.
+	Lifted bool
+}
+
+// padded reports whether a touchpad places the knob rather than turning it:
+// an XY knob that is not endless.
+func (k *knobState) padded() bool { return k.def.XY && !k.endless() }
+
+// Touch places the XY knobs that keys hold for the pointer where a finger
+// is on a touchpad, and turns the other knobs held so by the finger's
+// movement. Lifting the finger returns a placed knob to rest where it
+// rests when let go.
+func (e *Engine) Touch(now time.Time, t Touch, out []midi.Message) []midi.Message {
+	if !now.IsZero() {
+		e.now = now
+	}
+	out = e.advance(e.now, out)
+	dx, dy := t.Move[0], t.Move[1]
+	if e.down[keyLeftShift] || e.down[keyRightShift] {
+		dx, dy = dx*e.pace.Fine, dy*e.pace.Fine
+	}
+	for _, k := range e.knobOrder {
+		if k.grips == 0 {
+			continue
+		}
+		switch {
+		case !k.padded():
+			if dx == 0 && dy == 0 {
+				continue
+			}
+			if k.def.XY {
+				k.move(0, k.pos[0]+dx)
+				k.move(1, k.pos[1]+dy)
+			} else {
+				k.move(0, k.pos[0]+dy)
+			}
+		case t.Lifted:
+			if k.gripRelease() != ReleaseRest {
+				continue
+			}
+			for i := range 2 {
+				k.move(i, k.axis(i).Rest)
+			}
+		case t.Known[0] || t.Known[1]:
+			for i := range 2 {
+				if t.Known[i] {
+					k.move(i, t.At[i])
+				}
+			}
+		default:
+			continue
+		}
+		out = e.knobOut(k, k.glide, out)
+	}
+	return out
+}
+
+// gripRelease is what lifting a finger from the touchpad does with a knob:
+// what the key that grips it last says, or else the knob.
+func (k *knobState) gripRelease() Release {
+	if k.gripsRelease != ReleaseUnset {
+		return k.gripsRelease
+	}
+	return k.def.Release
+}
+
 // knobState is a knob of the running instrument.
 type knobState struct {
 	def *Knob
@@ -423,6 +501,8 @@ type knobState struct {
 	// holders counts the keys that hold the knob, swells those of them
 	// that swell it, and grips those that hold it for the pointer.
 	holders, swells, grips int
+	// gripsRelease is the release of the key that gripped the knob last.
+	gripsRelease Release
 	// falling says that the knob swells back to rest.
 	falling bool
 	// glide is the glide of the moves under way: the knob's, or that of
@@ -497,6 +577,7 @@ func (e *Engine) knobPress(st *sourceState, a KnobAction, out []midi.Message) []
 	switch a.Role {
 	case KnobGrip:
 		k.grips++
+		k.gripsRelease = a.Release
 		return out
 	case KnobTurn:
 		i, sign := knobAxisOf(k, a)

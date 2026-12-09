@@ -64,10 +64,15 @@ match = { type = "keyboard" }
 [knobs.cutoff]
 cc = 74
 
+[knobs.pad]
+x = { cc = 20 }
+y = { cc = 21 }
+
 [[layout]]
 name = "L"
 [layout.bindings]
 KEY_A = { knob = "cutoff" }
+KEY_B = { knob = "pad", release = "rest" }
 `))
 	if err != nil {
 		t.Fatal(err)
@@ -156,5 +161,40 @@ func TestTouchpadTurnsGrippedKnob(t *testing.T) {
 	eventually(t, "the knob to turn by half", func() bool {
 		sent, _ := e.state()
 		return strings.HasSuffix(sent, "ControlChange ch=1 controller=74 value=64")
+	})
+}
+
+// A touchpad places an XY knob where the finger is, and with the release
+// "rest" returns it to rest when the finger lifts. While the finger is on
+// it, the pointer's movement is the finger's, which the touchpad told
+// already: the pointer of Windows reports both.
+func TestTouchpadPlacesXYKnob(t *testing.T) {
+	r := newRigWith(t, Options{}, knobProfile(t))
+	kbd := newFakeDevice("Knob Keyboard", control.DeviceKeyboard)
+	e := r.plug(kbd)
+	pad := newFakeDevice("Pointer", control.DeviceMouse)
+	r.devices <- pad
+	kbd.set(control.Key(48), 1)
+	eventually(t, "the touchpad to be held", pad.isGrabbed)
+	now := time.Now()
+	send := func(code control.Code, v float64) {
+		pad.events <- control.Event{Code: code, Value: v, Time: now}
+	}
+	const placed = "ControlChange ch=1 controller=20 value=64; ControlChange ch=1 controller=21 value=127"
+	send(control.Key(0x14a), 1)
+	send(control.Axis(0), 0.5)     // the middle
+	send(control.Axis(1), 0.02)    // the top edge, within the margin
+	send(control.Relative(0), 150) // a quarter of the travel, if it counted
+	eventually(t, "the knob to be placed", func() bool {
+		sent, _ := e.state()
+		return strings.HasSuffix(sent, placed)
+	})
+	if sent, _ := e.state(); strings.Contains(sent, "value=32") {
+		t.Errorf("the pointer turned the knob while the finger was on the pad: %s", sent)
+	}
+	send(control.Key(0x14a), 0)
+	eventually(t, "the knob to rest", func() bool {
+		sent, _ := e.state()
+		return strings.HasSuffix(sent, placed+"; ControlChange ch=1 controller=20 value=0; ControlChange ch=1 controller=21 value=0")
 	})
 }
