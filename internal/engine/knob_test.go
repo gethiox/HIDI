@@ -586,3 +586,41 @@ func TestUnmovedKnobSaysWhereItStarts(t *testing.T) {
 		}
 	}
 }
+
+// A control that sends what a knob sends leaves the knob listed as itself:
+// a key bound to the knob's controller does not hide its bar.
+func TestKnobListedBesideAControlOfItsController(t *testing.T) {
+	r := newRig(t, knobProfile([]Knob{{Name: "k", X: KnobAxis{Controller: 74}}},
+		key(keyA, KnobAction{Knob: "k"}), key(keyB, KnobAction{Knob: "k", Role: KnobSet}),
+		key(keyC, ControlChange{Controller: 74})))
+	knobs := 0
+	for _, s := range r.e.Controllers() {
+		switch {
+		case s.Knob == "k":
+			knobs++
+		case !s.PitchBend && s.Controller == 74:
+			t.Errorf("the control is listed in the knob's place: %+v", s)
+		}
+	}
+	if knobs != 1 {
+		t.Errorf("the knob is listed %d times", knobs)
+	}
+	sent := func() Sent {
+		for _, s := range r.e.Controllers() {
+			if s.Knob == "k" {
+				return s
+			}
+		}
+		return Sent{}
+	}
+	r.press(keyA, "")
+	if s := sent(); !s.Held || s.Presses != 1 {
+		t.Errorf("held: %+v", s)
+	}
+	r.release(keyA, "")
+	r.press(keyB, "")
+	r.release(keyB, "")
+	if s := sent(); s.Held || s.Presses != 2 {
+		t.Errorf("tapped: %+v", s)
+	}
+}

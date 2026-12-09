@@ -89,9 +89,13 @@ type Controller struct {
 	// Knob is the name of the knob of the profile that sends it, for one
 	// that a knob sends, whose Value is where the knob stands also while
 	// it sent nothing yet; Y says that it is the second value of an XY
-	// knob.
-	Knob string `json:"knob,omitempty"`
-	Y    bool   `json:"y,omitempty"`
+	// knob. Held says that a key holds the knob, and Presses counts the
+	// presses of such keys, which tells a key tapped between two
+	// snapshots.
+	Knob    string `json:"knob,omitempty"`
+	Y       bool   `json:"y,omitempty"`
+	Held    bool   `json:"held,omitempty"`
+	Presses uint32 `json:"presses,omitempty"`
 }
 
 // KeyLight is the colour of the light under a key.

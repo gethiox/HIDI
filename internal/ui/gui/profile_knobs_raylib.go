@@ -192,7 +192,7 @@ func (w *window) editKnob(e *editor, k engine.Knob, x, y, inner float32) float32
 				// first one where X bends the pitch.
 				next.Y = engine.KnobAxis{Controller: nextController(k.X.Controller), Rest: k.X.Rest}
 				if k.X.PitchBend {
-					next.Y = engine.KnobAxis{Controller: firstController}
+					next.Y = engine.KnobAxis{Controller: e.doc.FreeController(false)}
 				}
 			}
 			put(next)
@@ -249,7 +249,7 @@ func (w *window) editKnob(e *editor, k engine.Knob, x, y, inner float32) float32
 		if a.PitchBend {
 			if hit, end := w.button("controller", bx, y); hit {
 				next := k
-				*axisOf(&next, i) = engine.KnobAxis{Controller: firstController}
+				*axisOf(&next, i) = engine.KnobAxis{Controller: e.doc.FreeController(false)}
 				put(next)
 			} else {
 				bx = end + 8

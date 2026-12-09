@@ -230,3 +230,33 @@ KEY_E = { knob = "bend", swell = true }
 		t.Error("the change is not one step of undo")
 	}
 }
+
+// A control made a controller by the first click is given one no knob
+// sends; a new knob one that nothing sends.
+func TestFreeController(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "free.toml")
+	if err := os.WriteFile(path, []byte(`schema = 1
+name = "Free"
+
+[knobs.k]
+cc = 1
+
+[[layout]]
+name = "Default"
+
+[layout.bindings]
+KEY_A = { cc = 2 }
+`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	doc, err := OpenProfile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := doc.FreeController(true); c != 2 {
+		t.Errorf("for a control: %d, want 2", c)
+	}
+	if c := doc.FreeController(false); c != 3 {
+		t.Errorf("for a knob: %d, want 3", c)
+	}
+}

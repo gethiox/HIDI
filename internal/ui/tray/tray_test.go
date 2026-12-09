@@ -298,12 +298,12 @@ func TestRunLearning(t *testing.T) {
 	close(host.shown)
 }
 
-// A knob that moves shows in the middle key for a while, at the pace the
-// icon keeps.
+// A knob that a key holds shows in the middle key, at the pace the icon
+// keeps, until the key is let go; one that a tapped key moved, for a while.
 func TestRunMeter(t *testing.T) {
-	hold, pace := meterHold, meterPace
-	meterHold, meterPace = 300*time.Millisecond, 50*time.Millisecond
-	t.Cleanup(func() { meterHold, meterPace = hold, pace })
+	linger, pace := meterLinger, meterPace
+	meterLinger, meterPace = 300*time.Millisecond, 50*time.Millisecond
+	t.Cleanup(func() { meterLinger, meterPace = linger, pace })
 
 	hidi := newFakeHIDI()
 	host := &fakeHost{shown: make(chan View, 256), actions: make(chan Action)}
@@ -325,12 +325,14 @@ func TestRunMeter(t *testing.T) {
 			}
 		}
 	}
+	held, presses := false, uint32(0)
 	knob := func(value int) ipc.Instrument {
-		return ipc.Instrument{ID: "k", Controllers: []ipc.Controller{{Number: 74, Value: value, Known: true, Knob: "cutoff"}}}
+		return ipc.Instrument{ID: "k", Controllers: []ipc.Controller{{Number: 74, Value: value, Known: true, Knob: "cutoff", Held: held, Presses: presses}}}
 	}
 	hidi.set(true, true)
 	hidi.setInstruments(knob(0))
 	see("HIDI on", func(v View) bool { return v.Look == LookOn && !v.Metering })
+	held, presses = true, 1
 	hidi.setInstruments(knob(127))
 	see("the knob at the top", func(v View) bool { return v.Metering && v.Meter.At[0] == 1 })
 	start := len(seen)
@@ -349,7 +351,24 @@ func TestRunMeter(t *testing.T) {
 	if shown > 3 {
 		t.Errorf("the icon changed %d times for moves within its pace", shown)
 	}
-	see("the icon as before", func(v View) bool { return v.Look == LookOn && !v.Metering })
+	// Held still, the knob stays shown well past the linger of a tap.
+	time.Sleep(2 * meterLinger)
+	hidi.setInstruments(knob(40))
+	see("the knob held still", func(v View) bool { return v.Metering })
+	// Let go, gliding back to rest: the icon is as before at once.
+	held = false
+	let := time.Now()
+	hidi.setInstruments(knob(30))
+	see("the icon as before once the key was let go", func(v View) bool { return v.Look == LookOn && !v.Metering })
+	if waited := time.Since(let); waited >= meterLinger {
+		t.Errorf("the icon was as before only after %v", waited)
+	}
+	hidi.setInstruments(knob(0))
+	// A tapped key: shown for a while.
+	presses++
+	hidi.setInstruments(knob(90))
+	see("the tapped knob", func(v View) bool { return v.Metering })
+	see("the icon as before after the tap", func(v View) bool { return v.Look == LookOn && !v.Metering })
 	host.actions <- ActionQuit
 	<-done
 }

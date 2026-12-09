@@ -83,9 +83,12 @@ type Sent struct {
 	// Knob is the name of the knob that sends it, for one that a knob
 	// sends rather than a control; Source is then none, and Value where
 	// the knob stands also while nothing was sent. Y says that it is the
-	// second value of an XY knob.
-	Knob string
-	Y    bool
+	// second value of an XY knob. Held says that a key holds the knob,
+	// and Presses counts the presses of such keys.
+	Knob    string
+	Y       bool
+	Held    bool
+	Presses uint32
 }
 
 // Controllers returns what the selected layout sends by the position of
@@ -113,6 +116,7 @@ func (e *Engine) Controllers() []Sent {
 	})
 	// The knobs come after the controls, in the order of the profile;
 	// those that send their turns have no value to show.
+	var knobs []Sent
 	for _, k := range e.knobOrder {
 		if k.endless() {
 			continue
@@ -120,16 +124,20 @@ func (e *Engine) Controllers() []Sent {
 		for i := range k.axes() {
 			t := e.knobTarget(k.axis(i))
 			s := e.sent(t, controlKey{}, RangeWhole)
-			s.Knob, s.Y = k.def.Name, i == 1
+			s.Knob, s.Y, s.Held, s.Presses = k.def.Name, i == 1, k.holders > 0, k.presses
 			if !s.Known {
 				// Nothing was sent: the knob is where it starts.
 				s.Value = placeValue(k.axis(i), k.pos[i])
 			}
-			out = append(out, s)
+			knobs = append(knobs, s)
 		}
 	}
 	// Two controls may drive one target, the halves of a stick that bend
-	// the pitch up and down for one: it is listed once, by the first.
+	// the pitch up and down for one: it is listed once, by the first. A
+	// knob is listed as itself, also where a control sends what it does.
+	for _, s := range knobs {
+		seen[target{pitchBend: s.PitchBend, channel: s.Channel, controller: s.Controller}] = true
+	}
 	kept := out[:0]
 	for _, s := range out {
 		t := target{pitchBend: s.PitchBend, channel: s.Channel, controller: s.Controller}
@@ -138,7 +146,7 @@ func (e *Engine) Controllers() []Sent {
 			kept = append(kept, s)
 		}
 	}
-	return kept
+	return append(kept, knobs...)
 }
 
 // Held reports whether a control, or one half of an axis, counts as

@@ -1,6 +1,7 @@
 package tray
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/gethiox/HIDI/internal/assets/icon"
@@ -8,39 +9,61 @@ import (
 )
 
 func TestKnobWatch(t *testing.T) {
-	snapshot := func(cutoff, x, y int, known bool) *ipc.Snapshot {
+	presses := map[string]uint32{}
+	snapshot := func(cutoff, x, y int, held ...string) *ipc.Snapshot {
+		holds := func(name string) bool { return slices.Contains(held, name) }
 		return &ipc.Snapshot{Active: true, Instruments: []ipc.Instrument{{ID: "k", Controllers: []ipc.Controller{
 			{Number: 64, Value: 127, Known: true},
-			{Number: 74, Value: cutoff, Known: known, Knob: "cutoff"},
-			{Number: 20, Value: x, Known: known, Knob: "pad"},
-			{Number: 21, Value: y, Known: known, Knob: "pad", Y: true},
+			{Number: 74, Value: cutoff, Known: true, Knob: "cutoff", Held: holds("cutoff"), Presses: presses["cutoff"]},
+			{Number: 20, Value: x, Known: true, Knob: "pad", Held: holds("pad"), Presses: presses["pad"]},
+			{Number: 21, Value: y, Known: true, Knob: "pad", Y: true, Held: holds("pad"), Presses: presses["pad"]},
 		}}}}
 	}
 	var w knobWatch
-	if _, ok := w.update(snapshot(0, 0, 0, false)); ok {
-		t.Error("a knob moved in the first snapshot")
+	if _, how := w.update(snapshot(0, 0, 0)); how != showNone {
+		t.Error("a knob shows in the first snapshot")
 	}
-	if _, ok := w.update(snapshot(0, 0, 0, false)); ok {
-		t.Error("a knob moved in a snapshot like the last")
+	// Pressed, not moved yet: shown.
+	presses["cutoff"]++
+	if m, how := w.update(snapshot(0, 0, 0, "cutoff")); how != showHeld || m.XY {
+		t.Errorf("the cutoff pressed: %+v, %v", m, how)
 	}
-	// Knobs that send for the first time move; of two, the last.
-	if m, ok := w.update(snapshot(127, 0, 127, true)); !ok || !m.XY || m.At != [2]float64{0, 1} {
-		t.Errorf("first sent: %+v, %v", m, ok)
+	// Two held, both moved: the last; held still, it stays.
+	presses["pad"]++
+	if m, how := w.update(snapshot(127, 0, 127, "cutoff", "pad")); how != showHeld || !m.XY || m.At != [2]float64{0, 1} {
+		t.Errorf("both moved: %+v, %v", m, how)
 	}
-	if m, ok := w.update(snapshot(0, 0, 127, true)); !ok || m.XY || m.At[0] != 0 {
-		t.Errorf("the cutoff turned down: %+v, %v", m, ok)
+	if m, how := w.update(snapshot(127, 0, 127, "cutoff", "pad")); how != showHeld || !m.XY {
+		t.Errorf("both held still: %+v, %v", m, how)
 	}
-	if _, ok := w.update(snapshot(0, 0, 127, true)); ok {
-		t.Error("nothing moved, yet a knob did")
+	// The pad let go: the cutoff, held still.
+	if m, how := w.update(snapshot(127, 0, 120, "cutoff")); how != showHeld || m.XY || m.At[0] != 1 {
+		t.Errorf("the pad let go: %+v, %v", m, how)
+	}
+	// Both let go, gliding back: nothing.
+	if m, how := w.update(snapshot(100, 0, 100)); how != showNone {
+		t.Errorf("let go, gliding back: %+v, %v", m, how)
+	}
+	if m, how := w.update(snapshot(0, 0, 90)); how != showNone {
+		t.Errorf("gliding back: %+v, %v", m, how)
+	}
+	// A tap between two snapshots.
+	presses["cutoff"]++
+	if m, how := w.update(snapshot(64, 0, 90)); how != showTapped || m.XY || m.At[0] != 64.0/127 {
+		t.Errorf("tapped: %+v, %v", m, how)
+	}
+	if _, how := w.update(snapshot(64, 0, 90)); how != showNone {
+		t.Error("nothing moved, yet a knob shows")
 	}
 	// HIDI gone and back: nothing moved.
 	w.update(nil)
-	if _, ok := w.update(snapshot(64, 0, 0, true)); ok {
-		t.Error("a knob moved in the first snapshot after HIDI came back")
+	presses["cutoff"]++
+	if _, how := w.update(snapshot(64, 0, 0)); how != showNone {
+		t.Error("a knob shows in the first snapshot after HIDI came back")
 	}
-	// A pitch bend.
-	bend := &ipc.Snapshot{Instruments: []ipc.Instrument{{ID: "k", Controllers: []ipc.Controller{{Bend: true, Value: 8191, Known: true, Knob: "bend"}}}}}
-	if m, ok := w.update(bend); !ok || m != (icon.Meter{Bend: [2]bool{true}, At: [2]float64{1}}) {
-		t.Errorf("a bend: %+v, %v", m, ok)
+	// A pitch bend, held.
+	bend := &ipc.Snapshot{Instruments: []ipc.Instrument{{ID: "k", Controllers: []ipc.Controller{{Bend: true, Value: 8191, Known: true, Knob: "bend", Held: true, Presses: 1}}}}}
+	if m, how := w.update(bend); how != showHeld || m != (icon.Meter{Bend: [2]bool{true}, At: [2]float64{1}}) {
+		t.Errorf("a bend: %+v, %v", m, how)
 	}
 }

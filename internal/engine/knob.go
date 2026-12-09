@@ -535,6 +535,8 @@ type knobState struct {
 	// holders counts the keys that hold the knob, swells those of them
 	// that swell it, and grips those that hold it for the pointer.
 	holders, swells, grips int
+	// presses counts the presses of keys that hold the knob.
+	presses uint32
 	// gripsRelease is the release of the key that gripped the knob last.
 	gripsRelease Release
 	// falling says that the knob swells back to rest, and swelled that
@@ -608,6 +610,7 @@ func (e *Engine) knobPress(st *sourceState, a KnobAction, out []midi.Message) []
 	st.since = e.now
 	out = e.advance(e.now, out) // what moved until now
 	k.holders++
+	k.presses++
 	k.falling = false
 	if a.Role != KnobGrip && a.Role != KnobSwell {
 		k.swelled = false // the key moves it from where the swell left it

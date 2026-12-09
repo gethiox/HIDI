@@ -213,21 +213,29 @@ func (d *ProfileDoc) NewKnob() (string, error) {
 			break
 		}
 	}
-	used := d.usedControllers()
-	controller := uint8(firstController) // where every one is taken
-	for c := firstController; c <= 127; c++ {
-		if !used[uint8(c)] && !config.ReservedController(uint8(c)) {
-			controller = uint8(c)
-			break
-		}
-	}
-	k := engine.Knob{Name: name, X: engine.KnobAxis{Controller: controller}}
+	k := engine.Knob{Name: name, X: engine.KnobAxis{Controller: d.FreeController(false)}}
 	return name, d.change(func(text []byte) ([]byte, error) { return config.PutKnob(text, k) })
 }
 
-// usedControllers returns the controllers the profile sends: by a binding
-// in any layout or by a knob.
-func (d *ProfileDoc) usedControllers() map[uint8]bool {
+// FreeController returns the first controller, from the modulation wheel
+// on, that no knob sends, nor any control unless shared says that it may
+// be shared with controls, and that is not one of the controllers a
+// channel takes for its modes.
+// Two controls may well send one controller; a control that sends a
+// knob's would move it behind the knob's back.
+func (d *ProfileDoc) FreeController(shared bool) uint8 {
+	used := d.usedControllers(!shared)
+	for c := firstController; c <= 127; c++ {
+		if !used[uint8(c)] && !config.ReservedController(uint8(c)) {
+			return uint8(c)
+		}
+	}
+	return firstController // where every one is taken
+}
+
+// usedControllers returns the controllers the profile sends: by a knob,
+// and by a binding in any layout if controls says so.
+func (d *ProfileDoc) usedControllers(controls bool) map[uint8]bool {
 	used := map[uint8]bool{}
 	for _, k := range d.Profile.Engine.Knobs {
 		for i, a := range []engine.KnobAxis{k.X, k.Y} {
@@ -235,6 +243,9 @@ func (d *ProfileDoc) usedControllers() map[uint8]bool {
 				used[a.Controller] = true
 			}
 		}
+	}
+	if !controls {
+		return used
 	}
 	add := func(bindings []engine.Binding) {
 		for _, b := range bindings {
@@ -273,7 +284,7 @@ func (d *ProfileDoc) RemoveKnob(name string) error {
 	})
 }
 
-// firstController is the controller a control is given by the first click,
-// and a new knob where it is free: the modulation wheel, which is what one
+// firstController is the controller a control is given by the first click
+// and a new knob, where it is free: the modulation wheel, which is what one
 // most often wants to try.
 const firstController = 1

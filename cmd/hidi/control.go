@@ -163,7 +163,7 @@ func snapshot(manager *instrument.Manager, rawPort func(midiName string) string)
 		}
 		var sends []ipc.Controller
 		for _, c := range st.Controllers {
-			out := ipc.Controller{Bend: c.PitchBend, Number: int(c.Controller), Channel: int(c.Channel) + 1, Known: c.Known, Knob: c.Knob, Y: c.Y}
+			out := ipc.Controller{Bend: c.PitchBend, Number: int(c.Controller), Channel: int(c.Channel) + 1, Known: c.Known, Knob: c.Knob, Y: c.Y, Held: c.Held, Presses: c.Presses}
 			switch {
 			case c.Knob != "":
 			case c.Part != "":

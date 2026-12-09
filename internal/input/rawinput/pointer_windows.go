@@ -15,8 +15,7 @@ import (
 )
 
 var (
-	procGetCursorPos = user32.NewProc("GetCursorPos")
-	procPeekMessage  = user32.NewProc("PeekMessageW")
+	procPeekMessage = user32.NewProc("PeekMessageW")
 )
 
 // Constants from winuser.h for the pointer.
@@ -72,9 +71,9 @@ type Pointer struct {
 
 	// The fields below belong to the pointer's thread.
 	hook    uintptr
-	last    [2]int32 // where the pointer is
-	hwnd    uintptr  // the window Raw Input reports to
-	touch   bool     // Raw Input reports the touchpads
+	cursor  cursor  // where the pointer is
+	hwnd    uintptr // the window Raw Input reports to
+	touch   bool    // Raw Input reports the touchpads
 	pads    map[uintptr]*touchReader
 	buf     []byte
 	touched []control.Event
@@ -143,9 +142,7 @@ func (p *Pointer) run(ready chan<- error) {
 			if p.hook != 0 {
 				break
 			}
-			var pt [2]int32
-			procGetCursorPos.Call(uintptr(unsafe.Pointer(&pt)))
-			p.last = pt
+			p.cursor.forget()
 			hook, _, _ := procSetWindowsHookEx.Call(whMouseLL, mouseHookCallback, uintptr(instance), 0)
 			p.hook = hook
 			p.readTouchpads(true)
@@ -262,7 +259,8 @@ func mouseHook(code int32, wParam, lParam uintptr) uintptr {
 	if code >= 0 && p != nil && wParam == wmMouseMove {
 		// lParam is the address of a structure owned by Windows.
 		info := *(*msllHook)(*(*unsafe.Pointer)(unsafe.Pointer(&lParam)))
-		dx, dy := info.pt[0]-p.last[0], info.pt[1]-p.last[1]
+		held := p.hold.Load()
+		dx, dy := p.cursor.moved(info.pt, held)
 		now := time.Now()
 		if dx != 0 {
 			p.queue.put(control.Event{Code: control.Relative(0), Value: float64(dx), Time: now})
@@ -270,10 +268,9 @@ func mouseHook(code int32, wParam, lParam uintptr) uintptr {
 		if dy != 0 {
 			p.queue.put(control.Event{Code: control.Relative(1), Value: float64(dy), Time: now})
 		}
-		if p.hold.Load() {
-			return 1 // the pointer stays at last
+		if held {
+			return 1 // the pointer stays where it is
 		}
-		p.last = info.pt
 	}
 	r, _, _ := procCallNextHookEx.Call(0, uintptr(code), wParam, lParam)
 	return r

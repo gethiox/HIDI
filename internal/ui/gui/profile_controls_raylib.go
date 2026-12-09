@@ -831,7 +831,8 @@ func (w *window) editChosen(e *editor, device *ipc.Instrument, x, y, inner float
 		if hit {
 			next := int(role.Controller) + step.delta
 			if role.Kind != RoleController {
-				next = firstController // the first click makes it a controller at all
+				// The first click makes it a controller at all, of no knob.
+				next = int(e.doc.FreeController(true))
 			}
 			e.try(e.doc.SetControllerAt(e.layout, at, uint8(min(max(next, 0), 127)), role.Shape))
 		}
