@@ -347,3 +347,22 @@ of a knob (`resolution = 14`, only for controllers below 32), not now.
   a new table goes behind the last knob or before the first layout.
   `config.RemoveKnob` takes a table out. Renaming a knob, and a key's own
   release and glide, stay in the file.
+
+### Phase 5 (done)
+
+- Review of the whole branch, and its fixes: a knob changed on the
+  profile page takes the controls bound to it along in one change (a set
+  value keeps its place on the travel, a direction or swell the knob no
+  longer has becomes one it has, an endless knob's keys lose their own
+  release and glide), instead of being refused; a swell let go while
+  another key holds the knob falls back once that key is let go; the
+  knobs' clock never goes back for an event stamped before the last tick;
+  the card shows where a knob starts before it sent anything (the
+  snapshot's `Value` of a knob is where it stands); knobs moved by a
+  control of another part are left to the file; Windows touchpad ranges
+  below zero are read with their sign.
+- README: knobs under "Playing", the card, the settings, the profile page,
+  the lights, the icon, and Windows. Roadmap: "Since 2.0", the limits, and
+  what is not checked on real hardware.
+- Left for the maintainer's tests on Linux and Windows; then any changes,
+  then a pull request when asked.

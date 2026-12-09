@@ -139,6 +139,35 @@ requests.
   Windows (amd64, arm64). A udev rule, so HIDI needs no root, and a desktop
   entry.
 
+## Since 2.0
+
+### Knobs (gethiox/HIDI#59)
+
+Emulated analog controls for keyboards; the plan and its status are in
+`docs/plans/analog-controls.md`.
+
+- Knobs in profiles (`[knobs]`): a controller or the pitch bend HIDI
+  keeps, or an XY knob of two; a start or the middle to rest at, a release
+  that stays or returns, a glide, and endless knobs that send their turns
+  (offset, two's complement or signed bit).
+- Keys turn a knob a step and on while held, set it, swell it, or grip it
+  for the pointer: the mouse turns it, and a touchpad places an XY knob
+  where the finger is (Linux: evdev; Windows: a mouse hook while gripped,
+  and Raw Input for precision touchpads). Shift turns finely; the pointer
+  stays still unless the settings say otherwise.
+- Controller keys latch and send a value of their own; controller and
+  pitch bend keys glide.
+- The settings: step, turn and swell times, the pointer's travel, the fine
+  share, holding the pointer.
+- The window: knob controllers marked on the card; the profile page makes
+  knobs, binds controls to them and lists them with their controls. The
+  lights show knobs and latches; the tray icon shows a moving knob in its
+  middle key.
+
+Decided against for now: the wheel and two-finger scrolling as knob
+input, LFOs, and knobs in the factory profiles. 14-bit controllers could
+come later as an option of a knob.
+
 ## Known limits of 2.0
 
 Windows:
@@ -165,8 +194,9 @@ Everywhere:
   and most GPUs of the 32-bit Raspberry Pi OS lack OpenGL 3.3), so the
   release has no 32-bit programs at all.
 - Changed in the file only: program changes, the options of a note,
-  renaming a layout or a profile, and a profile from nothing. A
-  combination cannot be left to the system.
+  renaming a layout or a profile, and a profile from nothing; renaming a
+  knob, a key's own release and glide for a knob, and a key's latch, value
+  and glide for a controller. A combination cannot be left to the system.
 - A profile tried and not saved stays in use if the window ends without a
   word, until its file changes or HIDI starts again.
 - Two keyboards with lights are written one after the other.
@@ -234,3 +264,8 @@ that stands still while moved. Two candidates if that starts to hurt:
   Steam Controller of 2026 there, whose reader was written from the Linux
   driver.
 - HIDI beside the real input-remapper.
+- Knobs: the pointer on Windows (the hook, holding the pointer still) and
+  a precision touchpad there, whose reports Raw Input should deliver in
+  the background; on Linux, a real mouse and touchpad grabbed while a
+  knob is gripped; and whether the turning, swelling and travel speeds
+  HIDI comes with feel right.
