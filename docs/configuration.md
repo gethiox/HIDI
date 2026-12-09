@@ -756,6 +756,21 @@ bottom, a pitch bend from the middle up or down, and an XY knob splits it,
 X on the left half and Y on the right. A line marks the value, so that
 the bottom and the middle show too.
 
+**On the page of a profile** in the window, a control that is chosen has a
+row of the profile's knobs: clicking one binds the control to it, and "New
+knob" makes one, on the first controller the profile does not send yet,
+and binds the control to that. A control bound to a knob says how it moves
+it: with the pointer (it grips it), turning it one way, setting it to a
+value, which is typed or stepped beside, or swelling it. Below the
+controls, "Knobs" lists every knob with what it sends, where it starts,
+whether it stays or returns to its start when let go, its glide, whether
+it is endless, and the controls that move it, layout by layout; clicking
+one of those chooses it. "Remove" takes a knob out together with the lines
+that bind controls to it. A knob is renamed, and `release` and `glide` of
+a key of its own are changed, in the file; the page keeps them as they are
+when the key is changed otherwise. A knob whose `x` and `y` are written as
+tables of their own (`[knobs.pad.x]`) is changed in the file too.
+
 **An endless knob** (`output = "relative"`) sends how far it turned rather
 than where it stands, as the "relative" controller modes of many programs
 expect: a parameter changed in the program with the mouse then never jumps

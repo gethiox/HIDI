@@ -1,0 +1,251 @@
+package config
+
+import (
+	"fmt"
+	"math"
+	"strconv"
+	"strings"
+
+	"github.com/gethiox/HIDI/internal/engine"
+)
+
+// knobSection names the table of a knob.
+func knobSection(name string) Section { return Section{Table: "knobs." + name} }
+
+// knobEntry is one line of a knob's table.
+type knobEntry struct{ key, value string }
+
+// knobLines writes a knob as the lines of its table say it, leaving out
+// what is as a knob has it without a word: a start of 0, a release that
+// stays, no glide, an absolute output.
+func knobLines(k engine.Knob) []knobEntry {
+	var out []knobEntry
+	if k.XY {
+		out = append(out, knobEntry{"x", "{ " + axisText(k.X, ", ") + " }"}, knobEntry{"y", "{ " + axisText(k.Y, ", ") + " }"})
+	} else {
+		for _, part := range strings.Split(axisText(k.X, "\n"), "\n") {
+			key, value, _ := strings.Cut(part, " = ")
+			out = append(out, knobEntry{key, value})
+		}
+	}
+	if k.Release == engine.ReleaseRest {
+		out = append(out, knobEntry{"release", strconv.Quote(k.Release.String())})
+	}
+	if k.Glide != 0 {
+		out = append(out, knobEntry{"glide", strconv.Quote(k.Glide.String())})
+	}
+	if k.Encoding != engine.EncodingNone {
+		out = append(out, knobEntry{"output", `"relative"`})
+		if k.Encoding != engine.EncodingOffset {
+			out = append(out, knobEntry{"encoding", strconv.Quote(k.Encoding.String())})
+		}
+	}
+	return out
+}
+
+// axisText writes what one value of a knob sends and where it starts, its
+// settings joined by sep.
+func axisText(a engine.KnobAxis, sep string) string {
+	var parts []string
+	if a.PitchBend {
+		parts = append(parts, "pitch_bend = true")
+	} else {
+		parts = append(parts, fmt.Sprintf("cc = %d", a.Controller))
+	}
+	if a.ChannelOffset != 0 {
+		parts = append(parts, fmt.Sprintf("channel_offset = %d", a.ChannelOffset))
+	}
+	switch start := int(math.Round(a.Rest * 127)); {
+	case a.PitchBend:
+	case a.Rest == 0.5:
+		parts = append(parts, "centered = true")
+	case start != 0:
+		parts = append(parts, fmt.Sprintf("start = %d", start))
+	}
+	return strings.Join(parts, sep)
+}
+
+// PutKnob writes a knob into its table, [knobs.NAME]: the lines of a table
+// that is there take the knob's settings, keeping their places and their
+// notes, and lines of settings the knob no longer has go; a knob the file
+// does not have yet gets a table of its own, behind the tables of the
+// other knobs, or else before the first layout. The settings of a knob are
+// written in one go, as some can only change together: a controller that
+// becomes the pitch bend loses its start.
+func PutKnob(text []byte, k engine.Knob) ([]byte, error) {
+	if !validName(k.Name) {
+		return nil, fmt.Errorf("a knob's name is letters, digits and _, not %q", k.Name)
+	}
+	lines := strings.SplitAfter(string(text), "\n")
+	ending := lineEnding(text)
+	entries := knobLines(k)
+	start, end, err := findSection(lines, knobSection(k.Name))
+	if err != nil {
+		if knobNamed(text, k.Name) {
+			return nil, err // there, but written in a way only a person changes
+		}
+		added := []string{"[knobs." + k.Name + "]" + ending}
+		for _, e := range entries {
+			added = append(added, e.key+" = "+e.value+ending)
+		}
+		// A blank line on either side keeps it apart from its
+		// neighbours.
+		at := newKnobAt(lines)
+		if at < len(lines) && strings.TrimSpace(lines[at]) != "" {
+			added = append(added, ending)
+		}
+		if at > 0 && strings.TrimSpace(lines[at-1]) != "" {
+			added = append([]string{ending}, added...)
+		}
+		return checked(insert(lines, at, ending, added...))
+	}
+	if subTable(lines, k.Name) {
+		return nil, fmt.Errorf("knob %q has tables of its own for its values: %w", k.Name, ErrNotEditable)
+	}
+	written := map[string]bool{}
+	last := start // where a new line goes: behind the last setting
+	var out []string
+	out = append(out, lines[:start]...)
+	for i := start; i < end; i++ {
+		e, ok, err := parseEntry(lines[i])
+		if err != nil {
+			return nil, fmt.Errorf("line %d: %w", i+1, err)
+		}
+		if !ok {
+			out = append(out, lines[i])
+			continue
+		}
+		kept := false
+		for _, want := range entries {
+			if want.key == e.key && !written[e.key] {
+				out = append(out, e.before+want.value+e.after)
+				written[e.key], kept = true, true
+				break
+			}
+		}
+		if kept {
+			last = len(out)
+		}
+	}
+	var missing []string
+	for _, e := range entries {
+		if !written[e.key] {
+			missing = append(missing, e.key+" = "+e.value+ending)
+		}
+	}
+	out = insert(out, last, ending, missing...)
+	out = append(out, lines[end:]...)
+	return checked(out)
+}
+
+// subTable reports whether a knob has a table for one of its values,
+// such as [knobs.pad.x].
+func subTable(lines []string, name string) bool {
+	for _, line := range lines {
+		if header, _, ok := parseHeader(line); ok && strings.HasPrefix(header, "knobs."+name+".") {
+			return true
+		}
+	}
+	return false
+}
+
+// knobNamed reports whether the profile has a knob of the name, written
+// in any way.
+func knobNamed(text []byte, name string) bool {
+	p, err := Parse(text)
+	if err != nil {
+		return false
+	}
+	for _, k := range p.Engine.Knobs {
+		if k.Name == name {
+			return true
+		}
+	}
+	return false
+}
+
+// newKnobAt returns where the table of a new knob goes: behind the last
+// table of a knob, or else before the first layout, above the note that
+// stands over it, or else at the end.
+func newKnobAt(lines []string) int {
+	lastKnob := -1
+	for i, line := range lines {
+		if header, array, ok := parseHeader(line); ok && !array && strings.HasPrefix(header, "knobs.") {
+			lastKnob = i
+		}
+	}
+	if lastKnob >= 0 {
+		end := len(lines)
+		for i := lastKnob + 1; i < len(lines); i++ {
+			if _, _, ok := parseHeader(lines[i]); ok {
+				end = i
+				break
+			}
+		}
+		return endOfSettings(lines, lastKnob+1, end)
+	}
+	for i, line := range lines {
+		if header, array, ok := parseHeader(line); ok && header == "layout" && array {
+			for i > 0 && strings.HasPrefix(strings.TrimSpace(lines[i-1]), "#") {
+				i--
+			}
+			return i
+		}
+	}
+	return len(lines)
+}
+
+// endOfSettings returns the line behind the last that says something in
+// lines[start:end]: blank lines and a note that stand above the next
+// table stay with it.
+func endOfSettings(lines []string, start, end int) int {
+	at := start
+	for i := start; i < end; i++ {
+		if s := strings.TrimSpace(lines[i]); s != "" && !strings.HasPrefix(s, "#") {
+			at = i + 1
+		}
+	}
+	return at
+}
+
+// RemoveKnob takes the table of a knob out of the profile, with the note
+// that stands directly above it. Keys bound to the knob are to be bound
+// otherwise first: a binding of a knob that is not there is no profile.
+func RemoveKnob(text []byte, name string) ([]byte, error) {
+	lines := strings.SplitAfter(string(text), "\n")
+	start, end, err := findSection(lines, knobSection(name))
+	if err != nil {
+		if !knobNamed(text, name) {
+			return text, nil
+		}
+		return nil, err
+	}
+	if subTable(lines, name) {
+		return nil, fmt.Errorf("knob %q has tables of its own for its values: %w", name, ErrNotEditable)
+	}
+	from := start - 1
+	for from > 0 && strings.HasPrefix(strings.TrimSpace(lines[from-1]), "#") {
+		from--
+	}
+	// The blank lines behind the table go with it, as long as one stays
+	// between what was before it and what comes after.
+	to := endOfSettings(lines, start, end)
+	for to < end && strings.TrimSpace(lines[to]) == "" {
+		to++
+	}
+	out := append(append([]string(nil), lines[:from]...), lines[to:]...)
+	return checked(out)
+}
+
+// validName reports whether a name may name a knob.
+func validName(name string) bool {
+	if name == "" {
+		return false
+	}
+	for _, r := range name {
+		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '_') {
+			return false
+		}
+	}
+	return true
+}

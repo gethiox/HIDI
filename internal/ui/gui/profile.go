@@ -191,6 +191,8 @@ const (
 	RoleBend
 	// RolePass: the key is left to the system.
 	RolePass
+	// RoleKnob: the control moves a knob of the profile.
+	RoleKnob
 )
 
 // Spot is what a binding names: a control of the main part of a device,
@@ -306,10 +308,12 @@ type Role struct {
 	Velocity uint8
 	Touch    bool
 	Down     bool
-	// More holds the options of a controller or a pitch bend the window
-	// does not change, written as a binding has them, each led by a
-	// comma: ", latch = true, value = 90, glide = \"150ms\"".
+	// More holds the options of a controller, a pitch bend or a knob's
+	// key the window does not change, written as a binding has them,
+	// each led by a comma: ", latch = true, value = 90, glide = \"150ms\"".
 	More string
+	// Knob is what a control of a knob does with it.
+	Knob KnobKey
 	// Split says, of a control itself, that the two halves of the axis
 	// are bound apart, as "ABS_X+" and "ABS_X-". Lower and Upper say
 	// what the halves do, as Text does; empty for a half that does
@@ -367,8 +371,65 @@ func (s Shape) text(held bool) string {
 	return out
 }
 
-// take fills in what an action does.
-func (r *Role) take(action engine.Action) {
+// KnobKey is what a control does with a knob of the profile.
+type KnobKey struct {
+	// Name is the knob's.
+	Name string
+	// Role is what the control does with it, and Direction the way a
+	// turning one moves it.
+	Role      engine.KnobRole
+	Direction engine.Direction
+	// Set is where a setting control puts the knob, as a profile writes
+	// it: 0 to 127 for a controller, -8192 to 8191 for the pitch bend;
+	// the second for the Y of an XY knob.
+	Set [2]int
+	// XY says that the knob has two values.
+	XY bool
+}
+
+// arrows are the directions of a turning key, as a key cap shows them.
+var arrows = map[engine.Direction]string{engine.DirectionUp: "↑", engine.DirectionDown: "↓", engine.DirectionLeft: "←", engine.DirectionRight: "→"}
+
+// text says what the control does with the knob in a few characters: the
+// knob's name, with an arrow for a turning control, the value of a
+// setting one and a • for a swelling one.
+func (k KnobKey) text() string {
+	switch k.Role {
+	case engine.KnobTurn:
+		return k.Name + arrows[k.Direction]
+	case engine.KnobSet:
+		if k.XY {
+			return fmt.Sprintf("%s=%d,%d", k.Name, k.Set[0], k.Set[1])
+		}
+		return fmt.Sprintf("%s=%d", k.Name, k.Set[0])
+	case engine.KnobSwell:
+		return k.Name + "•"
+	}
+	return k.Name
+}
+
+// value writes what the control does with the knob as a binding has it,
+// without the braces and what follows the knob's name.
+func (k KnobKey) value() string {
+	out := "knob = " + strconv.Quote(k.Name)
+	switch k.Role {
+	case engine.KnobTurn:
+		out += ", turn = " + strconv.Quote(k.Direction.String())
+	case engine.KnobSet:
+		if k.XY {
+			out += fmt.Sprintf(", set = [%d, %d]", k.Set[0], k.Set[1])
+		} else {
+			out += fmt.Sprintf(", set = %d", k.Set[0])
+		}
+	case engine.KnobSwell:
+		out += ", swell = true"
+	}
+	return out
+}
+
+// take fills in what an action does, the knobs of the profile saying
+// where a key of one sets it.
+func (r *Role) take(action engine.Action, knobs []engine.Knob) {
 	switch a := action.(type) {
 	case engine.Note:
 		r.Kind, r.Note, r.Text = RoleNote, a.Note, a.Note.String()
@@ -392,7 +453,23 @@ func (r *Role) take(action engine.Action) {
 		r.Offset, r.Down = a.ChannelOffset, a.Down
 		r.More = glideText(a.Glide)
 	case engine.KnobAction:
-		r.Kind, r.Text = RoleOther, "knob "+a.Knob
+		r.Kind = RoleKnob
+		r.Knob = KnobKey{Name: a.Knob, Role: a.Role, Direction: a.Direction}
+		if i := slices.IndexFunc(knobs, func(k engine.Knob) bool { return k.Name == a.Knob }); i >= 0 {
+			k := knobs[i]
+			r.Knob.XY = k.XY
+			r.Knob.Set[0] = config.KnobValue(k.X, a.Set[0])
+			if k.XY {
+				r.Knob.Set[1] = config.KnobValue(k.Y, a.Set[1])
+			}
+		}
+		r.Text = r.Knob.text()
+		if a.Release != engine.ReleaseUnset {
+			r.More += ", release = " + strconv.Quote(a.Release.String())
+		}
+		if a.OwnGlide {
+			r.More += ", glide = " + strconv.Quote(a.Glide.String())
+		}
 	case engine.Passthrough:
 		r.Kind, r.Text = RolePass, "system"
 	case engine.Nothing:
@@ -489,6 +566,8 @@ func (r Role) value(at Spot) (string, error) {
 			way = `"down"`
 		}
 		return fmt.Sprintf("{ pitch_bend = %s%s%s%s }", way, moved, r.More, shape.text(false)), nil
+	case RoleKnob:
+		return "{ " + r.Knob.value() + r.More + shape.text(true) + " }", nil
 	case RolePass:
 		return strconv.Quote(engine.PassthroughName), nil
 	case RoleNone:
@@ -543,7 +622,7 @@ func (d *ProfileDoc) RoleAt(layout string, at Spot) Role {
 	b, section, generated, found := d.find(layout, at)
 	role := Role{Section: section, Generated: generated}
 	if found {
-		role.take(b.Action)
+		role.take(b.Action, d.Profile.Engine.Knobs)
 		role.Shape = Shape{Centered: b.Source.Centered, Invert: b.Source.Invert, Deadzone: b.Source.Deadzone, Threshold: b.Source.Threshold}
 		role.Shape.OwnDeadzone = !generated && d.Profile.OwnDeadzone(section.Layout, b.Source)
 	}
@@ -557,7 +636,7 @@ func (d *ProfileDoc) RoleAt(layout string, at Spot) Role {
 	}{{engine.RangeLower, &role.Lower}, {engine.RangeUpper, &role.Upper}} {
 		if hb, _, hg, ok := d.find(layout, Spot{Code: at.Code, Half: half.which, With: at.With}); ok {
 			var does Role
-			does.take(hb.Action)
+			does.take(hb.Action, d.Profile.Engine.Knobs)
 			role.Split, *half.text = true, does.Text
 			role.Generated = role.Generated || hg
 		}
@@ -603,7 +682,7 @@ func (d *ProfileDoc) keepOther(text []byte, layout string, at Spot) ([]byte, err
 			continue
 		}
 		var role Role
-		role.take(b.Action)
+		role.take(b.Action, d.Profile.Engine.Knobs)
 		value, err := role.value(other)
 		if err != nil {
 			return nil, err

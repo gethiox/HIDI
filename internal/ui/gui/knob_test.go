@@ -12,7 +12,7 @@ import (
 
 // A controller or a pitch bend changed in the window keeps the options the
 // window does not show: a latch, a value of its own and a glide; a key of
-// a knob is shown and changed in the file only.
+// a knob keeps how it lets go and glides when it turns the other way.
 func TestProfileDocKeepsWhatItDoesNotShow(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "knobs.toml")
 	if err := os.WriteFile(path, []byte(`schema = 1
@@ -28,6 +28,7 @@ name = "Default"
 KEY_SPACE = { cc = 64, latch = true, value = 100, glide = "150ms" }
 KEY_B = { pitch_bend = true, glide = "1s" }
 KEY_C = { knob = "cutoff", turn = "up" }
+KEY_D = { knob = "cutoff", turn = "down", release = "rest", glide = "0s" }
 `), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -36,15 +37,18 @@ KEY_C = { knob = "cutoff", turn = "up" }
 		t.Fatal(err)
 	}
 	layout := doc.Layouts()[0]
-	space, b, c := control.Key(57), control.Key(48), control.Key(46)
+	space, b, c, d := control.Key(57), control.Key(48), control.Key(46), control.Key(32)
 	if err := doc.SetController(layout, space, 65, Shape{}); err != nil {
 		t.Fatal(err)
 	}
 	if err := doc.SetBend(layout, b, Shape{}); err != nil {
 		t.Fatal(err)
 	}
-	if r := doc.Role(layout, c); r.Kind != RoleOther || r.Text != "knob cutoff" {
+	if r := doc.Role(layout, c); r.Kind != RoleKnob || r.Text != "cutoff↑" {
 		t.Errorf("the knob's key: %+v", r)
+	}
+	if err := doc.SetKnobAt(layout, Whole(d), KnobKey{Name: "cutoff", Role: engine.KnobTurn, Direction: engine.DirectionUp}); err != nil {
+		t.Fatal(err)
 	}
 	if err := doc.SetController(layout, c, 1, Shape{}); err != nil {
 		t.Fatalf("a knob's key cannot become a controller: %v", err)
@@ -68,5 +72,90 @@ KEY_C = { knob = "cutoff", turn = "up" }
 	}
 	if want := (engine.ControlChange{Controller: 1}); got[c] != want {
 		t.Errorf("KEY_C = %+v, want %+v", got[c], want)
+	}
+	if want := (engine.KnobAction{Knob: "cutoff", Role: engine.KnobTurn, Direction: engine.DirectionUp, Release: engine.ReleaseRest, OwnGlide: true}); got[d] != want {
+		t.Errorf("KEY_D = %+v, want %+v", got[d], want)
+	}
+}
+
+// Knobs are made, changed and taken out in the window, and keys bound to
+// them in every way a key moves one.
+func TestProfileDocKnobs(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "knobs.toml")
+	if err := os.WriteFile(path, []byte(`schema = 1
+name = "Knobs"
+
+[[layout]]
+name = "Default"
+
+[layout.bindings]
+KEY_A = { cc = 1 }
+`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	doc, err := OpenProfile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	layout := doc.Layouts()[0]
+	name, err := doc.NewKnob()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The modulation wheel is taken by KEY_A: the knob has the next.
+	if k, _ := doc.knob(name); name != "knob1" || k.X.Controller != 2 || k.XY {
+		t.Fatalf("new knob %q: %+v", name, k)
+	}
+	if again, _ := doc.NewKnob(); again != "knob2" {
+		t.Errorf("the second new knob is %q", again)
+	}
+	keyB, keyC, keyD := control.Key(48), control.Key(46), control.Key(32)
+	for _, step := range []struct {
+		code control.Code
+		key  KnobKey
+		text string
+	}{
+		{keyB, KnobKey{Name: name}, "knob1"},
+		{keyC, KnobKey{Name: name, Role: engine.KnobTurn, Direction: engine.DirectionLeft}, "knob1↑"}, // no left on one value
+		{keyD, KnobKey{Name: name, Role: engine.KnobSet, Set: [2]int{100, 5}}, "knob1=100"},
+	} {
+		if err := doc.SetKnobAt(layout, Whole(step.code), step.key); err != nil {
+			t.Fatal(err)
+		}
+		if r := doc.Role(layout, step.code); r.Kind != RoleKnob || r.Short() != step.text {
+			t.Errorf("%v: %+v, want %q", step.code, r, step.text)
+		}
+	}
+	// The knob becomes an XY knob on the pitch bend and a controller:
+	// a key that sets it by one number sets both values to it.
+	xy := engine.Knob{Name: name, XY: true, X: engine.KnobAxis{PitchBend: true, Rest: 0.5}, Y: engine.KnobAxis{Controller: 3, Rest: 0.5}, Release: engine.ReleaseRest}
+	if err := doc.PutKnob(xy); err != nil {
+		t.Fatal(err)
+	}
+	if err := doc.SetKnobAt(layout, Whole(keyD), KnobKey{Name: name, Role: engine.KnobSet, Set: [2]int{-8192, 127}}); err != nil {
+		t.Fatal(err)
+	}
+	if r := doc.Role(layout, keyD); r.Short() != "knob1=-8192,127" {
+		t.Errorf("set on the XY knob: %q", r.Short())
+	}
+	if err := doc.SetKnobAt(layout, Whole(keyC), KnobKey{Name: name, Role: engine.KnobSwell}); err != nil {
+		t.Fatal(err)
+	}
+	if r := doc.Role(layout, keyC); r.Short() != "knob1" {
+		t.Errorf("an XY knob swells: %q", r.Short())
+	}
+	uses := doc.KnobUses(name)
+	if len(uses) != 3 || uses[0].At != Whole(keyB) || uses[2].Role.Short() != "knob1=-8192,127" {
+		t.Errorf("uses: %+v", uses)
+	}
+	// Taking the knob out takes its keys' lines with it.
+	if err := doc.RemoveKnob(name); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := doc.knob(name); ok || len(doc.KnobUses(name)) != 0 || doc.Role(layout, keyB).Kind != RoleNone {
+		t.Errorf("after taking it out:\n%s", doc.Text())
+	}
+	if doc.Role(layout, control.Key(30)).Kind != RoleController {
+		t.Error("KEY_A lost its controller")
 	}
 }

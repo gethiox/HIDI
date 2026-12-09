@@ -614,7 +614,7 @@ func played(t *testing.T, doc *ProfileDoc) map[string]string {
 	out := map[string]string{}
 	for _, b := range made.Layouts[0].Bindings {
 		var r Role
-		r.take(b.Action)
+		r.take(b.Action, doc.Profile.Engine.Knobs)
 		out[Spot{Code: b.Source.Code, Half: b.Source.Range}.Key()] = r.Short()
 	}
 	return out

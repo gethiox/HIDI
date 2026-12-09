@@ -113,6 +113,8 @@ func RoleColour(r Role, c caps) RGB {
 		return c.other
 	case RolePass:
 		return c.pass
+	case RoleKnob:
+		return c.knob
 	}
 	return c.nothing
 }

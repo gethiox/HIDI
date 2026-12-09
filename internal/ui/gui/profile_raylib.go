@@ -502,6 +502,7 @@ func (w *window) drawEditor(state *ipc.Snapshot, area rl.Rectangle) {
 	defer w.carry(e, device)
 	y += 14
 	y = w.editChosen(e, device, x, y, right-x)
+	y = w.editKnobs(e, x, y, right-x)
 	y = w.editHelp(e, x, y, right-x)
 
 	e.content = y + scrolled - area.Y + 12

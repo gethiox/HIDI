@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"math"
 	"sort"
 	"time"
 
@@ -241,3 +242,19 @@ func place(a *engine.KnobAxis, v int64) (float64, error) {
 	}
 	return float64(v) / 127, nil
 }
+
+// KnobValue turns a place from 0 to 1 into the value a profile writes for
+// it: 0 to 127 for a controller, -8192 to 8191 for a pitch bend.
+func KnobValue(a engine.KnobAxis, p float64) int {
+	if a.PitchBend {
+		if p < 0.5 {
+			return int(math.Round((p - 0.5) * 2 * 8192))
+		}
+		return int(math.Round((p - 0.5) * 2 * 8191))
+	}
+	return int(math.Round(p * 127))
+}
+
+// KnobPlace turns a value as a profile writes it into a place from 0 to 1,
+// or says why it is no value of the knob.
+func KnobPlace(a engine.KnobAxis, v int) (float64, error) { return place(&a, int64(v)) }

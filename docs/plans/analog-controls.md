@@ -309,3 +309,41 @@ of a knob (`resolution = 14`, only for controllers below 32), not now.
   reports in the background as documented (the program in front must not
   have asked for them itself), and the report parsing on real touchpads.
   A touchpad that is not a precision touchpad moves XY knobs relatively.
+
+### Phase 4 (done)
+
+- Card (`gui/shapes.go`, `run_raylib.go`): a controller a knob sends is
+  lettered in yellow (`colKnob`), with a small dial before its name, a
+  white line at its level and a hint; the two values of an XY knob are
+  marked X and Y (`SendLabel`, `KnobHint`, `KnobAt`). The snapshot's
+  `Sent` list already names the knob (`Knob`, `Y`).
+- Lights: `Engine.Level(action)` gives a key's level: a knob's position
+  (the key's own axis for an XY turning key, else the middle of the two;
+  0.5 for an endless knob), and 1 or 0 for a latching `cc` key.
+  `Scene.Levels` carries it beside the keys; `Colours.Knob` (`knob`,
+  orange) lights a knob's keys dim to bright, and a latched key is lit as
+  playing. The session paints again when a tick or the pointer sent
+  something.
+- Tray icon (`assets/icon/meter.go`, `ui/tray`): the middle key of the
+  icon shows a knob's value in yellow while it moves and for two seconds
+  after (`meterHold`), redrawn at most every 100 ms: a controller fills
+  from the bottom, a pitch bend from the middle, an XY knob splits the
+  key. The tray finds the moving knob by comparing the knob controllers
+  of one snapshot with the last (`knobWatch`), so the snapshot needed no
+  field of its own. Drawings are cached (`ViewIcon`, 1024 at most) and
+  an icon is drawn anew only when it looks different at 64 px.
+- Profile page (`gui/knobs.go`, `profile_knobs_raylib.go`, config
+  `knobedit.go`): `RoleKnob` with a `KnobKey` (knob, role, direction,
+  set as the profile writes it); a key's own `release` and `glide` are
+  kept in `More`. The chosen control has a row of knobs and "New knob"
+  (the first controller the profile does not send), and for a knob's
+  control the ways it moves it, with the value of `set`. "Knobs" below
+  lists each knob: one value or XY, absolute or endless (with its
+  encoding), what each value sends and where it starts, release, glide,
+  the controls that move it (a click chooses one), and "Remove", which
+  takes the knob's bindings with it. `config.PutKnob` writes a knob's
+  table in one checked edit (a controller that becomes the pitch bend
+  loses its start in the same change), keeping lines and notes in place;
+  a new table goes behind the last knob or before the first layout.
+  `config.RemoveKnob` takes a table out. Renaming a knob, and a key's own
+  release and glide, stay in the file.

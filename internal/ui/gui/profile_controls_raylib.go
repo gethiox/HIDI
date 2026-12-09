@@ -732,6 +732,8 @@ func (w *window) editChosen(e *editor, device *ipc.Instrument, x, y, inner float
 		does = "sends " + role.Text + " (change that in the file)"
 	case RolePass:
 		does = "is left to the system: it types, also while HIDI is on"
+	case RoleKnob:
+		does = knobDoes(role.Knob)
 	}
 	switch {
 	case role.Kind == RoleNone && role.Split:
@@ -858,6 +860,9 @@ func (w *window) editChosen(e *editor, device *ipc.Instrument, x, y, inner float
 	}
 	y = row.y + chipH + 14
 
+	// A knob of the profile.
+	y = w.editKnobKey(e, at, role, x, y, inner)
+
 	if axis && role.Kind != RoleNone && role.Kind != RoleOther {
 		y = w.editShape(e, at, role, x, y, inner)
 	}
@@ -919,10 +924,6 @@ func (w *window) editChosen(e *editor, device *ipc.Instrument, x, y, inner float
 	}
 	return y
 }
-
-// firstController is the controller a control is given by the first click:
-// the modulation wheel, which is what one most often wants to try.
-const firstController = 1
 
 // editShape draws how the position of the chosen axis is read. What
 // follows the position, a controller or the pitch bend, has its rest in
