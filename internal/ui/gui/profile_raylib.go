@@ -288,15 +288,9 @@ func (w *window) drawEditor(state *ipc.Snapshot, area rl.Rectangle) {
 			}
 		}
 	}
-	e.scroll.Target -= w.wheel(area) * 60
-	e.scroll.Clamp(e.content - area.Height)
-	if e.scroll.Step(w.dt) {
-		w.moving = true
-	}
-	scrolled := float32(int(e.scroll.At))
-	w.clip(area)
-	defer w.unclip()
-	x, y := float32(margin), area.Y+4-scrolled
+	// The line of buttons at the top stays where it is; the rest of the
+	// page scrolls below it.
+	x, y := float32(margin), area.Y+4
 	right := area.Width - margin
 
 	// The device that plays with this profile now, if any: its presses
@@ -401,7 +395,22 @@ func (w *window) drawEditor(state *ipc.Snapshot, area rl.Rectangle) {
 		hx += width(w.sans, shown, sizeText) + 12
 	}
 	w.drawPath(doc.Path, hx, y+6, tools-hx-14)
-	y += 34
+	body := area
+	body.Y += headerHeight
+	body.Height -= headerHeight
+	e.scroll.Target -= w.wheel(body) * 60
+	e.scroll.Clamp(e.content - body.Height)
+	if e.scroll.Step(w.dt) {
+		w.moving = true
+	}
+	scrolled := float32(int(e.scroll.At))
+	if scrolled > 0 {
+		// What scrolled away goes under the line.
+		rl.DrawRectangle(0, int32(body.Y)-1, int32(area.Width), 1, col(colPanelEdge))
+	}
+	w.clip(body)
+	defer w.unclip()
+	y = body.Y - scrolled
 	// One line for what is to be said: what went wrong, or else how
 	// things stand with saving.
 	switch {
@@ -502,11 +511,15 @@ func (w *window) drawEditor(state *ipc.Snapshot, area rl.Rectangle) {
 	defer w.carry(e, device)
 	y += 14
 	y = w.editChosen(e, device, x, y, right-x)
-	y = w.editKnobs(e, x, y, right-x)
+	y = w.editKnobs(e, device, x, y, right-x)
 	y = w.editHelp(e, x, y, right-x)
 
-	e.content = y + scrolled - area.Y + 12
+	e.content = y + scrolled - body.Y + 12
 }
+
+// headerHeight is the height of the line of buttons at the top of a
+// profile's page, which does not scroll.
+const headerHeight = 38
 
 // status is what the line below the buttons says of a profile that can
 // be changed: the message, or else how things stand with saving.

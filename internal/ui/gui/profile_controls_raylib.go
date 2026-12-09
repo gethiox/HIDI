@@ -709,11 +709,21 @@ func (w *window) axisLine(e *editor, device *ipc.Instrument, now live, code cont
 // A key or a button plays a note, sends a controller, runs a command or
 // is left to the system. An axis does the same by its position, or bends
 // the pitch, as a whole or by its two halves apart.
+//
+// It takes as much room whatever is chosen, and while nothing is: every
+// row has the room of its largest form, so that nothing below moves as
+// another control is chosen or what it does changes.
 func (w *window) editChosen(e *editor, device *ipc.Instrument, x, y, inner float32) float32 {
+	slots := w.chosenSlots(e, inner)
+	if e.chosen && e.at.Code.Kind == control.KindAxis && slots.shape == 0 {
+		// An axis on a keyboard's page, a pointing stick's.
+		slots.shape, slots.split = 34+22, float32(len(splitHelp))*17+6
+	}
+	end := y + slots.total()
 	if !e.chosen {
 		line := "Click a control, or press it on the device, to change what it does."
 		w.text(w.sans, fit(w.sans, line, sizeText, inner), x, y, sizeText, col(colFaint))
-		return y + 24
+		return end
 	}
 	at := e.at
 	role := e.doc.RoleAt(e.layout, at)
@@ -763,7 +773,7 @@ func (w *window) editChosen(e *editor, device *ipc.Instrument, x, y, inner float
 				e.try(e.doc.Join(e.layout, at.Code))
 			}
 		}
-		return y + 36
+		return end
 	}
 
 	// A note, moved by semitones and octaves.
@@ -859,14 +869,16 @@ func (w *window) editChosen(e *editor, device *ipc.Instrument, x, y, inner float
 			e.try(e.doc.SetCommandAt(e.layout, at, command))
 		}
 	}
-	y = row.y + chipH + 14
+	y += slots.commands
 
 	// A knob of the profile.
-	y = w.editKnobKey(e, at, role, x, y, inner)
+	w.editKnobKey(e, at, role, x, y, inner)
+	y += slots.knobs
 
 	if axis && role.Kind != RoleNone && role.Kind != RoleOther {
-		y = w.editShape(e, at, role, x, y, inner)
+		w.editShape(e, at, role, x, y, inner)
 	}
+	y += slots.shape
 
 	bx = x
 	// Only a key alone can be left to the system: a combination is HIDI's
@@ -914,16 +926,71 @@ func (w *window) editChosen(e *editor, device *ipc.Instrument, x, y, inner float
 	}
 	y += 32
 	if axis && at.Half == engine.RangeWhole && !e.isHat(at.Code) {
-		for _, line := range []string{
-			"Split: each half of the axis is bound by itself, from the middle outwards. A controller becomes two,",
-			"one for each direction, and a stick at rest sends 0 on both instead of 64 on one.",
-		} {
-			w.text(w.sans, fit(w.sans, line, sizeText-1, inner), x, y, sizeText-1, col(colFaint))
-			y += 17
+		for i, line := range splitHelp {
+			w.text(w.sans, fit(w.sans, line, sizeText-1, inner), x, y+float32(i)*17, sizeText-1, col(colFaint))
 		}
-		y += 6
 	}
-	return y
+	return end
+}
+
+// splitHelp says what splitting an axis does, below the buttons of an
+// axis.
+var splitHelp = []string{
+	"Split: each half of the axis is bound by itself, from the middle outwards. A controller becomes two,",
+	"one for each direction, and a stick at rest sends 0 on both instead of 64 on one.",
+}
+
+// chosenRows are the heights of the rows of editChosen that change: each
+// as high as its largest form.
+type chosenRows struct {
+	commands, knobs, shape, split float32
+}
+
+// total is the height editChosen takes: what changes and what does not,
+// the line that names the control, the rows of a note and a controller,
+// and the buttons.
+func (r chosenRows) total() float32 {
+	return 32 + 36 + 36 + r.commands + r.knobs + r.shape + 32 + r.split
+}
+
+// chosenSlots measures the rows of editChosen for the page as it is. The
+// rows of an axis have room only on a page with axes: a keyboard's has
+// none.
+func (w *window) chosenSlots(e *editor, inner float32) chosenRows {
+	flowHeight := func(widths []float32) float32 {
+		row := newFlow(70, inner, 0, chipH+6, 6)
+		for _, wide := range widths {
+			row.put(wide)
+		}
+		return row.y + chipH
+	}
+	var r chosenRows
+	var commands []float32
+	for _, command := range engine.Commands() {
+		commands = append(commands, w.chipWidth(command.String()))
+	}
+	r.commands = flowHeight(commands) + 14
+	// The knobs to choose from, and the most a control can do with one:
+	// every way to turn it, setting both its values, and swelling.
+	var knobs []float32
+	for _, k := range e.doc.Knobs() {
+		knobs = append(knobs, w.chipWidth(k.Name))
+	}
+	knobs = append(knobs, w.buttonWidth("New knob"))
+	moves := []float32{w.chipWidth("with the pointer")}
+	for _, d := range []engine.Direction{engine.DirectionUp, engine.DirectionDown, engine.DirectionLeft, engine.DirectionRight} {
+		moves = append(moves, w.chipWidth("turn "+arrows[d]))
+	}
+	moves = append(moves, w.chipWidth("set"), w.chipWidth("swell"))
+	for range 2 {
+		moves = append(moves, w.stepperWidth("to", "")+8)
+	}
+	r.knobs = flowHeight(knobs) + 14 + flowHeight(moves) + 10 + 24
+	if e.doc.Profile.Match.Type != control.DeviceKeyboard {
+		r.shape = 34 + 22
+		r.split = float32(len(splitHelp))*17 + 6
+	}
+	return r
 }
 
 // editShape draws how the position of the chosen axis is read. What

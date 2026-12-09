@@ -9,6 +9,7 @@ import (
 
 	"github.com/gethiox/HIDI/internal/control"
 	"github.com/gethiox/HIDI/internal/engine"
+	"github.com/gethiox/HIDI/internal/ipc"
 )
 
 // A controller or a pitch bend changed in the window keeps the options the
@@ -258,5 +259,34 @@ KEY_A = { cc = 2 }
 	}
 	if c := doc.FreeController(false); c != 3 {
 		t.Errorf("for a knob: %d, want 3", c)
+	}
+}
+
+// A knob shows where it stands as the device that plays with the profile
+// says, and else where it starts.
+func TestKnobNow(t *testing.T) {
+	cutoff := engine.Knob{Name: "cutoff", X: engine.KnobAxis{Controller: 74, Rest: 0.5}}
+	pad := engine.Knob{Name: "pad", XY: true, X: engine.KnobAxis{Controller: 20}, Y: engine.KnobAxis{PitchBend: true, Rest: 0.5}}
+	device := &ipc.Instrument{ProfileFile: "/p.toml", Controllers: []ipc.Controller{
+		{Number: 74, Value: 90, Known: true, Knob: "cutoff"},
+		{Number: 20, Value: 3, Known: true, Knob: "pad"},
+		{Bend: true, Value: -100, Known: true, Knob: "pad", Y: true},
+	}}
+	if now, live := KnobNow(cutoff, device, "/p.toml"); !live || len(now) != 1 || now[0].Value != 90 {
+		t.Errorf("cutoff, live: %+v, %v", now, live)
+	}
+	if now, live := KnobNow(pad, device, "/p.toml"); !live || len(now) != 2 || now[0].Value != 3 || now[1].Value != -100 {
+		t.Errorf("pad, live: %+v, %v", now, live)
+	}
+	// Another profile's device, and none: where it starts.
+	if now, live := KnobNow(cutoff, device, "/other.toml"); live || len(now) != 1 || now[0].Value != 64 || now[0].Known {
+		t.Errorf("cutoff, another profile: %+v, %v", now, live)
+	}
+	if now, live := KnobNow(pad, nil, "/p.toml"); live || len(now) != 2 || now[1].Value != 0 || !now[1].Bend || !now[1].Y {
+		t.Errorf("pad, no device: %+v, %v", now, live)
+	}
+	// Endless: nothing to show.
+	if now, _ := KnobNow(engine.Knob{Name: "enc", Encoding: engine.EncodingTwos}, device, "/p.toml"); len(now) != 0 {
+		t.Errorf("endless: %+v", now)
 	}
 }

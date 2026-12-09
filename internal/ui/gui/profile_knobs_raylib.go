@@ -10,6 +10,7 @@ import (
 
 	"github.com/gethiox/HIDI/internal/config"
 	"github.com/gethiox/HIDI/internal/engine"
+	"github.com/gethiox/HIDI/internal/ipc"
 )
 
 // knobDoes says what a control does with a knob, after the control's
@@ -147,7 +148,7 @@ var encodings = []engine.Encoding{engine.EncodingOffset, engine.EncodingTwos, en
 // editKnobs draws the knobs of the profile: what each sends and where it
 // starts, how it lets go and glides, whether it is endless, and the
 // controls that move it, which choose themselves when clicked.
-func (w *window) editKnobs(e *editor, x, y, inner float32) float32 {
+func (w *window) editKnobs(e *editor, device *ipc.Instrument, x, y, inner float32) float32 {
 	knobs := e.doc.Knobs()
 	y += 8
 	rl.DrawRectangleRec(rl.NewRectangle(x, y, inner, 1), col(colPanelEdge))
@@ -166,13 +167,13 @@ func (w *window) editKnobs(e *editor, x, y, inner float32) float32 {
 	w.text(w.sans, fit(w.sans, about, sizeText, x+inner-w.buttonWidth(label)-14-ax), ax, y+3, sizeText, col(colFaint))
 	y += 34
 	for _, k := range knobs {
-		y = w.editKnob(e, k, x, y, inner)
+		y = w.editKnob(e, k, device, x, y, inner)
 	}
 	return y
 }
 
 // editKnob draws one knob of the profile.
-func (w *window) editKnob(e *editor, k engine.Knob, x, y, inner float32) float32 {
+func (w *window) editKnob(e *editor, k engine.Knob, device *ipc.Instrument, x, y, inner float32) float32 {
 	put := func(next engine.Knob) { e.try(e.doc.PutKnob(next)) }
 	key := "knob " + k.Name + " "
 	// Its name, how many values it has, and taking it out.
@@ -309,10 +310,53 @@ func (w *window) editKnob(e *editor, k engine.Knob, x, y, inner float32) float32
 		}
 		y += 32
 	}
+	if !k.XY {
+		// The room of the Y of an XY knob.
+		w.text(w.sans, "one value: XY would give it a second, sent here", x+82, y+5, sizeText, col(colFaint))
+		y += 32
+	}
 
-	// How it lets go and glides; an endless knob does neither.
-	if !endless {
-		w.text(w.sans, "let go", x+12, y+3, sizeText, col(colFaint))
+	// Where it stands now, as the device that plays with the profile
+	// says; the line is there for every knob, so that nothing below it
+	// moves as a device comes and goes.
+	w.text(w.sans, "now", x+12, y+3, sizeText, col(colFaint))
+	if now, live := KnobNow(k, device, e.doc.Path); len(now) == 0 {
+		w.text(w.sans, "sends how far it turns, and stands nowhere", x+82, y+3, sizeText, col(colFaint))
+	} else {
+		valueW := width(w.mono, "+100%", axisSize)
+		labelW := float32(0)
+		if k.XY {
+			labelW = width(w.mono, "x", axisSize) + 8
+		}
+		// One bar for each value, side by side, as wide as half the
+		// room at most.
+		cell := min((inner-82-20)/2, 320)
+		for i, c := range now {
+			cx := x + 82 + float32(i)*(cell+20)
+			if k.XY {
+				w.text(w.mono, []string{"x", "y"}[i], cx, y+3, axisSize, col(colKnob))
+			}
+			w.drawLevel(c, cx+labelW, y, cell-labelW-8-valueW, valueW, colKnob)
+		}
+		if !live {
+			about := "where it starts: no device plays with this profile"
+			ax := x + 82 + 2*(cell+20)
+			w.text(w.sans, fit(w.sans, about, sizeText-1, x+inner-ax), ax, y+3, sizeText-1, col(colFaint))
+		}
+	}
+	y += 30
+
+	// How it lets go and glides; an endless knob does neither, and has
+	// the room for it all the same.
+	w.text(w.sans, "let go", x+12, y+3, sizeText, col(colFaint))
+	if endless {
+		row = newFlow(x+82, x+inner, y, chipH+6, 6)
+		for _, wide := range []float32{w.chipWidth("stays"), w.chipWidth("returns to its start"), w.stepperWidth("glides", "ms") + 12} {
+			row.put(wide)
+		}
+		w.text(w.sans, "endless: it sends its turns, and neither lets go nor glides", x+82, y+3, sizeText, col(colFaint))
+		y = row.y + chipH + 12
+	} else {
 		row = newFlow(x+82, x+inner, y, chipH+6, 6)
 		rest := k.Release == engine.ReleaseRest
 		for _, r := range []struct {

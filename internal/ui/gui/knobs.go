@@ -7,6 +7,7 @@ import (
 
 	"github.com/gethiox/HIDI/internal/config"
 	"github.com/gethiox/HIDI/internal/engine"
+	"github.com/gethiox/HIDI/internal/ipc"
 )
 
 // Knobs returns the knobs of the profile, in the order of their names.
@@ -288,3 +289,40 @@ func (d *ProfileDoc) RemoveKnob(name string) error {
 // and a new knob, where it is free: the modulation wheel, which is what one
 // most often wants to try.
 const firstController = 1
+
+// KnobNow returns what a knob of the profile sends now, as a device that
+// plays with the profile in the file at path says: a controller for each
+// of its values, X first, and live says that they come from the device.
+// Without one, they stand where the knob starts. A running HIDI plays with
+// the profile as the page shows it, saved or not. An endless knob sends
+// its turns and has no value: none.
+func KnobNow(k engine.Knob, device *ipc.Instrument, path string) (now []ipc.Controller, live bool) {
+	if k.Encoding != engine.EncodingNone {
+		return nil, false
+	}
+	axes := []engine.KnobAxis{k.X}
+	if k.XY {
+		axes = append(axes, k.Y)
+	}
+	if device != nil && device.ProfileFile == path {
+		for i := range axes {
+			for _, c := range device.Controllers {
+				if c.Knob == k.Name && c.Y == (i == 1) {
+					now = append(now, c)
+					break
+				}
+			}
+		}
+		if len(now) == len(axes) {
+			return now, true
+		}
+	}
+	now = now[:0]
+	for i, a := range axes {
+		now = append(now, ipc.Controller{
+			Bend: a.PitchBend, Number: int(a.Controller), Value: config.KnobValue(a, a.Rest),
+			Knob: k.Name, Y: i == 1,
+		})
+	}
+	return now, false
+}

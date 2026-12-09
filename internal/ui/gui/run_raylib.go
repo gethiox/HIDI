@@ -1063,29 +1063,37 @@ func (w *window) drawSends(in ipc.Instrument, x, y, inner float32) {
 		}
 		lx := cx + labelW - width(w.mono, label, axisSize)
 		w.text(w.mono, label, lx, cy+3, axisSize, col(ink))
-		bar := w.drawBar(rl.NewRectangle(cx+labelW+8, cy+(axisRowH-axisBarH)/2, cell-axisGap-labelW-16-valueW, axisBarH))
-		from, to := ControllerLevel(c)
-		w.fillBar(bar, from, to, fill)
-		if c.Bend {
-			// No bend is in the middle: on the pixel edge the fill of a
-			// bend either way stops at.
-			mid := w.span(bar, 0.5, 0.5).X
-			rl.DrawRectangleRec(rl.NewRectangle(mid, bar.Y-2, 1/w.px(), bar.Height+4), col(colOff))
-		}
 		if knob {
 			// A knob: a dial in front of its name, turned as the knob
-			// is, and a line at its level, which shows at 0 and in the
-			// middle too, and where the knob starts before it sent
-			// anything.
-			at := KnobAt(c)
-			w.knobMark(rl.NewVector2(lx-knobMarkW/2-1, cy+axisRowH/2), at, ink)
-			line := w.span(bar, at, at)
-			rl.DrawRectangleRec(rl.NewRectangle(min(max(line.X-1/w.px(), bar.X), bar.X+bar.Width-2/w.px()), bar.Y-2, 2/w.px(), bar.Height+4), col(colText))
+			// is.
+			w.knobMark(rl.NewVector2(lx-knobMarkW/2-1, cy+axisRowH/2), KnobAt(c), ink)
 			w.hint(rl.NewRectangle(cx, cy, cell-axisGap, axisRowH), KnobHint(c))
 		}
-		value := ControllerValue(c)
-		w.text(w.mono, value, bar.X+bar.Width+8+valueW-width(w.mono, value, axisSize), cy+3, axisSize, col(colText))
+		w.drawLevel(c, cx+labelW+8, cy, cell-axisGap-labelW-16-valueW, valueW, fill)
 	}
+}
+
+// drawLevel draws where a controller stands on a row at x, y: a bar as
+// wide as wide, filled to its value, and the value after it, right-aligned in
+// valueW. A knob's bar has a line at its level too, which shows at 0 and
+// in the middle, and where the knob starts before it sent anything.
+func (w *window) drawLevel(c ipc.Controller, x, y, wide, valueW float32, fill RGB) {
+	bar := w.drawBar(rl.NewRectangle(x, y+(axisRowH-axisBarH)/2, wide, axisBarH))
+	from, to := ControllerLevel(c)
+	w.fillBar(bar, from, to, fill)
+	if c.Bend {
+		// No bend is in the middle: on the pixel edge the fill of a bend
+		// either way stops at.
+		mid := w.span(bar, 0.5, 0.5).X
+		rl.DrawRectangleRec(rl.NewRectangle(mid, bar.Y-2, 1/w.px(), bar.Height+4), col(colOff))
+	}
+	if c.Knob != "" {
+		at := KnobAt(c)
+		line := w.span(bar, at, at)
+		rl.DrawRectangleRec(rl.NewRectangle(min(max(line.X-1/w.px(), bar.X), bar.X+bar.Width-2/w.px()), bar.Y-2, 2/w.px(), bar.Height+4), col(colText))
+	}
+	value := ControllerValue(c)
+	w.text(w.mono, value, bar.X+bar.Width+8+valueW-width(w.mono, value, axisSize), y+3, axisSize, col(colText))
 }
 
 // knobMarkW is the room the dial in front of a knob's name takes.
