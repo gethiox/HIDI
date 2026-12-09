@@ -83,6 +83,14 @@ type target struct {
 // targetState is the last value sent to a target and the value it rests at.
 type targetState struct {
 	value, rest uint32
+	// A target that glides moves from from to to evenly over dur, which
+	// began at since.
+	gliding  bool
+	from, to uint32
+	since    time.Time
+	dur      time.Duration
+	// latched says that a latching key switched the controller on.
+	latched bool
 	// owner is the source that last moved the target away from rest, nil
 	// while it rests. Two sources may drive one target, the two halves
 	// of an axis that bend the pitch up and down for one; the one that
@@ -111,6 +119,8 @@ type sourceState struct {
 	// travel is how long the press took from there to the trigger point,
 	// zero if that was not seen.
 	travel time.Duration
+	// since is when the press began, for a key that turns a knob.
+	since time.Time
 
 	// driving reports that the source last drove target with a
 	// position-following action. centering records whether the source
@@ -225,6 +235,16 @@ type Engine struct {
 	learnAsked     bool
 	// hysteresis is described at [Engine.SetHysteresis].
 	hysteresis float64
+
+	// knobs and knobOrder hold the knobs of the profile, by name and in
+	// its order; knobAt is when their movement was last moved on, and
+	// pace how fast keys move them.
+	knobs     map[string]*knobState
+	knobOrder []*knobState
+	knobAt    time.Time
+	pace      Pace
+	// gliding counts the targets that glide.
+	gliding int
 }
 
 // DefaultLearnThreshold is how far an axis has to be moved to get through
@@ -354,6 +374,13 @@ func New(p Profile) (*Engine, error) {
 		down:    map[control.Code]bool{},
 
 		hysteresis: DefaultHysteresis,
+		knobs:      map[string]*knobState{},
+		pace:       DefaultPace,
+	}
+	for i := range p.Knobs {
+		k := newKnobState(&e.profile.Knobs[i])
+		e.knobs[k.def.Name] = k
+		e.knobOrder = append(e.knobOrder, k)
 	}
 	for i := range p.Layouts {
 		idx := map[controlKey][]*Binding{}
@@ -399,6 +426,7 @@ func (e *Engine) State() State {
 // to out and returns the extended slice, so a caller can reuse one buffer.
 func (e *Engine) Handle(ev control.Event, out []midi.Message) []midi.Message {
 	e.now = ev.Time
+	out = e.advance(ev.Time, out) // knobs keys move, up to this event
 	v := ev.Value
 	switch {
 	case !(v > 0): // also catches NaN
@@ -582,7 +610,26 @@ func (e *Engine) press(st *sourceState, out []midi.Message) []midi.Message {
 		return append(out, midi.ProgramChange(e.channelFor(a.ChannelOffset), a.Program))
 	case Command:
 		return e.commandPress(a, out)
+	case KnobAction:
+		return e.knobPress(st, a, out)
+	case ControlChange:
+		return e.latch(a, out)
 	}
+	return out
+}
+
+// latch switches the controller of a latching key: on if it is not, and
+// off if it is.
+func (e *Engine) latch(a ControlChange, out []midi.Message) []midi.Message {
+	t, _ := e.targetOf(a)
+	on := midi.From7(a.top())
+	if ts := e.targets[t]; ts != nil && ts.latched {
+		out = e.aim(t, 0, 0, a.Glide, out)
+		e.targets[t].latched = false
+		return out
+	}
+	out = e.aim(t, on, 0, a.Glide, out)
+	e.targets[t].latched = true
 	return out
 }
 
@@ -598,6 +645,8 @@ func (e *Engine) release(st *sourceState, out []midi.Message) []midi.Message {
 		if e.held[a] > 0 {
 			e.held[a]--
 		}
+	case KnobAction:
+		out = e.knobRelease(st, a, out)
 	}
 	st.pressed, st.latched = false, nil
 	return out
@@ -672,18 +721,24 @@ func (e *Engine) noteOff(ref noteRef, out []midi.Message) []midi.Message {
 func (e *Engine) drive(st *sourceState, b *Binding, x float64, out []midi.Message) []midi.Message {
 	t, _ := e.targetOf(b.Action)
 	var value, rest uint32
+	var glide time.Duration
 	switch a := b.Action.(type) {
 	case ControlChange:
-		if b.Source.bipolar() {
+		switch {
+		case b.Source.bipolar():
 			value, rest = midi.Unit((x+1)/2), midi.Unit(0.5)
-		} else {
+		case a.Value != 0:
+			value = midi.Unit(x * float64(a.Value) / 127)
+		default:
 			value = midi.Unit(x)
 		}
+		glide = a.Glide
 	case PitchBend:
 		if a.Down && !b.Source.bipolar() {
 			x = -x
 		}
 		value, rest = midi.Bipolar(x), midi.ValueCenter
+		glide = a.Glide
 	}
 
 	if st.driving && st.target != t {
@@ -694,7 +749,7 @@ func (e *Engine) drive(st *sourceState, b *Binding, x float64, out []midi.Messag
 	if atRest && e.heldElsewhere(t, st) {
 		return out // another source holds the target away from rest
 	}
-	out = e.send(t, value, rest, out)
+	out = e.aim(t, value, rest, glide, out)
 	switch ts := e.targets[t]; {
 	case !atRest:
 		ts.owner = st
@@ -715,6 +770,77 @@ func (e *Engine) targetOf(a Action) (target, bool) {
 		return target{pitchBend: true, channel: e.channelFor(a.ChannelOffset)}, true
 	}
 	return target{}, false
+}
+
+// aim sends a new value for a target, which glides there over glide from
+// where it is now, or goes at once without one. The glide moves on with
+// [Engine.Tick].
+func (e *Engine) aim(t target, value, rest uint32, glide time.Duration, out []midi.Message) []midi.Message {
+	ts := e.targets[t]
+	if glide <= 0 || e.now.IsZero() || ts == nil && t.sameOnWire(value, rest) {
+		e.stopGlide(ts)
+		return e.send(t, value, rest, out)
+	}
+	if ts == nil {
+		// Nothing was sent yet: the target is taken to be at rest, and
+		// glides from there.
+		ts = &targetState{value: rest, rest: rest}
+		e.targets[t] = ts
+		e.targetOrder = append(e.targetOrder, t)
+	}
+	from := ts.value
+	if ts.gliding {
+		from = ts.at(e.now)
+	}
+	ts.rest = rest
+	if t.sameOnWire(from, value) {
+		e.stopGlide(ts)
+		return e.send(t, value, rest, out)
+	}
+	if !ts.gliding {
+		e.gliding++
+	}
+	ts.gliding, ts.from, ts.to, ts.since, ts.dur = true, from, value, e.now, glide
+	return out
+}
+
+// at is where a gliding target is at a time.
+func (ts *targetState) at(now time.Time) uint32 {
+	f := float64(now.Sub(ts.since)) / float64(ts.dur)
+	switch {
+	case f >= 1:
+		return ts.to
+	case !(f > 0):
+		return ts.from
+	}
+	return uint32(math.Round(float64(ts.from) + (float64(ts.to)-float64(ts.from))*f))
+}
+
+// stopGlide ends the glide of a target, where it is.
+func (e *Engine) stopGlide(ts *targetState) {
+	if ts != nil && ts.gliding {
+		ts.gliding = false
+		e.gliding--
+	}
+}
+
+// glide moves every gliding target on to now.
+func (e *Engine) glide(now time.Time, out []midi.Message) []midi.Message {
+	if e.gliding == 0 {
+		return out
+	}
+	for _, t := range e.targetOrder {
+		ts := e.targets[t]
+		if !ts.gliding {
+			continue
+		}
+		v := ts.at(now)
+		if v == ts.to {
+			e.stopGlide(ts)
+		}
+		out = e.send(t, v, ts.rest, out)
+	}
+	return out
 }
 
 // send emits a new value for a target unless it would encode the same as the
@@ -772,9 +898,11 @@ func (e *Engine) heldElsewhere(t target, st *sourceState) bool {
 	return o != nil && o != st && o.driving && o.target == t
 }
 
-// rest returns a target to its rest value.
+// rest returns a target to its rest value, at once.
 func (e *Engine) rest(t target, out []midi.Message) []midi.Message {
 	if ts := e.targets[t]; ts != nil {
+		e.stopGlide(ts)
+		ts.latched = false
 		out = e.send(t, ts.rest, ts.rest, out)
 	}
 	return out
@@ -893,8 +1021,9 @@ func (e *Engine) setChannel(channel uint8, out []midi.Message) []midi.Message {
 		return out
 	}
 	out = e.redirect(out)
+	out = e.knobsLeave(out)
 	e.channel = channel
-	return out
+	return e.knobsArrive(out)
 }
 
 func (e *Engine) setLayout(layout int, out []midi.Message) []midi.Message {
@@ -909,10 +1038,18 @@ func (e *Engine) setLayout(layout int, out []midi.Message) []midi.Message {
 // redirect detaches every source from what it is driving, ahead of a change
 // that may point it somewhere else. The next event from each source attaches
 // it to its new target.
+//
+// A controller a latching key switched on is switched off: the key may
+// switch another one from then on, and nothing would switch it off.
 func (e *Engine) redirect(out []midi.Message) []midi.Message {
 	for _, st := range e.stateOrder {
 		if st.driving {
 			out = e.abandon(st, out)
+		}
+	}
+	for _, t := range e.targetOrder {
+		if e.targets[t].latched {
+			out = e.rest(t, out)
 		}
 	}
 	return out
@@ -985,8 +1122,11 @@ func (e *Engine) Silence(rest Rest, out []midi.Message) []midi.Message {
 		if t.pitchBend && rest.PitchBend || !t.pitchBend && rest.Controllers {
 			out = e.rest(t, out)
 		}
-		e.targets[t].owner = nil
+		ts := e.targets[t]
+		ts.owner = nil
+		e.stopGlide(ts) // what was not returned to rest stays as it was sent
 	}
+	e.silenceKnobs()
 	clear(e.down)
 	e.held = [commandCount]uint8{}
 	return out

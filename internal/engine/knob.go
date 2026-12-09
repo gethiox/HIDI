@@ -1,0 +1,739 @@
+package engine
+
+import (
+	"errors"
+	"fmt"
+	"math"
+	"time"
+
+	"github.com/gethiox/HIDI/internal/midi"
+)
+
+// MaxGlide is the longest glide a binding or a knob may have.
+const MaxGlide = 10 * time.Second
+
+// Knob is a control HIDI keeps for the instrument: a controller or the
+// pitch bend whose position the engine holds, and which keys move, for
+// players without a knob or a wheel of their own. An XY knob holds two such
+// positions that move together, as a pad's two axes do.
+//
+// A knob belongs to the profile, not to a layout: its position stays when
+// the layout or the channel changes. Its bindings ([KnobAction]) say how
+// a key moves it.
+type Knob struct {
+	// Name identifies the knob in the profile's bindings: letters, digits
+	// and "_".
+	Name string
+	// X is what the knob sends, and Y the second value of an XY knob.
+	X, Y KnobAxis
+	// XY says that the knob has two values, X and Y.
+	XY bool
+	// Release says what happens when the last key holding the knob is let
+	// go: [ReleaseStay] (also for the zero value) or [ReleaseRest].
+	Release Release
+	// Glide is how long a move takes: the value goes there evenly instead
+	// of at once. Zero moves at once.
+	Glide time.Duration
+	// Encoding makes the knob endless, as an encoder is: it sends how far
+	// it turned rather than where it stands. Zero sends where it stands.
+	Encoding Encoding
+}
+
+// KnobAxis is one value of a knob.
+type KnobAxis struct {
+	// PitchBend says that the value is the pitch bend; otherwise it is
+	// the controller numbered Controller.
+	PitchBend  bool
+	Controller uint8
+	// ChannelOffset is added to the instrument's current channel,
+	// wrapping around after channel 16.
+	ChannelOffset uint8
+	// Rest is where the value starts and where it returns to, from 0 to
+	// 1: a pitch bend rests in the middle, which is no bend.
+	Rest float64
+}
+
+// Release says what a knob does when the last key holding it is let go.
+type Release uint8
+
+const (
+	// ReleaseUnset leaves it to the knob, for a binding; for a knob it
+	// means ReleaseStay.
+	ReleaseUnset Release = iota
+	// ReleaseStay keeps the knob where it was let go.
+	ReleaseStay
+	// ReleaseRest returns it to its rest, gliding there if it glides.
+	ReleaseRest
+)
+
+// String returns the name of the release in profiles.
+func (r Release) String() string {
+	switch r {
+	case ReleaseUnset:
+		return ""
+	case ReleaseStay:
+		return "stay"
+	case ReleaseRest:
+		return "rest"
+	}
+	return fmt.Sprintf("Release(%d)", uint8(r))
+}
+
+// Encoding is how an endless knob sends its turns: as a change of a
+// controller, in one of the ways programs read relative controllers.
+// Each message says how many steps the knob turned, up to 63 either way.
+type Encoding uint8
+
+const (
+	// EncodingNone sends where the knob stands, as any controller does.
+	EncodingNone Encoding = iota
+	// EncodingOffset sends 64 plus the change: 65 is one step up, 63 one
+	// step down ("binary offset").
+	EncodingOffset
+	// EncodingTwos sends the change in two's complement: 1 is one step
+	// up, 127 one step down.
+	EncodingTwos
+	// EncodingSigned sends the size of the change with the direction in
+	// the highest bit: 1 is one step up, 65 one step down ("signed bit").
+	EncodingSigned
+
+	encodingCount
+)
+
+var encodingNames = [encodingCount]string{EncodingNone: "", EncodingOffset: "offset", EncodingTwos: "twos", EncodingSigned: "signed"}
+
+// String returns the name of the encoding in profiles.
+func (e Encoding) String() string {
+	if e < encodingCount {
+		return encodingNames[e]
+	}
+	return fmt.Sprintf("Encoding(%d)", uint8(e))
+}
+
+// ParseEncoding reads the name of an encoding of endless knobs.
+func ParseEncoding(name string) (Encoding, error) {
+	for e := EncodingOffset; e < encodingCount; e++ {
+		if encodingNames[e] == name {
+			return e, nil
+		}
+	}
+	return 0, fmt.Errorf("unknown encoding %q; use offset, twos or signed", name)
+}
+
+// encode writes a change of steps, from -63 to 63, as the encoding says.
+func (e Encoding) encode(steps int) uint8 {
+	switch e {
+	case EncodingTwos:
+		return uint8(steps) & 0x7F
+	case EncodingSigned:
+		if steps < 0 {
+			return 0x40 | uint8(-steps)
+		}
+		return uint8(steps)
+	}
+	return uint8(64 + steps)
+}
+
+// KnobRole is what a key bound to a knob does with it.
+type KnobRole uint8
+
+const (
+	// KnobGrip holds the knob for the pointer, which turns it while the
+	// key is down.
+	KnobGrip KnobRole = iota
+	// KnobTurn moves the knob a step when the key is tapped, and on
+	// while it is held, faster the longer it is.
+	KnobTurn
+	// KnobSet moves the knob to a value when the key is pressed.
+	KnobSet
+	// KnobSwell raises the knob while the key is held, to the top over a
+	// time ([Pace.Swell]), and lowers it back to rest over the same time
+	// when it is let go.
+	KnobSwell
+
+	knobRoleCount
+)
+
+var knobRoleNames = [knobRoleCount]string{KnobGrip: "grip", KnobTurn: "turn", KnobSet: "set", KnobSwell: "swell"}
+
+func (r KnobRole) String() string {
+	if r < knobRoleCount {
+		return knobRoleNames[r]
+	}
+	return fmt.Sprintf("KnobRole(%d)", uint8(r))
+}
+
+// Direction is the way a turning key moves a knob: up or down, and for the
+// X value of an XY knob left or right.
+type Direction uint8
+
+const (
+	DirectionUp Direction = iota
+	DirectionDown
+	DirectionLeft
+	DirectionRight
+
+	directionCount
+)
+
+var directionNames = [directionCount]string{DirectionUp: "up", DirectionDown: "down", DirectionLeft: "left", DirectionRight: "right"}
+
+func (d Direction) String() string {
+	if d < directionCount {
+		return directionNames[d]
+	}
+	return fmt.Sprintf("Direction(%d)", uint8(d))
+}
+
+// ParseDirection reads the name of a direction.
+func ParseDirection(name string) (Direction, error) {
+	for d := range directionCount {
+		if directionNames[d] == name {
+			return d, nil
+		}
+	}
+	return 0, fmt.Errorf("unknown direction %q; use up, down, left or right", name)
+}
+
+// axis returns which value of a knob the direction moves, and which way.
+func (d Direction) axis() (axis int, sign float64) {
+	switch d {
+	case DirectionDown:
+		return 1, -1
+	case DirectionLeft:
+		return 0, -1
+	case DirectionRight:
+		return 0, 1
+	}
+	return 1, 1
+}
+
+// KnobAction moves a knob of the profile.
+type KnobAction struct {
+	// Knob is the name of the knob.
+	Knob string
+	// Role is what the key does with it.
+	Role KnobRole
+	// Direction is the way a turning key moves it.
+	Direction Direction
+	// Set is where a setting key puts it, from 0 to 1: X and Y of an XY
+	// knob, the first alone of any other.
+	Set [2]float64
+	// Release says what letting go of the key does where it is the last
+	// that holds the knob; ReleaseUnset leaves it to the knob.
+	Release Release
+	// Glide, where OwnGlide says so, is the glide of the moves this key
+	// makes, instead of the knob's.
+	Glide    time.Duration
+	OwnGlide bool
+}
+
+// validKnobName reports whether a name may name a knob.
+func validKnobName(name string) bool {
+	if name == "" {
+		return false
+	}
+	for _, r := range name {
+		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '_') {
+			return false
+		}
+	}
+	return true
+}
+
+func (k *Knob) validate() error {
+	var errs []error
+	if !validKnobName(k.Name) {
+		errs = append(errs, errors.New("a knob's name is letters, digits and _"))
+	}
+	axes := []KnobAxis{k.X}
+	if k.XY {
+		axes = append(axes, k.Y)
+	}
+	for _, a := range axes {
+		switch {
+		case a.Controller > 127 || a.ChannelOffset > 15:
+			errs = append(errs, fmt.Errorf("value %+v is out of range", a))
+		case !(a.Rest >= 0 && a.Rest <= 1):
+			errs = append(errs, fmt.Errorf("rest %v is outside 0 to 1", a.Rest))
+		case a.PitchBend && k.Encoding != EncodingNone:
+			errs = append(errs, errors.New("a pitch bend cannot be endless"))
+		}
+	}
+	if k.Release > ReleaseRest {
+		errs = append(errs, fmt.Errorf("invalid release %d", k.Release))
+	}
+	if k.Glide < 0 || k.Glide > MaxGlide {
+		errs = append(errs, fmt.Errorf("glide %v is outside 0 to %v", k.Glide, MaxGlide))
+	}
+	if k.Encoding >= encodingCount {
+		errs = append(errs, fmt.Errorf("invalid encoding %d", k.Encoding))
+	}
+	if k.Encoding != EncodingNone && (k.Release == ReleaseRest || k.Glide != 0) {
+		errs = append(errs, errors.New("an endless knob has no place to rest at, and turns without a glide"))
+	}
+	return errors.Join(errs...)
+}
+
+func (a KnobAction) validate() error {
+	switch {
+	case a.Role >= knobRoleCount:
+		return fmt.Errorf("invalid knob role %d", a.Role)
+	case a.Direction >= directionCount:
+		return fmt.Errorf("invalid direction %d", a.Direction)
+	case a.Release > ReleaseRest:
+		return fmt.Errorf("invalid release %d", a.Release)
+	case a.Glide < 0 || a.Glide > MaxGlide:
+		return fmt.Errorf("glide %v is outside 0 to %v", a.Glide, MaxGlide)
+	case !(a.Set[0] >= 0 && a.Set[0] <= 1 && a.Set[1] >= 0 && a.Set[1] <= 1):
+		return fmt.Errorf("set %v is outside 0 to 1", a.Set)
+	}
+	return nil
+}
+
+// validateKnob checks a binding of a knob against the knobs of the
+// profile.
+func (b *Binding) validateKnob(knobs map[string]*Knob) error {
+	a, ok := b.Action.(KnobAction)
+	if !ok {
+		return nil
+	}
+	k := knobs[a.Knob]
+	switch {
+	case k == nil:
+		return fmt.Errorf("%v: there is no knob %q", b.Source.Code, a.Knob)
+	case a.Role == KnobTurn && !k.XY && (a.Direction == DirectionLeft || a.Direction == DirectionRight):
+		return fmt.Errorf("%v: knob %q turns up and down; left and right are for an XY knob", b.Source.Code, a.Knob)
+	case a.Role == KnobSwell && k.XY:
+		return fmt.Errorf("%v: knob %q is an XY knob, which does not swell", b.Source.Code, a.Knob)
+	case k.Encoding != EncodingNone && (a.Role == KnobSet || a.Role == KnobSwell || a.Release == ReleaseRest || a.Glide != 0):
+		return fmt.Errorf("%v: knob %q is endless: it turns, without a glide, and has no value to be set to or to rest at", b.Source.Code, a.Knob)
+	}
+	return nil
+}
+
+// Pace is how fast keys move knobs.
+type Pace struct {
+	// Step is how far a tap of a turning key moves a knob, as a part of
+	// its travel.
+	Step float64
+	// Slow is how long a turning key takes for the whole travel when it
+	// begins to move the knob on, and Fast how long once it has been held
+	// a while: it speeds up from the one to the other.
+	Slow, Fast time.Duration
+	// Swell is how long a swelling key takes to raise a knob from rest to
+	// the top, and to let it back.
+	Swell time.Duration
+}
+
+// DefaultPace is how fast keys move knobs unless [Engine.SetPace] says
+// otherwise: a tap is 8 steps of a controller, a sixteenth of the travel;
+// a held key takes 2 seconds for the travel and half a second after a
+// second; a swell takes a second.
+var DefaultPace = Pace{Step: 8.0 / 127, Slow: 2 * time.Second, Fast: 500 * time.Millisecond, Swell: time.Second}
+
+// A turning key held for turnDelay begins to move its knob on, at the slow
+// pace, and reaches the fast pace turnRamp later.
+const (
+	turnDelay = 300 * time.Millisecond
+	turnRamp  = time.Second
+)
+
+// maxTick is the longest time one step of the movement covers: a session
+// that was held up does not jump a knob a long way at once.
+const maxTick = 100 * time.Millisecond
+
+// SetPace sets how fast keys move knobs. A part that is not above zero
+// keeps its default.
+func (e *Engine) SetPace(p Pace) {
+	d := DefaultPace
+	if p.Step > 0 && p.Step <= 1 {
+		d.Step = p.Step
+	}
+	if p.Slow > 0 {
+		d.Slow = p.Slow
+	}
+	if p.Fast > 0 {
+		d.Fast = p.Fast
+	}
+	if p.Swell > 0 {
+		d.Swell = p.Swell
+	}
+	e.pace = d
+}
+
+// knobState is a knob of the running instrument.
+type knobState struct {
+	def *Knob
+	// pos is where the knob is aimed, from 0 to 1 for X and Y; an
+	// endless knob is not bounded. counted is the position an endless
+	// knob has said it turned to.
+	pos, counted [2]float64
+	// holders counts the keys that hold the knob, swells those of them
+	// that swell it, and grips those that hold it for the pointer.
+	holders, swells, grips int
+	// falling says that the knob swells back to rest.
+	falling bool
+	// glide is the glide of the moves under way: the knob's, or that of
+	// the key that moved it last.
+	glide time.Duration
+	// moved says that the knob was moved since the instrument began.
+	moved bool
+}
+
+func newKnobState(k *Knob) *knobState {
+	return &knobState{def: k, pos: [2]float64{k.X.Rest, k.Y.Rest}, counted: [2]float64{k.X.Rest, k.Y.Rest}, glide: k.Glide}
+}
+
+// axes returns how many values the knob has.
+func (k *knobState) axes() int {
+	if k.def.XY {
+		return 2
+	}
+	return 1
+}
+
+// axis returns the description of one value of the knob.
+func (k *knobState) axis(i int) *KnobAxis {
+	if i == 1 {
+		return &k.def.Y
+	}
+	return &k.def.X
+}
+
+// endless reports whether the knob sends its turns rather than its place.
+func (k *knobState) endless() bool { return k.def.Encoding != EncodingNone }
+
+// move aims one value of the knob at a place, within its travel unless it
+// is endless.
+func (k *knobState) move(i int, to float64) {
+	if !k.endless() {
+		to = min(max(to, 0), 1)
+	}
+	k.pos[i] = to
+	k.moved = true
+}
+
+// knobAxisOf returns which value of a knob a key's action moves: Y for a
+// turning key of an XY knob that goes up or down.
+func knobAxisOf(k *knobState, a KnobAction) (axis int, sign float64) {
+	axis, sign = a.Direction.axis()
+	if !k.def.XY {
+		axis = 0
+	}
+	return axis, sign
+}
+
+// glideOf is the glide of the moves of a key.
+func glideOf(k *knobState, a KnobAction) time.Duration {
+	if a.OwnGlide {
+		return a.Glide
+	}
+	return k.def.Glide
+}
+
+// knobPress starts what a key does with its knob.
+func (e *Engine) knobPress(st *sourceState, a KnobAction, out []midi.Message) []midi.Message {
+	k := e.knobs[a.Knob]
+	if k == nil {
+		return out
+	}
+	st.since = e.now
+	out = e.advance(e.now, out) // what moved until now
+	k.holders++
+	k.falling = false
+	k.glide = glideOf(k, a)
+	switch a.Role {
+	case KnobGrip:
+		k.grips++
+		return out
+	case KnobTurn:
+		i, sign := knobAxisOf(k, a)
+		k.move(i, k.pos[i]+sign*e.pace.Step)
+	case KnobSet:
+		for i := range k.axes() {
+			k.move(i, a.Set[i])
+		}
+	case KnobSwell:
+		k.swells++
+		return out // it rises with time
+	}
+	return e.knobOut(k, k.glide, out)
+}
+
+// knobRelease ends what a key does with its knob.
+func (e *Engine) knobRelease(st *sourceState, a KnobAction, out []midi.Message) []midi.Message {
+	k := e.knobs[a.Knob]
+	if k == nil || k.holders == 0 {
+		return out
+	}
+	out = e.advance(e.now, out) // a held key moved it until now
+	k.holders--
+	switch a.Role {
+	case KnobGrip:
+		k.grips--
+	case KnobSwell:
+		k.swells--
+		if k.swells == 0 && k.holders == 0 {
+			k.falling = true
+		}
+		return out
+	}
+	if k.holders > 0 || k.endless() {
+		return out
+	}
+	release := a.Release
+	if release == ReleaseUnset {
+		release = k.def.Release
+	}
+	if release != ReleaseRest {
+		return out
+	}
+	k.glide = glideOf(k, a)
+	for i := range k.axes() {
+		k.move(i, k.axis(i).Rest)
+	}
+	return e.knobOut(k, k.glide, out)
+}
+
+// turnSpeed is how fast a turning key that was pressed held ago moves its
+// knob, in travels a second.
+func (e *Engine) turnSpeed(held time.Duration) float64 {
+	if held < turnDelay {
+		return 0
+	}
+	slow, fast := 1/e.pace.Slow.Seconds(), 1/e.pace.Fast.Seconds()
+	f := min(float64(held-turnDelay)/float64(turnRamp), 1)
+	return slow + (fast-slow)*f
+}
+
+// advance moves the knobs that keys move on with time, from when they were
+// last moved on to now, and sends what that changes.
+func (e *Engine) advance(now time.Time, out []midi.Message) []midi.Message {
+	if now.IsZero() {
+		return out
+	}
+	last := e.knobAt
+	e.knobAt = now
+	if last.IsZero() || !e.knobsMoving() {
+		return out
+	}
+	dt := min(max(now.Sub(last), 0), maxTick)
+	if dt == 0 {
+		return out
+	}
+	moved := map[*knobState]bool{}
+	for _, st := range e.stateOrder {
+		if !st.pressed {
+			continue
+		}
+		a, ok := st.latched.Action.(KnobAction)
+		if !ok || a.Role != KnobTurn {
+			continue
+		}
+		k := e.knobs[a.Knob]
+		if k == nil {
+			continue
+		}
+		v := e.turnSpeed(now.Sub(st.since)) * dt.Seconds()
+		if v == 0 {
+			continue
+		}
+		i, sign := knobAxisOf(k, a)
+		k.move(i, k.pos[i]+sign*v)
+		moved[k] = true
+	}
+	swell := dt.Seconds() / e.pace.Swell.Seconds()
+	for _, k := range e.knobOrder {
+		rest := k.def.X.Rest
+		switch {
+		case k.swells > 0:
+			if k.pos[0] < 1 {
+				k.move(0, k.pos[0]+swell*max(1-rest, rest))
+				moved[k] = true
+			}
+		case k.falling:
+			step := swell * max(1-rest, rest)
+			if k.pos[0] > rest {
+				k.move(0, max(k.pos[0]-step, rest))
+			} else {
+				k.move(0, min(k.pos[0]+step, rest))
+			}
+			k.falling = k.pos[0] != rest
+			moved[k] = true
+		}
+	}
+	for _, k := range e.knobOrder {
+		if moved[k] {
+			out = e.knobOut(k, k.glide, out)
+		}
+	}
+	return out
+}
+
+// knobsMoving reports whether a knob moves on with time: one that is
+// swelled or falls back, or has a turning key held.
+func (e *Engine) knobsMoving() bool {
+	if len(e.knobOrder) == 0 {
+		return false
+	}
+	for _, k := range e.knobOrder {
+		if k.swells > 0 || k.falling {
+			return true
+		}
+	}
+	for _, st := range e.stateOrder {
+		if st.pressed {
+			if a, ok := st.latched.Action.(KnobAction); ok && a.Role == KnobTurn {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// knobTarget returns what one value of a knob drives on the channel
+// selected now, with the value it sends at a place and at rest.
+func (e *Engine) knobTarget(ax *KnobAxis) target {
+	if ax.PitchBend {
+		return target{pitchBend: true, channel: e.channelFor(ax.ChannelOffset)}
+	}
+	return target{channel: e.channelFor(ax.ChannelOffset), controller: ax.Controller}
+}
+
+// placeValue is the value a knob's value sends at a place from 0 to 1.
+func placeValue(ax *KnobAxis, at float64) uint32 {
+	if ax.PitchBend {
+		return midi.Bipolar(2*at - 1)
+	}
+	return midi.Unit(at)
+}
+
+// valuePlace is the place, from 0 to 1, at which a knob's value sends a
+// value: the opposite of placeValue.
+func valuePlace(ax *KnobAxis, v uint32) float64 {
+	if !ax.PitchBend {
+		return float64(v) / float64(midi.ValueMax)
+	}
+	if v < midi.ValueCenter {
+		return float64(v) / float64(midi.ValueCenter) / 2
+	}
+	return 0.5 + float64(v-midi.ValueCenter)/float64(midi.ValueMax-midi.ValueCenter)/2
+}
+
+// knobOut sends where a knob is aimed: its values glide there over glide,
+// or an endless knob says how far it turned.
+func (e *Engine) knobOut(k *knobState, glide time.Duration, out []midi.Message) []midi.Message {
+	for i := range k.axes() {
+		ax := k.axis(i)
+		t := e.knobTarget(ax)
+		if !k.endless() {
+			value, rest := placeValue(ax, k.pos[i]), placeValue(ax, ax.Rest)
+			if e.targets[t] == nil && t.sameOnWire(value, rest) {
+				continue // nothing was sent, and it is at rest
+			}
+			out = e.aim(t, value, rest, glide, out)
+			continue
+		}
+		steps := int(math.Round((k.pos[i] - k.counted[i]) * 127))
+		for steps != 0 {
+			n := min(max(steps, -63), 63)
+			out = append(out, midi.ControlChange(t.channel, t.controller, midi.From7(k.def.Encoding.encode(n))))
+			k.counted[i] += float64(n) / 127
+			steps -= n
+		}
+	}
+	return out
+}
+
+// Tick moves on what moves with time, a glide or a knob that a held key
+// turns, to now, and appends what that sends. Whoever owns the engine
+// calls it every few milliseconds while [Engine.Moving] says so.
+func (e *Engine) Tick(now time.Time, out []midi.Message) []midi.Message {
+	e.now = now
+	out = e.advance(now, out)
+	return e.glide(now, out)
+}
+
+// Moving reports whether something moves with time and needs
+// [Engine.Tick].
+func (e *Engine) Moving() bool {
+	return e.gliding > 0 || e.knobsMoving()
+}
+
+// KnobValue is a knob as it stands, for display.
+type KnobValue struct {
+	// Name is the knob's name, and XY says that it has two values.
+	Name string
+	XY   bool
+	// At is where the values are aimed, from 0 to 1, and Rest where they
+	// rest; an endless knob's values are where it turned to, unbounded.
+	At, Rest [2]float64
+	// PitchBend says that the first value is the pitch bend.
+	PitchBend bool
+	// Endless says that the knob sends its turns.
+	Endless bool
+	// Held says that a key holds the knob.
+	Held bool
+}
+
+// Knobs returns the knobs of the instrument as they stand, in the order of
+// the profile.
+func (e *Engine) Knobs() []KnobValue {
+	out := make([]KnobValue, 0, len(e.knobOrder))
+	for _, k := range e.knobOrder {
+		out = append(out, KnobValue{
+			Name: k.def.Name, XY: k.def.XY, At: k.pos, Rest: [2]float64{k.def.X.Rest, k.def.Y.Rest},
+			PitchBend: k.def.X.PitchBend, Endless: k.endless(), Held: k.holders > 0,
+		})
+	}
+	return out
+}
+
+// silenceKnobs stops every knob where [Engine.Silence] left what it sends:
+// at rest where that was returned to rest, and where it was last sent
+// otherwise.
+func (e *Engine) silenceKnobs() {
+	for _, k := range e.knobOrder {
+		k.holders, k.swells, k.grips, k.falling = 0, 0, 0, false
+		for i := range k.axes() {
+			if k.endless() {
+				k.pos[i] = k.counted[i]
+				continue
+			}
+			ax := k.axis(i)
+			if ts := e.targets[e.knobTarget(ax)]; ts != nil {
+				k.pos[i] = valuePlace(ax, ts.value)
+			}
+		}
+	}
+}
+
+// knobsLeave is for a change of channel: a knob that bends the pitch
+// returns the bend of the old channel to rest, as a key does. What the
+// knobs stand at is sent on the new channel (knobsArrive): they belong to
+// the instrument, which plays there now.
+func (e *Engine) knobsLeave(out []midi.Message) []midi.Message {
+	for _, k := range e.knobOrder {
+		for i := range k.axes() {
+			if ax := k.axis(i); ax.PitchBend && !k.endless() {
+				t := e.knobTarget(ax)
+				if !e.heldElsewhere(t, nil) {
+					out = e.rest(t, out)
+				}
+			}
+		}
+	}
+	return out
+}
+
+// knobsArrive sends where every knob that was moved stands, on the
+// channel selected now.
+func (e *Engine) knobsArrive(out []midi.Message) []midi.Message {
+	for _, k := range e.knobOrder {
+		if k.moved && !k.endless() {
+			out = e.knobOut(k, 0, out)
+		}
+	}
+	return out
+}

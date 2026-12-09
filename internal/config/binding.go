@@ -133,7 +133,7 @@ func SourceKey(s engine.Source) string {
 
 // actionKeys are the settings that choose what a binding does. Exactly one
 // must be present in a binding written as a table.
-var actionKeys = []string{"note", "cc", "pitch_bend", "program", "command"}
+var actionKeys = []string{"note", "cc", "pitch_bend", "program", "command", "knob"}
 
 // action reads the value of a binding entry and fills in the shaping options
 // of its source.
@@ -218,12 +218,20 @@ func (r *reader) actionTable(at string, source *engine.Source, values map[string
 		threshold()
 		action = engine.Note{Note: note, ChannelOffset: offset, Velocity: uint8(t.integer("velocity", 0, 1, 127)), Touch: t.boolean("touch", false)}
 	case "cc":
-		action = engine.ControlChange{Controller: uint8(t.integer("cc", 0, 0, 127)), ChannelOffset: offset}
+		allowed = append(allowed, "latch", "value", "glide")
+		cc := engine.ControlChange{Controller: uint8(t.integer("cc", 0, 0, 127)), ChannelOffset: offset, Glide: r.glide(t)}
+		cc.Latch = t.boolean("latch", false)
+		cc.Value = uint8(t.integer("value", 0, 1, 127))
+		if (cc.Latch || cc.Value != 0) && source.Code.Kind != control.KindKey {
+			r.failf(at, "latch and value are for a key; %s is an axis, which sends where it stands", source.Code)
+		}
+		action = cc
 	case "program":
 		threshold()
 		action = engine.ProgramChange{Program: uint8(t.integer("program", 0, 0, 127)), ChannelOffset: offset}
 	case "pitch_bend":
-		bend := engine.PitchBend{ChannelOffset: offset}
+		allowed = append(allowed, "glide")
+		bend := engine.PitchBend{ChannelOffset: offset, Glide: r.glide(t)}
 		switch values["pitch_bend"] {
 		case true, "up":
 		case "down":
@@ -232,6 +240,13 @@ func (r *reader) actionTable(at string, source *engine.Source, values map[string
 			r.failf(at, "pitch_bend must be true, \"up\" or \"down\"")
 		}
 		action = bend
+	case "knob":
+		allowed = append(allowed, "turn", "set", "swell", "release", "glide")
+		if t.has("channel_offset") {
+			r.failf(at, "channel_offset belongs to the knob, not to its keys")
+		}
+		threshold()
+		action = r.knobAction(at, t)
 	case "command":
 		threshold()
 		command, err := engine.ParseCommand(t.str("command", ""))

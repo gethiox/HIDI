@@ -2,7 +2,8 @@
 
 Plan for gethiox/HIDI#59: controllers and pitch bend that move smoothly
 from keys and the pointer, for players without hardware knobs (a laptop on
-the go). Agreed with the maintainer on 2026-12-09; nothing is built yet.
+the go). Agreed with the maintainer on 2026-12-09. Phase 1 is built (see
+"Status" at the end).
 Each phase is one or more commits on `claude/issue-59-analog-controls`,
 written as before (what, why, what was tried). No pull request until the
 maintainer asks.
@@ -93,11 +94,12 @@ turn together with one movement.
 
 - Single knobs follow vertical movement only (up increases); XY knobs
   follow both. No wheel and no two-finger scrolling.
-- Settings (`[input]`): `knob_travel`, the pointer movement for the full
-  travel in device counts (default about 600, so a laptop touchpad's
-  height turns a knob most of the way); `knob_fine`, the share used while
-  Shift is held (default 0.1); `knob_hold_pointer` (default true): the
-  pointer stays still while a knob turns.
+- Settings (`[knobs]`, beside `step`, `turn_time` and `swell_time` of
+  phase 1): `travel`, the pointer movement for the full travel in device
+  counts (default about 600, so a laptop touchpad's height turns a knob
+  most of the way); `fine`, the share used while Shift is held (default
+  0.1); `hold_pointer` (default true): the pointer stays still while a
+  knob turns.
 - The mouse is not an instrument. The manager collects movement from every
   pointer and hands it to the instruments that have a knob key held: a
   device stays its own MIDI device, and a knob on keyboard A can be turned
@@ -204,3 +206,45 @@ many hardware synths and some DAWs (REAPER has 14-bit controller lanes
 and learning; others read only the MSB). MIDI 2.0 has 32-bit controllers.
 A pointer is fine enough for it, so it can come later as an output option
 of a knob (`resolution = 14`, only for controllers below 32), not now.
+
+## Status
+
+### Phase 1 (done)
+
+- Engine (`internal/engine/knob.go`, `engine.go`): `Profile.Knobs`,
+  `KnobAction` with the roles grip, turn, set and swell; `release` and
+  `glide` per knob and per key; endless knobs with the three encodings.
+  Glide is a property of what is sent (a target), so it serves knobs, key
+  pitch bend, `cc` keys and axes alike: a move starts an even ramp from
+  where the value is to the new one over the glide, and a new move
+  restarts it from where it is, so continuous movement is smoothed and
+  arrives exactly one glide after it stops. `cc` keys have `latch` and
+  `value`. Time comes in with events and `Engine.Tick(now)`; the session
+  calls it at the profile's `axis_rate` while `Engine.Moving()`.
+- Behaviour decided on the way:
+  - A turning key steps on press; held, it moves on after 300 ms at
+    `4 × turn_time` for the travel, speeding up to `turn_time` over a
+    second.
+  - A swell falls back when its last key is let go and no other key
+    holds the knob; any press stops the fall.
+  - Changing channel: a pitch-bend knob rests the old channel's bend, and
+    every knob that was moved sends its place on the new channel. Layout
+    changes leave knobs alone.
+  - Turning HIDI off: knobs follow `reset_pitch_bend` and
+    `reset_controllers`; what is kept stays where it was last sent, and
+    glides stop there.
+  - A latched controller is switched off by a change of channel or layout
+    (it would be stuck otherwise), and kept, or rested, on turning off as
+    other controllers are.
+  - `latch` and `value` are for keys only; endless knobs refuse `set`,
+    `swell`, `release = "rest"` and glides.
+- Profile format (`internal/config/knob.go`): `[knobs.NAME]`, read before
+  the bindings so that `set` is written in controller (0-127) or bend
+  (-8192 to 8191) units.
+- Settings: `[knobs]` `step` (8), `turn_time` (500 ms), `swell_time`
+  (1000 ms), also on the settings sheet.
+- Window: knob values are listed with the controllers on the card (not yet
+  marked); the profile page keeps `latch`, `value` and `glide` when it
+  rewrites a line, and shows a knob's key as "knob NAME", changed in the
+  file only.
+- The grip role holds a knob; the pointer that turns it is phase 2.

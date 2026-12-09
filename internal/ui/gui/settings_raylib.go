@@ -550,8 +550,8 @@ func (sh *sheet) devices(state *ipc.Snapshot) {
 		sh.changed()
 	}
 	// The numbers of the input: how far an axis has to move in learning
-	// mode, the hysteresis of axes that act as buttons, and the step of
-	// the velocity. Typed, and taken with Enter; out of range, a number is
+	// mode, the hysteresis of axes that act as buttons, the step of the
+	// velocity, and how fast keys move knobs. Typed, and taken with Enter; out of range, a number is
 	// red.
 	for _, n := range []struct {
 		name, label, about string
@@ -564,6 +564,12 @@ func (sh *sheet) devices(state *ipc.Snapshot) {
 			&sh.s.Input.Hysteresis, numberSpec{lo: 0, hi: 100, whole: true, unit: "%"}},
 		{"velocity step", "Velocity increment value", "1 to 127, from the profile's velocity, stopping at 1 and 127",
 			&sh.s.Input.VelocityStep, numberSpec{lo: 1, hi: 127, whole: true}},
+		{"knob step", "Knob step of a tapped key", "steps of a controller a turning key moves a knob; 1 to 64",
+			&sh.s.Knobs.Step, numberSpec{lo: 1, hi: settings.MaxKnobStep, whole: true}},
+		{"knob turn time", "Knob turned all the way by a held key in", "once held a second; it starts four times slower",
+			&sh.s.Knobs.TurnTime, numberSpec{lo: settings.MinKnobTime, hi: settings.MaxKnobTime, whole: true, unit: "ms"}},
+		{"knob swell time", "Knob swelled to the top by a key in", "and falls back as fast when the key is let go",
+			&sh.s.Knobs.SwellTime, numberSpec{lo: settings.MinKnobTime, hi: settings.MaxKnobTime, whole: true, unit: "ms"}},
 	} {
 		vx := sh.row(n.label, n.about)
 		if typed, ok, _ := w.numberField("settings "+n.name, float64(*n.value), n.spec, !sh.editable, vx, sh.y-2); ok && int(typed) != *n.value {

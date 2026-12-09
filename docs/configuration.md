@@ -96,6 +96,11 @@ learn_threshold = 50
 hysteresis = 2
 velocity_step = 16
 
+[knobs]
+step = 8
+turn_time = 500
+swell_time = 1000
+
 [devices]
 mode = "blacklist"
 list = []
@@ -149,6 +154,9 @@ control_names = false
 | `devices.by_model` | The kinds of device, `"keyboard"` and `"gamepad"`, that HIDI remembers by their model rather than by the port they are plugged into: whether one is turned off by itself, and what is done with its lights. Such a device keeps that in any port, and every device of one model shares it: two keyboards of one model are turned off and on together. Empty as HIDI comes. | |
 | `input.hysteresis` | The hysteresis of an axis that acts as a button, in hundredths of its travel, 0 to 100; 2 as HIDI comes. An axis that plays a note or runs a command has to pass its trigger point by half of this to count as pressed, and to come back behind the point by half of this to count as let go, so that an axis resting near the point does not trigger over and over. Neither goes past the ends of the travel: with the point at 50 % and a hysteresis of 100, the axis is pressed at its far end and let go at rest. 0 turns it off. | |
 | `input.velocity_step` | How far `velocity_up` and `velocity_down` move the velocity, 1 to 127 ("Velocity increment value" in the window). The velocity goes along the values this far apart from the velocity the profile starts with, and stops at 127 and 1; the step back from either end goes to the value before, so the velocity of the profile is always reached again. With 16, as HIDI comes, and a profile at 64: 80, 96, 112, 127 up, and 48, 32, 16, 1 down. | |
+| `knobs.step` | How far a tap of a turning key moves a knob, in steps of a controller, 1 to 64; 8 as HIDI comes, a sixteenth of the way. See "Knobs". | |
+| `knobs.turn_time` | How long a turning key that is held takes to move a knob all the way, in milliseconds, 50 to 10000, once it has been held for a second; 500 as HIDI comes. The knob begins to move on after a moment, four times slower, and speeds up to this. | |
+| `knobs.swell_time` | How long a swelling key takes to raise a knob from rest to the top, and to let it fall back, in milliseconds, 50 to 10000; 1000 as HIDI comes. | |
 | `output.connect` | Existing MIDI ports every instrument also sends to. | `--connect` |
 | `output.raw_midi` | Give every instrument a Virtual Raw MIDI port of its own too (made by the kernel module `snd-virmidi`), for programs such as Bitwig Studio that read raw MIDI devices only. Linux only. `false` as HIDI comes. | `--raw-midi` |
 | `output.reset_pitch_bend` | Turning HIDI off puts the pitch bend back to no bend. `true` as HIDI comes. | |
@@ -570,8 +578,9 @@ The long form is a table with exactly one of these settings:
 | Setting | Meaning |
 |---|---|
 | `note = "C1"` | Play a note while the control is pressed. Optional `velocity` (1 to 127) fixes the velocity of this note. Optional `touch = true` takes the velocity from how fast the control is pressed; see below. |
-| `cc = 64` | Send a controller, 0 to 127. An axis sends its position. A key sends 127 while held and 0 when released. |
-| `pitch_bend = true` | Bend the pitch. A centered axis bends both ways. Anything else bends one way; write `"down"` instead of `true` to bend down. |
+| `cc = 64` | Send a controller, 0 to 127. An axis sends its position. A key sends 127 while held and 0 when released; see `latch`, `value` and `glide` below. |
+| `pitch_bend = true` | Bend the pitch. A centered axis bends both ways. Anything else bends one way; write `"down"` instead of `true` to bend down. See `glide` below. |
+| `knob = "cutoff"` | Move a knob of the profile; see "Knobs" below. |
 | `program = 5` | Send a program change, 0 to 127, when the control is pressed. |
 | `command = "panic"` | Run a command; the same as the short form. |
 
@@ -602,6 +611,14 @@ and any of these options:
 | `deadzone` | The fraction of travel next to the rest position to ignore, from 0 up to 1, for this binding alone. Left out, the axis has the dead zone of the profile (`deadzone` in `[defaults]`). |
 | `threshold` | For a note, a program change or a command on an axis: how far the axis has to move for it to trigger, from above 0 to below 1; half of the way unless set. Of the half, for the `+` and `-` forms, and of what is left after the dead zone. The hysteresis of the settings is laid around this point. |
 
+A controller and a pitch bend have these too:
+
+| Option | Meaning |
+|---|---|
+| `glide` | How long a move to a new value takes, such as `"120ms"` or `"1.5s"`, up to 10 seconds: the value goes there evenly instead of at once. A key that bends the pitch bends over that time, and back over it when let go; on an axis it smooths the movement. |
+| `latch` | For a key that sends a controller: `true` makes it a switch. A tap sends 127 (or `value`), the next tap 0, and letting go does nothing. A sustain pedal from a key: `KEY_SPACE = { cc = 64, latch = true }`. A change of channel or layout switches a latched controller off. |
+| `value` | For a key that sends a controller: what it sends while held, or latched, 1 to 127, instead of 127. |
+
 Notes and commands work on axes too: they trigger when the axis passes half of
 its travel, or the point `threshold` names:
 
@@ -620,6 +637,85 @@ is how a stick that springs back to the middle sends 0 at rest and not 64:
 
 "Split into two halves" on the page of a profile in the window writes
 that.
+
+### Knobs
+
+A knob is a controller or the pitch bend that HIDI keeps for the
+instrument and keys move: a filter cutoff or a modulation for a keyboard
+that has no knob or wheel of its own. The profile describes each knob once,
+under `[knobs]`, and its keys name it.
+
+```toml
+[knobs.cutoff]
+cc = 74                  # or pitch_bend = true
+start = 64               # where it starts and rests, 0 to 127
+release = "rest"         # back to rest when the last key is let go
+glide = "150ms"          # how long a move takes
+
+[knobs.expression]
+cc = 11
+
+[knobs.pad]              # an XY knob: two values that move together
+x = { cc = 74 }
+y = { cc = 71, start = 64 }
+
+[[layout]]
+name = "Piano"
+
+[layout.bindings]
+KEY_F2 = { knob = "cutoff", turn = "down" }
+KEY_F3 = { knob = "cutoff", turn = "up" }
+KEY_F4 = { knob = "cutoff", set = 127 }
+KEY_F5 = { knob = "expression", swell = true }
+KEY_LEFT = { knob = "pad", turn = "left" }
+KEY_UP = { knob = "pad", turn = "up" }
+```
+
+A knob has these settings:
+
+| Setting | Meaning |
+|---|---|
+| `cc`, `pitch_bend` | What it sends: a controller, 0 to 127, or the pitch bend (`pitch_bend = true`). |
+| `channel_offset` | Added to the current channel, as for a binding. |
+| `start` | Where a controller starts, and where it rests, 0 to 127; 0 unless set. A pitch bend starts and rests in the middle, which is no bend. |
+| `centered` | `true` starts and rests a controller in the middle, at 64. |
+| `release` | What happens when the last key that holds the knob is let go: `"stay"`, the knob stays where it is, or `"rest"`, it goes back to its rest. `"stay"` unless set. |
+| `glide` | How long a move takes, such as `"150ms"`: the value goes there evenly instead of at once. A held key that turns the knob moves the value smoothly, a little behind. |
+| `output` | `"absolute"`, the knob sends where it stands, or `"relative"`: it is endless and sends how far it turned, as an encoder does. See below. |
+| `encoding` | For `output = "relative"`: how a turn is written, `"offset"` (64 and the change: 65 is one step up, 63 one down), `"twos"` (two's complement: 1 up, 127 down) or `"signed"` (1 up, 65 down). `"offset"` unless set. |
+
+An XY knob writes `x` and `y` as tables with `cc` or `pitch_bend`,
+`channel_offset`, `start` and `centered` each, and `release`, `glide`,
+`output` and `encoding` for both.
+
+A key of a knob does one of these:
+
+| Binding | What the key does |
+|---|---|
+| `{ knob = "cutoff", turn = "up" }` | A tap moves the knob a step: 8 steps of a controller unless the settings say otherwise (`knobs.step`). Held, the knob moves on after a moment, slowly, and faster the longer the key is held. `"down"` moves it the other way; an XY knob has `"up"` and `"down"` for Y and `"left"` and `"right"` for X. A knob stops at its ends. |
+| `{ knob = "cutoff", set = 0 }` | The knob goes to a value when the key is pressed: 0 to 127 for a controller, -8192 to 8191 for a pitch bend, one number for both values of an XY knob or `[x, y]`. |
+| `{ knob = "expression", swell = true }` | The knob rises while the key is held, from rest to the top in a second (`knobs.swell_time`), and falls back as fast when it is let go. For a knob of one value. |
+| `{ knob = "cutoff" }` | Holds the knob for the pointer, which is to turn it while the key is down. The pointer does not yet: that comes in a later version. |
+
+A key may say `release` and `glide` for itself, in place of the knob's:
+one key can set a knob and spring it back (`release = "rest"`), another
+leave it. `glide = "0s"` makes a key's moves immediate on a knob that
+glides.
+
+A knob belongs to the profile, not to a layout: it stays where it was put
+when the layout changes. When the channel changes, a knob that was moved
+says where it is on the new channel, and a knob that bends the pitch first
+returns the bend of the old channel to rest. Turning HIDI off keeps the
+knobs where they are, unless the settings return the pitch bend or the
+controllers to rest (`reset_pitch_bend`, `reset_controllers`): those knobs
+are back at rest then.
+
+**An endless knob** (`output = "relative"`) sends how far it turned rather
+than where it stands, as the "relative" controller modes of many programs
+expect: a parameter changed in the program with the mouse then never jumps
+when the knob turns. Such a knob has no ends and nothing to rest at, so its
+keys turn it and do nothing else, without a glide. Its controller is not
+shown on the card, since it has no place to show.
 
 ### Commands
 

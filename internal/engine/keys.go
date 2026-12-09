@@ -80,6 +80,11 @@ type Sent struct {
 	// what went out. Nothing was sent yet otherwise.
 	Value uint32
 	Known bool
+	// Knob is the name of the knob that sends it, for one that a knob
+	// sends rather than a control; Source is then none. Y says that it is
+	// the second value of an XY knob.
+	Knob string
+	Y    bool
 }
 
 // Controllers returns what the selected layout sends by the position of
@@ -105,6 +110,19 @@ func (e *Engine) Controllers() []Sent {
 			cmp.Compare(a.Controller, b.Controller),
 		)
 	})
+	// The knobs come after the controls, in the order of the profile;
+	// those that send their turns have no value to show.
+	for _, k := range e.knobOrder {
+		if k.endless() {
+			continue
+		}
+		for i := range k.axes() {
+			t := e.knobTarget(k.axis(i))
+			s := e.sent(t, controlKey{}, RangeWhole)
+			s.Knob, s.Y = k.def.Name, i == 1
+			out = append(out, s)
+		}
+	}
 	// Two controls may drive one target, the halves of a stick that bend
 	// the pitch up and down for one: it is listed once, by the first.
 	kept := out[:0]

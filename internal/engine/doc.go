@@ -35,4 +35,12 @@
 // (a stick, a key) to another channel or layout, what it was driving is
 // first returned to rest, and [Engine.Reset] returns everything to rest when
 // the instrument is disabled or its device disappears.
+//
+// # Time
+//
+// Some things move with time: a controller or a pitch bend that glides to
+// a new value, and a knob ([Knob]) that a held key turns or swells. The
+// engine still reads no clock. It goes by the times of the events, and
+// whoever owns it calls [Engine.Tick] with the time now, every few
+// milliseconds, while [Engine.Moving] says that something moves.
 package engine

@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gethiox/HIDI/internal/config"
 	"github.com/gethiox/HIDI/internal/control"
@@ -305,6 +306,10 @@ type Role struct {
 	Velocity uint8
 	Touch    bool
 	Down     bool
+	// More holds the options of a controller or a pitch bend the window
+	// does not change, written as a binding has them, each led by a
+	// comma: ", latch = true, value = 90, glide = \"150ms\"".
+	More string
 	// Split says, of a control itself, that the two halves of the axis
 	// are bound apart, as "ABS_X+" and "ABS_X-". Lower and Upper say
 	// what the halves do, as Text does; empty for a half that does
@@ -373,16 +378,35 @@ func (r *Role) take(action engine.Action) {
 	case engine.ControlChange:
 		r.Kind, r.Controller, r.Text = RoleController, a.Controller, fmt.Sprintf("cc %d", a.Controller)
 		r.Offset = a.ChannelOffset
+		if a.Latch {
+			r.More += ", latch = true"
+		}
+		if a.Value != 0 {
+			r.More += fmt.Sprintf(", value = %d", a.Value)
+		}
+		r.More += glideText(a.Glide)
 	case engine.ProgramChange:
 		r.Kind, r.Text = RoleOther, fmt.Sprintf("program %d", a.Program)
 	case engine.PitchBend:
 		r.Kind, r.Text = RoleBend, "pitch bend"
 		r.Offset, r.Down = a.ChannelOffset, a.Down
+		r.More = glideText(a.Glide)
+	case engine.KnobAction:
+		r.Kind, r.Text = RoleOther, "knob "+a.Knob
 	case engine.Passthrough:
 		r.Kind, r.Text = RolePass, "system"
 	case engine.Nothing:
 		r.Silent = true
 	}
+}
+
+// glideText writes a glide as a binding has it, led by a comma, or nothing
+// for none.
+func glideText(d time.Duration) string {
+	if d == 0 {
+		return ""
+	}
+	return ", glide = " + strconv.Quote(d.String())
 }
 
 // Short says what the role is in as few characters as a label on the
@@ -458,13 +482,13 @@ func (r Role) value(at Spot) (string, error) {
 	case RoleCommand:
 		return short("command", strconv.Quote(r.Command.String()), shape.text(true)), nil
 	case RoleController:
-		return fmt.Sprintf("{ cc = %d%s%s }", r.Controller, moved, shape.text(false)), nil
+		return fmt.Sprintf("{ cc = %d%s%s%s }", r.Controller, moved, r.More, shape.text(false)), nil
 	case RoleBend:
 		way := "true"
 		if r.Down {
 			way = `"down"`
 		}
-		return fmt.Sprintf("{ pitch_bend = %s%s%s }", way, moved, shape.text(false)), nil
+		return fmt.Sprintf("{ pitch_bend = %s%s%s%s }", way, moved, r.More, shape.text(false)), nil
 	case RolePass:
 		return strconv.Quote(engine.PassthroughName), nil
 	case RoleNone:

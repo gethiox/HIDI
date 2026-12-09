@@ -134,6 +134,8 @@ func keyRole(action engine.Action) (role string, note int) {
 		return "controller", 0
 	case engine.PitchBend:
 		return "bend", 0
+	case engine.KnobAction:
+		return "knob", 0
 	}
 	return "program", 0
 }
@@ -161,9 +163,13 @@ func snapshot(manager *instrument.Manager, rawPort func(midiName string) string)
 		}
 		var sends []ipc.Controller
 		for _, c := range st.Controllers {
-			out := ipc.Controller{Bend: c.PitchBend, Number: int(c.Controller), Channel: int(c.Channel) + 1, Known: c.Known, Source: c.Source.String()}
-			if c.Part != "" {
-				out.Source = c.Part + ":" + out.Source
+			out := ipc.Controller{Bend: c.PitchBend, Number: int(c.Controller), Channel: int(c.Channel) + 1, Known: c.Known, Knob: c.Knob, Y: c.Y}
+			switch {
+			case c.Knob != "":
+			case c.Part != "":
+				out.Source = c.Part + ":" + c.Source.String()
+			default:
+				out.Source = c.Source.String()
 			}
 			switch {
 			case c.Known && c.PitchBend:

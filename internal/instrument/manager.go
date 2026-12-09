@@ -115,6 +115,9 @@ type Playing struct {
 	// Rest is what turning HIDI off returns to rest beside the notes: the
 	// pitch bend, the controllers, both or neither.
 	Rest engine.Rest
+	// Pace is how fast keys move knobs; see [engine.Engine.SetPace]. The
+	// zero value is the engine's default.
+	Pace engine.Pace
 }
 
 // GrabKeyboards is a grab policy that takes keyboards and leaves every

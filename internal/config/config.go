@@ -166,7 +166,7 @@ func Parse(data []byte) (*Profile, error) {
 
 	r := &reader{}
 	p := &Profile{Digest: sha256.Sum256(data)}
-	top := r.table("", doc, "schema", "name", "enabled", "match", "defaults", "generate", "global", "layout")
+	top := r.table("", doc, "schema", "name", "enabled", "match", "defaults", "generate", "knobs", "global", "layout")
 	p.Name = top.str("name", "")
 	p.Enabled = top.boolean("enabled", true)
 	p.Match = r.match(top.sub("match"))
@@ -175,6 +175,12 @@ func Parse(data []byte) (*Profile, error) {
 	p.Engine.RestAxes, p.AxisRate, p.AxisThreshold = s.restAxes, s.axisRate, s.axisThreshold
 	p.Deadzone, r.deadzone = s.deadzone, s.deadzone
 	p.Generate = r.generate(top.sub("generate"))
+	// The knobs first: a key that sets one reads its value by the knob.
+	p.Engine.Knobs = r.knobs(top.sub("knobs"))
+	r.knobDefs = map[string]*engine.Knob{}
+	for i := range p.Engine.Knobs {
+		r.knobDefs[p.Engine.Knobs[i].Name] = &p.Engine.Knobs[i]
+	}
 	p.Engine.Global = r.bindings("global", "", top.sub("global").values)
 
 	layouts, isList := top.values["layout"].([]any)
@@ -297,6 +303,8 @@ type reader struct {
 	// axis has unless it names one, and own the bindings that do.
 	deadzone float64
 	own      map[ownKey]bool
+	// knobDefs are the knobs of the profile, by name.
+	knobDefs map[string]*engine.Knob
 }
 
 // ownKey names a binding of a profile: its layout, or none for one that

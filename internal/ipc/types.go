@@ -62,8 +62,8 @@ type Trail struct {
 type Key struct {
 	// Name is the key's name, such as "KEY_A".
 	Name string `json:"name"`
-	// Role is "note", "command", "passthrough", "controller", "bend" or
-	// "program".
+	// Role is "note", "command", "passthrough", "controller", "bend",
+	// "knob" or "program".
 	Role string `json:"role"`
 	// Note, for a note, is its number before the instrument's octave and
 	// transposition are added.
@@ -84,8 +84,13 @@ type Controller struct {
 	Value int  `json:"value"`
 	Known bool `json:"known,omitempty"`
 	// Source names the control that drives it, as profiles do, with the
-	// part of the device where it is not the main one.
+	// part of the device where it is not the main one. Empty for a knob.
 	Source string `json:"source,omitempty"`
+	// Knob is the name of the knob of the profile that sends it, for one
+	// that a knob sends; Y says that it is the second value of an XY
+	// knob.
+	Knob string `json:"knob,omitempty"`
+	Y    bool   `json:"y,omitempty"`
 }
 
 // KeyLight is the colour of the light under a key.

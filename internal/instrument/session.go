@@ -43,6 +43,9 @@ type session struct {
 	limit   *limiter
 	due     []control.Event
 	release <-chan time.Time
+	// tick fires while the engine has something that moves with time: a
+	// glide, or a knob a held key turns.
+	tick <-chan time.Time
 	// steady drops the trembling of resting axes.
 	steady *steadier
 
@@ -555,6 +558,7 @@ func (s *session) apply() {
 		// then shown.
 		s.eng.SetHysteresis(s.rule.playing.Hysteresis)
 		s.eng.SetVelocityStep(s.rule.playing.VelocityStep)
+		s.eng.SetPace(s.rule.playing.Pace)
 		s.publish(s.eng, &s.state)
 	}
 	want := s.wanted.Load()
@@ -601,6 +605,43 @@ func (s *session) play(ev control.Event) {
 	s.roles()
 	s.sends(other, s.out)
 	s.show()
+	s.schedule()
+}
+
+// tickRate is how often the engine is moved on while something moves with
+// time, where the profile sets no rate for its axes.
+const tickRate = 120
+
+// schedule arranges for the engine to be moved on while something in it
+// moves with time, as often as the profile passes the positions of axes
+// on.
+func (s *session) schedule() {
+	if s.tick != nil || s.eng == nil || !s.eng.Moving() {
+		return
+	}
+	rate := s.profile.AxisRate
+	if rate <= 0 {
+		rate = tickRate
+	}
+	s.tick = time.After(time.Second / time.Duration(rate))
+}
+
+// moveOn moves the engine on to now: glides, and knobs held keys turn.
+func (s *session) moveOn() {
+	s.tick = nil
+	if s.eng == nil || !s.active || s.failed {
+		return
+	}
+	s.out = s.eng.Tick(time.Now(), s.out[:0])
+	if !s.send(s.endpoint, s.out) {
+		s.fail()
+		return
+	}
+	if len(s.out) > 0 {
+		s.publish(s.eng, &s.state)
+		s.sends(false, s.out)
+	}
+	s.schedule()
 }
 
 // replay sends where every axis stands, as far as the device has
@@ -709,6 +750,8 @@ loop:
 				continue
 			}
 			s.play(ev)
+		case <-s.tick:
+			s.moveOn()
 		case <-s.taps[toggleGlobal].timer:
 			s.tapHeld(toggleGlobal)
 		case <-s.taps[toggleDevice].timer:

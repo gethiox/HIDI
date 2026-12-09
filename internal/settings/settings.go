@@ -31,6 +31,7 @@ const Schema = 1
 // Settings are HIDI's own settings.
 type Settings struct {
 	Input   Input
+	Knobs   Knobs
 	Devices Devices
 	Output  Output
 	Lights  Lights
@@ -129,6 +130,30 @@ type Input struct {
 	VelocityStep int
 }
 
+// Knobs says how fast keys move the knobs of profiles.
+type Knobs struct {
+	// Step is how far a tap of a turning key moves a knob, in steps of a
+	// controller, from 1 to 64.
+	Step int
+	// TurnTime is how long a held turning key takes to move a knob all
+	// the way, in milliseconds, once it has been held a second; it starts
+	// four times slower.
+	TurnTime int
+	// SwellTime is how long a swelling key takes to raise a knob from
+	// rest to the top, and to let it back, in milliseconds.
+	SwellTime int
+}
+
+// Limits of the knob settings.
+const (
+	MaxKnobStep = 64
+	MinKnobTime = 50
+	MaxKnobTime = 10000
+	knobStepOf  = 8
+	turnTimeOf  = 500
+	swellTimeOf = 1000
+)
+
 // Output says where the instruments send, besides their own MIDI devices.
 type Output struct {
 	// Connect names existing MIDI ports every instrument also sends to.
@@ -181,6 +206,7 @@ func Default() Settings {
 			Hysteresis:     2,
 			VelocityStep:   16,
 		},
+		Knobs:   Knobs{Step: knobStepOf, TurnTime: turnTimeOf, SwellTime: swellTimeOf},
 		Output:  Output{ResetPitchBend: true},
 		Devices: Devices{Mode: Blacklist},
 		Lights:  Lights{Colours: light.DefaultColours()},
@@ -202,6 +228,11 @@ type file struct {
 		Hysteresis     *int      `toml:"hysteresis"`
 		VelocityStep   *int      `toml:"velocity_step"`
 	} `toml:"input"`
+	Knobs struct {
+		Step      *int `toml:"step"`
+		TurnTime  *int `toml:"turn_time"`
+		SwellTime *int `toml:"swell_time"`
+	} `toml:"knobs"`
 	Devices struct {
 		Mode    *string   `toml:"mode"`
 		List    *[]string `toml:"list"`
@@ -296,6 +327,20 @@ func Parse(data []byte) (Settings, error) {
 	set(&s.Input.VelocityStep, f.Input.VelocityStep)
 	if s.Input.VelocityStep < 1 || s.Input.VelocityStep > 127 {
 		problems = append(problems, fmt.Sprintf("input.velocity_step: %d is not a step from 1 to 127", s.Input.VelocityStep))
+	}
+	set(&s.Knobs.Step, f.Knobs.Step)
+	if s.Knobs.Step < 1 || s.Knobs.Step > MaxKnobStep {
+		problems = append(problems, fmt.Sprintf("knobs.step: %d is not a number of steps from 1 to %d", s.Knobs.Step, MaxKnobStep))
+	}
+	set(&s.Knobs.TurnTime, f.Knobs.TurnTime)
+	set(&s.Knobs.SwellTime, f.Knobs.SwellTime)
+	for _, c := range []struct {
+		name string
+		ms   int
+	}{{"turn_time", s.Knobs.TurnTime}, {"swell_time", s.Knobs.SwellTime}} {
+		if c.ms < MinKnobTime || c.ms > MaxKnobTime {
+			problems = append(problems, fmt.Sprintf("knobs.%s: %d is not a time in milliseconds from %d to %d", c.name, c.ms, MinKnobTime, MaxKnobTime))
+		}
 	}
 	set(&s.Lights.OpenRGB, f.Lights.OpenRGB)
 	set(&s.Lights.Address, f.Lights.Address)
@@ -464,6 +509,23 @@ hysteresis = %d
 # reached again.
 velocity_step = %d
 
+[knobs]
+# How keys move the knobs of profiles: the controllers and pitch bends a
+# profile describes under [knobs], which HIDI keeps and keys turn.
+#
+# How far a tap of a turning key moves a knob, in steps of a controller,
+# 1 to 64: 8 is a sixteenth of the way.
+step = %d
+
+# How long a turning key that is held moves a knob all the way, in
+# milliseconds, once it has been held for a second. It begins to move the
+# knob on after a moment, four times slower, and speeds up to this.
+turn_time = %d
+
+# How long a swelling key raises a knob from rest to the top, in
+# milliseconds; let go, the knob falls back as fast.
+swell_time = %d
+
 [devices]
 # Which devices become instruments, by their names as HIDI shows them.
 # With "blacklist" every keyboard and game controller plays except the
@@ -542,6 +604,7 @@ check_updates = %t
 # BTN_SOUTH and ABS_X, stand beside the numbers.
 control_names = %t
 `, Schema, list(toggle), s.Input.GrabKeyboards, s.Input.GrabGamepads, s.Input.StartOn, s.Input.ToggleTap, s.Input.LearnThreshold, s.Input.Hysteresis, s.Input.VelocityStep,
+		s.Knobs.Step, s.Knobs.TurnTime, s.Knobs.SwellTime,
 		tomlString(s.Devices.Mode), list(s.Devices.List), list(s.Devices.ByModel),
 		list(s.Output.Connect), s.Output.RawMIDI, s.Output.ResetPitchBend, s.Output.ResetControllers, s.Lights.OpenRGB, tomlString(s.Lights.Address), colours.String(),
 		s.Window.ShowAtStart, s.Window.FPS, s.Window.BackgroundFPS, s.Window.Scale,

@@ -1,0 +1,402 @@
+package engine
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/gethiox/HIDI/internal/control"
+	"github.com/gethiox/HIDI/internal/midi"
+)
+
+// t0 is when the timed tests begin.
+var t0 = time.Date(2026, 12, 9, 12, 0, 0, 0, time.UTC)
+
+func ms(n int) time.Time { return t0.Add(time.Duration(n) * time.Millisecond) }
+
+// at feeds one event at a time and checks the messages it produces.
+func (r *rig) at(when time.Time, code control.Code, value float64, want string) {
+	r.t.Helper()
+	got := render(r.e.Handle(control.Event{Code: code, Value: value, Time: when}, nil))
+	if got != want {
+		r.t.Errorf("%v = %v at %v\n got: %s\nwant: %s", code, value, when.Sub(t0), got, want)
+	}
+}
+
+// tick moves time on and checks what it sends.
+func (r *rig) tick(when time.Time, want string) {
+	r.t.Helper()
+	got := render(r.e.Tick(when, nil))
+	if got != want {
+		r.t.Errorf("tick at %v\n got: %s\nwant: %s", when.Sub(t0), got, want)
+	}
+}
+
+// ticks moves time on in steps up to the end, and returns the last
+// message each step sent, which is all that the tests look at.
+func (r *rig) ticks(from, to, step int) []string {
+	var last []string
+	for n := from; n <= to; n += step {
+		msgs := r.e.Tick(ms(n), nil)
+		if len(msgs) > 0 {
+			last = append(last, msgs[len(msgs)-1].String())
+		}
+	}
+	return last
+}
+
+func TestLatch(t *testing.T) {
+	r := newRig(t, baseProfile(key(keyA, ControlChange{Controller: 64, Latch: true})))
+	on := midi.ControlChange(0, 64, midi.From7(127)).String()
+	off := midi.ControlChange(0, 64, 0).String()
+	r.press(keyA, on)
+	r.release(keyA, "")
+	r.press(keyA, off)
+	r.release(keyA, "")
+	r.press(keyA, on)
+	if r.e.Moving() {
+		t.Error("a latch without a glide moves nothing with time")
+	}
+	// Another channel switches the latched controller off: the key
+	// switches the controller of the new channel from then on.
+	r = newRig(t, baseProfile(key(keyA, ControlChange{Controller: 64, Latch: true}), key(keyUp, CommandChannelUp)))
+	r.press(keyA, on)
+	r.press(keyUp, off)
+	r.release(keyUp, "")
+	r.release(keyA, "")
+	r.press(keyA, midi.ControlChange(1, 64, midi.From7(127)).String())
+}
+
+func TestLatchAndSilence(t *testing.T) {
+	r := newRig(t, baseProfile(key(keyA, ControlChange{Controller: 64, Latch: true})))
+	r.press(keyA, midi.ControlChange(0, 64, midi.From7(127)).String())
+	r.release(keyA, "")
+	// Kept on when HIDI is turned off: the next tap switches it off.
+	r.expect("silence", r.e.Silence(Rest{PitchBend: true}, nil), "")
+	r.press(keyA, midi.ControlChange(0, 64, 0).String())
+	r.release(keyA, "")
+	r.press(keyA, midi.ControlChange(0, 64, midi.From7(127)).String())
+	// Returned to rest: the next tap switches it on.
+	r.expect("silence", r.e.Silence(Rest{Controllers: true}, nil), midi.ControlChange(0, 64, 0).String())
+	r.release(keyA, "")
+	r.press(keyA, midi.ControlChange(0, 64, midi.From7(127)).String())
+}
+
+func TestControllerValue(t *testing.T) {
+	r := newRig(t, baseProfile(
+		key(keyA, ControlChange{Controller: 1, Value: 90}),
+		key(keyB, ControlChange{Controller: 2, Value: 40, Latch: true}),
+	))
+	r.press(keyA, midi.ControlChange(0, 1, midi.From7(90)).String())
+	r.release(keyA, midi.ControlChange(0, 1, 0).String())
+	r.press(keyB, midi.ControlChange(0, 2, midi.From7(40)).String())
+}
+
+func TestValueAndLatchAreForKeys(t *testing.T) {
+	for _, a := range []ControlChange{{Controller: 1, Value: 90}, {Controller: 1, Latch: true}} {
+		p := baseProfile(Binding{Source: Source{Code: trigger}, Action: a})
+		if err := p.Validate(); err == nil {
+			t.Errorf("%+v on an axis: no error", a)
+		}
+	}
+}
+
+func TestPitchBendGlide(t *testing.T) {
+	r := newRig(t, baseProfile(key(keyA, PitchBend{Glide: 100 * time.Millisecond})))
+	r.at(ms(0), keyA, 1, "")
+	if !r.e.Moving() {
+		t.Fatal("a gliding bend does not move")
+	}
+	r.tick(ms(50), midi.PitchBend(0, midi.Bipolar(0.5)).String())
+	r.tick(ms(100), midi.PitchBend(0, midi.ValueMax).String())
+	if r.e.Moving() {
+		t.Error("the glide does not end")
+	}
+	r.tick(ms(150), "")
+	// Let go halfway back up: it glides back from where it is, over the
+	// whole time.
+	r.at(ms(200), keyA, 0, "")
+	r.tick(ms(250), midi.PitchBend(0, midi.Bipolar(0.5)).String())
+	r.at(ms(250), keyA, 1, "")
+	half := midi.Bipolar(0.5)
+	r.tick(ms(300), midi.PitchBend(0, half+(midi.ValueMax-half)/2+1).String())
+	r.tick(ms(350), midi.PitchBend(0, midi.ValueMax).String())
+}
+
+func TestGlideStopsOnSilence(t *testing.T) {
+	r := newRig(t, baseProfile(key(keyA, ControlChange{Controller: 7, Glide: 100 * time.Millisecond})))
+	r.at(ms(0), keyA, 1, "")
+	r.tick(ms(50), midi.ControlChange(0, 7, midi.Unit(0.5)).String())
+	// Kept where it was when HIDI is turned off, and glides no more.
+	r.expect("silence", r.e.Silence(Rest{PitchBend: true}, nil), "")
+	if r.e.Moving() {
+		t.Error("still gliding after silence")
+	}
+	r.tick(ms(100), "")
+}
+
+func TestGlideToRestIsTheFirstThing(t *testing.T) {
+	// A target nothing was sent to is taken to be at rest: the first
+	// glide sends nothing before it begins.
+	r := newRig(t, baseProfile(key(keyA, ControlChange{Controller: 7, Glide: 100 * time.Millisecond})))
+	r.at(ms(0), keyA, 1, "")
+	r.at(ms(0), keyA, 0, "")
+	if r.e.Moving() {
+		t.Error("a glide that went nowhere moves")
+	}
+}
+
+func knobProfile(knobs []Knob, bindings ...Binding) Profile {
+	p := baseProfile(bindings...)
+	p.Knobs = knobs
+	return p
+}
+
+func cc(controller uint8, v float64) string {
+	return midi.ControlChange(0, controller, midi.Unit(v)).String()
+}
+
+func TestKnobTurnTaps(t *testing.T) {
+	r := newRig(t, knobProfile([]Knob{{Name: "cutoff", X: KnobAxis{Controller: 74, Rest: 64.0 / 127}}},
+		key(keyUp, KnobAction{Knob: "cutoff", Role: KnobTurn}),
+		key(keyDown, KnobAction{Knob: "cutoff", Role: KnobTurn, Direction: DirectionDown}),
+	))
+	r.press(keyUp, midi.ControlChange(0, 74, midi.From7(72)).String())
+	r.release(keyUp, "")
+	r.press(keyUp, midi.ControlChange(0, 74, midi.From7(80)).String())
+	r.release(keyUp, "")
+	r.press(keyDown, midi.ControlChange(0, 74, midi.From7(72)).String())
+	r.release(keyDown, "")
+	// It stops at the ends.
+	for range 20 {
+		r.e.Handle(control.Event{Code: keyUp, Value: 1}, nil)
+		r.e.Handle(control.Event{Code: keyUp, Value: 0}, nil)
+	}
+	r.press(keyUp, "")
+	if k := r.e.Knobs()[0]; k.At[0] != 1 || k.Name != "cutoff" {
+		t.Errorf("knob = %+v", k)
+	}
+}
+
+func TestKnobTurnHeld(t *testing.T) {
+	r := newRig(t, knobProfile([]Knob{{Name: "k", X: KnobAxis{Controller: 1}}},
+		key(keyUp, KnobAction{Knob: "k", Role: KnobTurn})))
+	r.at(ms(0), keyUp, 1, midi.ControlChange(0, 1, midi.From7(8)).String())
+	if !r.e.Moving() {
+		t.Fatal("a held turning key moves nothing")
+	}
+	// Nothing more before the delay, then on at the slow pace, faster
+	// later.
+	if got := r.ticks(10, 300, 10); len(got) != 0 {
+		t.Errorf("moved before the delay: %v", got)
+	}
+	slow := r.e.Knobs()[0].At[0]
+	r.ticks(310, 500, 10)
+	early := r.e.Knobs()[0].At[0] - slow
+	before := r.e.Knobs()[0].At[0]
+	r.ticks(1500, 1700, 10) // a second later; one tick covers at most maxTick
+	r.ticks(1710, 1900, 10)
+	late := r.e.Knobs()[0].At[0] - before
+	if !(early > 0.05 && early < 0.15) {
+		t.Errorf("0.2 s at the slow pace moved %v; want about 0.1", early)
+	}
+	if late <= early {
+		t.Errorf("it did not speed up: %v then %v", early, late)
+	}
+	r.at(ms(1900), keyUp, 0, "")
+	if r.e.Moving() {
+		t.Error("still moving after the key was let go")
+	}
+}
+
+func TestKnobSetAndRelease(t *testing.T) {
+	knobs := []Knob{{Name: "k", X: KnobAxis{Controller: 1}}}
+	r := newRig(t, knobProfile(knobs,
+		key(keyA, KnobAction{Knob: "k", Role: KnobSet, Set: [2]float64{1, 0}}),
+		key(keyB, KnobAction{Knob: "k", Role: KnobSet, Set: [2]float64{0.5, 0}, Release: ReleaseRest}),
+	))
+	r.press(keyA, cc(1, 1))
+	r.release(keyA, "") // stays
+	r.press(keyB, cc(1, 0.5))
+	r.release(keyB, cc(1, 0)) // back to rest
+	// A knob that rests by itself, set by a key that says to stay.
+	knobs[0].Release = ReleaseRest
+	r = newRig(t, knobProfile(knobs,
+		key(keyA, KnobAction{Knob: "k", Role: KnobSet, Set: [2]float64{1, 0}}),
+		key(keyB, KnobAction{Knob: "k", Role: KnobSet, Set: [2]float64{0.5, 0}, Release: ReleaseStay}),
+	))
+	r.press(keyA, cc(1, 1))
+	r.release(keyA, cc(1, 0))
+	r.press(keyB, cc(1, 0.5))
+	r.release(keyB, "")
+	// Two keys hold it: it rests when the last is let go.
+	r.press(keyA, cc(1, 1))
+	r.press(keyB, cc(1, 0.5))
+	r.release(keyA, "")
+	r.release(keyB, "")
+}
+
+func TestKnobGlide(t *testing.T) {
+	r := newRig(t, knobProfile([]Knob{{Name: "bend", X: KnobAxis{PitchBend: true, Rest: 0.5}, Glide: 100 * time.Millisecond, Release: ReleaseRest}},
+		key(keyA, KnobAction{Knob: "bend", Role: KnobSet, Set: [2]float64{1, 0}}),
+		key(keyB, KnobAction{Knob: "bend", Role: KnobSet, Set: [2]float64{0, 0}, OwnGlide: true}),
+	))
+	r.at(ms(0), keyA, 1, "")
+	r.tick(ms(50), midi.PitchBend(0, midi.Bipolar(0.5)).String())
+	r.tick(ms(100), midi.PitchBend(0, midi.ValueMax).String())
+	r.at(ms(200), keyA, 0, "")
+	r.tick(ms(300), midi.PitchBend(0, midi.ValueCenter).String())
+	// A key with a glide of its own, none: at once, and back at once.
+	r.at(ms(400), keyB, 1, midi.PitchBend(0, 0).String())
+	r.at(ms(450), keyB, 0, midi.PitchBend(0, midi.ValueCenter).String())
+}
+
+func TestKnobSwell(t *testing.T) {
+	r := newRig(t, knobProfile([]Knob{{Name: "expr", X: KnobAxis{Controller: 11}}},
+		key(keyA, KnobAction{Knob: "expr", Role: KnobSwell})))
+	r.e.SetPace(Pace{Swell: 200 * time.Millisecond})
+	r.at(ms(0), keyA, 1, "")
+	r.tick(ms(100), cc(11, 0.5))
+	r.tick(ms(200), cc(11, 1))
+	r.tick(ms(300), "") // at the top
+	r.at(ms(300), keyA, 0, "")
+	r.tick(ms(350), cc(11, 0.75))
+	// Pressed again on the way down: it rises from there.
+	r.at(ms(350), keyA, 1, "")
+	r.tick(ms(400), cc(11, 1))
+	r.at(ms(400), keyA, 0, "")
+	r.tick(ms(500), cc(11, 0.5))
+	r.tick(ms(600), cc(11, 0))
+	if r.e.Moving() {
+		t.Error("still moving at rest")
+	}
+}
+
+func TestKnobXY(t *testing.T) {
+	r := newRig(t, knobProfile([]Knob{{Name: "pad", XY: true, X: KnobAxis{Controller: 74}, Y: KnobAxis{Controller: 71, Rest: 0.5}}},
+		key(keyA, KnobAction{Knob: "pad", Role: KnobSet, Set: [2]float64{1, 0}}),
+		key(keyUp, KnobAction{Knob: "pad", Role: KnobTurn}),
+		key(keyB, KnobAction{Knob: "pad", Role: KnobTurn, Direction: DirectionRight}),
+	))
+	r.press(keyA, cc(74, 1)+"; "+cc(71, 0))
+	r.release(keyA, "")
+	r.press(keyUp, midi.ControlChange(0, 71, midi.From7(8)).String())
+	r.press(keyB, "") // X is at its end
+	got := r.e.Controllers()
+	if len(got) != 2 || got[0].Knob != "pad" || got[0].Y || !got[1].Y || got[1].Controller != 71 {
+		t.Errorf("Controllers = %+v", got)
+	}
+}
+
+func TestEndlessKnob(t *testing.T) {
+	for _, c := range []struct {
+		enc      Encoding
+		up, down uint8
+	}{{EncodingOffset, 72, 56}, {EncodingTwos, 8, 120}, {EncodingSigned, 8, 72}} {
+		r := newRig(t, knobProfile([]Knob{{Name: "enc", X: KnobAxis{Controller: 20}, Encoding: c.enc}},
+			key(keyUp, KnobAction{Knob: "enc", Role: KnobTurn}),
+			key(keyDown, KnobAction{Knob: "enc", Role: KnobTurn, Direction: DirectionDown}),
+		))
+		r.press(keyUp, midi.ControlChange(0, 20, midi.From7(c.up)).String())
+		r.release(keyUp, "")
+		r.press(keyDown, midi.ControlChange(0, 20, midi.From7(c.down)).String())
+		r.release(keyDown, "")
+		// No end: it turns on below where it started.
+		r.press(keyDown, midi.ControlChange(0, 20, midi.From7(c.down)).String())
+		if got := r.e.Controllers(); len(got) != 0 {
+			t.Errorf("%v: an endless knob is listed: %+v", c.enc, got)
+		}
+	}
+}
+
+func TestEndlessKnobLimits(t *testing.T) {
+	bad := []Binding{
+		key(keyA, KnobAction{Knob: "enc", Role: KnobSet}),
+		key(keyA, KnobAction{Knob: "enc", Role: KnobSwell}),
+		key(keyA, KnobAction{Knob: "enc", Role: KnobTurn, Release: ReleaseRest}),
+		key(keyA, KnobAction{Knob: "enc", Role: KnobTurn, OwnGlide: true, Glide: time.Second}),
+	}
+	for _, b := range bad {
+		p := knobProfile([]Knob{{Name: "enc", X: KnobAxis{Controller: 20}, Encoding: EncodingTwos}}, b)
+		if err := p.Validate(); err == nil {
+			t.Errorf("%+v: no error", b.Action)
+		}
+	}
+	for _, k := range []Knob{
+		{Name: "pb", X: KnobAxis{PitchBend: true}, Encoding: EncodingOffset},
+		{Name: "rest", X: KnobAxis{Controller: 1}, Encoding: EncodingOffset, Release: ReleaseRest},
+		{Name: "bad name", X: KnobAxis{Controller: 1}},
+		{Name: "far", X: KnobAxis{Controller: 1, Rest: 2}},
+	} {
+		if p := knobProfile([]Knob{k}); p.Validate() == nil {
+			t.Errorf("%+v: no error", k)
+		}
+	}
+}
+
+func TestKnobBindingsChecked(t *testing.T) {
+	knobs := []Knob{{Name: "k", X: KnobAxis{Controller: 1}}, {Name: "xy", XY: true}}
+	for _, b := range []Binding{
+		key(keyA, KnobAction{Knob: "none"}),
+		key(keyA, KnobAction{Knob: "k", Role: KnobTurn, Direction: DirectionLeft}),
+		key(keyA, KnobAction{Knob: "xy", Role: KnobSwell}),
+	} {
+		if p := knobProfile(knobs, b); p.Validate() == nil {
+			t.Errorf("%+v: no error", b.Action)
+		}
+	}
+	p := knobProfile(append(knobs, Knob{Name: "k"}))
+	if err := p.Validate(); err == nil || !strings.Contains(err.Error(), "more than once") {
+		t.Errorf("a name twice: %v", err)
+	}
+}
+
+func TestKnobKeepsItsPlaceAcrossLayoutsAndSilence(t *testing.T) {
+	p := knobProfile([]Knob{{Name: "k", X: KnobAxis{Controller: 1}}},
+		key(keyUp, KnobAction{Knob: "k", Role: KnobTurn}), key(keyB, CommandLayoutNext))
+	p.Layouts = append(p.Layouts, Layout{Name: "other", Bindings: []Binding{key(keyDown, KnobAction{Knob: "k", Role: KnobTurn})}})
+	r := newRig(t, p)
+	r.press(keyUp, midi.ControlChange(0, 1, midi.From7(8)).String())
+	r.release(keyUp, "")
+	r.press(keyB, "")
+	r.release(keyB, "")
+	r.press(keyDown, midi.ControlChange(0, 1, midi.From7(16)).String())
+	r.release(keyDown, "")
+	// Kept by a silence that keeps controllers, at rest after one that
+	// does not.
+	r.expect("silence", r.e.Silence(Rest{PitchBend: true}, nil), "")
+	r.press(keyDown, midi.ControlChange(0, 1, midi.From7(24)).String())
+	r.release(keyDown, "")
+	r.reset(midi.ControlChange(0, 1, 0).String())
+	r.press(keyDown, midi.ControlChange(0, 1, midi.From7(8)).String())
+}
+
+func TestKnobFollowsTheChannel(t *testing.T) {
+	r := newRig(t, knobProfile([]Knob{
+		{Name: "bend", X: KnobAxis{PitchBend: true, Rest: 0.5}},
+		{Name: "k", X: KnobAxis{Controller: 1}},
+		{Name: "still", X: KnobAxis{Controller: 2}},
+	},
+		key(keyA, KnobAction{Knob: "bend", Role: KnobSet, Set: [2]float64{1, 0}}),
+		key(keyB, KnobAction{Knob: "k", Role: KnobSet, Set: [2]float64{1, 0}}),
+		key(keyUp, CommandChannelUp)))
+	r.press(keyA, midi.PitchBend(0, midi.ValueMax).String())
+	r.press(keyB, midi.ControlChange(0, 1, midi.ValueMax).String())
+	// The bend of the old channel rests; the knobs that were moved say
+	// where they are on the new one; the one never moved says nothing.
+	r.press(keyUp, strings.Join([]string{
+		midi.PitchBend(0, midi.ValueCenter).String(),
+		midi.PitchBend(1, midi.ValueMax).String(),
+		midi.ControlChange(1, 1, midi.ValueMax).String(),
+	}, "; "))
+}
+
+func TestKnobGrip(t *testing.T) {
+	r := newRig(t, knobProfile([]Knob{{Name: "k", X: KnobAxis{Controller: 1}, Release: ReleaseRest}},
+		key(keyA, KnobAction{Knob: "k"})))
+	r.press(keyA, "")
+	if k := r.e.Knobs()[0]; !k.Held {
+		t.Errorf("a gripped knob is not held: %+v", k)
+	}
+	r.release(keyA, "") // at rest already
+}
