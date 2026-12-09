@@ -410,9 +410,6 @@ func (w *window) editKnob(e *editor, k engine.Knob, device *ipc.Instrument, x, y
 			if u.Layout != "" {
 				e.layout = u.Layout
 			}
-			if u.At.With != "" {
-				e.remember(u.At)
-			}
 			e.at, e.chosen = u.At, true
 		}
 	}

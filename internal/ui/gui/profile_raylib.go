@@ -44,10 +44,6 @@ type editor struct {
 	// held are the controls that were down at the last look, to notice a
 	// new press: pressing a control of the device chooses it.
 	held map[string]bool
-	// combos are the combinations of keys this page met besides those
-	// the profile binds: pressed on the device, or put together with
-	// "+ Combination", in the order they came.
-	combos []Spot
 	// building says that a combination is being put together, of the
 	// keys in parts, in the order they were picked.
 	building bool
@@ -636,8 +632,8 @@ func (w *window) editLayouts(e *editor, x, y, right float32) float32 {
 // pressed takes a control just pressed on the device, while the controls
 // in down are down. A combination being put together gets the key, or
 // loses it where it had it; else the control is chosen, and a key pressed
-// while Ctrl, Shift, Alt or the Windows key is held is chosen with them,
-// as a combination, which the page remembers among its combinations.
+// while Ctrl, Shift, Alt or the Windows key is held is chosen with them
+// where the profile has that combination. Only "+ Combination" makes one.
 func (e *editor) pressed(code control.Code, down []control.Code) {
 	if e.building {
 		// As a click on it: in, or out again.
@@ -655,17 +651,10 @@ func (e *editor) pressed(code control.Code, down []control.Code) {
 		}
 	}
 	at := Combo(code, with)
-	if at.With != "" {
-		e.remember(at)
+	if at.With != "" && !slices.Contains(e.doc.Combos(), at) {
+		at = Whole(code)
 	}
 	e.at, e.chosen = at, true
-}
-
-// remember adds a combination to those the page shows, once.
-func (e *editor) remember(at Spot) {
-	if !slices.Contains(e.combos, at) {
-		e.combos = append(e.combos, at)
-	}
 }
 
 // pick adds a key to the combination being put together, or takes it out

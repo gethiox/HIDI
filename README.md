@@ -177,8 +177,8 @@ running as the icon.
 - A click on the icon opens the window.
 - A click with the middle button turns HIDI off and on.
 - While learning mode is on, the icon blinks between green and yellow.
-- While a knob moves, the middle key of the icon shows its value in
-  yellow, and for two seconds after.
+- While a key holds a knob, the middle key of the icon shows its value in
+  yellow; the icon is as before as soon as the key is let go.
 - The icon's menu lists the instruments, turns HIDI on and off, and ends it
   with "Quit HIDI".
 - The icon tells whether HIDI is on or off: its keys are green while HIDI
@@ -501,15 +501,18 @@ media keys for one, show up in a row "Other keys" once they have been
 pressed, and are changed like the rest.
 
 Key combinations have a row of their own, "Combinations": those the
-profile binds, and those pressed on the device while the page is open (a
-key pressed while Ctrl, Shift, Alt or Win is held). Each is changed like a
-key, and only counts when its keys are held together: Ctrl+Z can run a
-command while Z alone plays a note. "+ Combination" puts one together
-without pressing it: click its keys on the drawing, or press them on the
-device, in any order, and "Add"; picking a key again takes it out. The
-last key picked that is not Ctrl, Shift, Alt or Win is the one pressed
-while the others are held. A combination cannot be left to the system;
-only a key alone can.
+profile has. Each is changed like a key, and only counts when its keys are
+held together: Ctrl+Z can run a command while Z alone plays a note.
+"+ Combination" is the one way to make one: click its keys on the
+drawing, or press them on the device, in any order, and "Add"; picking a
+key again takes it out. The last key picked that is not Ctrl, Shift, Alt
+or Win is the one pressed while the others are held. A new combination is
+the profile's at once, written as doing nothing until it is told what to
+do, and stays in the row, also once it does nothing again, until it is
+taken out: Ctrl + right click on it, or "Take the combination out", which
+takes it out of every layout. Pressed on the device, a combination the
+profile has is chosen; one it does not have chooses the key alone. A
+combination cannot be left to the system; only a key alone can.
 
 A game controller's buttons make combinations the same way, in a row
 "Combinations" below the buttons: "+ Combination", then the buttons
@@ -617,7 +620,8 @@ away and back leaves nothing to save. A running HIDI plays with the profile
 as it is shown, saved or not, so a change can be tried at once; the file
 counts again when you take the changes back. "Undo" and "Redo", or Ctrl+Z
 and Ctrl+Y, go back and forth through the changes, and "Revert" puts the
-page back to what the file says in one step. If you
+page back to what the file says in one step. These buttons, and the way
+back, stay at the top while the page scrolls. If you
 leave the page with changes on it they stay there, and a yellow dot on the
 way back to it says so.
 
@@ -635,11 +639,14 @@ the profile does not send yet. A control bound to a knob says how it moves
 it: with the pointer, turning it one way, setting it to a value typed
 beside, or swelling it. "Knobs", below the controls, lists every knob:
 one value or XY, absolute or endless, what it sends and where it starts,
+a bar for where it stands now on the device that plays with the profile,
 whether it stays or returns to its start when let go, how long it glides,
 and the controls that move it, layout by layout; a click on one of them
 chooses it. A knob that changes takes its controls along, and "Remove"
 takes a knob out with the lines that bind controls to it. Keys of a knob
-are drawn orange.
+are drawn orange. What a chosen control can do takes as much room
+whatever it does, and while nothing is chosen, so that nothing below moves
+as it changes.
 
 Saving changes the lines that changed and nothing else: notes you wrote into
 the file by hand stay. Program changes and the options of a note are shown

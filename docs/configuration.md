@@ -750,8 +750,9 @@ another touchpad moves an XY knob as a mouse does.
 in yellow, with a small dial in front of its name and a line at its level;
 the two values of an XY knob are marked X and Y. A knob's keys are lit in
 the `knob` colour, the brighter the further the knob is turned. While a
-knob moves, the middle key of HIDI's icon in the tray shows its value in
-yellow, and for two seconds after: a controller fills the key from the
+key holds a knob, the middle key of HIDI's icon in the tray shows its
+value in yellow, and the icon is as before as soon as no key does; a key
+tapped quickly shows it for a moment. A controller fills the key from the
 bottom, a pitch bend from the middle up or down, and an XY knob splits it,
 X on the left half and Y on the right. A line marks the value, so that
 the bottom and the middle show too.
@@ -763,9 +764,12 @@ and binds the control to that. A control bound to a knob says how it moves
 it: with the pointer (it grips it), turning it one way, setting it to a
 value, which is typed or stepped beside, or swelling it. Below the
 controls, "Knobs" lists every knob with what it sends, where it starts,
-whether it stays or returns to its start when let go, its glide, whether
-it is endless, and the controls that move it, layout by layout; clicking
-one of those chooses it. A knob that changes takes its controls along: a
+where it stands now, whether it stays or returns to its start when let
+go, its glide, whether it is endless, and the controls that move it,
+layout by layout; clicking one of those chooses it. Where it stands now
+is what the device the page is for says, or the first that plays with the
+profile, which plays with it as the page shows it, saved or not; with no
+such device, the bar shows where the knob starts. A knob that changes takes its controls along: a
 value they set stays where it was on the knob's travel, a way of turning
 or a swell the knob no longer has becomes one it has, and the controls of
 an endless knob lose their own `release` and `glide`. "Remove" takes a

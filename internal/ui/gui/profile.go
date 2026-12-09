@@ -926,6 +926,41 @@ func (d *ProfileDoc) Combos() []Spot {
 	return out
 }
 
+// DefineCombo makes a combination one the profile has in a layout: one
+// that does nothing until it is told what to do, and keeps its key alone
+// from doing what it does while the others are held. A combination the
+// layout has already stays as it is.
+func (d *ProfileDoc) DefineCombo(layout string, at Spot) error {
+	if at.With == "" {
+		return fmt.Errorf("%s is no combination", at.Key())
+	}
+	if d.RoleAt(layout, at).lined() {
+		return nil
+	}
+	return d.change(func(text []byte) ([]byte, error) {
+		return config.Set(text, config.Bindings(layout), at.Key(), strconv.Quote(engine.NothingName))
+	})
+}
+
+// RemoveCombo takes a combination out of the profile, in every layout and
+// for all of them: its key alone does what it does also while the others
+// are held.
+func (d *ProfileDoc) RemoveCombo(at Spot) error {
+	if at.With == "" {
+		return fmt.Errorf("%s is no combination", at.Key())
+	}
+	return d.change(func(text []byte) ([]byte, error) {
+		out := text
+		var err error
+		for _, layout := range d.Layouts() {
+			if out, err = config.Remove(out, config.Bindings(layout), at.Key()); err != nil {
+				return nil, err
+			}
+		}
+		return config.Remove(out, config.Global, at.Key())
+	})
+}
+
 // The same for a control itself.
 func (d *ProfileDoc) SetNote(layout string, code control.Code, note midi.Note) error {
 	return d.SetNoteAt(layout, Whole(code), note)
@@ -951,9 +986,10 @@ func (d *ProfileDoc) Carry(layout string, from, to control.Code, move bool) erro
 // told to do nothing instead: in the layout, also where it was the toggle,
 // which is the toggle no more.
 func (d *ProfileDoc) silence(text []byte, layout string, section config.Section, at Spot) ([]byte, error) {
-	// A combination that does nothing has no line: the key alone is
-	// what the rule would give a part.
-	if at.With != "" || len(d.generated(at.Code)) == 0 {
+	// A combination keeps a line that says it does nothing: it was put
+	// together by hand, and stays among the combinations until it is
+	// taken out (RemoveCombo).
+	if at.With == "" && len(d.generated(at.Code)) == 0 {
 		return config.Remove(text, section, at.Key())
 	}
 	text, section, err := d.ownLine(text, layout, section, at)

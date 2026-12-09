@@ -83,10 +83,12 @@ func (w *window) pointAt(e *editor, at Spot, r rl.Rectangle, roundness float32) 
 		e.at, e.chosen = at, true
 		e.pressing, e.carrying, e.press, e.pressAt = true, false, at, w.mouse()
 	case rl.IsMouseButtonPressed(rl.MouseButtonRight) && ctrlHeld():
-		e.at, e.chosen = at, true
 		if at.With != "" {
-			e.try(fmt.Errorf("only a key pressed alone can be left to the system, not a combination"))
+			// A combination is taken out; a key is left to the
+			// system, which a combination cannot be.
+			e.removeCombo(at)
 		} else {
+			e.at, e.chosen = at, true
 			e.try(e.doc.SetPassthrough(e.layout, at.Code))
 		}
 	case rl.IsMouseButtonPressed(rl.MouseButtonRight) && altHeld():
@@ -344,23 +346,16 @@ func (w *window) editKeyboard(e *editor, now live, x, y, inner float32) float32 
 	return w.editCombos(e, nil, false, now, x, y, inner)
 }
 
-// editCombos draws the combinations of keys or buttons: those the profile
-// binds, and those the page met, pressed on the device or put together
-// here, each a chip that is changed like a key. "+ Combination" puts a new
-// one together, of keys or buttons clicked on the page or pressed on the
-// device. pad says that they are a game controller's buttons, which
-// device, where there is one, names by their numbers.
+// editCombos draws the combinations of keys or buttons the profile has,
+// each a chip that is changed like a key; one that does nothing stays
+// until it is taken out. "+ Combination" puts a new one together, of keys
+// or buttons clicked on the page or pressed on the device: only it makes
+// one. pad says that they are a game controller's buttons, which device,
+// where there is one, names by their numbers.
 func (w *window) editCombos(e *editor, device *ipc.Instrument, pad bool, now live, x, y, inner float32) float32 {
-	// The chosen one stays in the row also when it no longer does
-	// anything, so that nothing moves while its buttons are clicked.
-	if e.chosen && e.at.With != "" {
-		e.remember(e.at)
-	}
 	combos := e.doc.Combos()
-	for _, at := range e.combos {
-		if !slices.Contains(combos, at) {
-			combos = append(combos, at)
-		}
+	if e.chosen && e.at.With != "" && !slices.Contains(combos, e.at) {
+		e.chosen = false // taken out, or its making taken back
 	}
 	y = w.heading("Combinations", x, y)
 	row := newFlow(x, x+inner, y, chipH+6, 6)
@@ -375,13 +370,17 @@ func (w *window) editCombos(e *editor, device *ipc.Instrument, pad bool, now liv
 		if hit, _ := w.button(label, cx, cy-2); hit {
 			e.building, e.parts = true, nil
 		}
-		if len(combos) == 0 && !pad {
-			// Beside the button, on its line: a line of its own would
-			// come and go above what follows.
-			line := "or press a key on the device while Ctrl, Shift, Alt or Win is held"
-			hx := cx + bw + 12
-			w.text(w.sans, fit(w.sans, line, sizeText-1, x+inner-hx), hx, cy+3, sizeText-1, col(colFaint))
+		// Beside the button, on its line: a line of its own would come
+		// and go above what follows.
+		line := "Ctrl + right click on one takes it out"
+		if len(combos) == 0 {
+			line = "keys pressed together, bound as one"
+			if pad {
+				line = "buttons pressed together, bound as one"
+			}
 		}
+		hx := cx + bw + 12
+		w.text(w.sans, fit(w.sans, line, sizeText-1, x+inner-hx), hx, cy+3, sizeText-1, col(colFaint))
 		return row.y + chipH + 10
 	}
 	if !row.empty() {
@@ -411,9 +410,14 @@ func (w *window) editCombos(e *editor, device *ipc.Instrument, pad bool, now liv
 	}
 	switch {
 	case add:
-		// One the page has already is chosen.
-		e.remember(combo)
-		e.at, e.chosen = combo, true
+		// It is the profile's at once, doing nothing until it is told
+		// what to; one the profile has already is chosen.
+		if err := e.doc.DefineCombo(e.layout, combo); err != nil {
+			e.try(err)
+		} else {
+			e.try(nil)
+			e.at, e.chosen = combo, true
+		}
 		e.building, e.parts = false, nil
 	case cancel, e.keys && rl.IsKeyPressed(rl.KeyEscape):
 		e.building, e.parts = false, nil
@@ -917,6 +921,13 @@ func (w *window) editChosen(e *editor, device *ipc.Instrument, x, y, inner float
 		}
 		bx = end + 8
 	}
+	if at.With != "" {
+		hit, end := w.button("Take the combination out", bx, y)
+		if hit {
+			e.removeCombo(at)
+		}
+		bx = end + 8
+	}
 	// What the profile's rule gives the control, by its number, in
 	// place of what its own lines say.
 	if !e.doc.ReadOnly && at.With == "" && e.doc.CanToRule(e.layout, at.Code) {
@@ -1062,8 +1073,8 @@ func (w *window) editShape(e *editor, at Spot, role Role, x, y, inner float32) f
 // mouseHelp lists what the mouse does on the profile page, at its foot.
 var mouseHelp = []string{
 	"Click: choose a control, or press it on the device. Drag onto another: the two swap what they do; with Ctrl held, the other gets a copy.",
-	"Right click: it does nothing. Ctrl + right click: a key alone is left to the system. Alt + right click: back to what the profile's rule gives it.",
-	"+ Combination: click keys or buttons to pick them, again to take them out; Add makes the combination of them.",
+	"Right click: it does nothing. Ctrl + right click: a key alone is left to the system, a combination is taken out. Alt + right click: back to what the profile's rule gives it.",
+	"+ Combination: click keys or buttons to pick them, again to take them out; Add makes the combination of them, which does nothing until it is told what to.",
 }
 
 // editHelp draws mouseHelp below a line across the page, after what the
@@ -1086,4 +1097,18 @@ func (w *window) editHelp(e *editor, x, y, inner float32) float32 {
 		}
 	}
 	return y
+}
+
+// removeCombo takes a combination out of the profile, in every layout; it
+// is chosen no more.
+func (e *editor) removeCombo(at Spot) {
+	if err := e.doc.RemoveCombo(at); err != nil {
+		e.try(err)
+		return
+	}
+	e.try(nil)
+	if e.at == at {
+		e.chosen = false
+	}
+	e.message = at.Key() + " is taken out, in every layout. Undo brings it back."
 }

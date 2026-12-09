@@ -1345,17 +1345,55 @@ func TestProfileDocCombos(t *testing.T) {
 		t.Errorf("label %q", SpotLabel(nil, combo, false))
 	}
 
+	// Cleared, it does nothing and stays among the combinations.
 	if err := doc.ClearAt(layout, combo); err != nil {
 		t.Fatal(err)
 	}
+	if !strings.Contains(string(doc.Text()), `"KEY_LEFTCTRL+KEY_LEFTSHIFT+KEY_Z" = "nothing"`) {
+		t.Errorf("the combination does not say it does nothing:\n%s", doc.Text())
+	}
+	if r := doc.RoleAt(layout, combo); r.Kind != RoleNone || !r.Silent {
+		t.Errorf("the cleared combination: %+v", r)
+	}
+	if got := doc.Combos(); len(got) != 1 || got[0] != combo {
+		t.Errorf("Combos after clearing = %+v", got)
+	}
+	// Taken out, in every layout, it is gone.
+	other := doc.Layouts()[1]
+	if err := doc.SetCommandAt(other, combo, engine.CommandPanic); err != nil {
+		t.Fatal(err)
+	}
+	if err := doc.RemoveCombo(combo); err != nil {
+		t.Fatal(err)
+	}
 	if strings.Contains(string(doc.Text()), "+KEY_Z") {
-		t.Errorf("the combination's line stayed:\n%s", doc.Text())
+		t.Errorf("the combination's lines stayed:\n%s", doc.Text())
 	}
 	if len(doc.Combos()) != 0 {
-		t.Errorf("Combos after clearing: %+v", doc.Combos())
+		t.Errorf("Combos after taking it out: %+v", doc.Combos())
 	}
 	if r := doc.Role(layout, keyZ); r.Kind != alone.Kind || r.Note != alone.Note {
 		t.Errorf("Z alone changed with its combination: %+v", r)
+	}
+	// Made by hand, it does nothing until told what to; made again, it
+	// stays as it is.
+	if err := doc.DefineCombo(layout, combo); err != nil {
+		t.Fatal(err)
+	}
+	if got := doc.Combos(); len(got) != 1 || got[0] != combo {
+		t.Errorf("Combos after making it = %+v", got)
+	}
+	if err := doc.SetCommandAt(layout, combo, engine.CommandPanic); err != nil {
+		t.Fatal(err)
+	}
+	if err := doc.DefineCombo(layout, combo); err != nil {
+		t.Fatal(err)
+	}
+	if r := doc.RoleAt(layout, combo); r.Kind != RoleCommand {
+		t.Errorf("made again, the combination changed: %+v", r)
+	}
+	if err := doc.DefineCombo(layout, Whole(keyZ)); err == nil {
+		t.Error("a key alone was made a combination")
 	}
 }
 
