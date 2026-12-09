@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/gethiox/HIDI/internal/assets/icon"
 	"github.com/gethiox/HIDI/internal/ipc"
 )
 
@@ -44,6 +45,10 @@ type View struct {
 	Open string
 	// Quit is the label of the last menu entry.
 	Quit string
+	// Metering says that the middle key of the icon shows Meter: a knob
+	// that moved a moment ago.
+	Metering bool
+	Meter    icon.Meter
 }
 
 // maxInstruments is how many instruments the menu lists by name.
@@ -111,7 +116,17 @@ const (
 
 // equal reports whether two views show the same.
 func (v View) equal(o View) bool {
-	return v.Look == o.Look && v.Title == o.Title && v.sameMenu(o)
+	return v.sameIcon(o) && v.Title == o.Title && v.sameMenu(o)
+}
+
+// meterSize is the size at which two meters are compared: the largest the
+// icon is drawn at, where they differ first.
+const meterSize = 64
+
+// sameIcon reports whether two views draw the same icon.
+func (v View) sameIcon(o View) bool {
+	return v.Look == o.Look && v.Metering == o.Metering &&
+		(!v.Metering || v.Meter.Rounded(meterSize) == o.Meter.Rounded(meterSize))
 }
 
 // sameMenu reports whether two views have the same menu.

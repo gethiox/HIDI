@@ -24,7 +24,7 @@ func TestStructSizes(t *testing.T) {
 // The host must start, take views and stop, also on a machine without a
 // notification area, and make icons of the drawing.
 func TestWindowsHost(t *testing.T) {
-	if icon := newIcon(LookOn, 16); icon == 0 {
+	if icon := newIcon(View{Look: LookOn}, 16); icon == 0 {
 		t.Error("no icon was made")
 	} else {
 		procDestroyIcon.Call(icon)

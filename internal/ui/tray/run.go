@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"time"
 
+	"github.com/gethiox/HIDI/internal/assets/icon"
 	"github.com/gethiox/HIDI/internal/blink"
 	"github.com/gethiox/HIDI/internal/ipc"
 )
@@ -86,11 +87,19 @@ func Run(ctx context.Context, hidi Controller, host Host, log *slog.Logger, opts
 	running := false
 	// While HIDI is on and learning, the icon blinks between the colour
 	// of on and that of learning, in step with the window and the lights
-	// (package blink): a timer wakes the icon at the start of each half.
+	// (package blink). While a knob moves, its value shows in the middle
+	// key (see knobs.go). One timer wakes the icon for whichever comes
+	// next: the next half of the blinking, the end of a knob's showing,
+	// or a knob's newest value held back by the pace.
 	var (
-		shown View
-		turn  <-chan time.Time
-		timer *time.Timer
+		shown      View // as HIDI is
+		drawn      View // as the icon was last shown
+		drawnAt    time.Time
+		knobs      knobWatch
+		meter      icon.Meter
+		meterUntil time.Time
+		turn       <-chan time.Time
+		timer      *time.Timer
 	)
 	defer func() {
 		if timer != nil {
@@ -100,17 +109,38 @@ func Run(ctx context.Context, hidi Controller, host Host, log *slog.Logger, opts
 	show := func() {
 		v := shown
 		now := time.Now()
+		var wake time.Time
+		soonest := func(t time.Time) {
+			if wake.IsZero() || t.Before(wake) {
+				wake = t
+			}
+		}
 		if blinks := v.Learning && v.Look == LookOn; blinks {
 			if blink.Lit(now) {
 				v.Look = LookLearning
 			}
-			if timer != nil {
-				timer.Stop()
+			soonest(blink.Next(now))
+		}
+		if now.Before(meterUntil) && (v.Look == LookOn || v.Look == LookLearning) {
+			v.Metering, v.Meter = true, meter
+			soonest(meterUntil)
+			if !v.sameIcon(drawn) && now.Sub(drawnAt) < meterPace && drawn.Metering {
+				// Too soon after the last change: the value waits.
+				v.Meter = drawn.Meter
+				soonest(drawnAt.Add(meterPace))
 			}
-			timer = time.NewTimer(time.Until(blink.Next(now)))
+		}
+		if !v.sameIcon(drawn) {
+			drawnAt = now
+		}
+		drawn = v
+		if timer != nil {
+			timer.Stop()
+		}
+		turn = nil
+		if !wake.IsZero() {
+			timer = time.NewTimer(time.Until(wake))
 			turn = timer.C
-		} else {
-			turn = nil
 		}
 		if err := host.Show(v); err != nil {
 			log.Warn("the icon could not be updated", "error", err)
@@ -123,6 +153,9 @@ func Run(ctx context.Context, hidi Controller, host Host, log *slog.Logger, opts
 		case s := <-states:
 			running = s != nil
 			shown = view(s)
+			if m, moved := knobs.update(s); moved && s.Active {
+				meter, meterUntil = m, time.Now().Add(meterHold)
+			}
 			show()
 		case <-turn:
 			show()

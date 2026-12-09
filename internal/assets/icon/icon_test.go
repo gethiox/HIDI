@@ -2,6 +2,7 @@ package icon
 
 import (
 	"image/color"
+	"math"
 	"testing"
 )
 
@@ -96,5 +97,69 @@ func TestOpenRGB(t *testing.T) {
 	}
 	if small := OpenRGB(20, RGBColour); small.Bounds().Dx() != 20 || small.NRGBAAt(2, 10).A == 0 {
 		t.Errorf("the small sign: %v", small.Bounds())
+	}
+}
+
+func TestMeter(t *testing.T) {
+	for _, size := range []int{16, 22, 32, 64} {
+		rows := MeterRows(size)
+		if rows < size/2 || rows > size {
+			t.Errorf("size %d: %d rows", size, rows)
+		}
+		// The key's middle column, from the bottom up.
+		// Pixels are taken for the colour of the meter they are near:
+		// the edges of the key are blended.
+		near := func(a, b color.NRGBA) bool {
+			d := func(x, y uint8) int { return max(int(x)-int(y), int(y)-int(x)) }
+			return d(a.R, b.R)+d(a.G, b.G)+d(a.B, b.B) < 30
+		}
+		column := func(img interface{ NRGBAAt(x, y int) color.NRGBA }, x int) []color.NRGBA {
+			var out []color.NRGBA
+			for y := size - 1; y >= 0; y-- {
+				c := img.NRGBAAt(x, y)
+				for _, m := range []color.NRGBA{MeterFill, MeterEmpty, MeterLine} {
+					if near(c, m) {
+						out = append(out, m)
+						break
+					}
+				}
+			}
+			return out
+		}
+		count := func(cs []color.NRGBA, want color.NRGBA) (n int) {
+			for _, c := range cs {
+				if c == want {
+					n++
+				}
+			}
+			return n
+		}
+		scale := float64(size) / math.Max(viewW, viewH)
+		x := int(middleBox.split*scale + (float64(size)-viewW*scale)/2)
+		// A controller at 0: no fill, the line at the bottom.
+		zero := column(RenderMeter(size, On, Meter{}), x)
+		if len(zero) < rows-2 || zero[0] != MeterLine || count(zero, MeterFill) != 0 {
+			t.Errorf("size %d, at 0: %v", size, zero)
+		}
+		// At the top: all filled but the line at the top.
+		full := column(RenderMeter(size, On, Meter{At: [2]float64{1}}), x)
+		if full[len(full)-1] != MeterLine || count(full, MeterEmpty) != 0 {
+			t.Errorf("size %d, at the top: %v", size, full)
+		}
+		// A pitch bend at rest: nothing filled, the line in the middle.
+		bend := column(RenderMeter(size, On, Meter{Bend: [2]bool{true}, At: [2]float64{0.5}}), x)
+		if count(bend, MeterFill) != 0 || count(bend, MeterLine) == 0 {
+			t.Errorf("size %d, a bend at rest: %v", size, bend)
+		}
+		// An XY knob: the left half follows X, the right one Y.
+		xy := RenderMeter(size, On, Meter{XY: true, At: [2]float64{1, 0}})
+		if left, right := column(xy, x-max(size/16, 1)), column(xy, x+max(size/16, 1)); count(left, MeterFill) == 0 || count(right, MeterFill) != 0 {
+			t.Errorf("size %d, XY: left %v, right %v", size, left, right)
+		}
+	}
+	// Rounding is to the rows of a size.
+	m := Meter{At: [2]float64{0.51, 0.9}}.Rounded(16)
+	if m.At[1] != 0 || m.At[0]*float64(MeterRows(16)) != math.Round(m.At[0]*float64(MeterRows(16))) {
+		t.Errorf("rounded: %+v", m)
 	}
 }

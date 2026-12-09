@@ -37,10 +37,10 @@ type pixmap struct {
 	Data          []byte
 }
 
-func pixmaps(look Look) []pixmap {
+func pixmaps(v View) []pixmap {
 	var out []pixmap
 	for _, size := range iconSizes {
-		img := Icon(look, size)
+		img := ViewIcon(v, size)
 		data := make([]byte, 0, size*size*4)
 		for i := 0; i < len(img.Pix); i += 4 {
 			data = append(data, img.Pix[i+3], img.Pix[i], img.Pix[i+1], img.Pix[i+2])
@@ -156,7 +156,7 @@ func (h *linuxHost) export() error {
 			"Status":     constant("Active"),
 			"WindowId":   constant(uint32(0)),
 			"IconName":   constant(""),
-			"IconPixmap": constant(pixmaps(h.view.Look)),
+			"IconPixmap": constant(pixmaps(h.view)),
 			"ToolTip":    constant(tooltip{Title: h.view.Title, Icon: []pixmap{}}),
 			"ItemIsMenu": constant(false),
 			"Menu":       constant(dbus.ObjectPath(menuPath)),
@@ -291,8 +291,8 @@ func (h *linuxHost) Show(v View) error {
 	revision := h.revision
 	h.mu.Unlock()
 
-	if v.Look != old.Look {
-		h.props.SetMust(itemIface, "IconPixmap", pixmaps(v.Look))
+	if !v.sameIcon(old) {
+		h.props.SetMust(itemIface, "IconPixmap", pixmaps(v))
 		if err := h.conn.Emit(itemPath, itemIface+".NewIcon"); err != nil {
 			return err
 		}

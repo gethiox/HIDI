@@ -746,6 +746,16 @@ pointer away from the edges. Where the finger is on a touchpad Windows
 tells of precision touchpads, which most laptops of the last years have;
 another touchpad moves an XY knob as a mouse does.
 
+**Seeing a knob.** On the card a controller that a knob sends is lettered
+in yellow, with a small dial in front of its name and a line at its level;
+the two values of an XY knob are marked X and Y. A knob's keys are lit in
+the `knob` colour, the brighter the further the knob is turned. While a
+knob moves, the middle key of HIDI's icon in the tray shows its value in
+yellow, and for two seconds after: a controller fills the key from the
+bottom, a pitch bend from the middle up or down, and an XY knob splits it,
+X on the left half and Y on the right. A line marks the value, so that
+the bottom and the middle show too.
+
 **An endless knob** (`output = "relative"`) sends how far it turned rather
 than where it stands, as the "relative" controller modes of many programs
 expect: a parameter changed in the program with the mouse then never jumps
