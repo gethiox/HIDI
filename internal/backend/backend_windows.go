@@ -14,8 +14,8 @@ import (
 	"github.com/gethiox/HIDI/internal/output/winmidi"
 )
 
-// Devices starts watching for input devices: keyboards and game
-// controllers. Xbox controllers, and those that imitate one, are read
+// Devices starts watching for input devices: keyboards, game controllers,
+// and the pointer, which turns knobs. Xbox controllers, and those that imitate one, are read
 // through XInput; keyboards and every other controller through Raw Input.
 // Should XInput not be there, Raw Input reads all of them.
 func Devices(problem func(what string, err error)) (*Source, error) {
@@ -33,6 +33,17 @@ func Devices(problem func(what string, err error)) (*Source, error) {
 		}
 		return nil, err
 	}
+	// The pointer turns the knobs of profiles: one device for every mouse
+	// and touchpad, as Windows moves the pointer by them all.
+	pointers := make(chan *rawinput.Pointer, 1)
+	if pointer, err := rawinput.OpenPointer(); err != nil {
+		if problem != nil {
+			problem("the pointer cannot turn the knobs of profiles", err)
+		}
+	} else {
+		pointers <- pointer
+	}
+	close(pointers)
 	devices := make(chan input.Device)
 	source := newSource(devices, func() error {
 		if pads != nil {
@@ -42,6 +53,7 @@ func Devices(problem func(what string, err error)) (*Source, error) {
 	})
 	var wg sync.WaitGroup
 	wg.Go(func() { forward(source, w.Devices(), devices) })
+	wg.Go(func() { forward(source, pointers, devices) })
 	if pads != nil {
 		wg.Go(func() { forward(source, pads.Devices(), devices) })
 	}

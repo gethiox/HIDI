@@ -400,3 +400,40 @@ func TestKnobGrip(t *testing.T) {
 	}
 	r.release(keyA, "") // at rest already
 }
+
+func TestKnobTurnedByThePointer(t *testing.T) {
+	r := newRig(t, knobProfile([]Knob{
+		{Name: "k", X: KnobAxis{Controller: 1}},
+		{Name: "pad", XY: true, X: KnobAxis{Controller: 74}, Y: KnobAxis{Controller: 71}},
+		{Name: "other", X: KnobAxis{Controller: 2}},
+	},
+		key(keyA, KnobAction{Knob: "k"}),
+		key(keyB, KnobAction{Knob: "pad"}),
+		key(keyC, KnobAction{Knob: "other", Release: ReleaseRest}),
+	))
+	if r.e.Gripped() {
+		t.Error("gripped with no key down")
+	}
+	r.expect("turn with nothing held", r.e.Turn(time.Time{}, 0.5, 0.5, nil), "")
+	r.press(keyA, "")
+	if !r.e.Gripped() {
+		t.Error("not gripped while a knob's key is down")
+	}
+	// Up turns a knob of one value up; sideways does nothing to it.
+	r.expect("up", r.e.Turn(time.Time{}, 0.3, 0.5, nil), cc(1, 0.5))
+	r.expect("down", r.e.Turn(time.Time{}, 0, -0.25, nil), cc(1, 0.25))
+	// Two knobs held turn together; an XY knob takes both ways.
+	r.press(keyB, "")
+	r.expect("both", r.e.Turn(time.Time{}, 0.5, 0.25, nil), cc(1, 0.5)+"; "+cc(74, 0.5)+"; "+cc(71, 0.25))
+	r.release(keyA, "")
+	r.release(keyB, "")
+	if r.e.Gripped() {
+		t.Error("gripped after the keys were let go")
+	}
+	r.expect("let go", r.e.Turn(time.Time{}, 1, 1, nil), "")
+	// Shift turns finely.
+	r.press(keyShift, "")
+	r.press(keyC, "")
+	r.expect("fine", r.e.Turn(time.Time{}, 0, 1, nil), cc(2, 0.1))
+	r.release(keyC, cc(2, 0)) // the knob rests when let go
+}

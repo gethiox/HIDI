@@ -100,6 +100,9 @@ velocity_step = 16
 step = 8
 turn_time = 500
 swell_time = 1000
+travel = 600
+fine = 10
+hold_pointer = true
 
 [devices]
 mode = "blacklist"
@@ -157,6 +160,9 @@ control_names = false
 | `knobs.step` | How far a tap of a turning key moves a knob, in steps of a controller, 1 to 64; 8 as HIDI comes, a sixteenth of the way. See "Knobs". | |
 | `knobs.turn_time` | How long a turning key that is held takes to move a knob all the way, in milliseconds, 50 to 10000, once it has been held for a second; 500 as HIDI comes. The knob begins to move on after a moment, four times slower, and speeds up to this. | |
 | `knobs.swell_time` | How long a swelling key takes to raise a knob from rest to the top, and to let it fall back, in milliseconds, 50 to 10000; 1000 as HIDI comes. | |
+| `knobs.travel` | How far the pointer moves to turn a knob all the way while a key grips it, in the counts of the mouse (pixels on Windows), 50 to 10000; 600 as HIDI comes. A finger across the whole of a touchpad counts as 600: at 1200 it turns a knob half the way. | |
+| `knobs.fine` | The share of the pointer's movement that counts while Shift is held, for turning a knob finely, in hundredths, 1 to 100; 10 as HIDI comes. | |
+| `knobs.hold_pointer` | `true`, as HIDI comes, keeps the pointer where it is while it turns a knob: its movement goes to the knob alone. `false` lets it move on the screen as well. | |
 | `output.connect` | Existing MIDI ports every instrument also sends to. | `--connect` |
 | `output.raw_midi` | Give every instrument a Virtual Raw MIDI port of its own too (made by the kernel module `snd-virmidi`), for programs such as Bitwig Studio that read raw MIDI devices only. Linux only. `false` as HIDI comes. | `--raw-midi` |
 | `output.reset_pitch_bend` | Turning HIDI off puts the pitch bend back to no bend. `true` as HIDI comes. | |
@@ -695,7 +701,7 @@ A key of a knob does one of these:
 | `{ knob = "cutoff", turn = "up" }` | A tap moves the knob a step: 8 steps of a controller unless the settings say otherwise (`knobs.step`). Held, the knob moves on after a moment, slowly, and faster the longer the key is held. `"down"` moves it the other way; an XY knob has `"up"` and `"down"` for Y and `"left"` and `"right"` for X. A knob stops at its ends. |
 | `{ knob = "cutoff", set = 0 }` | The knob goes to a value when the key is pressed: 0 to 127 for a controller, -8192 to 8191 for a pitch bend, one number for both values of an XY knob or `[x, y]`. |
 | `{ knob = "expression", swell = true }` | The knob rises while the key is held, from rest to the top in a second (`knobs.swell_time`), and falls back as fast when it is let go. For a knob of one value. |
-| `{ knob = "cutoff" }` | Holds the knob for the pointer, which is to turn it while the key is down. The pointer does not yet: that comes in a later version. |
+| `{ knob = "cutoff" }` | Grips the knob for the pointer: while the key is down, moving the mouse or a finger on the touchpad up raises it, and down lowers it; an XY knob follows every way, right and up raising X and Y. With Shift held the pointer turns it finely. See below. |
 
 A key may say `release` and `glide` for itself, in place of the knob's:
 one key can set a knob and spring it back (`release = "rest"`), another
@@ -709,6 +715,22 @@ returns the bend of the old channel to rest. Turning HIDI off keeps the
 knobs where they are, unless the settings return the pitch bend or the
 controllers to rest (`reset_pitch_bend`, `reset_controllers`): those knobs
 are back at rest then.
+
+**The pointer** turns the knobs that keys grip, on every instrument that
+has one gripped: a key on the keyboard and a hand on the mouse or the
+touchpad, as a knob is turned. Every mouse and touchpad turns them, whether
+it is an instrument or not; several gripped knobs turn together. How far
+the pointer moves for the whole travel is `knobs.travel` in the settings,
+and the pointer stays where it is meanwhile unless `knobs.hold_pointer` is
+`false`. A finger that is put down on a touchpad turns nothing until it
+moves. The wheel turns nothing.
+
+On Linux the mouse is held by taking it from the system for as long as a
+knob is gripped, once none of its buttons is down. On Windows the pointer
+is followed only while a knob is gripped, by a hook that sees the
+movement before the system does; the pointer held there stops at the edge
+of the screen like the pointer itself, so a knob is best turned with the
+pointer away from the edges.
 
 **An endless knob** (`output = "relative"`) sends how far it turned rather
 than where it stands, as the "relative" controller modes of many programs

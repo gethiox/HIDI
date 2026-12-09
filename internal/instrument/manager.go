@@ -118,6 +118,27 @@ type Playing struct {
 	// Pace is how fast keys move knobs; see [engine.Engine.SetPace]. The
 	// zero value is the engine's default.
 	Pace engine.Pace
+	// Travel is how far the pointer moves to turn a knob a key grips all
+	// the way: in the counts of a mouse, or pixels where the system
+	// reports those. A finger across the whole of a touchpad counts as
+	// [DefaultTravel]. Zero is DefaultTravel.
+	Travel float64
+	// FreePointer lets the pointer move on the screen while it turns a
+	// knob. Otherwise it stays where it is: its movement goes to the knob
+	// alone.
+	FreePointer bool
+}
+
+// DefaultTravel is how far the pointer moves to turn a knob all the way,
+// unless [Playing.Travel] says otherwise.
+const DefaultTravel = 600
+
+// travel is Travel, with zero as DefaultTravel.
+func (p Playing) travel() float64 {
+	if p.Travel <= 0 {
+		return DefaultTravel
+	}
+	return p.Travel
 }
 
 // GrabKeyboards is a grab policy that takes keyboards and leaves every
@@ -138,8 +159,11 @@ type Manager struct {
 	// prefs are what the user chose for single devices; see
 	// [Options.Prefs].
 	prefs map[string]Prefs
-	done  sync.WaitGroup
-	quit  chan struct{} // closed when Run ends
+	// pointer joins the pointing devices to the instruments that grip a
+	// knob.
+	pointer *pointerHub
+	done    sync.WaitGroup
+	quit    chan struct{} // closed when Run ends
 }
 
 // NewManager returns a manager with no instruments.
@@ -157,7 +181,7 @@ func NewManager(opts Options) *Manager {
 	return &Manager{
 		opts: opts, log: log, profiles: opts.Profiles,
 		running: map[*runner]struct{}{}, active: !opts.StartInactive,
-		prefs: prefs, quit: make(chan struct{}),
+		prefs: prefs, pointer: newPointerHub(), quit: make(chan struct{}),
 	}
 }
 
@@ -569,6 +593,9 @@ func (m *Manager) add(dev input.Device) {
 		quit:     m.quit,
 		changed:  m.changed,
 		logMIDI:  m.opts.LogMIDI,
+		hub:      m.pointer,
+		pointing: info.Type == control.DeviceMouse,
+		turns:    turns{ready: make(chan struct{}, 1)},
 	}
 	r.onDeviceToggle = func() { m.toggleRunner(r) }
 	r.input.seed(has)
@@ -581,11 +608,16 @@ func (m *Manager) add(dev input.Device) {
 	r.lightMode = m.prefs[r.key].Lights
 	m.assign(r, m.choose(info, r.has, r.log))
 	m.mu.Unlock()
+	if r.pointing {
+		m.pointer.point(r, true)
+	}
 
 	m.done.Add(1)
 	go func() {
 		defer m.done.Done()
 		r.run()
+		m.pointer.point(r, false)
+		m.pointer.grip(r, false)
 		m.mu.Lock()
 		delete(m.running, r)
 		delete(m.names, r.endpointName)
@@ -963,6 +995,13 @@ type runner struct {
 
 	// logMIDI says that every message sent goes to the log.
 	logMIDI bool
+
+	// hub joins pointing devices to the instruments that grip a knob.
+	// pointing says that this device is one, and turns gathers the
+	// movement of the pointer for this instrument while it grips.
+	hub      *pointerHub
+	pointing bool
+	turns    turns
 	// seen and sent count the events of the device and the MIDI messages
 	// of the instrument since the start; measured is where they stood
 	// when the rates were last worked out.

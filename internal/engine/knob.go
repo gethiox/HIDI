@@ -6,6 +6,7 @@ import (
 	"math"
 	"time"
 
+	"github.com/gethiox/HIDI/internal/control"
 	"github.com/gethiox/HIDI/internal/midi"
 )
 
@@ -324,13 +325,16 @@ type Pace struct {
 	// Swell is how long a swelling key takes to raise a knob from rest to
 	// the top, and to let it back.
 	Swell time.Duration
+	// Fine is the share of the pointer's movement that turns a knob while
+	// Shift is held, from above 0 to 1.
+	Fine float64
 }
 
 // DefaultPace is how fast keys move knobs unless [Engine.SetPace] says
 // otherwise: a tap is 8 steps of a controller, a sixteenth of the travel;
 // a held key takes 2 seconds for the travel and half a second after a
 // second; a swell takes a second.
-var DefaultPace = Pace{Step: 8.0 / 127, Slow: 2 * time.Second, Fast: 500 * time.Millisecond, Swell: time.Second}
+var DefaultPace = Pace{Step: 8.0 / 127, Slow: 2 * time.Second, Fast: 500 * time.Millisecond, Swell: time.Second, Fine: 0.1}
 
 // A turning key held for turnDelay begins to move its knob on, at the slow
 // pace, and reaches the fast pace turnRamp later.
@@ -359,7 +363,54 @@ func (e *Engine) SetPace(p Pace) {
 	if p.Swell > 0 {
 		d.Swell = p.Swell
 	}
+	if p.Fine > 0 && p.Fine <= 1 {
+		d.Fine = p.Fine
+	}
 	e.pace = d
+}
+
+// The Shift keys, which make the pointer turn knobs finely.
+var (
+	keyLeftShift  = control.Key(42)
+	keyRightShift = control.Key(54)
+)
+
+// Gripped reports whether a key holds a knob for the pointer: the pointer's
+// movement is then for [Engine.Turn].
+func (e *Engine) Gripped() bool {
+	for _, k := range e.knobOrder {
+		if k.grips > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// Turn moves the knobs that keys hold for the pointer by dx and dy, as
+// parts of their whole travel: right and up are the positive ways. A knob
+// of one value follows dy alone, an XY knob both. While Shift is held the
+// movement counts for the fine share of itself ([Pace.Fine]).
+func (e *Engine) Turn(now time.Time, dx, dy float64, out []midi.Message) []midi.Message {
+	if !now.IsZero() {
+		e.now = now
+	}
+	out = e.advance(e.now, out)
+	if e.down[keyLeftShift] || e.down[keyRightShift] {
+		dx, dy = dx*e.pace.Fine, dy*e.pace.Fine
+	}
+	for _, k := range e.knobOrder {
+		if k.grips == 0 {
+			continue
+		}
+		if k.def.XY {
+			k.move(0, k.pos[0]+dx)
+			k.move(1, k.pos[1]+dy)
+		} else {
+			k.move(0, k.pos[0]+dy)
+		}
+		out = e.knobOut(k, k.glide, out)
+	}
+	return out
 }
 
 // knobState is a knob of the running instrument.

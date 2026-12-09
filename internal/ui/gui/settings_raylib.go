@@ -570,6 +570,10 @@ func (sh *sheet) devices(state *ipc.Snapshot) {
 			&sh.s.Knobs.TurnTime, numberSpec{lo: settings.MinKnobTime, hi: settings.MaxKnobTime, whole: true, unit: "ms"}},
 		{"knob swell time", "Knob swelled to the top by a key in", "and falls back as fast when the key is let go",
 			&sh.s.Knobs.SwellTime, numberSpec{lo: settings.MinKnobTime, hi: settings.MaxKnobTime, whole: true, unit: "ms"}},
+		{"knob travel", "Knob turned all the way by the pointer moved", "while a key grips it; mouse counts (pixels on Windows), a touchpad's width is 600",
+			&sh.s.Knobs.Travel, numberSpec{lo: settings.MinTravel, hi: settings.MaxTravel, whole: true}},
+		{"knob fine", "Pointer movement that counts with Shift held", "to turn a knob finely",
+			&sh.s.Knobs.Fine, numberSpec{lo: 1, hi: 100, whole: true, unit: "%"}},
 	} {
 		vx := sh.row(n.label, n.about)
 		if typed, ok, _ := w.numberField("settings "+n.name, float64(*n.value), n.spec, !sh.editable, vx, sh.y-2); ok && int(typed) != *n.value {
@@ -578,6 +582,7 @@ func (sh *sheet) devices(state *ipc.Snapshot) {
 		}
 		sh.y += 46
 	}
+	sh.switches(toggleItem{"The pointer stays still while it turns a knob", "its movement goes to the knob alone, not the screen", &sh.s.Knobs.HoldPointer, ""})
 }
 
 // midi draws where else the instruments send: the ports that exist, and

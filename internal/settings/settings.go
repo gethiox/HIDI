@@ -142,6 +142,15 @@ type Knobs struct {
 	// SwellTime is how long a swelling key takes to raise a knob from
 	// rest to the top, and to let it back, in milliseconds.
 	SwellTime int
+	// Travel is how far the pointer moves to turn a knob all the way
+	// while a key grips it, in the counts of a mouse (pixels on Windows);
+	// a finger across the whole of a touchpad counts as 600.
+	Travel int
+	// Fine is the share of that movement that counts while Shift is held,
+	// in hundredths, from 1 to 100.
+	Fine int
+	// HoldPointer keeps the pointer where it is while it turns a knob.
+	HoldPointer bool
 }
 
 // Limits of the knob settings.
@@ -149,7 +158,11 @@ const (
 	MaxKnobStep = 64
 	MinKnobTime = 50
 	MaxKnobTime = 10000
+	MinTravel   = 50
+	MaxTravel   = 10000
 	knobStepOf  = 8
+	travelOf    = 600
+	fineOf      = 10
 	turnTimeOf  = 500
 	swellTimeOf = 1000
 )
@@ -206,7 +219,7 @@ func Default() Settings {
 			Hysteresis:     2,
 			VelocityStep:   16,
 		},
-		Knobs:   Knobs{Step: knobStepOf, TurnTime: turnTimeOf, SwellTime: swellTimeOf},
+		Knobs:   Knobs{Step: knobStepOf, TurnTime: turnTimeOf, SwellTime: swellTimeOf, Travel: travelOf, Fine: fineOf, HoldPointer: true},
 		Output:  Output{ResetPitchBend: true},
 		Devices: Devices{Mode: Blacklist},
 		Lights:  Lights{Colours: light.DefaultColours()},
@@ -229,9 +242,12 @@ type file struct {
 		VelocityStep   *int      `toml:"velocity_step"`
 	} `toml:"input"`
 	Knobs struct {
-		Step      *int `toml:"step"`
-		TurnTime  *int `toml:"turn_time"`
-		SwellTime *int `toml:"swell_time"`
+		Step        *int  `toml:"step"`
+		TurnTime    *int  `toml:"turn_time"`
+		SwellTime   *int  `toml:"swell_time"`
+		Travel      *int  `toml:"travel"`
+		Fine        *int  `toml:"fine"`
+		HoldPointer *bool `toml:"hold_pointer"`
 	} `toml:"knobs"`
 	Devices struct {
 		Mode    *string   `toml:"mode"`
@@ -342,6 +358,15 @@ func Parse(data []byte) (Settings, error) {
 			problems = append(problems, fmt.Sprintf("knobs.%s: %d is not a time in milliseconds from %d to %d", c.name, c.ms, MinKnobTime, MaxKnobTime))
 		}
 	}
+	set(&s.Knobs.Travel, f.Knobs.Travel)
+	if s.Knobs.Travel < MinTravel || s.Knobs.Travel > MaxTravel {
+		problems = append(problems, fmt.Sprintf("knobs.travel: %d is not a distance from %d to %d", s.Knobs.Travel, MinTravel, MaxTravel))
+	}
+	set(&s.Knobs.Fine, f.Knobs.Fine)
+	if s.Knobs.Fine < 1 || s.Knobs.Fine > 100 {
+		problems = append(problems, fmt.Sprintf("knobs.fine: %d is not a number of hundredths from 1 to 100", s.Knobs.Fine))
+	}
+	set(&s.Knobs.HoldPointer, f.Knobs.HoldPointer)
 	set(&s.Lights.OpenRGB, f.Lights.OpenRGB)
 	set(&s.Lights.Address, f.Lights.Address)
 	named := map[string]*light.RGB{}
@@ -526,6 +551,21 @@ turn_time = %d
 # milliseconds; let go, the knob falls back as fast.
 swell_time = %d
 
+# While a key grips a knob, the mouse or the touchpad turns it: up and
+# down, or every way for a knob of two values. This is how far the
+# pointer moves to turn a knob all the way, in the counts of the mouse
+# (pixels on Windows), 50 to 10000; a finger across the whole touchpad
+# counts as 600.
+travel = %d
+
+# The share of the movement that counts while Shift is held, for turning
+# a knob finely, in hundredths.
+fine = %d
+
+# Keep the pointer where it is while it turns a knob, rather than moving
+# it on the screen as well.
+hold_pointer = %t
+
 [devices]
 # Which devices become instruments, by their names as HIDI shows them.
 # With "blacklist" every keyboard and game controller plays except the
@@ -604,7 +644,7 @@ check_updates = %t
 # BTN_SOUTH and ABS_X, stand beside the numbers.
 control_names = %t
 `, Schema, list(toggle), s.Input.GrabKeyboards, s.Input.GrabGamepads, s.Input.StartOn, s.Input.ToggleTap, s.Input.LearnThreshold, s.Input.Hysteresis, s.Input.VelocityStep,
-		s.Knobs.Step, s.Knobs.TurnTime, s.Knobs.SwellTime,
+		s.Knobs.Step, s.Knobs.TurnTime, s.Knobs.SwellTime, s.Knobs.Travel, s.Knobs.Fine, s.Knobs.HoldPointer,
 		tomlString(s.Devices.Mode), list(s.Devices.List), list(s.Devices.ByModel),
 		list(s.Output.Connect), s.Output.RawMIDI, s.Output.ResetPitchBend, s.Output.ResetControllers, s.Lights.OpenRGB, tomlString(s.Lights.Address), colours.String(),
 		s.Window.ShowAtStart, s.Window.FPS, s.Window.BackgroundFPS, s.Window.Scale,

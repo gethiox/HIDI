@@ -109,6 +109,17 @@ type session struct {
 	// learntFor the engine that has it: a new engine knows of none.
 	learnt    *learnWish
 	learntFor *engine.Engine
+
+	// The pointer, for a pointing device: follower is the device, if it
+	// reports its movement only while asked, and following says that it
+	// is asked to. touchAt is where the finger was last on a touchpad,
+	// for as far as touchKnown says.
+	follower   input.Follower
+	following  bool
+	touchAt    [2]float64
+	touchKnown [2]bool
+	// gripped says that the instrument grips a knob, as the hub has it.
+	gripped bool
 }
 
 // newSession begins with a device that nothing is done with yet.
@@ -122,6 +133,9 @@ func newSession(r *runner) *session {
 		rule:   r.rules.Load(),
 	}
 	s.passer, _ = r.device.(input.Passer)
+	if r.pointing {
+		s.follower, _ = r.device.(input.Follower)
+	}
 	return s
 }
 
@@ -148,6 +162,7 @@ func (s *session) fail() {
 	s.retryWait = RetryOutput
 	s.retry = time.After(s.retryWait)
 	s.regrab()
+	s.grip()
 }
 
 // regrab makes the way the device is held fit the rules and the state of
@@ -168,6 +183,11 @@ func (s *session) regrab() {
 		}
 	case s.rule.hide && s.passer != nil && !s.cannotPass:
 		want = holdPassing
+	}
+	s.follow()
+	if want == holdFree && s.following && !s.rule.playing.FreePointer {
+		// The pointer turns a knob, and stays where it is meanwhile.
+		want = holdGrabbed
 	}
 	if want == s.hold && slices.Equal(share, s.shared) {
 		return
@@ -515,6 +535,7 @@ func (s *session) reassign() {
 func (s *session) apply() {
 	defer s.show() // whatever changed, the lights follow
 	defer s.sends(true, nil)
+	defer s.grip()
 	s.reassign()
 	s.mu.Lock()
 	mode := s.lightMode
@@ -606,6 +627,7 @@ func (s *session) play(ev control.Event) {
 	s.sends(other, s.out)
 	s.show()
 	s.schedule()
+	s.grip()
 }
 
 // tickRate is how often the engine is moved on while something moves with
@@ -642,6 +664,102 @@ func (s *session) moveOn() {
 		s.sends(false, s.out)
 	}
 	s.schedule()
+	s.grip()
+}
+
+// grip tells the hub whether the instrument grips a knob, for the pointer
+// to turn. Movement from before a grip is not for it.
+func (s *session) grip() {
+	g := s.eng != nil && s.active && !s.failed && s.eng.Gripped()
+	if g == s.gripped {
+		return
+	}
+	s.gripped = g
+	if g {
+		s.takeTurn()
+	}
+	s.hub.grip(s.runner, g)
+}
+
+// turn turns the knobs the instrument grips by the movement of the pointer
+// that gathered.
+func (s *session) turn() {
+	dx, dy := s.takeTurn()
+	if s.eng == nil || !s.active || s.failed || !s.gripped {
+		return
+	}
+	s.out = s.eng.Turn(time.Now(), dx, dy, s.out[:0])
+	if !s.send(s.endpoint, s.out) {
+		s.fail()
+		return
+	}
+	if len(s.out) > 0 {
+		s.publish(s.eng, &s.state)
+		s.sends(false, s.out)
+	}
+	s.schedule()
+}
+
+// follow asks a pointing device to report its movement while some
+// instrument grips a knob, and to stop when none does.
+func (s *session) follow() {
+	want := s.pointing && s.hub.gripping()
+	if want == s.following {
+		return
+	}
+	s.following = want
+	s.touchKnown = [2]bool{} // the finger may be anywhere now
+	if want && s.eng == nil {
+		// What a parked device reported before is no movement of now.
+		for len(s.events) > 0 {
+			<-s.events
+		}
+	}
+	if s.follower != nil {
+		if err := s.follower.Follow(want); err != nil {
+			s.log.Warn("the movement of the pointer cannot be followed", "error", err)
+		}
+	}
+}
+
+// Codes of a touchpad: the finger touching it.
+var btnTouch = control.Key(0x14a)
+
+// pointed hands the movement of a pointing device to the hub, and reports
+// whether the event was that alone: a movement, which plays nothing. A
+// mouse moves in its own counts; a touchpad by where the finger is on it,
+// from one edge to the other, which counts as [DefaultTravel]. Right and
+// up are the positive ways.
+func (s *session) pointed(ev control.Event) bool {
+	if !s.following { // or no pointing device: a keyboard's pointing stick
+		return ev.Code.Kind == control.KindRelative
+	}
+	travel := s.rule.playing.travel()
+	switch {
+	case ev.Code.Kind == control.KindRelative:
+		switch ev.Code.Num {
+		case 0:
+			s.hub.move(ev.Value/travel, 0)
+		case 1:
+			s.hub.move(0, -ev.Value/travel)
+		}
+		return true
+	case ev.Part != "":
+	case ev.Code == btnTouch:
+		s.touchKnown = [2]bool{} // a finger put down anywhere moves nothing
+	case ev.Code.Kind == control.KindAxis && ev.Code.Num < 2:
+		i := ev.Code.Num
+		if s.touchKnown[i] {
+			d := (ev.Value - s.touchAt[i]) * DefaultTravel / travel
+			if i == 0 {
+				s.hub.move(d, 0)
+			} else {
+				s.hub.move(0, -d)
+			}
+		}
+		s.touchAt[i], s.touchKnown[i] = ev.Value, true
+	}
+	return false
 }
 
 // replay sends where every axis stands, as far as the device has
@@ -692,6 +810,24 @@ loop:
 		if s.eng == nil && !s.failed {
 			// Parked: wait for a profile, and notice the device going.
 			s.stale = true
+			if s.following {
+				// A pointing device whose movement turns knobs.
+				select {
+				case <-s.wake:
+					s.apply()
+				case ev, ok := <-s.events:
+					if !ok {
+						break loop
+					}
+					s.pointed(ev)
+				case <-s.retry:
+					s.retry = nil
+					s.apply()
+				case <-s.quit:
+					break loop
+				}
+				continue
+			}
 			select {
 			case <-s.wake:
 				s.apply()
@@ -728,6 +864,9 @@ loop:
 				s.apply()
 			default:
 			}
+			if s.pointed(ev) {
+				continue // the pointer moved
+			}
 			if s.failed || s.eng == nil {
 				continue // draining, or parked a moment ago
 			}
@@ -752,6 +891,8 @@ loop:
 			s.play(ev)
 		case <-s.tick:
 			s.moveOn()
+		case <-s.turns.ready:
+			s.turn()
 		case <-s.taps[toggleGlobal].timer:
 			s.tapHeld(toggleGlobal)
 		case <-s.taps[toggleDevice].timer:
@@ -808,6 +949,9 @@ loop:
 	}
 
 	s.endTaps()
+	if s.following && s.follower != nil {
+		s.follower.Follow(false)
+	}
 	if s.eng == nil {
 		s.log.Debug("unused device gone", "reason", s.device.Err())
 		return

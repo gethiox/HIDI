@@ -134,8 +134,10 @@ func TestTranslate(t *testing.T) {
 
 	one(feed(evAbs, 0, 100), control.Axis(0), 1)
 	one(feed(evAbs, 2, 0), control.Axis(2), 0)
-	none(feed(evAbs, 9, 5)) // an axis the device did not declare
-	none(feed(evRel, 0, 5)) // relative movement is not reported
+	none(feed(evAbs, 9, 5))                              // an axis the device did not declare
+	one(feed(evRel, relX, 5), control.Relative(relX), 5) // pointer movement
+	one(feed(evRel, relY, -3), control.Relative(relY), -3)
+	none(feed(evRel, 8, 1)) // a wheel
 	none(feed(evSyn, synReport, 0))
 }
 

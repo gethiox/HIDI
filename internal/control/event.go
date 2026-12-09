@@ -6,8 +6,9 @@ import "time"
 type Event struct {
 	// Code identifies the control.
 	Code Code
-	// Value is the new state of the control, from 0 to 1. See the package
-	// documentation for how each kind of control uses the range.
+	// Value is the new state of the control, from 0 to 1, or for a
+	// relative axis how far it moved. See the package documentation for
+	// how each kind of control uses the range.
 	Value float64
 	// Part names the part of the device the control belongs to, for devices
 	// that expose several sets of controls with overlapping codes, such as a

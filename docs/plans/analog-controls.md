@@ -247,4 +247,35 @@ of a knob (`resolution = 14`, only for controllers below 32), not now.
   marked); the profile page keeps `latch`, `value` and `glide` when it
   rewrites a line, and shows a knob's key as "knob NAME", changed in the
   file only.
-- The grip role holds a knob; the pointer that turns it is phase 2.
+- The grip role holds a knob; the pointer turns it since phase 2.
+
+### Phase 2 (done)
+
+- Engine: `Engine.Gripped()` and `Engine.Turn(now, dx, dy)`, in parts of
+  the travel, right and up positive; a knob of one value follows dy, an XY
+  knob both; Shift (either) scales by `Pace.Fine`.
+- Input: evdev reports `REL_X`/`REL_Y` as relative events (wheels still
+  dropped); a touchpad by itself (finger, touch, left button, ABS X/Y)
+  counts as a mouse. `input.Follower` is a device that reports its
+  movement only while asked.
+- Manager (`internal/instrument/pointer.go`): a pointer hub. Instruments
+  tell it whether they grip a knob (after every event, tick, apply);
+  mouse-type devices are told when that changes. While something grips, a
+  parked mouse reads its input as it comes (otherwise it is still drained
+  every 500 ms), and hands movement to the hub; the hub gathers it per
+  gripping instrument, which turns its knobs on its own goroutine. Mouse
+  counts are divided by `travel`; a touchpad's move (difference of
+  normalised ABS X/Y while known, reset on `BTN_TOUCH` and on a new grip)
+  counts as 600 across the pad. Relative events of non-pointing devices
+  (a keyboard's pointing stick) are dropped.
+- Holding the pointer: `regrab` grabs a following pointing device unless
+  `hold_pointer = false`. On Linux that is `EVIOCGRAB`, deferred by the
+  node while a button or finger is down.
+- Windows (`internal/input/rawinput/pointer_windows.go`): one "Pointer"
+  device for the system's pointer. `Follow(true)` installs a low-level
+  mouse hook on its own thread; the hook reports `pt − last` and, while
+  grabbed, swallows the move so the cursor stays at `last`. Raw Input was
+  not used: what the hook swallows Raw Input never sees. Not verified on
+  real hardware yet; at the screen's edge the held movement is clipped.
+- Settings: `[knobs]` `travel` (600), `fine` (10 %), `hold_pointer`
+  (true), also on the settings sheet.
