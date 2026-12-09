@@ -3,6 +3,7 @@ package gui
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -178,6 +179,34 @@ func ControllerLabel(c ipc.Controller, channel int) string {
 	return label
 }
 
+// SendLabel is the label of the controller numbered i of an instrument's
+// on the card: [ControllerLabel], and for the values of an XY knob "X" or
+// "Y" after it.
+func SendLabel(cs []ipc.Controller, i, channel int) string {
+	c := cs[i]
+	label := ControllerLabel(c, channel)
+	switch {
+	case c.Knob == "":
+	case c.Y:
+		label += " Y"
+	case slices.ContainsFunc(cs, func(o ipc.Controller) bool { return o.Y && o.Knob == c.Knob }):
+		label += " X"
+	}
+	return label
+}
+
+// KnobHint says what a knob of the profile sends a controller: the note
+// on its row of the card. Empty for a controller no knob sends.
+func KnobHint(c ipc.Controller) string {
+	switch {
+	case c.Knob == "":
+		return ""
+	case c.Y:
+		return "Knob " + c.Knob + ", its Y: HIDI keeps it, keys and the pointer move it"
+	}
+	return "Knob " + c.Knob + ": HIDI keeps it, keys and the pointer move it"
+}
+
 // ControllerValue writes the value a controller last sent as MIDI has
 // it: 0 to 127, and for the pitch bend how far it is bent, from -100% to
 // +100%. Nothing sent yet is a dash.
@@ -208,6 +237,21 @@ func ControllerLevel(c ipc.Controller) (from, to float64) {
 		return min(at, 0.5), max(at, 0.5)
 	}
 	return 0, float64(c.Value) / 127
+}
+
+// KnobAt is where a controller stands, from 0 to 1, as a knob's dial and
+// level line show it: the middle while nothing was sent of a pitch bend,
+// and 0 of a controller.
+func KnobAt(c ipc.Controller) float64 {
+	switch {
+	case !c.Known && c.Bend:
+		return 0.5
+	case !c.Known:
+		return 0
+	case c.Bend:
+		return (float64(c.Value) + 8192) / 16383
+	}
+	return float64(c.Value) / 127
 }
 
 // DeviceControls returns the controls an instrument's device said it has,

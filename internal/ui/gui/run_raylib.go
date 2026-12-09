@@ -57,6 +57,7 @@ var (
 	colAccent     = RGB{0x3d, 0xc9, 0x7b}
 	colInput      = RGB{0x3d, 0xc9, 0x7b} // what comes in from the devices: its curve
 	colMIDI       = RGB{0xe6, 0xc2, 0x3f} // what goes out as MIDI: its curve
+	colKnob       = RGB{0xff, 0xd8, 0x4a} // a controller a knob of HIDI's sends: brighter, and lettered so
 	colNeutral    = RGB{0x7a, 0x80, 0x8a} // the mark of where an axis rests: a grey below colIdleDown
 	colDeadzone   = RGB{0xe5, 0x4b, 0x4b} // the part of an axis its dead zone reads as rest
 	colInputText  = RGB{0xa5, 0xe8, 0xc0} // a number of what comes in, while it is not zero
@@ -1021,8 +1022,12 @@ func (w *window) axisLayout(in ipc.Instrument, inner float32) (cols int, cell, l
 // sendsLayout says how the controllers an instrument sends are set out,
 // as axisLayout does for the axes.
 func (w *window) sendsLayout(in ipc.Instrument, inner float32) (cols int, cell, label, value float32) {
-	for _, c := range in.Controllers {
-		label = max(label, width(w.mono, ControllerLabel(c, in.Channel), axisSize))
+	for i, c := range in.Controllers {
+		lw := width(w.mono, SendLabel(in.Controllers, i, in.Channel), axisSize)
+		if c.Knob != "" {
+			lw += knobMarkW
+		}
+		label = max(label, lw)
 	}
 	value = width(w.mono, "+100%", axisSize)
 	least := label + 8 + axisBarMin + 8 + value + axisGap
@@ -1050,20 +1055,52 @@ func (w *window) drawSends(in ipc.Instrument, x, y, inner float32) {
 	for i, c := range in.Controllers {
 		cx := x + float32(i%cols)*cell
 		cy := y + float32(i/cols)*axisRowH
-		label := ControllerLabel(c, in.Channel)
-		w.text(w.mono, label, cx+labelW-width(w.mono, label, axisSize), cy+3, axisSize, col(colFaint))
+		label := SendLabel(in.Controllers, i, in.Channel)
+		knob := c.Knob != ""
+		ink, fill := colFaint, colMIDI
+		if knob {
+			ink, fill = colKnob, colKnob
+		}
+		lx := cx + labelW - width(w.mono, label, axisSize)
+		w.text(w.mono, label, lx, cy+3, axisSize, col(ink))
 		bar := w.drawBar(rl.NewRectangle(cx+labelW+8, cy+(axisRowH-axisBarH)/2, cell-axisGap-labelW-16-valueW, axisBarH))
 		from, to := ControllerLevel(c)
-		w.fillBar(bar, from, to, colMIDI)
+		w.fillBar(bar, from, to, fill)
 		if c.Bend {
 			// No bend is in the middle: on the pixel edge the fill of a
 			// bend either way stops at.
 			mid := w.span(bar, 0.5, 0.5).X
 			rl.DrawRectangleRec(rl.NewRectangle(mid, bar.Y-2, 1/w.px(), bar.Height+4), col(colOff))
 		}
+		if knob {
+			// A knob: a dial in front of its name, turned as the knob
+			// is, and a line at its level, which shows at 0 and in the
+			// middle too.
+			at := KnobAt(c)
+			w.knobMark(rl.NewVector2(lx-knobMarkW/2-1, cy+axisRowH/2), at, ink)
+			if c.Known {
+				line := w.span(bar, at, at)
+				rl.DrawRectangleRec(rl.NewRectangle(min(max(line.X-1/w.px(), bar.X), bar.X+bar.Width-2/w.px()), bar.Y-2, 2/w.px(), bar.Height+4), col(colText))
+			}
+			w.hint(rl.NewRectangle(cx, cy, cell-axisGap, axisRowH), KnobHint(c))
+		}
 		value := ControllerValue(c)
 		w.text(w.mono, value, bar.X+bar.Width+8+valueW-width(w.mono, value, axisSize), cy+3, axisSize, col(colText))
 	}
+}
+
+// knobMarkW is the room the dial in front of a knob's name takes.
+const knobMarkW = 14
+
+// knobMark draws the dial that marks a knob, centred on at, its pointer at
+// the share at of its travel: from down left to down right, as a knob
+// turns.
+func (w *window) knobMark(centre rl.Vector2, at float64, ink RGB) {
+	const radius = 4.5
+	rl.DrawCircleLinesV(centre, radius, col(ink))
+	angle := (0.75 + 1.5*at) * math.Pi // 135° to 405°, clockwise on the screen
+	tip := rl.NewVector2(centre.X+float32(math.Cos(angle))*radius, centre.Y+float32(math.Sin(angle))*radius)
+	rl.DrawLineEx(centre, tip, 1.5, col(ink))
 }
 
 // inputHeight is the height the raw input of a device takes.

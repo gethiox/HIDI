@@ -3,6 +3,7 @@ package gui
 import (
 	"math"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/gethiox/HIDI/internal/ipc"
@@ -159,5 +160,28 @@ func TestControllerShown(t *testing.T) {
 		if math.Abs(from-tt.from) > 0.001 || math.Abs(to-tt.to) > 0.001 {
 			t.Errorf("%+v: the bar from %v to %v, want %v to %v", tt.c, from, to, tt.from, tt.to)
 		}
+	}
+}
+
+func TestKnobOnTheCard(t *testing.T) {
+	cs := []ipc.Controller{
+		{Number: 64, Channel: 1, Value: 127, Known: true},
+		{Number: 74, Channel: 1, Value: 127, Known: true, Knob: "cutoff"},
+		{Number: 20, Channel: 1, Knob: "pad"},
+		{Number: 21, Channel: 1, Knob: "pad", Y: true},
+		{Bend: true, Channel: 1, Knob: "bend"},
+	}
+	for i, want := range []string{"cc64", "cc74", "cc20 X", "cc21 Y", "PB"} {
+		if got := SendLabel(cs, i, 1); got != want {
+			t.Errorf("label of %d = %q, want %q", i, got, want)
+		}
+	}
+	for i, want := range []float64{1, 1, 0, 0, 0.5} {
+		if got := KnobAt(cs[i]); got != want {
+			t.Errorf("place of %d = %v, want %v", i, got, want)
+		}
+	}
+	if KnobHint(cs[0]) != "" || !strings.Contains(KnobHint(cs[3]), "Knob pad, its Y") {
+		t.Errorf("hints: %q, %q", KnobHint(cs[0]), KnobHint(cs[3]))
 	}
 }
