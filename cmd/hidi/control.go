@@ -171,10 +171,11 @@ func snapshot(manager *instrument.Manager, rawPort func(midiName string) string)
 			default:
 				out.Source = c.Source.String()
 			}
-			switch {
-			case c.Known && c.PitchBend:
+			// A knob stands somewhere also before it sent anything.
+			switch said := c.Known || c.Knob != ""; {
+			case said && c.PitchBend:
 				out.Value = int(midi.To14(c.Value)) - 8192
-			case c.Known:
+			case said:
 				out.Value = int(midi.To7(c.Value))
 			}
 			sends = append(sends, out)

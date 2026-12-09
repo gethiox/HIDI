@@ -1075,13 +1075,12 @@ func (w *window) drawSends(in ipc.Instrument, x, y, inner float32) {
 		if knob {
 			// A knob: a dial in front of its name, turned as the knob
 			// is, and a line at its level, which shows at 0 and in the
-			// middle too.
+			// middle too, and where the knob starts before it sent
+			// anything.
 			at := KnobAt(c)
 			w.knobMark(rl.NewVector2(lx-knobMarkW/2-1, cy+axisRowH/2), at, ink)
-			if c.Known {
-				line := w.span(bar, at, at)
-				rl.DrawRectangleRec(rl.NewRectangle(min(max(line.X-1/w.px(), bar.X), bar.X+bar.Width-2/w.px()), bar.Y-2, 2/w.px(), bar.Height+4), col(colText))
-			}
+			line := w.span(bar, at, at)
+			rl.DrawRectangleRec(rl.NewRectangle(min(max(line.X-1/w.px(), bar.X), bar.X+bar.Width-2/w.px()), bar.Y-2, 2/w.px(), bar.Height+4), col(colText))
 			w.hint(rl.NewRectangle(cx, cy, cell-axisGap, axisRowH), KnobHint(c))
 		}
 		value := ControllerValue(c)

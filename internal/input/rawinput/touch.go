@@ -94,3 +94,13 @@ func (f *touchFollower) read(contacts []contact, now time.Time, dst []control.Ev
 
 // unfollow forgets the finger: what comes next starts anew.
 func (f *touchFollower) unfollow() { *f = touchFollower{} }
+
+// signed reads a value as a report has it, in bits bits: as a number
+// below zero, where the range goes below zero and the highest bit is set.
+// HidP_GetUsageValue gives the bits as they are.
+func signed(v uint32, min int32, bits uint16) int64 {
+	if min >= 0 || bits == 0 || bits >= 32 || v&(1<<(bits-1)) == 0 {
+		return int64(v)
+	}
+	return int64(v) - int64(1)<<bits
+}

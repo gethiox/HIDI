@@ -390,11 +390,3 @@ func knobRoleWord(k KnobKey) string {
 	}
 	return "grip"
 }
-
-// axisOf returns the X or the Y of a knob.
-func axisOf(k *engine.Knob, i int) *engine.KnobAxis {
-	if i == 1 {
-		return &k.Y
-	}
-	return &k.X
-}

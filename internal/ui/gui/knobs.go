@@ -40,7 +40,7 @@ func (d *ProfileDoc) KnobUses(name string) []KnobUse {
 				continue
 			}
 			u := KnobUse{Layout: layout, At: Spot{Code: b.Source.Code, Half: b.Source.Range, With: withOf(b.Source.Modifiers)}}
-			u.Role.take(a, d.Profile.Engine.Knobs)
+			u.Role = d.RoleAt(layout, u.At)
 			out = append(out, u)
 		}
 	}
@@ -94,12 +94,112 @@ func (d *ProfileDoc) SetKnobAt(layout string, at Spot, k KnobKey) error {
 	})
 }
 
-// PutKnob changes a knob of the profile, which is there by its name.
+// partNamed reports whether a binding of another part of the device than
+// the main one names a knob: the page shows none of those, and they are
+// changed in the file.
+func (d *ProfileDoc) partNamed(name string) bool {
+	named := func(bindings []engine.Binding) bool {
+		return slices.ContainsFunc(bindings, func(b engine.Binding) bool {
+			a, ok := b.Action.(engine.KnobAction)
+			return ok && a.Knob == name && b.Source.Part != ""
+		})
+	}
+	for _, l := range d.Profile.Engine.Layouts {
+		if named(l.Bindings) {
+			return true
+		}
+	}
+	return named(d.Profile.Engine.Global)
+}
+
+// errPartNamed says why a knob that partNamed reports is changed by hand.
+func errPartNamed(name string) error {
+	return fmt.Errorf("a control of another part of the device moves knob %q: %w", name, config.ErrNotEditable)
+}
+
+// usesSection is the section a control bound to a knob is written in.
+func usesSection(u KnobUse) config.Section {
+	if u.Layout == "" {
+		return config.Global
+	}
+	return config.Bindings(u.Layout)
+}
+
+// PutKnob changes a knob of the profile, which is there by its name. The
+// controls bound to it are fitted to it in the same change: a value they
+// set stays where it was on the knob's travel, a way to turn or a swell
+// the knob no longer has becomes one it has, and the keys of an endless
+// knob lose how they let go and glide, which it has none of.
 func (d *ProfileDoc) PutKnob(k engine.Knob) error {
-	if _, ok := d.knob(k.Name); !ok {
+	old, ok := d.knob(k.Name)
+	if !ok {
 		return fmt.Errorf("there is no knob %q", k.Name)
 	}
-	return d.change(func(text []byte) ([]byte, error) { return config.PutKnob(text, k) })
+	if d.partNamed(k.Name) {
+		return errPartNamed(k.Name)
+	}
+	type refit struct {
+		section    config.Section
+		key, value string
+	}
+	var redo []refit
+	for _, u := range d.KnobUses(k.Name) {
+		role := u.Role
+		was, err := role.value(u.At)
+		if err != nil {
+			return err
+		}
+		key := role.Knob
+		for i := range 2 {
+			from := i
+			if !old.XY {
+				from = 0 // one number sets both values
+			}
+			if p, err := config.KnobPlace(*axisOf(&old, from), key.Set[from]); err == nil {
+				key.Set[i] = config.KnobValue(*axisOf(&k, i), p)
+			}
+		}
+		role.Knob = key.fit(k)
+		if k.Encoding != engine.EncodingNone {
+			role.More = ""
+		}
+		now, err := role.value(u.At)
+		if err != nil {
+			return err
+		}
+		if now != was {
+			redo = append(redo, refit{usesSection(u), u.At.Key(), now})
+		}
+	}
+	return d.change(func(text []byte) ([]byte, error) {
+		// The controls that change do nothing for a moment, in their
+		// places: between the old knob and the new, what they do fits
+		// neither.
+		out := text
+		var err error
+		for _, r := range redo {
+			if out, err = config.Set(out, r.section, r.key, strconv.Quote(engine.NothingName)); err != nil {
+				return nil, err
+			}
+		}
+		if out, err = config.PutKnob(out, k); err != nil {
+			return nil, err
+		}
+		for _, r := range redo {
+			if out, err = config.Set(out, r.section, r.key, r.value); err != nil {
+				return nil, err
+			}
+		}
+		return out, nil
+	})
+}
+
+// axisOf returns the X or the Y of a knob.
+func axisOf(k *engine.Knob, i int) *engine.KnobAxis {
+	if i == 1 {
+		return &k.Y
+	}
+	return &k.X
 }
 
 // NewKnob adds a knob to the profile and returns its name: "knob1" or the
@@ -157,16 +257,15 @@ func (d *ProfileDoc) RemoveKnob(name string) error {
 	if _, ok := d.knob(name); !ok {
 		return nil
 	}
+	if d.partNamed(name) {
+		return errPartNamed(name)
+	}
 	uses := d.KnobUses(name)
 	return d.change(func(text []byte) ([]byte, error) {
 		out := text
 		var err error
 		for _, u := range uses {
-			section := config.Bindings(u.Layout)
-			if u.Layout == "" {
-				section = config.Global
-			}
-			if out, err = config.Remove(out, section, u.At.Key()); err != nil {
+			if out, err = config.Remove(out, usesSection(u), u.At.Key()); err != nil {
 				return nil, err
 			}
 		}

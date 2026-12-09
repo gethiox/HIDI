@@ -537,8 +537,10 @@ type knobState struct {
 	holders, swells, grips int
 	// gripsRelease is the release of the key that gripped the knob last.
 	gripsRelease Release
-	// falling says that the knob swells back to rest.
-	falling bool
+	// falling says that the knob swells back to rest, and swelled that
+	// it is to once the last key that holds it is let go: a swelling key
+	// was let go while another key held it.
+	falling, swelled bool
 	// glide is the glide of the moves under way: the knob's, or that of
 	// the key that moved it last.
 	glide time.Duration
@@ -607,6 +609,9 @@ func (e *Engine) knobPress(st *sourceState, a KnobAction, out []midi.Message) []
 	out = e.advance(e.now, out) // what moved until now
 	k.holders++
 	k.falling = false
+	if a.Role != KnobGrip && a.Role != KnobSwell {
+		k.swelled = false // the key moves it from where the swell left it
+	}
 	k.glide = glideOf(k, a)
 	switch a.Role {
 	case KnobGrip:
@@ -640,12 +645,17 @@ func (e *Engine) knobRelease(st *sourceState, a KnobAction, out []midi.Message) 
 		k.grips--
 	case KnobSwell:
 		k.swells--
-		if k.swells == 0 && k.holders == 0 {
-			k.falling = true
+		if k.swells == 0 {
+			k.falling, k.swelled = k.holders == 0, k.holders > 0
 		}
 		return out
 	}
 	if k.holders > 0 || k.endless() {
+		return out
+	}
+	if k.swelled && k.swells == 0 {
+		// The swell falls back now that nothing holds the knob.
+		k.swelled, k.falling = false, true
 		return out
 	}
 	release := a.Release
@@ -680,7 +690,11 @@ func (e *Engine) advance(now time.Time, out []midi.Message) []midi.Message {
 		return out
 	}
 	last := e.knobAt
-	e.knobAt = now
+	if now.After(last) {
+		// Never back: an event may carry a time from before the last
+		// tick, and what moved since then was moved already.
+		e.knobAt = now
+	}
 	if last.IsZero() || !e.knobsMoving() {
 		return out
 	}
@@ -861,7 +875,7 @@ func (e *Engine) Knobs() []KnobValue {
 // otherwise.
 func (e *Engine) silenceKnobs() {
 	for _, k := range e.knobOrder {
-		k.holders, k.swells, k.grips, k.falling = 0, 0, 0, false
+		k.holders, k.swells, k.grips, k.falling, k.swelled = 0, 0, 0, false, false
 		for i := range k.axes() {
 			if k.endless() {
 				k.pos[i] = k.counted[i]

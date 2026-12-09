@@ -54,3 +54,23 @@ func TestTouchFrame(t *testing.T) {
 		t.Errorf("a report of all its fingers: %d", n)
 	}
 }
+
+// A value of a range that goes below zero is read with its sign.
+func TestSignedValue(t *testing.T) {
+	for _, tt := range []struct {
+		v    uint32
+		min  int32
+		bits uint16
+		want int64
+	}{
+		{0xFFF, -2048, 12, -1},
+		{0x800, -2048, 12, -2048},
+		{0x7FF, -2048, 12, 2047},
+		{0xFFF, 0, 12, 4095}, // a range from 0 has no sign
+		{5, -10, 0, 5},
+	} {
+		if got := signed(tt.v, tt.min, tt.bits); got != tt.want {
+			t.Errorf("signed(%#x, %d, %d) = %d, want %d", tt.v, tt.min, tt.bits, got, tt.want)
+		}
+	}
+}

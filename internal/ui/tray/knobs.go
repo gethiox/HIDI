@@ -73,16 +73,11 @@ func (w *knobWatch) update(s *ipc.Snapshot) (moved icon.Meter, ok bool) {
 	return moved, ok
 }
 
-// placeOf is where a controller stands, from 0 to 1; one that sent
-// nothing yet is at rest.
+// placeOf is where a knob's controller stands, from 0 to 1, as the
+// snapshot says also before it sent anything.
 func placeOf(c ipc.Controller) float64 {
-	switch {
-	case c.Bend && !c.Known:
-		return 0.5
-	case c.Bend:
+	if c.Bend {
 		return (float64(c.Value) + 8192) / 16383
-	case !c.Known:
-		return 0
 	}
 	return float64(c.Value) / 127
 }

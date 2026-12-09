@@ -765,11 +765,16 @@ value, which is typed or stepped beside, or swelling it. Below the
 controls, "Knobs" lists every knob with what it sends, where it starts,
 whether it stays or returns to its start when let go, its glide, whether
 it is endless, and the controls that move it, layout by layout; clicking
-one of those chooses it. "Remove" takes a knob out together with the lines
-that bind controls to it. A knob is renamed, and `release` and `glide` of
-a key of its own are changed, in the file; the page keeps them as they are
-when the key is changed otherwise. A knob whose `x` and `y` are written as
-tables of their own (`[knobs.pad.x]`) is changed in the file too.
+one of those chooses it. A knob that changes takes its controls along: a
+value they set stays where it was on the knob's travel, a way of turning
+or a swell the knob no longer has becomes one it has, and the controls of
+an endless knob lose their own `release` and `glide`. "Remove" takes a
+knob out together with the lines that bind controls to it. A knob is
+renamed, and `release` and `glide` of a key of its own are changed, in the
+file; the page keeps them as they are when the key is changed otherwise.
+A knob whose `x` and `y` are written as tables of their own
+(`[knobs.pad.x]`), or that a control of another part of the device moves,
+is changed in the file too.
 
 **An endless knob** (`output = "relative"`) sends how far it turned rather
 than where it stands, as the "relative" controller modes of many programs

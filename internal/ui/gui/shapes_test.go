@@ -167,7 +167,7 @@ func TestKnobOnTheCard(t *testing.T) {
 	cs := []ipc.Controller{
 		{Number: 64, Channel: 1, Value: 127, Known: true},
 		{Number: 74, Channel: 1, Value: 127, Known: true, Knob: "cutoff"},
-		{Number: 20, Channel: 1, Knob: "pad"},
+		{Number: 20, Channel: 1, Knob: "pad", Value: 127}, // where it starts: a knob says that before it sent anything
 		{Number: 21, Channel: 1, Knob: "pad", Y: true},
 		{Bend: true, Channel: 1, Knob: "bend"},
 	}
@@ -176,8 +176,8 @@ func TestKnobOnTheCard(t *testing.T) {
 			t.Errorf("label of %d = %q, want %q", i, got, want)
 		}
 	}
-	for i, want := range []float64{1, 1, 0, 0, 0.5} {
-		if got := KnobAt(cs[i]); got != want {
+	for i, want := range []float64{1, 1, 1, 0, 0.5} {
+		if got := KnobAt(cs[i]); math.Abs(got-want) > 0.001 {
 			t.Errorf("place of %d = %v, want %v", i, got, want)
 		}
 	}

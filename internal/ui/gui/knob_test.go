@@ -3,6 +3,7 @@ package gui
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -157,5 +158,75 @@ KEY_A = { cc = 1 }
 	}
 	if doc.Role(layout, control.Key(30)).Kind != RoleController {
 		t.Error("KEY_A lost its controller")
+	}
+}
+
+// A knob changed in the window takes the controls bound to it along: what
+// they do is fitted to the knob as it is now, in the same change.
+func TestPutKnobFitsItsControls(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "knobs.toml")
+	if err := os.WriteFile(path, []byte(`schema = 1
+name = "Knobs"
+
+[knobs.pad]
+x = { cc = 20 }
+y = { cc = 21 }
+
+[knobs.bend]
+pitch_bend = true
+
+[[layout]]
+name = "Default"
+
+[layout.bindings]
+KEY_A = { knob = "pad", set = [0, 127] } # the corner
+KEY_B = { knob = "pad", turn = "left" }
+KEY_C = { knob = "pad", turn = "up", release = "rest", glide = "0s" }
+KEY_D = { knob = "bend", set = -8192 }
+KEY_E = { knob = "bend", swell = true }
+`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	doc, err := OpenProfile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	layout := doc.Layouts()[0]
+	// To one value: the corner is the X's place, left is up.
+	if err := doc.PutKnob(engine.Knob{Name: "pad", X: engine.KnobAxis{Controller: 20}}); err != nil {
+		t.Fatal(err)
+	}
+	for code, want := range map[control.Code]string{control.Key(30): "pad=0", control.Key(48): "pad↑", control.Key(46): "pad↑"} {
+		if got := doc.Role(layout, code).Short(); got != want {
+			t.Errorf("%v: %q, want %q", code, got, want)
+		}
+	}
+	if !strings.Contains(string(doc.Text()), `KEY_A = { knob = "pad", set = 0 } # the corner`) {
+		t.Errorf("KEY_A lost its place or its note:\n%s", doc.Text())
+	}
+	// Endless: what lets go and glides of a key goes.
+	if err := doc.PutKnob(engine.Knob{Name: "pad", X: engine.KnobAxis{Controller: 20}, Encoding: engine.EncodingOffset}); err != nil {
+		t.Fatal(err)
+	}
+	if r := doc.Role(layout, control.Key(46)); r.More != "" || r.Short() != "pad↑" {
+		t.Errorf("the turning key of an endless knob: %+v", r)
+	}
+	if r := doc.Role(layout, control.Key(30)); r.Short() != "pad" {
+		t.Errorf("the setting key of an endless knob: %q", r.Short())
+	}
+	// The pitch bend becomes a controller: its bottom stays the bottom,
+	// and the swell stays.
+	if err := doc.PutKnob(engine.Knob{Name: "bend", X: engine.KnobAxis{Controller: 1}}); err != nil {
+		t.Fatal(err)
+	}
+	if got := doc.Role(layout, control.Key(32)).Short(); got != "bend=0" {
+		t.Errorf("KEY_D: %q", got)
+	}
+	if got := doc.Role(layout, control.Key(18)).Short(); got != "bend•" {
+		t.Errorf("KEY_E: %q", got)
+	}
+	// One change, taken back at once.
+	if !doc.Undo() || doc.Role(layout, control.Key(32)).Short() != "bend=-8192" {
+		t.Error("the change is not one step of undo")
 	}
 }

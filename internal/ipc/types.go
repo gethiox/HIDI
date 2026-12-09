@@ -87,7 +87,8 @@ type Controller struct {
 	// part of the device where it is not the main one. Empty for a knob.
 	Source string `json:"source,omitempty"`
 	// Knob is the name of the knob of the profile that sends it, for one
-	// that a knob sends; Y says that it is the second value of an XY
+	// that a knob sends, whose Value is where the knob stands also while
+	// it sent nothing yet; Y says that it is the second value of an XY
 	// knob.
 	Knob string `json:"knob,omitempty"`
 	Y    bool   `json:"y,omitempty"`

@@ -23,10 +23,11 @@ type touchReader struct {
 }
 
 // fingerCaps is one finger collection: its number, and the range of its X
-// and Y.
+// and Y, with how many bits each takes in a report.
 type fingerCaps struct {
 	link     uint16
 	min, max [2]int32
+	bits     [2]uint16
 	known    [2]bool
 }
 
@@ -69,7 +70,7 @@ func newTouchReader(handle uintptr) (*touchReader, error) {
 			f = &fingerCaps{link: v.linkCollection}
 			byLink[v.linkCollection] = f
 		}
-		f.min[i], f.max[i], f.known[i] = v.logicalMin, v.logicalMax, true
+		f.min[i], f.max[i], f.bits[i], f.known[i] = v.logicalMin, v.logicalMax, v.bitSize, true
 	}
 	for _, f := range byLink {
 		if f.known[0] && f.known[1] {
@@ -126,7 +127,7 @@ fingers:
 			if !ok {
 				continue fingers
 			}
-			c.at[i] = min(max(float64(int64(v)-int64(f.min[i]))/float64(int64(f.max[i])-int64(f.min[i])), 0), 1)
+			c.at[i] = min(max(float64(signed(v, f.min[i], f.bits[i])-int64(f.min[i]))/float64(int64(f.max[i])-int64(f.min[i])), 0), 1)
 		}
 		r.scratch = append(r.scratch, c)
 	}

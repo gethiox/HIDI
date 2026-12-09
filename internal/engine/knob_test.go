@@ -519,3 +519,70 @@ func TestKeyLevels(t *testing.T) {
 		t.Error("a level for a key that does not latch")
 	}
 }
+
+// A swell let go while another key holds the knob falls back once that key
+// is let go too; a key that moves the knob meanwhile takes it from there.
+func TestKnobSwellUnderAnotherKey(t *testing.T) {
+	knobs := []Knob{{Name: "expr", X: KnobAxis{Controller: 11}}}
+	r := newRig(t, knobProfile(knobs,
+		key(keyA, KnobAction{Knob: "expr", Role: KnobSwell}),
+		key(keyB, KnobAction{Knob: "expr"}),
+		key(keyC, KnobAction{Knob: "expr", Role: KnobTurn, Direction: DirectionDown})))
+	r.e.SetPace(Pace{Swell: 200 * time.Millisecond})
+	r.at(ms(0), keyB, 1, "")
+	r.at(ms(0), keyA, 1, "")
+	r.tick(ms(100), cc(11, 0.5)) // a tick covers 100 ms at most
+	r.tick(ms(200), cc(11, 1))
+	r.at(ms(200), keyA, 0, "")
+	r.tick(ms(300), "") // held by B: it stays
+	r.at(ms(300), keyB, 0, "")
+	r.tick(ms(400), cc(11, 0.5))
+	r.tick(ms(500), cc(11, 0))
+
+	// Turned down after the swell: the turn has it, and it stays.
+	r = newRig(t, knobProfile(knobs,
+		key(keyA, KnobAction{Knob: "expr", Role: KnobSwell}),
+		key(keyB, KnobAction{Knob: "expr"}),
+		key(keyC, KnobAction{Knob: "expr", Role: KnobTurn, Direction: DirectionDown})))
+	r.e.SetPace(Pace{Swell: 200 * time.Millisecond})
+	r.at(ms(0), keyB, 1, "")
+	r.at(ms(0), keyA, 1, "")
+	r.tick(ms(100), cc(11, 0.5)) // a tick covers 100 ms at most
+	r.tick(ms(200), cc(11, 1))
+	r.at(ms(200), keyA, 0, "")
+	r.at(ms(210), keyC, 1, cc(11, 1-8.0/127))
+	r.at(ms(220), keyC, 0, "")
+	r.at(ms(230), keyB, 0, "")
+	if r.e.Moving() {
+		t.Error("it falls back after a turn took it")
+	}
+}
+
+// An event that carries a time from before the last tick does not move a
+// held key's knob twice over the same time.
+func TestKnobTimeDoesNotGoBack(t *testing.T) {
+	r := newRig(t, knobProfile([]Knob{{Name: "k", X: KnobAxis{Controller: 1}}},
+		key(keyUp, KnobAction{Knob: "k", Role: KnobTurn})))
+	r.at(ms(0), keyUp, 1, midi.ControlChange(0, 1, midi.From7(8)).String())
+	r.ticks(10, 1000, 10)
+	before := r.e.Knobs()[0].At[0]
+	// Late news of another key, 50 ms old, then the next tick 10 ms on.
+	r.e.Handle(control.Event{Code: keyA, Value: 1, Time: ms(950)}, nil)
+	r.e.Tick(ms(1010), nil)
+	got := r.e.Knobs()[0].At[0] - before
+	want := r.e.turnSpeed(time.Second) * 0.01
+	if got > want*1.5 {
+		t.Errorf("10 ms moved the knob %v; want about %v", got, want)
+	}
+}
+
+// A knob that sent nothing says where it starts.
+func TestUnmovedKnobSaysWhereItStarts(t *testing.T) {
+	r := newRig(t, knobProfile([]Knob{{Name: "k", X: KnobAxis{Controller: 74, Rest: 64.0 / 127}}},
+		key(keyA, KnobAction{Knob: "k"})))
+	for _, s := range r.e.Controllers() {
+		if s.Knob == "k" && (s.Known || midi.To7(s.Value) != 64) {
+			t.Errorf("unmoved knob: %+v", s)
+		}
+	}
+}

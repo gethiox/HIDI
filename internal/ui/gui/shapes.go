@@ -240,13 +240,14 @@ func ControllerLevel(c ipc.Controller) (from, to float64) {
 }
 
 // KnobAt is where a controller stands, from 0 to 1, as a knob's dial and
-// level line show it: the middle while nothing was sent of a pitch bend,
-// and 0 of a controller.
+// level line show it. A knob says where it stands also before it sent
+// anything; any other controller is at the middle while nothing was sent
+// of a pitch bend, and at 0.
 func KnobAt(c ipc.Controller) float64 {
-	switch {
-	case !c.Known && c.Bend:
+	switch said := c.Known || c.Knob != ""; {
+	case !said && c.Bend:
 		return 0.5
-	case !c.Known:
+	case !said:
 		return 0
 	case c.Bend:
 		return (float64(c.Value) + 8192) / 16383

@@ -81,8 +81,9 @@ type Sent struct {
 	Value uint32
 	Known bool
 	// Knob is the name of the knob that sends it, for one that a knob
-	// sends rather than a control; Source is then none. Y says that it is
-	// the second value of an XY knob.
+	// sends rather than a control; Source is then none, and Value where
+	// the knob stands also while nothing was sent. Y says that it is the
+	// second value of an XY knob.
 	Knob string
 	Y    bool
 }
@@ -120,6 +121,10 @@ func (e *Engine) Controllers() []Sent {
 			t := e.knobTarget(k.axis(i))
 			s := e.sent(t, controlKey{}, RangeWhole)
 			s.Knob, s.Y = k.def.Name, i == 1
+			if !s.Known {
+				// Nothing was sent: the knob is where it starts.
+				s.Value = placeValue(k.axis(i), k.pos[i])
+			}
 			out = append(out, s)
 		}
 	}
