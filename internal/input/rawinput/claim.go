@@ -32,6 +32,12 @@ func (c *claims[D]) remove(d D) {
 		var none D
 		c.typed, c.hasTyped = none, false
 	}
+	c.release(d)
+}
+
+// release forgets the keys d was given the press of, for when their
+// releases may have been missed.
+func (c *claims[D]) release(d D) {
 	for code, other := range c.down {
 		if other == d {
 			delete(c.down, code)

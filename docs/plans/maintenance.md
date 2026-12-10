@@ -50,3 +50,58 @@ the manager (`TestAway`); the light hub (`TestHubSettle`).
 To try by hand: lock the screen and unlock it, switch users, and put the
 machine to sleep, with HIDI on and a keyboard with lights; the log
 (`session`) says when HIDI goes off and when the user is back.
+
+## Keys left lit after the lock screen (done)
+
+Pressing Win+L with L left to the system: the press reached HIDI, the
+release went to the lock screen, and L stayed lit until pressed again.
+The same holds for any key let go of on another desktop (Ctrl+Alt+Del,
+a prompt of the User Account Control), and for keys that change while the
+system sleeps.
+
+- `input.Resyncer`: a device sets right what it reported as held.
+  - Linux (`evdev.Node.Resync`): `EVIOCGKEY` and the absolute axes are
+    read back and what differs is reported, exactly as after
+    `SYN_DROPPED`. Reading the state back makes the kernel drop the
+    events it still holds, so the reader does it between two reads,
+    never with a read half applied; a read in progress is woken with a
+    read deadline (the node is non-blocking and polled).
+  - Windows (`rawinput.Device.Resync`): Windows cannot tell what is down
+    on one keyboard, so every key reported down is released. The hook
+    forgets which presses it let through or swallowed (`gate.forget`):
+    a stale entry would let the next press of a key through a grab as a
+    repeat. `claims` forgets which keyboard got the presses. Media keys
+    and game controllers are read from the devices themselves, whatever
+    desktop has the input, and need nothing.
+- `away.Handler.Missed`, called whenever a reason begins or ends (after
+  Away, before Back), is `Manager.Resync`, which resyncs every device.
+- Windows: a new reason, `Secure`, for a secure desktop having the input:
+  `SetWinEventHook(EVENT_SYSTEM_DESKTOPSWITCH)` on the away window's
+  thread, and `OpenInputDesktop`, which fails for the secure desktop,
+  else whose name is compared with the thread's own desktop. Every
+  switch calls Missed, even one that is over when HIDI looks. Where the
+  input desktop cannot be told when HIDI starts (a service), switches are
+  not followed, lest HIDI be away for good. `Back` gets every reason that
+  held; `stay_off_after_lock` does not apply after a secure desktop
+  alone.
+- While away, presses of keys are dropped by the session before anything
+  looks at them: no lights (a password typed on a Linux lock screen
+  showed on the keyboard), no toggles, no raw input view. Releases go on.
+
+Not covered: a program that grabs a Linux keyboard while HIDI is not away
+keeps its releases from HIDI until the next away change; resyncing on a
+timer instead would lose quick presses, since reading the state back drops
+queued events. On Windows, keys typed into a program run as administrator
+while HIDI is not may not reach HIDI's hook and Raw Input (UIPI); that is
+as before.
+
+Tests: `TestNodeResyncReportsMissedRelease` (a release hidden by another
+program's grab; needs uinput, so CI only), `TestGateForgets`,
+`TestClaimsRelease`, `TestTracker` and `TestSetOrMissed` (Missed and
+`Back`'s reasons), `TestAwayTypingAndMissedReleases` (presses while away
+are not shown; Resync brings the missed release).
+
+To try by hand on Windows: hold nothing, press Win+L with L left to the
+system, unlock: L is dark. Ctrl+Alt+Del and Esc, and a prompt of the User
+Account Control, with a key held as the screen comes: dark afterwards, and
+HIDI on again.

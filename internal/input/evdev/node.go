@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"sync"
+	"sync/atomic"
 	"time"
 	"unsafe"
 
@@ -101,6 +102,9 @@ type Node struct {
 	// heldBefore says that the grab was in place before the events last
 	// read were looked at: the system did not get them.
 	heldBefore bool
+	// resyncWanted asks the reader to read the state back from the
+	// device between two reads; see [Node.Resync].
+	resyncWanted atomic.Bool
 
 	// mu guards the key state and the grab state, which Grab and Release
 	// touch from other goroutines than the one reading.
@@ -334,6 +338,17 @@ func (n *Node) Release() error {
 // Close closes the device. It interrupts a Read in progress.
 func (n *Node) Close() error { return n.file.Close() }
 
+// Resync has the reader read the state of the keys and axes back from the
+// device, and report what differs from what it reported, as after the
+// kernel dropped events. The reader does it between two reads, never with
+// a read half applied: reading the state back makes the kernel forget the
+// events it still holds, and those of a read under way would then be
+// applied after the newer state. A Read in progress is woken for it.
+func (n *Node) Resync() {
+	n.resyncWanted.Store(true)
+	n.file.SetReadDeadline(time.Now())
+}
+
 // ErrDisconnected is returned by [Node.Read] when the device was unplugged.
 var ErrDisconnected = errors.New("input device disconnected")
 
@@ -347,7 +362,22 @@ var ErrDisconnected = errors.New("input device disconnected")
 func (n *Node) Read(dst []control.Event) ([]control.Event, error) {
 	start := len(dst)
 	for len(dst) == start {
+		if n.resyncWanted.Swap(false) {
+			// Between two reads: everything read so far is applied,
+			// and the state read back is newer than all of it.
+			n.mu.Lock()
+			dst = n.resync(dst)
+			n.mu.Unlock()
+			if len(dst) > start {
+				break
+			}
+		}
 		got, err := n.file.Read(n.raw)
+		if errors.Is(err, os.ErrDeadlineExceeded) {
+			// Woken for a resync.
+			n.file.SetReadDeadline(time.Time{})
+			continue
+		}
 		if err != nil {
 			if errors.Is(err, unix.ENODEV) {
 				return dst, ErrDisconnected

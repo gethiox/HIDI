@@ -22,7 +22,7 @@ func TestWatchWindow(t *testing.T) {
 	events := make(chan string, 32)
 	h := Handler{
 		Away:  func(why Reason) { events <- "away: " + why.String() },
-		Back:  func() { events <- "back" },
+		Back:  func(Reasons) { events <- "back" },
 		Quiet: func() { events <- "quiet" },
 	}
 	ctx, cancel := context.WithCancel(t.Context())

@@ -280,7 +280,13 @@ func eventually(t *testing.T, what string, cond func() bool) {
 // plug connects a device and waits until its instrument is running.
 func (r *rig) plug(d *fakeDevice) *fakeEndpoint {
 	r.t.Helper()
-	r.devices <- d
+	return r.plugAs(d, d)
+}
+
+// plugAs is plug for a device that wraps a fake one.
+func (r *rig) plugAs(dev input.Device, d *fakeDevice) *fakeEndpoint {
+	r.t.Helper()
+	r.devices <- dev
 	name := EndpointPrefix + d.info.Name
 	eventually(r.t, "the endpoint "+name, func() bool { return r.endpoint(name) != nil })
 	eventually(r.t, "the instrument "+d.info.Name, func() bool {
