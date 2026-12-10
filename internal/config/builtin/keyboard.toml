@@ -25,6 +25,7 @@ KEY_CAPSLOCK = "hidi_global_toggle"
 # Knobs belong to the profile and keep where they stand when the layout
 # changes. A key that names a knob alone grips it: while the key is held,
 # the mouse or a finger on the touchpad turns it.
+
 [knobs.knob1]            # a pitch bend wheel that springs back
 pitch_bend = true
 release = "rest"

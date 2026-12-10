@@ -528,12 +528,54 @@ func (e *Engine) Handover(next *Engine, out []midi.Message) []midi.Message {
 		}
 	}
 	sends := next.sendsOn(e.channel)
+	keys := make(map[*sourceState]sourceKey, len(e.states))
+	for key, st := range e.states {
+		keys[st] = key
+	}
+	layout := next.layoutNamed(e.profile.Layouts[e.layout].Name)
 	for _, t := range e.targetOrder {
-		if !sends[t] {
+		// An axis that holds it away from rest drives it on in next
+		// only where next has it drive the same; otherwise nothing
+		// would bring it back.
+		o := e.targets[t].owner
+		held := o != nil && o.driving && o.target == t && !next.drivesOn(layout, keys[o], e.channel, t)
+		if !sends[t] || held {
 			out = e.rest(t, out)
 		}
 	}
 	return e.Silence(Rest{}, out)
+}
+
+// layoutNamed returns the layout of a name, or the one the instrument
+// starts with where there is none: the layout [Engine.Carry] selects.
+func (e *Engine) layoutNamed(name string) int {
+	for i, l := range e.profile.Layouts {
+		if l.Name == name {
+			return i
+		}
+	}
+	return e.defaultLayout
+}
+
+// drivesOn reports whether a source follows its position to a target in
+// a layout, with channel selected.
+func (e *Engine) drivesOn(layout int, key sourceKey, channel uint8, t target) bool {
+	for _, b := range e.index[layout][key.control] {
+		if b.Source.Range != key.rng {
+			continue
+		}
+		switch a := b.Action.(type) {
+		case ControlChange:
+			if !a.Latch && t == (target{channel: (channel + a.ChannelOffset) % 16, controller: a.Controller}) {
+				return true
+			}
+		case PitchBend:
+			if t == (target{pitchBend: true, channel: (channel + a.ChannelOffset) % 16}) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // State returns a snapshot of the instrument.

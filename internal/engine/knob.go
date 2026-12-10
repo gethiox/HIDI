@@ -449,8 +449,9 @@ type Touch struct {
 	// has not been reported yet places nothing.
 	At    [2]float64
 	Known [2]bool
-	// Lifted says that the finger was lifted after it was last at At:
-	// a knob that rests when let go rests then.
+	// Lifted says that the finger was lifted after it was last at At,
+	// where a knob that stays when let go stays: one that rests rests
+	// then.
 	Lifted bool
 }
 
@@ -481,21 +482,21 @@ func (e *Engine) Touch(now time.Time, t Touch, out []midi.Message) []midi.Messag
 				continue
 			}
 			k.turnBy(dx, dy, e.pace.Anchored)
-		case t.Lifted:
-			if k.gripRelease() != ReleaseRest {
+		default:
+			// Where the finger was last, also where it was lifted there
+			// since: a knob that stays, stays there.
+			rests := t.Lifted && k.gripRelease() == ReleaseRest
+			if !rests && !t.Known[0] && !t.Known[1] {
 				continue
 			}
 			for i := range 2 {
-				k.move(i, k.axis(i).Rest)
-			}
-		case t.Known[0] || t.Known[1]:
-			for i := range 2 {
-				if t.Known[i] {
+				switch {
+				case rests:
+					k.move(i, k.axis(i).Rest)
+				case t.Known[i]:
 					k.move(i, t.At[i])
 				}
 			}
-		default:
-			continue
 		}
 		out = e.knobOut(k, k.glide, out)
 	}

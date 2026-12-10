@@ -809,7 +809,7 @@ func (s *session) pointed(ev control.Event) bool {
 		if ev.Value == 0 {
 			s.touchSeen = time.Time{}
 			s.hub.touch(func(t *engine.Touch) {
-				t.Lifted, t.Known = true, [2]bool{}
+				t.Lifted = true // where it was last stays known
 			})
 		}
 	case ev.Code.Kind == control.KindAxis && ev.Code.Num < 2:

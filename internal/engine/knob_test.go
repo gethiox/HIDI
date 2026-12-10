@@ -460,13 +460,15 @@ func TestKnobPlacedByTheTouchpad(t *testing.T) {
 		cc(1, 0.25)+"; "+cc(74, 0.25)+"; "+cc(71, 1))
 	// What is not known yet stays.
 	r.expect("x alone", r.e.Touch(time.Time{}, Touch{At: [2]float64{0.5, 0}, Known: [2]bool{true, false}}, nil), cc(74, 0.5))
-	// The knob stays where the finger left it.
+	// The knob stays where the finger left it, also where the last place
+	// and the lift come together.
 	r.expect("lifted", r.e.Touch(time.Time{}, Touch{Lifted: true}, nil), "")
+	r.expect("moved and lifted", r.e.Touch(time.Time{}, Touch{At: [2]float64{0.75, 0}, Known: [2]bool{true, false}, Lifted: true}, nil), cc(74, 0.75))
 	r.release(keyA, "")
 	r.release(keyB, "")
 	// A key that rests the knob when let go rests it when the finger lifts.
 	r.press(keyC, "")
-	r.expect("lifted to rest", r.e.Touch(time.Time{}, Touch{Lifted: true}, nil), cc(74, 0)+"; "+cc(71, 0.5))
+	r.expect("lifted to rest", r.e.Touch(time.Time{}, Touch{At: [2]float64{0.3, 0.3}, Known: [2]bool{true, true}, Lifted: true}, nil), cc(74, 0)+"; "+cc(71, 0.5))
 	r.release(keyC, "")
 	// An endless XY knob turns by the movement: a place means nothing to it.
 	r.press(keyUp, "")
@@ -753,4 +755,18 @@ func TestHandoverLetsGo(t *testing.T) {
 	}
 	r.at(ms(100), keyC, 0, "")
 	r.at(ms(110), keyC, 1, midi.ControlChange(0, 64, 0).String())
+}
+
+func TestHandoverRestsWhatAnAxisNoLongerDrives(t *testing.T) {
+	stick := Binding{Source: Source{Code: stickX, Centered: true}, Action: PitchBend{}}
+	bend := key(keyA, PitchBend{Down: true})
+	r := newRig(t, baseProfile(stick, bend))
+	r.set(stickX, 1, midi.PitchBend(0, midi.Bipolar(1)).String())
+	// The stick still bends: the bend stays, and the stick drives it on.
+	r.handover(baseProfile(stick, bend), "")
+	// The stick sends a controller now, and only a key bends: the bend
+	// goes back to rest, as nothing that holds it would.
+	stickCC := Binding{Source: Source{Code: stickX, Centered: true}, Action: ControlChange{Controller: 1}}
+	r.set(stickX, 1, "")
+	r.handover(baseProfile(stickCC, bend), midi.PitchBend(0, midi.ValueCenter).String())
 }
