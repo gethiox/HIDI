@@ -114,6 +114,14 @@ func (l *liveSettings) text() string {
 	return string(l.current.Text())
 }
 
+// stayOffAfterLock reports whether HIDI is to stay off when the user is
+// back after being away from the session.
+func (l *liveSettings) stayOffAfterLock() bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.current.Input.StayOffAfterLock
+}
+
 // try takes over settings the window hands over.
 func (l *liveSettings) try(s settings.Settings) {
 	l.mu.Lock()

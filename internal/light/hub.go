@@ -110,6 +110,28 @@ type Hub struct {
 	// repeats are the repeats for the server the hub has; they belong to
 	// the hub's goroutine.
 	repeats []time.Duration
+
+	// settles are those waiting in [Hub.Settle], each closed once a whole
+	// round of the hub's goroutine has passed after it came.
+	settles chan chan struct{}
+}
+
+// Settle waits until the lights were sent as the lamps show them now: one
+// whole round of the hub after the call, in which every lamp that has
+// lights is sent what it shows. It returns early when ctx ends, which is
+// when it returns for a hub that is not running.
+func (h *Hub) Settle(ctx context.Context) {
+	done := make(chan struct{})
+	select {
+	case h.settles <- done:
+	case <-ctx.Done():
+		return
+	}
+	h.poke()
+	select {
+	case <-done:
+	case <-ctx.Done():
+	}
 }
 
 // DefaultRepeats are the times after a change at which the same colours
@@ -208,7 +230,7 @@ func NewHub(opts Options) *Hub {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	h := &Hub{opts: opts, log: log, wake: make(chan struct{}, 1)}
+	h := &Hub{opts: opts, log: log, wake: make(chan struct{}, 1), settles: make(chan chan struct{}, 16)}
 	h.colours.Store(&opts.Colours)
 	h.disabled.Store(opts.Disabled)
 	return h
@@ -372,7 +394,27 @@ func (h *Hub) Run(ctx context.Context) {
 	}
 	ticker := time.NewTicker(h.opts.Interval)
 	defer ticker.Stop()
+	// round holds those waiting in Settle for the round under way: they
+	// are let go when the next one begins.
+	var round []chan struct{}
+	defer func() {
+		for _, done := range round {
+			close(done)
+		}
+		for {
+			select {
+			case done := <-h.settles:
+				close(done)
+			default:
+				return
+			}
+		}
+	}()
 	for {
+		for _, done := range round {
+			close(done)
+		}
+		round = round[:0]
 		select {
 		case <-ctx.Done():
 			if server != nil {
@@ -391,6 +433,17 @@ func (h *Hub) Run(ctx context.Context) {
 			return
 		case <-ticker.C:
 		case <-h.wake:
+		}
+		for waiting := true; waiting; {
+			select {
+			case done := <-h.settles:
+				round = append(round, done)
+			default:
+				waiting = false
+			}
+		}
+		if len(round) > 0 {
+			h.poke() // the next round lets them go
 		}
 		lamps, closed := h.current()
 		if server != nil {

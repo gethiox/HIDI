@@ -568,8 +568,10 @@ func (s *session) reassign() {
 
 // apply brings the device to the state the manager wants.
 func (s *session) apply() {
-	defer s.begin()() // the window sees all of it at once
-	defer s.show()    // whatever changed, the lights follow
+	asked := s.asked.Load()
+	defer s.answered.Store(asked) // last: when all of it is done
+	defer s.begin()()             // the window sees all of it at once
+	defer s.show()                // whatever changed, the lights follow
 	defer s.sends(true, nil)
 	defer s.grip()
 	s.reassign()

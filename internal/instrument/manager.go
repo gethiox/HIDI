@@ -155,6 +155,10 @@ type Manager struct {
 	names    map[string]bool      // the names of MIDI devices in use
 	active   bool
 	learning bool
+	// away says that the user is away from the session: its screen is
+	// locked, another user has the screen, or the system sleeps. HIDI is
+	// then off whatever active says; see [Manager.SetAway].
+	away bool
 	// prefs are what the user chose for single devices; see
 	// [Options.Prefs].
 	prefs map[string]Prefs
@@ -226,16 +230,80 @@ func (m *Manager) changed() {
 }
 
 // Toggle flips between on and off, in one step: two devices that toggle
-// at the same moment turn HIDI over twice, not once.
+// at the same moment turn HIDI over twice, not once. While the user is
+// away it does nothing: a key typed on the lock screen, which HIDI still
+// watches for its toggle, is not for HIDI.
 func (m *Manager) Toggle() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.away {
+		m.log.Debug("the toggle is not taken while the session is away")
+		return
+	}
 	m.setActive(!m.active)
 }
 
-// wants reports whether a device is to play: HIDI is on, and the device
-// is not turned off by itself. The caller holds m.mu.
-func (m *Manager) wants(r *runner) bool { return m.active && !m.prefs[r.key].Off }
+// SetAway says whether the user is away from the session: its screen is
+// locked, another user has the screen, or the system goes to sleep. While
+// away, HIDI is off as if turned off, though it is to be on: the
+// instruments are silent, the devices are given back to the system, and
+// the lights show HIDI off. Coming back, HIDI is as it was, unless
+// stayOff asks for it to be off then.
+func (m *Manager) SetAway(away, stayOff bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.away == away {
+		return
+	}
+	if !away && stayOff {
+		m.active = false
+	}
+	m.away = away
+	for r := range m.running {
+		r.setWanted(m.wants(r))
+	}
+	m.changed()
+}
+
+// Away reports whether the user is away from the session, as
+// [Manager.SetAway] was last told.
+func (m *Manager) Away() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.away
+}
+
+// Settle waits until every instrument has done what it was last asked
+// to, turning off or on, its lights included as far as they are its own
+// to show, or until ctx ends. It reports whether all of them did.
+func (m *Manager) Settle(ctx context.Context) bool {
+	tick := time.NewTicker(5 * time.Millisecond)
+	defer tick.Stop()
+	for {
+		m.mu.Lock()
+		settled := true
+		for r := range m.running {
+			if r.answered.Load() < r.asked.Load() {
+				settled = false
+				break
+			}
+		}
+		m.mu.Unlock()
+		if settled {
+			return true
+		}
+		select {
+		case <-ctx.Done():
+			return false
+		case <-tick.C:
+		}
+	}
+}
+
+// wants reports whether a device is to play: HIDI is on, the user is not
+// away, and the device is not turned off by itself. The caller holds
+// m.mu.
+func (m *Manager) wants(r *runner) bool { return m.active && !m.away && !m.prefs[r.key].Off }
 
 // SetDeviceOn turns one device on or off by itself, named by [DeviceKey],
 // whether or not it is connected: what is chosen for it is kept for when
@@ -260,6 +328,9 @@ func (m *Manager) ToggleDevice(key string) {
 func (m *Manager) toggleRunner(r *runner) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if m.away {
+		return // as for [Manager.Toggle]
+	}
 	m.setDeviceOn(r.key, m.prefs[r.key].Off)
 }
 
@@ -987,6 +1058,10 @@ type runner struct {
 	wanted  atomic.Bool
 	pending atomic.Pointer[assignment]
 	wake    chan struct{}
+	// asked counts what the manager asked for, and answered how much of
+	// it the runner's goroutine had seen when it was last done: see
+	// [Manager.Settle].
+	asked, answered atomic.Uint64
 	// quit is closed when the manager stops.
 	quit <-chan struct{}
 	// changed tells the manager's owner that the status is different.
@@ -1190,6 +1265,7 @@ func (r *runner) poke() {
 // setWanted asks the instrument to turn on or off.
 func (r *runner) setWanted(active bool) {
 	r.wanted.Store(active)
+	r.asked.Add(1)
 	r.poke()
 }
 

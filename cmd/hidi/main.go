@@ -19,6 +19,7 @@ import (
 
 	"github.com/spf13/pflag"
 
+	"github.com/gethiox/HIDI/internal/away"
 	"github.com/gethiox/HIDI/internal/backend"
 	"github.com/gethiox/HIDI/internal/buildinfo"
 	"github.com/gethiox/HIDI/internal/config"
@@ -548,6 +549,24 @@ func cmdRun(ctx context.Context, args []string, stderr io.Writer, app bool) int 
 			live.fileChanged(s)
 		})
 	}
+	// HIDI is off while the user is away from the session, as far as
+	// the system tells.
+	go func() {
+		awayLog := logs.Logger("session")
+		err := away.Watch(ctx, awayLog, away.Handler{
+			Away: func(away.Reason) { manager.SetAway(true, false) },
+			Back: func() { manager.SetAway(false, live.stayOffAfterLock()) },
+			Quiet: func() {
+				wait, done := context.WithTimeout(ctx, quietWait)
+				defer done()
+				manager.Settle(wait)
+				hub.Settle(wait)
+			},
+		})
+		if err != nil {
+			awayLog.Debug("HIDI does not notice a locked screen or sleep here", "error", err)
+		}
+	}()
 	manager.Run(ctx, source.Devices)
 	quit() // also when the manager ended by itself
 	<-footerDone
@@ -561,6 +580,11 @@ func cmdRun(ctx context.Context, args []string, stderr io.Writer, app bool) int 
 	log.Info("HIDI stopped")
 	return 0
 }
+
+// quietWait is how long HIDI takes at the most, before the system sleeps,
+// to silence the instruments and set the lights: Windows waits about two
+// seconds, logind five as it comes.
+const quietWait = 1500 * time.Millisecond
 
 // footerPause is the least time between two drawings of the lines at the
 // bottom of the terminal.

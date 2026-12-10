@@ -331,6 +331,29 @@ every device of one model then shares one switch. On Windows, mind that a
 device that is off gives its keys back only where no other keyboard is kept
 from typing: Windows keeps all keyboards or none.
 
+### Away from the session
+
+HIDI is off while you are away from your session, as far as the system
+tells it: while the screen is locked, while another user has the screen,
+and before the system sleeps. Nothing plays then, game controllers
+included, the keyboards are the system's, so that a lock screen can be
+typed on, and the lights show HIDI off. The toggle does nothing while you
+are away, so a Caps Lock typed into a password is not taken. When you are
+back HIDI is on again if it was on; "HIDI stays off after the screen was
+locked" in the settings (`stay_off_after_lock`) keeps it off instead.
+Before the system sleeps HIDI holds it back for a moment, until the notes
+have ended and the lights are set.
+
+- Windows tells every program: the session's lock and unlock, another
+  user taking the screen, and sleep.
+- On Linux HIDI asks systemd-logind (or elogind), whatever the desktop.
+  Sleep and another session taking the screen are always told. A locked
+  screen is told where the screen locker says so to logind, as GNOME and
+  KDE Plasma do; some lockers, such as swaylock or i3lock, do not, and
+  neither X11 nor Wayland tells other programs. There, a keyboard HIDI has
+  is not the lock screen's: turn HIDI off with its toggle, or type on
+  another keyboard. Without logind HIDI notices none of this.
+
 ## The window
 
 Each instrument has two lines: its name and profile, and its state. Behind

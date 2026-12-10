@@ -91,6 +91,7 @@ toggle = []
 grab_keyboards = true
 grab_gamepads = false
 start_on = false
+stay_off_after_lock = false
 toggle_tap = true
 learn_threshold = 50
 hysteresis = 2
@@ -152,6 +153,7 @@ control_names = false
 | `input.grab_keyboards` | Keep keyboards from typing while HIDI is on. A keyboard that has no toggle, by its profile or by the setting above, is left typing all the same: nothing on it could turn HIDI off again. HIDI says so in its log and on the instrument's card. | `--no-grab` |
 | `input.grab_gamepads` | Also keep game controllers from other programs. | `--grab-gamepads` |
 | `input.start_on` | Whether HIDI is on when it starts. | `--on`, `--off` |
+| `input.stay_off_after_lock` | HIDI is off while you are away from your session: its screen is locked, another user has the screen, or the system sleeps. Coming back, it is on again if it was on, unless this keeps it off. See "Away from the session" in the README. | |
 | `input.toggle_tap` | Pass a toggle of one key through to the system when it is held: a tap toggles and is hidden, held longer the key does what it normally does. Off, the key toggles as it is pressed and is HIDI's alone. See below. | `--toggle-tap` |
 | `input.learn_threshold` | How far an axis has to move to get through in learning mode, in hundredths of the longest way it can go from where it stood, 1 to 75; 50 as HIDI comes. See the `learn` command. | |
 | `devices.mode` | How `devices.list` is read: with `"blacklist"` every keyboard and game controller plays except the listed ones, with `"whitelist"` only the listed ones do. | |

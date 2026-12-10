@@ -109,6 +109,11 @@ type Input struct {
 	GrabGamepads bool
 	// StartOn says whether HIDI is on when it starts.
 	StartOn bool
+	// StayOffAfterLock keeps HIDI off once the user is back after its
+	// session was locked, had to give the screen to another session, or
+	// slept. HIDI is off while the user is away, whatever this says, and
+	// without it comes back on if it was on.
+	StayOffAfterLock bool
 	// ToggleTap passes a toggle of one key through to the system when it
 	// is held: tapped, pressed and let go within half a second, it turns
 	// HIDI off or on and is hidden from the system; held for longer, it
@@ -236,14 +241,15 @@ func Default() Settings {
 type file struct {
 	Schema int `toml:"schema"`
 	Input  struct {
-		Toggle         *[]string `toml:"toggle"`
-		GrabKeyboards  *bool     `toml:"grab_keyboards"`
-		GrabGamepads   *bool     `toml:"grab_gamepads"`
-		StartOn        *bool     `toml:"start_on"`
-		ToggleTap      *bool     `toml:"toggle_tap"`
-		LearnThreshold *int      `toml:"learn_threshold"`
-		Hysteresis     *int      `toml:"hysteresis"`
-		VelocityStep   *int      `toml:"velocity_step"`
+		Toggle           *[]string `toml:"toggle"`
+		GrabKeyboards    *bool     `toml:"grab_keyboards"`
+		GrabGamepads     *bool     `toml:"grab_gamepads"`
+		StartOn          *bool     `toml:"start_on"`
+		StayOffAfterLock *bool     `toml:"stay_off_after_lock"`
+		ToggleTap        *bool     `toml:"toggle_tap"`
+		LearnThreshold   *int      `toml:"learn_threshold"`
+		Hysteresis       *int      `toml:"hysteresis"`
+		VelocityStep     *int      `toml:"velocity_step"`
 	} `toml:"input"`
 	Knobs struct {
 		Step          *int  `toml:"step"`
@@ -321,6 +327,7 @@ func Parse(data []byte) (Settings, error) {
 	set(&s.Input.GrabKeyboards, f.Input.GrabKeyboards)
 	set(&s.Input.GrabGamepads, f.Input.GrabGamepads)
 	set(&s.Input.StartOn, f.Input.StartOn)
+	set(&s.Input.StayOffAfterLock, f.Input.StayOffAfterLock)
 	set(&s.Input.ToggleTap, f.Input.ToggleTap)
 	set(&s.Input.LearnThreshold, f.Input.LearnThreshold)
 	if s.Input.LearnThreshold < 1 || s.Input.LearnThreshold > MaxLearnThreshold {
@@ -505,6 +512,12 @@ grab_gamepads = %t
 # Whether HIDI is on when it starts.
 start_on = %t
 
+# HIDI is off while the session's screen is locked, another user has the
+# screen, or the system sleeps, as far as the system tells: nothing plays
+# then, the keyboards are the system's, and the lights show HIDI off. When
+# you are back it is on again if it was on, unless this keeps it off.
+stay_off_after_lock = %t
+
 # Pass a toggle of one key, such as Caps Lock, through to the system when
 # it is held. Tapped, pressed and let go within half a second, the key
 # turns HIDI off or on and is hidden from the system; held for longer, it
@@ -654,7 +667,7 @@ check_updates = %t
 # is plugged in. With this the names profiles use for them, such as
 # BTN_SOUTH and ABS_X, stand beside the numbers.
 control_names = %t
-`, Schema, list(toggle), s.Input.GrabKeyboards, s.Input.GrabGamepads, s.Input.StartOn, s.Input.ToggleTap, s.Input.LearnThreshold, s.Input.Hysteresis, s.Input.VelocityStep,
+`, Schema, list(toggle), s.Input.GrabKeyboards, s.Input.GrabGamepads, s.Input.StartOn, s.Input.StayOffAfterLock, s.Input.ToggleTap, s.Input.LearnThreshold, s.Input.Hysteresis, s.Input.VelocityStep,
 		s.Knobs.Step, s.Knobs.TurnTime, s.Knobs.SwellTime, s.Knobs.Travel, s.Knobs.Fine, s.Knobs.HoldPointer, s.Knobs.AnchorPointer,
 		tomlString(s.Devices.Mode), list(s.Devices.List), list(s.Devices.ByModel),
 		list(s.Output.Connect), s.Output.RawMIDI, s.Output.ResetPitchBend, s.Output.ResetControllers, s.Lights.OpenRGB, tomlString(s.Lights.Address), colours.String(),

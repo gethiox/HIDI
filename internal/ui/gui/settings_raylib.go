@@ -514,6 +514,7 @@ func (sh *sheet) onOff(state *ipc.Snapshot) {
 	sh.switches(
 		toggleItem{"Pass the toggle key through to the system when held", "one key: a tap toggles; otherwise the key is HIDI's alone", &sh.s.Input.ToggleTap, ""},
 		toggleItem{"HIDI is on when it starts", "", &sh.s.Input.StartOn, ""},
+		toggleItem{"HIDI stays off after the screen was locked", "it is off while locked or asleep; otherwise it comes back on", &sh.s.Input.StayOffAfterLock, ""},
 		toggleItem{"Reset the pitch bend when HIDI is turned off", "otherwise it stays bent as it was", &sh.s.Output.ResetPitchBend, ""},
 		toggleItem{"Reset controllers when HIDI is turned off", "otherwise every controller keeps its last value", &sh.s.Output.ResetControllers, ""},
 	)
