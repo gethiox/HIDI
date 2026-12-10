@@ -470,10 +470,21 @@ func (s *session) reassign() {
 		keep() // its next try has a time
 		return
 	}
-	if s.eng != nil && s.active && !s.send(s.endpoint, s.eng.Reset(s.out[:0])) {
-		keep()
-		s.fail() // the old profile's notes could not be released
-		return
+	// The same profile, changed, as in the window: the player's layout and
+	// the rest go on as they were, and so do the controllers.
+	same := s.eng != nil && s.profile != nil && a.engine != nil && a.profile.Source == s.profile.Source
+	if s.eng != nil && s.active {
+		var msgs []midi.Message
+		if same {
+			msgs = s.eng.Handover(a.engine, s.out[:0])
+		} else {
+			msgs = s.eng.Reset(s.out[:0])
+		}
+		if !s.send(s.endpoint, msgs) {
+			keep()
+			s.fail() // the old profile's notes could not be released
+			return
+		}
 	}
 	if a.engine == nil {
 		if s.eng == nil {
@@ -535,9 +546,7 @@ func (s *session) reassign() {
 	} else {
 		s.log.Info("profile changed", "profile", a.profile.Name, "kind", a.profile.Kind, "source", a.profile.Source, "was", s.profile.Name)
 	}
-	if s.eng != nil && s.profile != nil && a.profile.Source == s.profile.Source {
-		// The same profile, changed, as in the window: the player's
-		// layout and the rest go on as they were.
+	if same {
 		a.engine.Carry(s.eng)
 	}
 	s.eng, s.profile = a.engine, a.profile
@@ -550,6 +559,8 @@ func (s *session) reassign() {
 		// for it, written nowhere.
 		Generated: s.profile.Kind == config.KindFactory && s.profile.Generate.Any(),
 		State:     s.state,
+		// With the rest, so that nobody sees the instrument without them.
+		Controllers: s.eng.Controllers(),
 	}, true)
 	s.roles()
 	s.replay() // where the axes stand, for the new profile

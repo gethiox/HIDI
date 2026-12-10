@@ -625,7 +625,10 @@ Nothing is written until you save, with the disk in the corner or Ctrl+S.
 The disk is yellow while what is shown differs from the file: a key dragged
 away and back leaves nothing to save. A running HIDI plays with the profile
 as it is shown, saved or not, so a change can be tried at once; the file
-counts again when you take the changes back. "Undo" and "Redo", or Ctrl+Z
+counts again when you take the changes back. A change leaves the layout,
+octave, channel and the rest where the player put them, and the knobs and
+controllers where they stand: one goes back to rest only when the profile
+no longer sends it. "Undo" and "Redo", or Ctrl+Z
 and Ctrl+Y, go back and forth through the changes, and "Revert" puts the
 page back to what the file says in one step. These buttons, and the way
 back, stay at the top while the page scrolls. If you

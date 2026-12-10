@@ -8,6 +8,7 @@ import (
 	"github.com/gethiox/HIDI/internal/config"
 	"github.com/gethiox/HIDI/internal/control"
 	"github.com/gethiox/HIDI/internal/engine"
+	"github.com/gethiox/HIDI/internal/midi"
 )
 
 // A key that swells a knob raises it with time, which the session moves on
@@ -222,4 +223,59 @@ func TestKnobLightFollowsTheKnob(t *testing.T) {
 	eventually(t, "the mouse to be held", mouse.isGrabbed)
 	mouse.set(control.Relative(1), -500)
 	eventually(t, "the light to follow the knob", func() bool { return level() == 0.5 })
+}
+
+// A profile changed in the window takes over where the knobs stand: what
+// was sent is not sent again, every status shows the knobs, and the next
+// move goes on from where they were.
+func TestProfileChangeKeepsKnobs(t *testing.T) {
+	parse := func(name, glide string) *config.Profile {
+		t.Helper()
+		p, err := config.Parse([]byte(`
+schema = 1
+name = "` + name + `"
+match = { type = "keyboard" }
+
+[knobs.mod]
+cc = 1
+glide = "` + glide + `"
+
+[[layout]]
+name = "L"
+[layout.bindings]
+KEY_A = { knob = "mod", set = 100 }
+KEY_B = { knob = "mod", turn = "up" }
+`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.Source = "/profiles/knobs.toml"
+		return p
+	}
+	r := newRig(t, parse("Knobs", "0s"))
+	kbd := newFakeDevice("Knob Keyboard", control.DeviceKeyboard)
+	e := r.plug(kbd)
+	keyA, keyB := control.Key(30), control.Key(48)
+	kbd.set(keyA, 1)
+	kbd.set(keyA, 0)
+	r.expectSent(e, "ControlChange ch=1 controller=1 value=100")
+
+	r.manager.SetProfiles(append(builtin(t), parse("Knobs changed", "0s")))
+	for {
+		status := r.manager.Status()
+		if len(status) != 1 {
+			t.Fatalf("Status = %+v", status)
+		}
+		if len(status[0].Controllers) != 1 {
+			t.Fatalf("a status without the knob: %+v", status[0])
+		}
+		if c := status[0].Controllers[0]; status[0].Profile == "Knobs changed" {
+			if !c.Known || midi.To7(c.Value) != 100 {
+				t.Errorf("the knob after the change: %+v", c)
+			}
+			break
+		}
+	}
+	kbd.set(keyB, 1)
+	r.expectSent(e, "ControlChange ch=1 controller=1 value=100; ControlChange ch=1 controller=1 value=108")
 }

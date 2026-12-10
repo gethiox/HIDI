@@ -415,10 +415,18 @@ func New(p Profile) (*Engine, error) {
 // velocity and remembered chord. It is for an engine that takes the place
 // of one whose profile was changed, as in the window, so that the
 // instrument goes on as it was. Nothing is sounding on a new engine.
+//
+// What the other engine last sent stays known, for every controller and
+// pitch bend this profile sends too: it is not sent again while it stays
+// as it is, and a latching key that switched a controller on switches it
+// off. A knob stands where what it sends was left, whatever else of it
+// changed; one whose controller is new to the instrument starts afresh.
+// An endless knob of the same name goes on counting from where it was.
 func (e *Engine) Carry(from *Engine) {
 	if from == nil {
 		return
 	}
+	defer e.carryKnobs(from)
 	name := from.profile.Layouts[from.layout].Name
 	for i, l := range e.profile.Layouts {
 		if l.Name == name {
@@ -430,6 +438,102 @@ func (e *Engine) Carry(from *Engine) {
 	low, high := e.velocityEnds()
 	e.velocityAt = min(max(from.velocityAt, low), high)
 	e.chord, e.chordText = slices.Clone(from.chord), from.chordText
+}
+
+// carryKnobs is the part of [Engine.Carry] that takes over what was sent,
+// on the channel taken over.
+func (e *Engine) carryKnobs(from *Engine) {
+	sends := e.sendsOn(e.channel)
+	for _, t := range from.targetOrder {
+		ts := from.targets[t]
+		if !sends[t] || e.targets[t] != nil {
+			continue
+		}
+		e.targets[t] = &targetState{value: ts.value, rest: ts.rest, latched: ts.latched}
+		e.targetOrder = append(e.targetOrder, t)
+	}
+	for _, k := range e.knobOrder {
+		if k.endless() {
+			if old := from.knobs[k.def.Name]; old != nil && old.endless() {
+				k.pos, k.counted = old.counted, old.counted
+			}
+			continue
+		}
+		for i := range k.axes() {
+			ax := k.axis(i)
+			if ts := e.targets[e.knobTarget(ax)]; ts != nil {
+				k.pos[i], k.moved = valuePlace(ax, ts.value), true
+				ts.rest = placeValue(ax, ax.Rest)
+			}
+		}
+	}
+}
+
+// sendsOn returns the controllers and pitch bends the profile can send
+// with channel selected: by its bindings, in any layout, and its knobs.
+func (e *Engine) sendsOn(channel uint8) map[target]bool {
+	on := func(offset uint8) uint8 { return (channel + offset) % 16 }
+	out := map[target]bool{}
+	for _, layout := range e.index {
+		for _, bindings := range layout {
+			for _, b := range bindings {
+				switch a := b.Action.(type) {
+				case ControlChange:
+					out[target{channel: on(a.ChannelOffset), controller: a.Controller}] = true
+				case PitchBend:
+					out[target{pitchBend: true, channel: on(a.ChannelOffset)}] = true
+				}
+			}
+		}
+	}
+	for _, k := range e.knobOrder {
+		for i := range k.axes() {
+			ax := k.axis(i)
+			if ax.PitchBend {
+				out[target{pitchBend: true, channel: on(ax.ChannelOffset)}] = true
+			} else {
+				out[target{channel: on(ax.ChannelOffset), controller: ax.Controller}] = true
+			}
+		}
+	}
+	return out
+}
+
+// Handover ends the instrument for next, an engine of its profile changed
+// that takes its place and [Engine.Carry] from it: every note is released,
+// what moves with time gets where it was going at once, and a controller
+// or pitch bend that next does not send returns to rest. What next sends
+// as well stays as it is, unlike with [Engine.Reset]: a setting changed in
+// the window does not put the knobs and controllers back.
+func (e *Engine) Handover(next *Engine, out []midi.Message) []midi.Message {
+	for _, st := range e.stateOrder {
+		if st.pressed {
+			out = e.release(st, out) // a knob may be let go to rest
+		}
+	}
+	// No tick comes any more.
+	for _, k := range e.knobOrder {
+		if k.falling {
+			k.falling = false
+			for i := range k.axes() {
+				k.move(i, k.axis(i).Rest)
+			}
+			out = e.knobOut(k, 0, out)
+		}
+	}
+	for _, t := range e.targetOrder {
+		if ts := e.targets[t]; ts.gliding {
+			e.stopGlide(ts)
+			out = e.send(t, ts.to, ts.rest, out)
+		}
+	}
+	sends := next.sendsOn(e.channel)
+	for _, t := range e.targetOrder {
+		if !sends[t] {
+			out = e.rest(t, out)
+		}
+	}
+	return e.Silence(Rest{}, out)
 }
 
 // State returns a snapshot of the instrument.

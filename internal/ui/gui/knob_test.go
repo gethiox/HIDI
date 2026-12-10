@@ -285,6 +285,13 @@ func TestKnobNow(t *testing.T) {
 	if now, live := KnobNow(pad, nil, "/p.toml"); live || len(now) != 2 || now[1].Value != 0 || !now[1].Bend || !now[1].Y {
 		t.Errorf("pad, no device: %+v, %v", now, live)
 	}
+	// A knob the page has just made XY, before the device has its Y: it
+	// still plays, and the Y is not known yet.
+	xy := cutoff
+	xy.XY, xy.Y = true, engine.KnobAxis{Controller: 75}
+	if now, live := KnobNow(xy, device, "/p.toml"); !live || len(now) != 2 || now[0].Value != 90 || now[1].Known || now[1].Number != 75 || !now[1].Y {
+		t.Errorf("cutoff made XY: %+v, %v", now, live)
+	}
 	// Endless: nothing to show.
 	if now, _ := KnobNow(engine.Knob{Name: "enc", Encoding: engine.EncodingTwos}, device, "/p.toml"); len(now) != 0 {
 		t.Errorf("endless: %+v", now)

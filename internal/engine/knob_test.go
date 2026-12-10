@@ -1,6 +1,8 @@
 package engine
 
 import (
+	"math"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -666,4 +668,89 @@ func TestKnobAnchoredPointer(t *testing.T) {
 	r.expect("pad past the right", r.e.Turn(time.Time{}, 1.5, 0.5, nil), cc(74, 1)+"; "+cc(71, 0.5))
 	r.expect("pad back left, up", r.e.Turn(time.Time{}, -0.25, 0.25, nil), cc(71, 0.75))
 	r.expect("pad left again", r.e.Turn(time.Time{}, -0.5, 0, nil), cc(74, 0.75))
+}
+
+// handover replaces the rig's engine by one of p, as a change of the
+// profile in the window does, and checks what the old one sends.
+func (r *rig) handover(p Profile, want string) {
+	r.t.Helper()
+	next, err := New(p)
+	if err != nil {
+		r.t.Fatalf("New: %v", err)
+	}
+	r.expect("handover", r.e.Handover(next, nil), want)
+	next.Carry(r.e)
+	r.e = next
+}
+
+func TestHandoverKeepsKnobs(t *testing.T) {
+	knobs := []Knob{
+		{Name: "bend", X: KnobAxis{PitchBend: true, Rest: 0.5}},
+		{Name: "mod", X: KnobAxis{Controller: 1}},
+		{Name: "cutoff", X: KnobAxis{Controller: 74, Rest: 64.0 / 127}},
+	}
+	bindings := []Binding{
+		key(keyA, KnobAction{Knob: "bend", Role: KnobSet, Set: [2]float64{1, 0}}),
+		key(keyB, KnobAction{Knob: "mod", Role: KnobSet, Set: [2]float64{0.5, 0}}),
+		key(keyUp, KnobAction{Knob: "cutoff", Role: KnobTurn}),
+	}
+	r := newRig(t, knobProfile(knobs, bindings...))
+	r.press(keyA, midi.PitchBend(0, midi.Bipolar(1)).String())
+	r.release(keyA, "")
+	r.press(keyB, cc(1, 0.5))
+	r.release(keyB, "")
+
+	// Another glide for one knob, another start for another: nothing
+	// is sent, and every knob stands where it stood.
+	changed := slices.Clone(knobs)
+	changed[0].Glide = 50 * time.Millisecond
+	changed[1].X.Rest = 1
+	r.handover(knobProfile(changed, bindings...), "")
+	got := r.e.Knobs()
+	if got[0].At[0] != 1 || math.Abs(got[1].At[0]-0.5) > 0.01 || got[2].At[0] != 64.0/127 {
+		t.Errorf("knobs after the change: %+v", got)
+	}
+	for _, s := range r.e.Controllers() {
+		if s.Knob != "cutoff" && !s.Known {
+			t.Errorf("%s is not known after the change: %+v", s.Knob, s)
+		}
+	}
+	// The next move goes on from there.
+	r.press(keyUp, cc(74, 72.0/127))
+
+	// mod sends another controller now: the old one goes back to rest,
+	// to its start, and the knob starts afresh: what it stands at is not
+	// known.
+	changed[1].X.Controller = 2
+	r.handover(knobProfile(changed, bindings...), midi.ControlChange(0, 1, midi.From7(127)).String()) // its start
+	for _, s := range r.e.Controllers() {
+		if s.Knob == "mod" && (s.Known || s.Controller != 2) {
+			t.Errorf("the moved knob: %+v", s)
+		}
+	}
+	// What the old engine had sent of the bend is still known.
+	r.press(keyA, "")
+}
+
+func TestHandoverLetsGo(t *testing.T) {
+	knobs := []Knob{{Name: "bend", X: KnobAxis{PitchBend: true, Rest: 0.5}, Release: ReleaseRest, Glide: 50 * time.Millisecond}}
+	bindings := []Binding{
+		key(keyA, KnobAction{Knob: "bend", Role: KnobSet, Set: [2]float64{1, 0}}),
+		key(keyB, Note{Note: 60}),
+		key(keyC, ControlChange{Controller: 64, Latch: true}),
+	}
+	r := newRig(t, knobProfile(knobs, bindings...))
+	r.at(ms(0), keyA, 1, "")
+	r.tick(ms(50), midi.PitchBend(0, midi.Bipolar(1)).String())
+	r.at(ms(60), keyB, 1, "NoteOn ch=1 note=C3 velocity=100")
+	r.at(ms(70), keyC, 1, midi.ControlChange(0, 64, midi.From7(127)).String())
+	// The key that holds the bend would let it go back to rest: its
+	// release never comes to the new engine, so the bend is there at
+	// once, as is the note's end. The latch stays on.
+	r.handover(knobProfile(knobs, bindings...), "NoteOff ch=1 note=C3 velocity=0; "+midi.PitchBend(0, midi.ValueCenter).String())
+	if r.e.Moving() {
+		t.Error("the new engine moves something")
+	}
+	r.at(ms(100), keyC, 0, "")
+	r.at(ms(110), keyC, 1, midi.ControlChange(0, 64, 0).String())
 }

@@ -718,7 +718,11 @@ says where it is on the new channel, and a knob that bends the pitch first
 returns the bend of the old channel to rest. Turning HIDI off keeps the
 knobs where they are, unless the settings return the pitch bend or the
 controllers to rest (`reset_pitch_bend`, `reset_controllers`): those knobs
-are back at rest then.
+are back at rest then. A change of the profile, in the window or in its
+file, leaves every knob and controller the profile still sends where it
+stands, and sends nothing for it; one it no longer sends goes back to
+rest, and a knob that sends another controller now starts where that one
+stood, or, if HIDI never sent it, at its start.
 
 **The pointer** turns the knobs that keys grip, on every instrument that
 has one gripped: a key on the keyboard and a hand on the mouse or the

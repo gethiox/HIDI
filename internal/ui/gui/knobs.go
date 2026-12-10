@@ -293,9 +293,10 @@ const firstController = 1
 // KnobNow returns what a knob of the profile sends now, as a device that
 // plays with the profile in the file at path says: a controller for each
 // of its values, X first, and live says that they come from the device.
-// Without one, they stand where the knob starts. A running HIDI plays with
-// the profile as the page shows it, saved or not. An endless knob sends
-// its turns and has no value: none.
+// A value the device does not have yet, as the page has just given the
+// knob, is not known until it does. Without a device, they stand where the
+// knob starts. A running HIDI plays with the profile as the page shows it,
+// saved or not. An endless knob sends its turns and has no value: none.
 func KnobNow(k engine.Knob, device *ipc.Instrument, path string) (now []ipc.Controller, live bool) {
 	if k.Encoding != engine.EncodingNone {
 		return nil, false
@@ -305,19 +306,19 @@ func KnobNow(k engine.Knob, device *ipc.Instrument, path string) (now []ipc.Cont
 		axes = append(axes, k.Y)
 	}
 	if device != nil && device.ProfileFile == path {
-		for i := range axes {
-			for _, c := range device.Controllers {
-				if c.Knob == k.Name && c.Y == (i == 1) {
-					now = append(now, c)
+		for i, a := range axes {
+			// As the device says a knob that has sent nothing.
+			c := ipc.Controller{Bend: a.PitchBend, Number: int(a.Controller), Value: config.KnobValue(a, a.Rest), Knob: k.Name, Y: i == 1}
+			for _, d := range device.Controllers {
+				if d.Knob == k.Name && d.Y == (i == 1) {
+					c = d
 					break
 				}
 			}
+			now = append(now, c)
 		}
-		if len(now) == len(axes) {
-			return now, true
-		}
+		return now, true
 	}
-	now = now[:0]
 	for i, a := range axes {
 		now = append(now, ipc.Controller{
 			Bend: a.PitchBend, Number: int(a.Controller), Value: config.KnobValue(a, a.Rest),
