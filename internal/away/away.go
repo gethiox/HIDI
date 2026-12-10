@@ -7,11 +7,12 @@
 // Only what the system itself offers for this is used. On Windows that is
 // the session notifications of the terminal services, the power
 // broadcasts, and the event that another desktop has the input, which
-// tells of the screens of Ctrl+Alt+Del and of the User Account Control. On Linux it is systemd-logind (or elogind), over D-Bus: the
-// session's LockedHint, which the desktop's screen locker sets where it
-// does, the session's Active, which is false while another session has
-// the seat, and PrepareForSleep, before which HIDI holds the sleep back
-// until it is quiet. Neither X11 nor Wayland tells an ordinary program
+// tells of the screens of Ctrl+Alt+Del and of the User Account Control.
+// On Linux it is systemd-logind (or elogind), over D-Bus: the session's
+// LockedHint, which the desktop's screen locker sets where it does, the
+// session's Active, which is false while another session has the seat,
+// and PrepareForSleep, before which HIDI holds the sleep back until it is
+// quiet. Neither X11 nor Wayland tells an ordinary program
 // that the screen is locked. Where none of this is to be had, HIDI does
 // not notice, and is as it always was.
 //
