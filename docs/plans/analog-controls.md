@@ -403,3 +403,35 @@ of a knob (`resolution = 14`, only for controllers below 32), not now.
   job, which can now be started by hand for any branch
   (`workflow_dispatch`). Wine does not start in the development sandbox,
   and there is no KVM there for a Windows VM.
+
+### After the second tests on Windows (done)
+
+- A quick move and a quick grip could leave a constant offset in every
+  later movement: the hook's first event while held was taken as where
+  the pointer stood, but the cursor stays where it was held. The pointer
+  on Windows is now read from Raw Input (`RAWMOUSE` counts, absolute
+  devices differenced per device), and held with `ClipCursor` to one
+  pixel, put back as it was on let go; no cursor position is differenced
+  any more (`mouseMotion`, tested on any system). Its units are those of
+  Linux: counts of the mouse. `TestPointerFollowsAndHolds` checks exact
+  counts for a quick move followed by slow ones the other way. On Linux
+  evdev `REL_*` counts were already read with no bookkeeping.
+- `knobs.anchor_pointer` (off by default): while a key grips a knob,
+  movement past an end is kept and has to be taken back before the knob
+  turns again (`turnBy`, `past`), for as long as the grip lasts.
+- The tray shows the knobs that keys hold as bars over its keys: up to
+  three of one value on the white keys, in yellow, in the order they were
+  taken hold of, a bar as wide as the middle key's top; the first XY knob
+  on the black keys, X red and Y green. Others are not shown. The icon is
+  as before as soon as no key holds a knob, whatever the knob does then:
+  a knob let go of where it stays sent nothing, so the snapshot never
+  said it was let go; the engine now counts holds (`KnobHolds`) and the
+  session lists the controllers again when the count changes. `Presses`
+  and the tap linger are gone.
+- Profile page: a change no longer moves the device to the default
+  layout: an engine for a changed profile of the same file takes over the
+  layout by name, the octave, transposition, channel, velocity and chord
+  (`Engine.Carry`). The device's layout has a white edge; the page keeps
+  the layout chosen on it, in green. The knobs' "moved by" chips show as
+  controls do (white edge chosen, lit while held) rather than green. The
+  room for the chosen control is marked out while nothing is chosen.
