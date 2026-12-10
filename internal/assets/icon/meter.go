@@ -4,141 +4,211 @@ import (
 	"image"
 	"image/color"
 	"math"
+	"sync"
 )
 
-// While a knob of HIDI's moves, the middle white key of the icon, the "D"
-// of the five keys, shows its value as a meter: filled from the bottom
-// for a controller, from the middle up or down for the pitch bend, and
-// split for an XY knob, X on the left half and Y on the right. A line
+// While keys hold knobs of HIDI's, the icon shows their values as bars
+// laid over it. Each of the three white keys can carry one value in a bar
+// as wide as the narrow top of the middle key, from the top of the keys
+// to their bottom. The two black keys carry the X and the Y of one XY
+// knob, each filling its key. A bar fills from the bottom for a
+// controller and from the middle up or down for the pitch bend; a line
 // marks the value, so that the bottom and the middle show too.
 
-// Meter is a value the middle key shows.
-type Meter struct {
-	// XY says that the meter has two values, X on the left half of the
-	// key and Y on the right; otherwise the first alone fills the key.
-	XY bool
-	// Bend says, for each value, that it is a pitch bend: it fills from
-	// the middle.
-	Bend [2]bool
-	// At is where each value stands, from 0 at the bottom to 1 at the
+// Level is the value one bar shows.
+type Level struct {
+	// On says that the bar shows; the key is as the icon has it
+	// otherwise.
+	On bool
+	// Bend says that the value is a pitch bend: it fills from the
+	// middle.
+	Bend bool
+	// At is where the value stands, from 0 at the bottom to 1 at the
 	// top.
-	At [2]float64
+	At float64
 }
 
-// The colours of a meter: the filled part, the empty part, and the line
-// at the value.
+// Meter is what the bars show.
+type Meter struct {
+	// Keys are the values on the white keys, from the left.
+	Keys [3]Level
+	// X and Y are those on the black keys, the left and the right one.
+	X, Y Level
+}
+
+// The colours of the bars: the filled part and the line at the value of
+// the white keys', of the left black key's and of the right one's, and
+// the empty part of all.
 var (
 	MeterFill  = yellow
-	MeterEmpty = color.NRGBA{0x2a, 0x2e, 0x35, 0xff}
 	MeterLine  = color.NRGBA{0xff, 0xf4, 0xcc, 0xff}
+	MeterXFill = color.NRGBA{0xe0, 0x4a, 0x3c, 0xff}
+	MeterXLine = color.NRGBA{0xff, 0xc9, 0xc2, 0xff}
+	MeterYFill = color.NRGBA{0x2f, 0xbf, 0x6b, 0xff}
+	MeterYLine = color.NRGBA{0xc6, 0xf5, 0xd9, 0xff}
+	MeterEmpty = color.NRGBA{0x2a, 0x2e, 0x35, 0xff}
 )
 
-// middle are the paths of the middle white key: what is left of it above
-// and below the bar of the letter, and the bar.
-var middle = []int{4, 5, 6}
+// The keys' extent in the units of the picture: the top and bottom of
+// the white keys, the narrow tops of the white keys, from the left, and
+// the index of the black keys among the paths.
+const (
+	keysTop, keysBottom = 62.680833 + layerY, 84.498874 + layerY
+	barWidth            = 13.112057 - 9.860103 // the middle key's top
+)
 
-// middleBox is the middle key's extent in the units of the picture: its
-// top and bottom, and the line between its halves.
-var middleBox = func() (box struct{ top, bottom, split float64 }) {
-	box.top, box.bottom = math.Inf(1), math.Inf(-1)
-	left, right := math.Inf(1), math.Inf(-1)
-	for _, i := range middle {
-		for _, o := range shapes[i] {
-			for _, p := range o {
-				box.top, box.bottom = math.Min(box.top, p.y), math.Max(box.bottom, p.y)
-				left, right = math.Min(left, p.x), math.Max(right, p.x)
-			}
-		}
+var (
+	// keyMiddles are the middles of the white keys' narrow tops.
+	keyMiddles = [3]float64{
+		(-22.849277-17.774138)/2 + layerX,
+		(-13.112057-9.860103)/2 + layerX,
+		(-5.1985113-0.10032728)/2 + layerX,
 	}
-	box.split = (left + right) / 2
-	return box
-}()
+	// sharps are the paths of the black keys, left and right.
+	sharps = [2]int{2, 1}
+)
 
-// middleCover returns how much of every pixel the middle key covers at a
-// size, and its rows: the lowest pixel row it covers fully and how many
-// it covers so, up its middle.
-func middleCover(size int) (cover []float64, bottom, rows int) {
-	cover = make([]float64, size*size)
-	for _, i := range middle {
-		for px, part := range coverage(shapes[i], size) {
-			cover[px] += part
+// bar is where one bar lies at a size: how much of every pixel it
+// covers, the lowest pixel row it covers fully and how many it covers
+// so, up its middle.
+type bar struct {
+	cover        []float64
+	bottom, rows int
+}
+
+// bars are the bars at a size: those of the white keys, then X and Y.
+type bars [5]bar
+
+var (
+	barsMu sync.Mutex
+	barsAt = map[int]*bars{}
+)
+
+// barsOf returns the bars at a size, worked out once.
+func barsOf(size int) *bars {
+	barsMu.Lock()
+	defer barsMu.Unlock()
+	if b := barsAt[size]; b != nil {
+		return b
+	}
+	b := new(bars)
+	for i, x := range keyMiddles {
+		l, r := x-barWidth/2, x+barWidth/2
+		b[i] = barOf([]outline{{{l, keysTop}, {r, keysTop}, {r, keysBottom}, {l, keysBottom}}}, size)
+	}
+	for i, p := range sharps {
+		b[3+i] = barOf(shapes[p], size)
+	}
+	if len(barsAt) > 64 {
+		clear(barsAt)
+	}
+	barsAt[size] = b
+	return b
+}
+
+func barOf(shape []outline, size int) bar {
+	b := bar{cover: coverage(shape, size), bottom: -1}
+	left, right := math.Inf(1), math.Inf(-1)
+	for _, o := range shape {
+		for _, p := range o {
+			left, right = math.Min(left, p.x), math.Max(right, p.x)
 		}
 	}
 	scale := float64(size) / math.Max(viewW, viewH)
 	offX := (float64(size) - viewW*scale) / 2
-	x := min(max(int(middleBox.split*scale+offX), 0), size-1)
-	bottom = -1
+	x := min(max(int((left+right)/2*scale+offX), 0), size-1)
 	for y := size - 1; y >= 0; y-- {
-		if cover[y*size+x] >= 0.9 {
-			if bottom < 0 {
-				bottom = y
+		if b.cover[y*size+x] >= 0.9 {
+			if b.bottom < 0 {
+				b.bottom = y
 			}
-			rows++
+			b.rows++
 		}
 	}
-	return cover, bottom, max(rows, 1)
+	b.rows = max(b.rows, 1)
+	return b
 }
 
-// MeterRows is how many rows of pixels the middle key has at a size: the
-// steps a meter can show there.
-func MeterRows(size int) int {
-	_, _, rows := middleCover(size)
-	return rows
+// MeterRows is how many rows of pixels a white key's bar has at a size,
+// and a black key's: the steps they can show there.
+func MeterRows(size int) (white, black int) {
+	b := barsOf(size)
+	return b[0].rows, b[3].rows
+}
+
+// Shows reports whether any bar of the meter shows.
+func (m Meter) Shows() bool {
+	for _, l := range m.levels() {
+		if l.On {
+			return true
+		}
+	}
+	return false
+}
+
+// levels lists the levels of a meter in the order of [bars].
+func (m *Meter) levels() [5]*Level {
+	return [5]*Level{&m.Keys[0], &m.Keys[1], &m.Keys[2], &m.X, &m.Y}
 }
 
 // Rounded returns the meter as it shows at a size: each value on a row of
-// the key. Two meters that are rounded alike look alike.
+// its bar, and nothing of a bar that does not show. Two meters that are
+// rounded alike look alike.
 func (m Meter) Rounded(size int) Meter {
-	return m.rounded(MeterRows(size))
-}
-
-func (m Meter) rounded(rows int) Meter {
-	for i := range m.At {
-		m.At[i] = math.Round(min(max(m.At[i], 0), 1)*float64(rows)) / float64(rows)
-	}
-	if !m.XY {
-		m.At[1], m.Bend[1] = 0, false
+	b := barsOf(size)
+	for i, l := range m.levels() {
+		if !l.On {
+			*l = Level{}
+			continue
+		}
+		l.At = math.Round(min(max(l.At, 0), 1)*float64(b[i].rows)) / float64(b[i].rows)
 	}
 	return m
 }
 
 // RenderMeter draws the icon size pixels wide and high in the given
-// colours, with the meter in its middle key.
+// colours, with the meter's bars over it.
 func RenderMeter(size int, colours Colours, m Meter) *image.NRGBA {
 	img := Render(size, colours)
-	cover, bottom, rows := middleCover(size)
-	m = m.rounded(rows)
-	scale := float64(size) / math.Max(viewW, viewH)
-	offX := (float64(size) - viewW*scale) / 2
-	split := middleBox.split*scale + offX
-	mid := int(math.Round(float64(rows) / 2)) // where a bend rests, as a value rounds
-	for py := range size {
-		// The row of the meter, counted from the bottom; the edges the
-		// key covers only partly are of the row beside them.
-		row := min(max(bottom-py, 0), rows-1)
-		for px := range size {
-			a := math.Min(cover[py*size+px], 1)
-			if a <= 0 {
-				continue
-			}
-			i := 0
-			if m.XY && float64(px)+0.5 >= split {
-				i = 1
-			}
-			at := int(math.Round(m.At[i] * float64(rows))) // rows below the value
-			c := MeterEmpty
-			switch {
-			case row == min(at, rows-1):
-				c = MeterLine
-			case m.Bend[i] && row >= min(at, mid) && row < max(at, mid):
-				c = MeterFill
-			case !m.Bend[i] && row < at:
-				c = MeterFill
-			}
-			over(img, px, py, c, a)
+	m = m.Rounded(size)
+	b := barsOf(size)
+	fills := [5][2]color.NRGBA{
+		{MeterFill, MeterLine}, {MeterFill, MeterLine}, {MeterFill, MeterLine},
+		{MeterXFill, MeterXLine}, {MeterYFill, MeterYLine},
+	}
+	for i, l := range m.levels() {
+		if l.On {
+			b[i].draw(img, size, *l, fills[i][0], fills[i][1])
 		}
 	}
 	return img
+}
+
+// draw lays the bar over an image, showing a level in the colours of its
+// filled part and of its line.
+func (b bar) draw(img *image.NRGBA, size int, l Level, fill, line color.NRGBA) {
+	rows := b.rows
+	at := int(math.Round(l.At * float64(rows))) // rows below the value
+	mid := int(math.Round(float64(rows) / 2))   // where a bend rests, as a value rounds
+	for py := range size {
+		// The row of the bar, counted from the bottom; the edges the
+		// bar covers only partly are of the row beside them.
+		row := min(max(b.bottom-py, 0), rows-1)
+		c := MeterEmpty
+		switch {
+		case row == min(at, rows-1):
+			c = line
+		case l.Bend && row >= min(at, mid) && row < max(at, mid):
+			c = fill
+		case !l.Bend && row < at:
+			c = fill
+		}
+		for px := range size {
+			if a := math.Min(b.cover[py*size+px], 1); a > 0 {
+				over(img, px, py, c, a)
+			}
+		}
+	}
 }
 
 // over lays a colour over one pixel of an image, a part a of it.

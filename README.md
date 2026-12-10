@@ -177,8 +177,10 @@ running as the icon.
 - A click on the icon opens the window.
 - A click with the middle button turns HIDI off and on.
 - While learning mode is on, the icon blinks between green and yellow.
-- While a key holds a knob, the middle key of the icon shows its value in
-  yellow; the icon is as before as soon as the key is let go.
+- While keys hold knobs, the icon shows their values in bars over its
+  keys: up to three knobs in yellow on the white keys, and one XY knob on
+  the black keys, X in red and Y in green. The icon is as before as soon
+  as no key holds a knob.
 - The icon's menu lists the instruments, turns HIDI on and off, and ends it
   with "Quit HIDI".
 - The icon tells whether HIDI is on or off: its keys are green while HIDI
@@ -433,8 +435,10 @@ greyed out.
   controller), how long a held key takes for the whole way (half a second,
   once held a second) and a swell to the top (a second), how far the
   pointer moves for the whole way (600 counts of a mouse; a touchpad's
-  width is 600), how much of that counts with Shift held (10 %), and
-  whether the pointer stays still while it turns a knob (on).
+  width is 600), how much of that counts with Shift held (10 %),
+  whether the pointer stays still while it turns a knob (on), and whether
+  it is anchored where it gripped one (off): moved past an end, it then
+  comes back as far before the knob turns back.
 - "Devices that play" chooses which devices become instruments: with
   "blacklist" every one except those you tick, with "whitelist" only those
   you tick. The list has the devices that are connected and, after them and
@@ -950,10 +954,10 @@ gives HIDI a console window of its own, which suits a shortcut:
   it has: a stick with a hundred and twenty-eight, of which a modifier
   brings up the upper ones, has them all. (Linux itself stops at eighty
   buttons for a joystick.)
-- **The pointer turns knobs through a hook** that sees its movement before
-  Windows does, and only while a key grips a knob; held still, the pointer
-  stops at the edge of the screen like the pointer itself, so a knob is
-  best turned with the pointer away from the edges. Where the finger is on
+- **The pointer turns knobs by what the mice report through Raw Input**,
+  while a key grips a knob: their own counts, which Windows' acceleration,
+  the scaling of the display and the edges of the screen do not change.
+  Held still, the pointer is confined to the pixel it is on. Where the finger is on
   a touchpad, for an XY knob, Windows tells of precision touchpads, which
   most laptops of the last years have; another touchpad turns an XY knob
   as a mouse does.

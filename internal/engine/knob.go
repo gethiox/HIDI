@@ -328,6 +328,11 @@ type Pace struct {
 	// Fine is the share of the pointer's movement that turns a knob while
 	// Shift is held, from above 0 to 1.
 	Fine float64
+	// Anchored keeps what the pointer moves a knob past an end, while it
+	// grips it: moving back, the pointer takes that back first, and the
+	// knob turns again only from where it reached the end. Otherwise a
+	// knob turns back at once, however far the pointer went past.
+	Anchored bool
 }
 
 // DefaultPace is how fast keys move knobs unless [Engine.SetPace] says
@@ -366,6 +371,7 @@ func (e *Engine) SetPace(p Pace) {
 	if p.Fine > 0 && p.Fine <= 1 {
 		d.Fine = p.Fine
 	}
+	d.Anchored = p.Anchored
 	e.pace = d
 }
 
@@ -386,6 +392,11 @@ func (e *Engine) Gripped() bool {
 	return false
 }
 
+// KnobHolds counts the presses and releases of the keys that hold knobs
+// so far: when it changes, a knob may be held or let go of though nothing
+// was sent, as [Engine.Controllers] tells.
+func (e *Engine) KnobHolds() uint64 { return e.holds }
+
 // Turn moves the knobs that keys hold for the pointer by dx and dy, as
 // parts of their whole travel: right and up are the positive ways. A knob
 // of one value follows dy alone, an XY knob both. While Shift is held the
@@ -402,15 +413,29 @@ func (e *Engine) Turn(now time.Time, dx, dy float64, out []midi.Message) []midi.
 		if k.grips == 0 {
 			continue
 		}
-		if k.def.XY {
-			k.move(0, k.pos[0]+dx)
-			k.move(1, k.pos[1]+dy)
-		} else {
-			k.move(0, k.pos[0]+dy)
-		}
+		k.turnBy(dx, dy, e.pace.Anchored)
 		out = e.knobOut(k, k.glide, out)
 	}
 	return out
+}
+
+// turnBy turns a knob for the pointer: an XY knob by dx and dy, another by
+// dy. Anchored, what goes past an end is kept, and comes off a movement
+// back before the knob turns again.
+func (k *knobState) turnBy(dx, dy float64, anchored bool) {
+	by := [2]float64{dy}
+	if k.def.XY {
+		by = [2]float64{dx, dy}
+	}
+	for i := range k.axes() {
+		if !anchored || k.endless() {
+			k.move(i, k.pos[i]+by[i])
+			continue
+		}
+		want := k.pos[i] + k.past[i] + by[i]
+		k.move(i, want)
+		k.past[i] = want - k.pos[i]
+	}
 }
 
 // Touch is what a finger did on a touchpad while keys hold knobs for the
@@ -455,12 +480,7 @@ func (e *Engine) Touch(now time.Time, t Touch, out []midi.Message) []midi.Messag
 			if dx == 0 && dy == 0 {
 				continue
 			}
-			if k.def.XY {
-				k.move(0, k.pos[0]+dx)
-				k.move(1, k.pos[1]+dy)
-			} else {
-				k.move(0, k.pos[0]+dy)
-			}
+			k.turnBy(dx, dy, e.pace.Anchored)
 		case t.Lifted:
 			if k.gripRelease() != ReleaseRest {
 				continue
@@ -535,8 +555,6 @@ type knobState struct {
 	// holders counts the keys that hold the knob, swells those of them
 	// that swell it, and grips those that hold it for the pointer.
 	holders, swells, grips int
-	// presses counts the presses of keys that hold the knob.
-	presses uint32
 	// gripsRelease is the release of the key that gripped the knob last.
 	gripsRelease Release
 	// falling says that the knob swells back to rest, and swelled that
@@ -548,6 +566,9 @@ type knobState struct {
 	glide time.Duration
 	// moved says that the knob was moved since the instrument began.
 	moved bool
+	// past is how far the pointer moved the knob past an end since a key
+	// last gripped it, where the pointer is anchored ([Pace.Anchored]).
+	past [2]float64
 }
 
 func newKnobState(k *Knob) *knobState {
@@ -610,8 +631,9 @@ func (e *Engine) knobPress(st *sourceState, a KnobAction, out []midi.Message) []
 	st.since = e.now
 	out = e.advance(e.now, out) // what moved until now
 	k.holders++
-	k.presses++
+	e.holds++
 	k.falling = false
+	k.past = [2]float64{} // a press moves it from where it is
 	if a.Role != KnobGrip && a.Role != KnobSwell {
 		k.swelled = false // the key moves it from where the swell left it
 	}
@@ -643,9 +665,13 @@ func (e *Engine) knobRelease(st *sourceState, a KnobAction, out []midi.Message) 
 	}
 	out = e.advance(e.now, out) // a held key moved it until now
 	k.holders--
+	e.holds++
 	switch a.Role {
 	case KnobGrip:
 		k.grips--
+		if k.grips == 0 {
+			k.past = [2]float64{}
+		}
 	case KnobSwell:
 		k.swells--
 		if k.swells == 0 {
@@ -879,6 +905,7 @@ func (e *Engine) Knobs() []KnobValue {
 func (e *Engine) silenceKnobs() {
 	for _, k := range e.knobOrder {
 		k.holders, k.swells, k.grips, k.falling, k.swelled = 0, 0, 0, false, false
+		k.past = [2]float64{}
 		for i := range k.axes() {
 			if k.endless() {
 				k.pos[i] = k.counted[i]

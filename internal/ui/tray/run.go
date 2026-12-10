@@ -87,20 +87,18 @@ func Run(ctx context.Context, hidi Controller, host Host, log *slog.Logger, opts
 	running := false
 	// While HIDI is on and learning, the icon blinks between the colour
 	// of on and that of learning, in step with the window and the lights
-	// (package blink). While a knob moves, its value shows in the middle
-	// key (see knobs.go). One timer wakes the icon for whichever comes
-	// next: the next half of the blinking, the end of a tapped knob's showing,
-	// or a knob's newest value held back by the pace.
+	// (package blink). While keys hold knobs, their values show over the
+	// keys of the icon (see knobs.go). One timer wakes the icon for
+	// whichever comes next: the next half of the blinking, or a knob's
+	// newest value held back by the pace.
 	var (
-		shown      View // as HIDI is
-		drawn      View // as the icon was last shown
-		drawnAt    time.Time
-		knobs      knobWatch
-		meter      icon.Meter
-		meterHeld  bool // shown while a key holds the knob
-		meterUntil time.Time
-		turn       <-chan time.Time
-		timer      *time.Timer
+		shown   View // as HIDI is
+		drawn   View // as the icon was last shown
+		drawnAt time.Time
+		knobs   knobWatch
+		meter   icon.Meter
+		turn    <-chan time.Time
+		timer   *time.Timer
 	)
 	defer func() {
 		if timer != nil {
@@ -122,11 +120,8 @@ func Run(ctx context.Context, hidi Controller, host Host, log *slog.Logger, opts
 			}
 			soonest(blink.Next(now))
 		}
-		if (meterHeld || now.Before(meterUntil)) && (v.Look == LookOn || v.Look == LookLearning) {
+		if meter.Shows() && (v.Look == LookOn || v.Look == LookLearning) {
 			v.Metering, v.Meter = true, meter
-			if !meterHeld {
-				soonest(meterUntil)
-			}
 			if !v.sameIcon(drawn) && now.Sub(drawnAt) < meterPace && drawn.Metering {
 				// Too soon after the last change: the value waits.
 				v.Meter = drawn.Meter
@@ -156,16 +151,10 @@ func Run(ctx context.Context, hidi Controller, host Host, log *slog.Logger, opts
 		case s := <-states:
 			running = s != nil
 			shown = view(s)
-			switch m, how := knobs.update(s); {
-			case !running || !s.Active:
-				meterHeld, meterUntil = false, time.Time{}
-			case how == showHeld:
-				meter, meterHeld = m, true
-			case how == showTapped:
-				meter, meterHeld, meterUntil = m, false, time.Now().Add(meterLinger)
-			case meterHeld:
-				// The key was let go: the icon is as before at once.
-				meterHeld, meterUntil = false, time.Time{}
+			// Once no key holds a knob, the icon is as before at once.
+			meter = knobs.update(s)
+			if !running || !s.Active {
+				meter = icon.Meter{}
 			}
 			show()
 		case <-turn:

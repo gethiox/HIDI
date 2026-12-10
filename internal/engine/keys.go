@@ -83,12 +83,10 @@ type Sent struct {
 	// Knob is the name of the knob that sends it, for one that a knob
 	// sends rather than a control; Source is then none, and Value where
 	// the knob stands also while nothing was sent. Y says that it is the
-	// second value of an XY knob. Held says that a key holds the knob,
-	// and Presses counts the presses of such keys.
-	Knob    string
-	Y       bool
-	Held    bool
-	Presses uint32
+	// second value of an XY knob. Held says that a key holds the knob.
+	Knob string
+	Y    bool
+	Held bool
 }
 
 // Controllers returns what the selected layout sends by the position of
@@ -124,7 +122,7 @@ func (e *Engine) Controllers() []Sent {
 		for i := range k.axes() {
 			t := e.knobTarget(k.axis(i))
 			s := e.sent(t, controlKey{}, RangeWhole)
-			s.Knob, s.Y, s.Held, s.Presses = k.def.Name, i == 1, k.holders > 0, k.presses
+			s.Knob, s.Y, s.Held = k.def.Name, i == 1, k.holders > 0
 			if !s.Known {
 				// Nothing was sent: the knob is where it starts.
 				s.Value = placeValue(k.axis(i), k.pos[i])

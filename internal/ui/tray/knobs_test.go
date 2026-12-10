@@ -9,61 +9,68 @@ import (
 )
 
 func TestKnobWatch(t *testing.T) {
-	presses := map[string]uint32{}
-	snapshot := func(cutoff, x, y int, held ...string) *ipc.Snapshot {
-		holds := func(name string) bool { return slices.Contains(held, name) }
-		return &ipc.Snapshot{Active: true, Instruments: []ipc.Instrument{{ID: "k", Controllers: []ipc.Controller{
-			{Number: 64, Value: 127, Known: true},
-			{Number: 74, Value: cutoff, Known: true, Knob: "cutoff", Held: holds("cutoff"), Presses: presses["cutoff"]},
-			{Number: 20, Value: x, Known: true, Knob: "pad", Held: holds("pad"), Presses: presses["pad"]},
-			{Number: 21, Value: y, Known: true, Knob: "pad", Y: true, Held: holds("pad"), Presses: presses["pad"]},
-		}}}}
+	// Knobs of one value a to e, at 0 to 4, and the XY pads p and q.
+	snapshot := func(held ...string) *ipc.Snapshot {
+		in := ipc.Instrument{ID: "k", Controllers: []ipc.Controller{{Number: 64, Value: 127, Known: true}}}
+		for i, name := range []string{"a", "b", "c", "d", "e"} {
+			in.Controllers = append(in.Controllers, ipc.Controller{Number: 20 + i, Value: i, Known: true, Knob: name, Held: slices.Contains(held, name)})
+		}
+		for i, name := range []string{"p", "q"} {
+			h := slices.Contains(held, name)
+			in.Controllers = append(in.Controllers,
+				ipc.Controller{Number: 30 + 2*i, Value: 127 - 27*i, Known: true, Knob: name, Held: h},
+				ipc.Controller{Number: 31 + 2*i, Value: 0, Known: true, Knob: name, Y: true, Held: h})
+		}
+		return &ipc.Snapshot{Active: true, Instruments: []ipc.Instrument{in}}
+	}
+	at := func(v int) icon.Level { return icon.Level{On: true, At: float64(v) / 127} }
+	keys := func(m icon.Meter) (out [3]float64) {
+		for i, l := range m.Keys {
+			out[i] = -1
+			if l.On {
+				out[i] = l.At * 127
+			}
+		}
+		return out
 	}
 	var w knobWatch
-	if _, how := w.update(snapshot(0, 0, 0)); how != showNone {
-		t.Error("a knob shows in the first snapshot")
+	if m := w.update(snapshot()); m.Shows() {
+		t.Errorf("nothing held, yet %+v", m)
 	}
-	// Pressed, not moved yet: shown.
-	presses["cutoff"]++
-	if m, how := w.update(snapshot(0, 0, 0, "cutoff")); how != showHeld || m.XY {
-		t.Errorf("the cutoff pressed: %+v, %v", m, how)
+	if m := w.update(snapshot("b")); m.Keys != [3]icon.Level{at(1)} || m.X.On {
+		t.Errorf("b held: %+v", m)
 	}
-	// Two held, both moved: the last; held still, it stays.
-	presses["pad"]++
-	if m, how := w.update(snapshot(127, 0, 127, "cutoff", "pad")); how != showHeld || !m.XY || m.At != [2]float64{0, 1} {
-		t.Errorf("both moved: %+v, %v", m, how)
+	// The next ones on the next keys; a fourth is not shown.
+	w.update(snapshot("b", "d"))
+	w.update(snapshot("b", "d", "a"))
+	if m := w.update(snapshot("b", "d", "a", "e")); keys(m) != [3]float64{1, 3, 0} {
+		t.Errorf("four held: %v", keys(m))
 	}
-	if m, how := w.update(snapshot(127, 0, 127, "cutoff", "pad")); how != showHeld || !m.XY {
-		t.Errorf("both held still: %+v, %v", m, how)
+	// d let go: its key goes to e, the others stay where they are.
+	if m := w.update(snapshot("b", "a", "e")); keys(m) != [3]float64{1, 4, 0} {
+		t.Errorf("d let go: %v", keys(m))
 	}
-	// The pad let go: the cutoff, held still.
-	if m, how := w.update(snapshot(127, 0, 120, "cutoff")); how != showHeld || m.XY || m.At[0] != 1 {
-		t.Errorf("the pad let go: %+v, %v", m, how)
+	// The first pad on the black keys, X and Y; the second is not shown.
+	w.update(snapshot("b", "a", "e", "q"))
+	m := w.update(snapshot("b", "a", "e", "q", "p"))
+	if m.X != (icon.Level{On: true, At: 100.0 / 127}) || m.Y != (icon.Level{On: true}) || keys(m) != [3]float64{1, 4, 0} {
+		t.Errorf("pads held: %+v", m)
 	}
-	// Both let go, gliding back: nothing.
-	if m, how := w.update(snapshot(100, 0, 100)); how != showNone {
-		t.Errorf("let go, gliding back: %+v, %v", m, how)
+	// All let go: nothing shows, whatever the knobs do then.
+	if m := w.update(snapshot()); m.Shows() {
+		t.Errorf("all let go: %+v", m)
 	}
-	if m, how := w.update(snapshot(0, 0, 90)); how != showNone {
-		t.Errorf("gliding back: %+v, %v", m, how)
+	// Held again, from the first key.
+	if m := w.update(snapshot("c")); keys(m) != [3]float64{2, -1, -1} {
+		t.Errorf("c held: %v", keys(m))
 	}
-	// A tap between two snapshots.
-	presses["cutoff"]++
-	if m, how := w.update(snapshot(64, 0, 90)); how != showTapped || m.XY || m.At[0] != 64.0/127 {
-		t.Errorf("tapped: %+v, %v", m, how)
-	}
-	if _, how := w.update(snapshot(64, 0, 90)); how != showNone {
-		t.Error("nothing moved, yet a knob shows")
-	}
-	// HIDI gone and back: nothing moved.
-	w.update(nil)
-	presses["cutoff"]++
-	if _, how := w.update(snapshot(64, 0, 0)); how != showNone {
-		t.Error("a knob shows in the first snapshot after HIDI came back")
+	// HIDI gone: nothing.
+	if m := w.update(nil); m.Shows() {
+		t.Errorf("HIDI gone: %+v", m)
 	}
 	// A pitch bend, held.
-	bend := &ipc.Snapshot{Instruments: []ipc.Instrument{{ID: "k", Controllers: []ipc.Controller{{Bend: true, Value: 8191, Known: true, Knob: "bend", Held: true, Presses: 1}}}}}
-	if m, how := w.update(bend); how != showHeld || m != (icon.Meter{Bend: [2]bool{true}, At: [2]float64{1}}) {
-		t.Errorf("a bend: %+v, %v", m, how)
+	bend := &ipc.Snapshot{Instruments: []ipc.Instrument{{ID: "k", Controllers: []ipc.Controller{{Bend: true, Value: 8191, Known: true, Knob: "bend", Held: true}}}}}
+	if m := w.update(bend); m.Keys[0] != (icon.Level{On: true, Bend: true, At: 1}) {
+		t.Errorf("a bend: %+v", m)
 	}
 }

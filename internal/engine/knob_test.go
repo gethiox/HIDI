@@ -613,14 +613,57 @@ func TestKnobListedBesideAControlOfItsController(t *testing.T) {
 		}
 		return Sent{}
 	}
+	holds := r.e.KnobHolds()
 	r.press(keyA, "")
-	if s := sent(); !s.Held || s.Presses != 1 {
-		t.Errorf("held: %+v", s)
+	if s := sent(); !s.Held || r.e.KnobHolds() == holds {
+		t.Errorf("held: %+v, holds %d", s, r.e.KnobHolds())
 	}
+	// Let go where it stays, it sends nothing, yet the holds tell of it.
+	holds = r.e.KnobHolds()
 	r.release(keyA, "")
+	if s := sent(); s.Held || r.e.KnobHolds() == holds {
+		t.Errorf("let go: %+v, holds %d", s, r.e.KnobHolds())
+	}
 	r.press(keyB, "")
 	r.release(keyB, "")
-	if s := sent(); s.Held || s.Presses != 2 {
+	if s := sent(); s.Held {
 		t.Errorf("tapped: %+v", s)
 	}
+}
+
+// Anchored, the pointer takes back what it moved a knob past an end before
+// the knob turns again, for as long as a key grips it; not anchored, the
+// knob turns back at once.
+func TestKnobAnchoredPointer(t *testing.T) {
+	profile := knobProfile([]Knob{
+		{Name: "k", X: KnobAxis{Controller: 1, Rest: 0.5}},
+		{Name: "pad", XY: true, X: KnobAxis{Controller: 74}, Y: KnobAxis{Controller: 71}},
+	},
+		key(keyA, KnobAction{Knob: "k"}),
+		key(keyB, KnobAction{Knob: "pad"}),
+	)
+	r := newRig(t, profile)
+	r.press(keyA, "")
+	r.expect("past the top", r.e.Turn(time.Time{}, 0, 0.75, nil), cc(1, 1))
+	r.expect("back at once", r.e.Turn(time.Time{}, 0, -0.25, nil), cc(1, 0.75))
+	r.release(keyA, "")
+
+	r = newRig(t, profile)
+	r.e.SetPace(Pace{Anchored: true})
+	r.press(keyA, "")
+	r.expect("past the top", r.e.Turn(time.Time{}, 0, 0.75, nil), cc(1, 1))
+	r.expect("back, still past", r.e.Turn(time.Time{}, 0, -0.125, nil), "")
+	r.expect("back past the end", r.e.Turn(time.Time{}, 0, -0.25, nil), cc(1, 0.875))
+	r.expect("past the bottom", r.e.Turn(time.Time{}, 0, -2, nil), cc(1, 0))
+	r.expect("up, still past", r.e.Turn(time.Time{}, 0, 1, nil), "")
+	// Gripped again, the knob turns from where it is.
+	r.release(keyA, "")
+	r.press(keyA, "")
+	r.expect("gripped again", r.e.Turn(time.Time{}, 0, 0.25, nil), cc(1, 0.25))
+	r.release(keyA, "")
+	// An XY knob keeps what went past each end by itself.
+	r.press(keyB, "")
+	r.expect("pad past the right", r.e.Turn(time.Time{}, 1.5, 0.5, nil), cc(74, 1)+"; "+cc(71, 0.5))
+	r.expect("pad back left, up", r.e.Turn(time.Time{}, -0.25, 0.25, nil), cc(71, 0.75))
+	r.expect("pad left again", r.e.Turn(time.Time{}, -0.5, 0, nil), cc(74, 0.75))
 }

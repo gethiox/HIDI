@@ -119,9 +119,8 @@ type Playing struct {
 	// zero value is the engine's default.
 	Pace engine.Pace
 	// Travel is how far the pointer moves to turn a knob a key grips all
-	// the way: in the counts of a mouse, or pixels where the system
-	// reports those. A finger across the whole of a touchpad counts as
-	// [DefaultTravel]. Zero is DefaultTravel.
+	// the way, in the counts of a mouse. A finger across the whole of a
+	// touchpad counts as [DefaultTravel]. Zero is DefaultTravel.
 	Travel float64
 	// FreePointer lets the pointer move on the screen while it turns a
 	// knob. Otherwise it stays where it is: its movement goes to the knob

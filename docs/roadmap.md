@@ -152,8 +152,8 @@ Emulated analog controls for keyboards; the plan and its status are in
   (offset, two's complement or signed bit).
 - Keys turn a knob a step and on while held, set it, swell it, or grip it
   for the pointer: the mouse turns it, and a touchpad places an XY knob
-  where the finger is (Linux: evdev; Windows: a mouse hook while gripped,
-  and Raw Input for precision touchpads). Shift turns finely; the pointer
+  where the finger is (Linux: evdev; Windows: Raw Input while gripped,
+  for mice and precision touchpads, the pointer confined to its pixel). Shift turns finely; the pointer
   stays still unless the settings say otherwise.
 - Controller keys latch and send a value of their own; controller and
   pitch bend keys glide.

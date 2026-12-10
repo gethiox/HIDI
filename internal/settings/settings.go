@@ -143,7 +143,7 @@ type Knobs struct {
 	// rest to the top, and to let it back, in milliseconds.
 	SwellTime int
 	// Travel is how far the pointer moves to turn a knob all the way
-	// while a key grips it, in the counts of a mouse (pixels on Windows);
+	// while a key grips it, in the counts of a mouse;
 	// a finger across the whole of a touchpad counts as 600.
 	Travel int
 	// Fine is the share of that movement that counts while Shift is held,
@@ -151,6 +151,10 @@ type Knobs struct {
 	Fine int
 	// HoldPointer keeps the pointer where it is while it turns a knob.
 	HoldPointer bool
+	// AnchorPointer keeps what the pointer moves a knob past an end while
+	// a key grips it: the pointer comes back that far before the knob
+	// turns back.
+	AnchorPointer bool
 }
 
 // Limits of the knob settings.
@@ -242,12 +246,13 @@ type file struct {
 		VelocityStep   *int      `toml:"velocity_step"`
 	} `toml:"input"`
 	Knobs struct {
-		Step        *int  `toml:"step"`
-		TurnTime    *int  `toml:"turn_time"`
-		SwellTime   *int  `toml:"swell_time"`
-		Travel      *int  `toml:"travel"`
-		Fine        *int  `toml:"fine"`
-		HoldPointer *bool `toml:"hold_pointer"`
+		Step          *int  `toml:"step"`
+		TurnTime      *int  `toml:"turn_time"`
+		SwellTime     *int  `toml:"swell_time"`
+		Travel        *int  `toml:"travel"`
+		Fine          *int  `toml:"fine"`
+		HoldPointer   *bool `toml:"hold_pointer"`
+		AnchorPointer *bool `toml:"anchor_pointer"`
 	} `toml:"knobs"`
 	Devices struct {
 		Mode    *string   `toml:"mode"`
@@ -367,6 +372,7 @@ func Parse(data []byte) (Settings, error) {
 		problems = append(problems, fmt.Sprintf("knobs.fine: %d is not a number of hundredths from 1 to 100", s.Knobs.Fine))
 	}
 	set(&s.Knobs.HoldPointer, f.Knobs.HoldPointer)
+	set(&s.Knobs.AnchorPointer, f.Knobs.AnchorPointer)
 	set(&s.Lights.OpenRGB, f.Lights.OpenRGB)
 	set(&s.Lights.Address, f.Lights.Address)
 	named := map[string]*light.RGB{}
@@ -554,7 +560,7 @@ swell_time = %d
 # While a key grips a knob, the mouse or the touchpad turns it: up and
 # down, or every way for a knob of two values. This is how far the
 # pointer moves to turn a knob all the way, in the counts of the mouse
-# (pixels on Windows), 50 to 10000; a finger across the whole touchpad
+# 50 to 10000; a finger across the whole touchpad
 # counts as 600.
 travel = %d
 
@@ -565,6 +571,11 @@ fine = %d
 # Keep the pointer where it is while it turns a knob, rather than moving
 # it on the screen as well.
 hold_pointer = %t
+
+# Keep what the pointer moves a knob past an end while a key grips it:
+# the pointer has to come back as far before the knob turns back.
+# Otherwise the knob turns back at once, however far the pointer went.
+anchor_pointer = %t
 
 [devices]
 # Which devices become instruments, by their names as HIDI shows them.
@@ -644,7 +655,7 @@ check_updates = %t
 # BTN_SOUTH and ABS_X, stand beside the numbers.
 control_names = %t
 `, Schema, list(toggle), s.Input.GrabKeyboards, s.Input.GrabGamepads, s.Input.StartOn, s.Input.ToggleTap, s.Input.LearnThreshold, s.Input.Hysteresis, s.Input.VelocityStep,
-		s.Knobs.Step, s.Knobs.TurnTime, s.Knobs.SwellTime, s.Knobs.Travel, s.Knobs.Fine, s.Knobs.HoldPointer,
+		s.Knobs.Step, s.Knobs.TurnTime, s.Knobs.SwellTime, s.Knobs.Travel, s.Knobs.Fine, s.Knobs.HoldPointer, s.Knobs.AnchorPointer,
 		tomlString(s.Devices.Mode), list(s.Devices.List), list(s.Devices.ByModel),
 		list(s.Output.Connect), s.Output.RawMIDI, s.Output.ResetPitchBend, s.Output.ResetControllers, s.Lights.OpenRGB, tomlString(s.Lights.Address), colours.String(),
 		s.Window.ShowAtStart, s.Window.FPS, s.Window.BackgroundFPS, s.Window.Scale,

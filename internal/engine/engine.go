@@ -243,6 +243,9 @@ type Engine struct {
 	knobOrder []*knobState
 	knobAt    time.Time
 	pace      Pace
+	// holds counts the presses and releases of knobs' keys, for
+	// [Engine.KnobHolds].
+	holds uint64
 	// gliding counts the targets that glide.
 	gliding int
 }

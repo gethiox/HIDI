@@ -105,6 +105,9 @@ type session struct {
 	// sentLayout and sentChannel are those for which sends last looked.
 	sentLayout  string
 	sentChannel uint8
+	// sentHolds is the engine's count of knob holds sends last saw: a
+	// knob let go of may send nothing, yet it is no longer held.
+	sentHolds uint64
 
 	// learnt is the wish about learning mode the engine has, and
 	// learntFor the engine that has it: a new engine knows of none.
@@ -633,9 +636,11 @@ func (s *session) play(ev control.Event) {
 	if s.eng.LearnRequested() {
 		s.onLearn() // for all instruments; this one follows below
 	}
-	// Another layout or channel sends other things, or to elsewhere.
-	other := s.state.Layout != s.sentLayout || s.state.Channel != s.sentChannel
-	s.sentLayout, s.sentChannel = s.state.Layout, s.state.Channel
+	// Another layout or channel sends other things, or to elsewhere; a
+	// knob held or let go of is listed so.
+	other := s.state.Layout != s.sentLayout || s.state.Channel != s.sentChannel ||
+		s.eng.KnobHolds() != s.sentHolds
+	s.sentLayout, s.sentChannel, s.sentHolds = s.state.Layout, s.state.Channel, s.eng.KnobHolds()
 	if s.state.Layout != s.passedLayout {
 		s.regrab() // another layout may leave other keys to the system
 	}

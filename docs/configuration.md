@@ -103,6 +103,7 @@ swell_time = 1000
 travel = 600
 fine = 10
 hold_pointer = true
+anchor_pointer = false
 
 [devices]
 mode = "blacklist"
@@ -161,9 +162,10 @@ control_names = false
 | `knobs.step` | How far a tap of a turning key moves a knob, in steps of a controller, 1 to 64; 8 as HIDI comes, a sixteenth of the way. See "Knobs". | |
 | `knobs.turn_time` | How long a turning key that is held takes to move a knob all the way, in milliseconds, 50 to 10000, once it has been held for a second; 500 as HIDI comes. The knob begins to move on after a moment, four times slower, and speeds up to this. | |
 | `knobs.swell_time` | How long a swelling key takes to raise a knob from rest to the top, and to let it fall back, in milliseconds, 50 to 10000; 1000 as HIDI comes. | |
-| `knobs.travel` | How far the pointer moves to turn a knob all the way while a key grips it, in the counts of the mouse (pixels on Windows), 50 to 10000; 600 as HIDI comes. A finger across the whole of a touchpad counts as 600: at 1200 it turns a knob half the way. | |
+| `knobs.travel` | How far the pointer moves to turn a knob all the way while a key grips it, in the counts of the mouse, 50 to 10000; 600 as HIDI comes. A finger across the whole of a touchpad counts as 600: at 1200 it turns a knob half the way. | |
 | `knobs.fine` | The share of the pointer's movement that counts while Shift is held, for turning a knob finely, in hundredths, 1 to 100; 10 as HIDI comes. | |
 | `knobs.hold_pointer` | `true`, as HIDI comes, keeps the pointer where it is while it turns a knob: its movement goes to the knob alone. `false` lets it move on the screen as well. | |
+| `knobs.anchor_pointer` | `true` keeps what the pointer moves a knob past an end while a key grips it: having gone 100 counts past the top, the pointer comes back those 100 before the knob turns down, as a slider stuck at its end would. `false`, as HIDI comes, turns the knob back at once, however far the pointer went past. A new grip starts afresh. | |
 | `output.connect` | Existing MIDI ports every instrument also sends to. | `--connect` |
 | `output.raw_midi` | Give every instrument a Virtual Raw MIDI port of its own too (made by the kernel module `snd-virmidi`), for programs such as Bitwig Studio that read raw MIDI devices only. Linux only. `false` as HIDI comes. | `--raw-midi` |
 | `output.reset_pitch_bend` | Turning HIDI off puts the pitch bend back to no bend. `true` as HIDI comes. | |
@@ -724,8 +726,16 @@ touchpad, as a knob is turned. Every mouse and touchpad turns them, whether
 it is an instrument or not; several gripped knobs turn together. How far
 the pointer moves for the whole travel is `knobs.travel` in the settings,
 and the pointer stays where it is meanwhile unless `knobs.hold_pointer` is
-`false`. A finger that is put down on a touchpad turns nothing until it
-moves. The wheel turns nothing.
+`false`. A knob turned past an end turns back at once, or, with
+`knobs.anchor_pointer`, once the pointer has come back as far. A finger
+that is put down on a touchpad turns nothing until it moves. The wheel
+turns nothing.
+
+The movement is what the mice report, in their own counts: on Linux as
+evdev has it, on Windows through Raw Input. Neither the system's
+acceleration of the pointer, nor the scaling of the display, nor the
+edges of the screen change it. On Windows a held pointer is confined to
+the pixel it is on.
 
 **A touchpad is an XY pad** for an XY knob that a key grips: the finger
 puts the knob where it is on the touchpad, X from 0 at the left edge to
@@ -750,12 +760,15 @@ another touchpad moves an XY knob as a mouse does.
 in yellow, with a small dial in front of its name and a line at its level;
 the two values of an XY knob are marked X and Y. A knob's keys are lit in
 the `knob` colour, the brighter the further the knob is turned. While a
-key holds a knob, the middle key of HIDI's icon in the tray shows its
-value in yellow, and the icon is as before as soon as no key does; a key
-tapped quickly shows it for a moment. A controller fills the key from the
-bottom, a pitch bend from the middle up or down, and an XY knob splits it,
-X on the left half and Y on the right. A line marks the value, so that
-the bottom and the middle show too.
+key holds a knob, HIDI's icon in the tray shows its value in a bar over
+its keys, and the icon is as before as soon as no key holds a knob. The
+knobs of one value take the white keys from the left, in the order they
+were taken hold of, in yellow; a fourth held at once is not shown. The
+first XY knob held takes the black keys, X in red on the left and Y in
+green on the right; another one is not shown. A knob keeps its bar while
+it is held. A controller fills its bar from the bottom, a pitch bend from
+the middle up or down, and a line marks the value, so that the bottom
+and the middle show too.
 
 **On the page of a profile** in the window, a control that is chosen has a
 row of the profile's knobs: clicking one binds the control to it, and "New

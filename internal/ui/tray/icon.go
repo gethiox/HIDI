@@ -43,7 +43,7 @@ var drawn struct {
 const maxDrawn = 1024
 
 // ViewIcon draws the icon of a view, size pixels wide and high: [Icon],
-// with the knob that moved a moment ago in its middle key, if the view
+// with the bars of the knobs that keys hold over its keys, if the view
 // meters one. Drawings are kept; the image is not to be changed.
 func ViewIcon(v View, size int) *image.NRGBA {
 	key := iconKey{look: v.Look, size: size}

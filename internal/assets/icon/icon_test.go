@@ -1,6 +1,7 @@
 package icon
 
 import (
+	"image"
 	"image/color"
 	"math"
 	"testing"
@@ -102,22 +103,27 @@ func TestOpenRGB(t *testing.T) {
 
 func TestMeter(t *testing.T) {
 	for _, size := range []int{16, 22, 32, 64} {
-		rows := MeterRows(size)
-		if rows < size/2 || rows > size {
-			t.Errorf("size %d: %d rows", size, rows)
+		white, black := MeterRows(size)
+		if white < size*3/4 || white > size || black < size/3 || black >= white {
+			t.Errorf("size %d: %d rows on the white keys, %d on the black", size, white, black)
 		}
-		// The key's middle column, from the bottom up.
-		// Pixels are taken for the colour of the meter they are near:
-		// the edges of the key are blended.
+		// Pixels are taken for the colour of the bar they are near:
+		// the edges of the bars are blended.
 		near := func(a, b color.NRGBA) bool {
 			d := func(x, y uint8) int { return max(int(x)-int(y), int(y)-int(x)) }
 			return d(a.R, b.R)+d(a.G, b.G)+d(a.B, b.B) < 30
 		}
-		column := func(img interface{ NRGBAAt(x, y int) color.NRGBA }, x int) []color.NRGBA {
+		colours := []color.NRGBA{MeterFill, MeterLine, MeterXFill, MeterXLine, MeterYFill, MeterYLine, MeterEmpty}
+		scale := float64(size) / math.Max(viewW, viewH)
+		offX := (float64(size) - viewW*scale) / 2
+		// The column through x in the units of the picture, from the
+		// bottom up, as the colours of the bars.
+		column := func(img *image.NRGBA, x float64) []color.NRGBA {
+			px := int(x*scale + offX)
 			var out []color.NRGBA
 			for y := size - 1; y >= 0; y-- {
-				c := img.NRGBAAt(x, y)
-				for _, m := range []color.NRGBA{MeterFill, MeterEmpty, MeterLine} {
+				c := img.NRGBAAt(px, y)
+				for _, m := range colours {
 					if near(c, m) {
 						out = append(out, m)
 						break
@@ -134,32 +140,47 @@ func TestMeter(t *testing.T) {
 			}
 			return n
 		}
-		scale := float64(size) / math.Max(viewW, viewH)
-		x := int(middleBox.split*scale + (float64(size)-viewW*scale)/2)
+		sharpX := (-17.301322-13.586342)/2 + layerX
+		sharpY := (-9.3872866-5.672306)/2 + layerX
+		// Nothing on: the icon as it is.
+		if !RenderMeter(size, On, Meter{}).Rect.Eq(Render(size, On).Rect) ||
+			string(RenderMeter(size, On, Meter{}).Pix) != string(Render(size, On).Pix) {
+			t.Errorf("size %d: an empty meter changes the icon", size)
+		}
+		m := Meter{Keys: [3]Level{{On: true}, {On: true, At: 1}, {On: true, Bend: true, At: 0.5}}, X: Level{On: true, At: 1}, Y: Level{On: true}}
+		img := RenderMeter(size, On, m)
 		// A controller at 0: no fill, the line at the bottom.
-		zero := column(RenderMeter(size, On, Meter{}), x)
-		if len(zero) < rows-2 || zero[0] != MeterLine || count(zero, MeterFill) != 0 {
+		if zero := column(img, keyMiddles[0]); len(zero) < white-2 || zero[0] != MeterLine || count(zero, MeterFill) != 0 {
 			t.Errorf("size %d, at 0: %v", size, zero)
 		}
 		// At the top: all filled but the line at the top.
-		full := column(RenderMeter(size, On, Meter{At: [2]float64{1}}), x)
-		if full[len(full)-1] != MeterLine || count(full, MeterEmpty) != 0 {
+		if full := column(img, keyMiddles[1]); full[len(full)-1] != MeterLine || count(full, MeterEmpty) != 0 {
 			t.Errorf("size %d, at the top: %v", size, full)
 		}
 		// A pitch bend at rest: nothing filled, the line in the middle.
-		bend := column(RenderMeter(size, On, Meter{Bend: [2]bool{true}, At: [2]float64{0.5}}), x)
-		if count(bend, MeterFill) != 0 || count(bend, MeterLine) == 0 {
+		if bend := column(img, keyMiddles[2]); count(bend, MeterFill) != 0 || count(bend, MeterLine) == 0 {
 			t.Errorf("size %d, a bend at rest: %v", size, bend)
 		}
-		// An XY knob: the left half follows X, the right one Y.
-		xy := RenderMeter(size, On, Meter{XY: true, At: [2]float64{1, 0}})
-		if left, right := column(xy, x-max(size/16, 1)), column(xy, x+max(size/16, 1)); count(left, MeterFill) == 0 || count(right, MeterFill) != 0 {
-			t.Errorf("size %d, XY: left %v, right %v", size, left, right)
+		// X on the left black key, red and full; Y on the right one,
+		// green and at 0.
+		if x := column(img, sharpX); count(x, MeterXFill) < black-2 || count(x, MeterYFill) != 0 || count(x, MeterFill) != 0 {
+			t.Errorf("size %d, X: %v", size, x)
+		}
+		if y := column(img, sharpY); count(y, MeterYLine) == 0 || count(y, MeterYFill) != 0 || count(y, MeterXFill) != 0 {
+			t.Errorf("size %d, Y: %v", size, y)
+		}
+		// The bars are as wide as the narrow top of the middle key:
+		// a white key's own colour shows beside its bar.
+		edge := keyMiddles[0] - barWidth/2 - 0.6
+		if beside := column(img, edge); count(beside, MeterFill)+count(beside, MeterLine)+count(beside, MeterEmpty) > 1 {
+			t.Errorf("size %d, beside the bar: %v", size, beside)
 		}
 	}
-	// Rounding is to the rows of a size.
-	m := Meter{At: [2]float64{0.51, 0.9}}.Rounded(16)
-	if m.At[1] != 0 || m.At[0]*float64(MeterRows(16)) != math.Round(m.At[0]*float64(MeterRows(16))) {
+	// Rounding is to the rows of a size, and leaves out what does not
+	// show.
+	m := Meter{Keys: [3]Level{{On: true, At: 0.51}, {At: 0.9}}}.Rounded(16)
+	white, _ := MeterRows(16)
+	if m.Keys[1] != (Level{}) || m.Keys[0].At*float64(white) != math.Round(m.Keys[0].At*float64(white)) {
 		t.Errorf("rounded: %+v", m)
 	}
 }

@@ -45,8 +45,8 @@ type View struct {
 	Open string
 	// Quit is the label of the last menu entry.
 	Quit string
-	// Metering says that the middle key of the icon shows Meter: a knob
-	// that moved a moment ago.
+	// Metering says that the icon shows Meter over its keys: the knobs
+	// that keys hold.
 	Metering bool
 	Meter    icon.Meter
 }
