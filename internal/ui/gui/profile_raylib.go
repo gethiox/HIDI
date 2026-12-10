@@ -492,7 +492,7 @@ func (w *window) drawEditor(state *ipc.Snapshot, area rl.Rectangle) {
 	}
 	y += 40
 
-	y = w.editLayouts(e, x, y, right)
+	y = w.editLayouts(e, device, x, y, right)
 
 	// The controls: a keyboard as a keyboard, anything else as a list.
 	e.overAny = false
@@ -540,9 +540,11 @@ func (e *editor) save() {
 }
 
 // editLayouts draws the layouts: which one is shown, which one an
-// instrument starts with, and the buttons that add one, remove the one
-// shown, and move it in the row the player steps through.
-func (w *window) editLayouts(e *editor, x, y, right float32) float32 {
+// instrument starts with, which one the device plays in now, edged white
+// as a control the device holds is, and the buttons that add one, remove
+// the one shown, and move it in the row the player steps through. The
+// layout shown is the one chosen here, whatever the device does.
+func (w *window) editLayouts(e *editor, device *ipc.Instrument, x, y, right float32) float32 {
 	doc := e.doc
 	w.text(w.sans, "layouts", x, y+3, sizeText, col(colFaint))
 	start := x + width(w.sans, "layouts", sizeText) + 12
@@ -563,6 +565,9 @@ func (w *window) editLayouts(e *editor, x, y, right float32) float32 {
 		lx, y := row.put(itemW)
 		if w.chip(name, name == e.layout, lx, y) {
 			e.layout = name
+		}
+		if device != nil && device.Layout == name {
+			rl.DrawRectangleRoundedLinesEx(rl.NewRectangle(lx, y, w.chipWidth(name), chipH), 0.4, 6, 2, col(colText))
 		}
 		bx := lx + w.chipWidth(name) + 6
 		if w.checkbox(name == first, bx, y+1, 16) && name != first && !doc.ReadOnly {

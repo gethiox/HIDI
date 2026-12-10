@@ -725,8 +725,15 @@ func (w *window) editChosen(e *editor, device *ipc.Instrument, x, y, inner float
 	}
 	end := y + slots.total()
 	if !e.chosen {
-		line := "Click a control, or press it on the device, to change what it does."
-		w.text(w.sans, fit(w.sans, line, sizeText, inner), x, y, sizeText, col(colFaint))
+		// The room of the rows is marked out, and says what fills it.
+		r := rl.NewRectangle(x, y, inner, end-y-12)
+		rl.DrawRectangleRounded(r, 0.04, 8, colA(colPanel, 120))
+		rl.DrawRectangleRoundedLinesEx(r, 0.04, 8, w.hair(), col(colPanelEdge))
+		head := "No control is chosen"
+		line := fit(w.sans, "Click a control above, or press it on the device, to see and change what it does.", sizeText, inner-24)
+		mid := y + r.Height/2
+		w.text(w.bold, head, x+(inner-width(w.bold, head, sizeName))/2, mid-26, sizeName, col(colFaint))
+		w.text(w.sans, line, x+(inner-width(w.sans, line, sizeText))/2, mid+4, sizeText, col(colFaint))
 		return end
 	}
 	at := e.at

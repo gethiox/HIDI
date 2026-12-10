@@ -4,11 +4,13 @@ package gui
 
 import (
 	"fmt"
+	"strings"
 	"time"
 
 	rl "github.com/gen2brain/raylib-go/raylib"
 
 	"github.com/gethiox/HIDI/internal/config"
+	"github.com/gethiox/HIDI/internal/control"
 	"github.com/gethiox/HIDI/internal/engine"
 	"github.com/gethiox/HIDI/internal/ipc"
 )
@@ -391,6 +393,7 @@ func (w *window) editKnob(e *editor, k engine.Knob, device *ipc.Instrument, x, y
 
 	// The controls that move it; a click chooses one, in its layout.
 	uses := e.doc.KnobUses(k.Name)
+	now := liveOf(device)
 	w.text(w.sans, "moved by", x+12, y+3, sizeText, col(colFaint))
 	row = newFlow(x+82, x+inner, y, chipH+6, 6)
 	if len(uses) == 0 {
@@ -406,7 +409,8 @@ func (w *window) editKnob(e *editor, k engine.Knob, device *ipc.Instrument, x, y
 			label = where + ": " + label
 		}
 		cx, cy := row.put(w.chipWidth(label))
-		if w.chip(label, e.chosen && e.at == u.At && (u.Layout == e.layout || u.Layout == ""), cx, cy) {
+		chosen := e.chosen && e.at == u.At && (u.Layout == e.layout || u.Layout == "")
+		if w.useChip(label, chosen, spotDown(now, u.At), cx, cy) {
 			if u.Layout != "" {
 				e.layout = u.Layout
 			}
@@ -430,4 +434,45 @@ func knobRoleWord(k KnobKey) string {
 		return "swell"
 	}
 	return "grip"
+}
+
+// useChip draws a chip that stands for a control of the device, as the
+// controls themselves show: a white edge while it is the control chosen,
+// lit as pressed while it is held down. It reports a click on it.
+func (w *window) useChip(label string, chosen, down bool, x, y float32) bool {
+	r := rl.NewRectangle(x, y, w.chipWidth(label), chipH)
+	over := w.hovered(r)
+	if over {
+		w.setCursor(rl.MouseCursorPointingHand)
+		rl.DrawRectangleRounded(r, 0.4, 6, col(colPanelEdge))
+	} else {
+		rl.DrawRectangleRounded(r, 0.4, 6, col(colPanel))
+		rl.DrawRectangleRoundedLinesEx(r, 0.4, 6, w.hair(), col(colPanelEdge))
+	}
+	switch {
+	case down:
+		rl.DrawRectangleRounded(r, 0.4, 6, rl.NewColor(255, 255, 255, 70))
+		rl.DrawRectangleRoundedLinesEx(r, 0.4, 6, 2, col(w.pressed()))
+	case chosen:
+		rl.DrawRectangleRoundedLinesEx(r, 0.4, 6, 2, col(colText))
+	}
+	w.text(w.mono, label, x+7, y+3, sizeMono, col(colText))
+	return w.clicked(r)
+}
+
+// spotDown reports whether a spot's key is held down, with the keys of
+// its combination.
+func spotDown(now live, at Spot) bool {
+	if at.Half != engine.RangeWhole || !now.down[at.Code] {
+		return false
+	}
+	if at.With == "" {
+		return true
+	}
+	for _, name := range strings.Split(at.With, "+") {
+		if code, err := control.ParseCode(name); err != nil || !now.down[code] {
+			return false
+		}
+	}
+	return true
 }

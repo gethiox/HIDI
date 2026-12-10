@@ -535,6 +535,11 @@ func (s *session) reassign() {
 	} else {
 		s.log.Info("profile changed", "profile", a.profile.Name, "kind", a.profile.Kind, "source", a.profile.Source, "was", s.profile.Name)
 	}
+	if s.eng != nil && s.profile != nil && a.profile.Source == s.profile.Source {
+		// The same profile, changed, as in the window: the player's
+		// layout and the rest go on as they were.
+		a.engine.Carry(s.eng)
+	}
 	s.eng, s.profile = a.engine, a.profile
 	s.limit = newLimiter(s.profile.AxisRate)
 	s.steady = newSteadier(s.profile.AxisThreshold)

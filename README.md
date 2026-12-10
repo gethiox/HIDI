@@ -629,10 +629,18 @@ back, stay at the top while the page scrolls. If you
 leave the page with changes on it they stay there, and a yellow dot on the
 way back to it says so.
 
-The row of layouts chooses the one that is shown. The box beside a layout
-makes it the one an instrument starts with. Below it are the buttons that
-move the layout earlier or later in the row the player steps through, remove
-it, and add a new one.
+The row of layouts chooses the one that is shown, in green. The layout the
+device plays in at this moment has a white edge, as a chosen control has,
+and it follows the device when a key of it changes the layout; the page
+keeps showing the layout you chose. The box beside a layout makes it the
+one an instrument starts with. A change on the page leaves the device as
+it is: it stays in its layout, octave, channel and velocity. Below the
+row are the buttons that move the layout earlier or later in the row the
+player steps through, remove it, and add a new one.
+
+Until a control is chosen, the room where it is changed says so. The
+controls that move a knob are listed with it as they show above: a white
+edge on the one chosen, lit while it is held down.
 
 The keys for all this reach the window only while the keyboard is not
 HIDI's alone: turn HIDI off, or use the buttons.

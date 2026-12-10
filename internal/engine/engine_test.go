@@ -1638,3 +1638,43 @@ func TestHeldWith(t *testing.T) {
 		t.Error("a released combination is not held")
 	}
 }
+
+// An engine that takes the place of one whose profile was changed goes on
+// where the player left the other: in its layout, if there is one by that
+// name, and with its octave, channel and velocity.
+func TestCarry(t *testing.T) {
+	p := Profile{
+		Layouts: []Layout{{Name: "a"}, {Name: "b"}, {Name: "c"}},
+		Global: []Binding{key(keyUp, CommandLayoutNext), key(keyA, CommandOctaveUp),
+			key(keyB, CommandChannelUp), key(keyC, CommandVelocityUp)},
+		Defaults: Defaults{Velocity: 100, Layout: "a"},
+	}
+	r := newRig(t, p)
+	for _, k := range []control.Code{keyUp, keyA, keyB, keyC} {
+		r.e.Handle(control.Event{Code: k, Value: 1}, nil)
+		r.e.Handle(control.Event{Code: k, Value: 0}, nil)
+	}
+	was := r.e.State()
+	if was.Layout != "b" {
+		t.Fatalf("the layout did not change: %+v", was)
+	}
+	// The default layout changed, a layout added before it.
+	q := p
+	q.Layouts = append([]Layout{{Name: "new"}}, p.Layouts...)
+	q.Defaults.Layout = "c"
+	next, err := New(q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	next.Carry(r.e)
+	if now := next.State(); now != was {
+		t.Errorf("carried: %+v, was %+v", now, was)
+	}
+	// Without a layout of that name: the default one.
+	q.Layouts = []Layout{{Name: "c"}}
+	next, _ = New(q)
+	next.Carry(r.e)
+	if now := next.State(); now.Layout != "c" || now.Octave != was.Octave {
+		t.Errorf("without the layout: %+v", now)
+	}
+}

@@ -410,6 +410,28 @@ func New(p Profile) (*Engine, error) {
 	return e, nil
 }
 
+// Carry takes over what the player set on another engine: the layout, if
+// this profile has one by its name, the octave, transposition, channel,
+// velocity and remembered chord. It is for an engine that takes the place
+// of one whose profile was changed, as in the window, so that the
+// instrument goes on as it was. Nothing is sounding on a new engine.
+func (e *Engine) Carry(from *Engine) {
+	if from == nil {
+		return
+	}
+	name := from.profile.Layouts[from.layout].Name
+	for i, l := range e.profile.Layouts {
+		if l.Name == name {
+			e.layout = i
+		}
+	}
+	e.octave, e.transpose, e.channel = from.octave, from.transpose, from.channel
+	e.velocityStep = from.velocityStep
+	low, high := e.velocityEnds()
+	e.velocityAt = min(max(from.velocityAt, low), high)
+	e.chord, e.chordText = slices.Clone(from.chord), from.chordText
+}
+
 // State returns a snapshot of the instrument.
 func (e *Engine) State() State {
 	return State{
