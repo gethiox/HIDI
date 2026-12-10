@@ -2,6 +2,8 @@ package instrument
 
 import (
 	"context"
+	"slices"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -60,4 +62,63 @@ func TestAway(t *testing.T) {
 	if a.isGrabbed() {
 		t.Fatal("the keyboard was taken though HIDI stays off")
 	}
+}
+
+// resyncDevice is a device that sets right what it reported as held when
+// asked to, as a Linux keyboard does by reading the state back: here the
+// release of keyZ, which it never reported, is reported then.
+type resyncDevice struct {
+	*fakeDevice
+	resyncs atomic.Int32
+}
+
+func (d *resyncDevice) Resync() {
+	d.resyncs.Add(1)
+	d.set(keyZ, 0)
+}
+
+// What is typed while the user is away is not shown or taken, and a key
+// whose release was missed, the L of Win+L, comes up when the devices are
+// asked to set right what they hold.
+func TestAwayTypingAndMissedReleases(t *testing.T) {
+	lamp := &fakeLight{}
+	r := newRigWith(t, Options{Toggle: toggleKeys, StartInactive: true, Lights: func(control.DeviceInfo, bool) Light { return lamp }})
+	kbd := &resyncDevice{fakeDevice: newFakeDevice("Test Keyboard", control.DeviceKeyboard)}
+	r.plugAs(kbd, kbd.fakeDevice)
+	kbd.set(keyZ, 1)
+	eventually(t, "the held key to reach the lights", func() bool {
+		s, _ := lamp.last()
+		return slices.Equal(s.Pressed, []control.Code{keyZ})
+	})
+
+	r.manager.SetAway(true, false)
+	keyX := control.Key(45)
+	kbd.set(keyX, 1) // typed into the lock screen
+	kbd.drain(t)
+	r.manager.Resync()
+	eventually(t, "the key whose release was missed to come up", func() bool {
+		s, _ := lamp.last()
+		return len(s.Pressed) == 0
+	})
+	if kbd.resyncs.Load() != 1 {
+		t.Errorf("the device was asked to resync %d times", kbd.resyncs.Load())
+	}
+	kbd.drain(t)
+	if s, _ := lamp.last(); len(s.Pressed) != 0 {
+		t.Errorf("a key typed while away is shown: %v", s.Pressed)
+	}
+	for _, st := range r.manager.Status() {
+		for _, b := range st.Input.Buttons {
+			if b.Down {
+				t.Errorf("a key typed while away is shown as down: %v", b.Code)
+			}
+		}
+	}
+	kbd.set(keyX, 0)
+	r.manager.SetAway(false, false)
+	kbd.set(keyX, 1) // back: keys show again
+	eventually(t, "a key typed after coming back to reach the lights", func() bool {
+		s, _ := lamp.last()
+		return slices.Equal(s.Pressed, []control.Code{keyX})
+	})
 }

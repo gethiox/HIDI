@@ -369,3 +369,51 @@ func TestGateKeysOfSeveralKeyboards(t *testing.T) {
 		t.Error("the key of the keyboard that stopped is still hidden")
 	}
 }
+
+// After releases went past the hook, as on the lock screen, the hook must
+// not take the next press of such a key for a repeat: of a key it let
+// through, the press would pass a grab; of one it swallowed, it would be
+// kept from other programs with no grab at all.
+func TestGateForgets(t *testing.T) {
+	const a, b = 0x41, 0x42
+	g := &gate{}
+	step := func(what string, vk uint32, up, want bool) {
+		t.Helper()
+		if got := g.swallow(vk, up); got != want {
+			t.Errorf("%s: swallowed %v, want %v", what, got, want)
+		}
+	}
+	step("a pressed with no grab", a, false, false)
+	g.grabs.Add(1)
+	step("b pressed while grabbed", b, false, true)
+	// Both releases are missed; the grab is still on.
+	g.forget.Store(true)
+	step("a pressed again", a, false, true)
+	step("its release", a, true, true)
+	g.grabs.Add(-1)
+	g.forget.Store(true)
+	step("b pressed again with no grab", b, false, false)
+	step("its release", b, true, false)
+	// A key that was still held when the hook forgot: its release passes.
+	g.grabs.Add(1)
+	step("a pressed while grabbed", a, false, true)
+	g.forget.Store(true)
+	step("its release after forgetting", a, true, false)
+}
+
+// A keyboard whose releases may have been missed is not given the next
+// press of its keys for that alone.
+func TestClaimsRelease(t *testing.T) {
+	var c claims[string]
+	takes := func(string) bool { return true }
+	c.add("first")
+	c.add("second")
+	if d, _ := c.owner(30, true, takes); d != "first" {
+		t.Fatalf("the key went to %q", d)
+	}
+	c.saw("second")
+	c.release("first")
+	if d, _ := c.owner(30, true, takes); d != "second" {
+		t.Errorf("after the release was missed, the key went to %q, want the keyboard that typed", d)
+	}
+}

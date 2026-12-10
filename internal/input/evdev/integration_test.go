@@ -11,6 +11,7 @@ import (
 
 	"github.com/gethiox/HIDI/internal/control"
 	"github.com/gethiox/HIDI/internal/input/evdev/uinput"
+	"golang.org/x/sys/unix"
 )
 
 // virtualDevice is an input device created through uinput.
@@ -380,5 +381,46 @@ func TestNodeStateOnOpen(t *testing.T) {
 	d.emit(evKey, btnTrigger, 0)
 	if ev := r.next(t); ev.Code != control.Key(btnTrigger) || ev.Value != 0 {
 		t.Errorf("after the release: %v = %v", ev.Code, ev.Value)
+	}
+}
+
+// A release the reader never saw, here because another program grabbed the
+// device, is reported by Resync, which reads the state back.
+func TestNodeResyncReportsMissedRelease(t *testing.T) {
+	d := newVirtualDevice(t, testKeys, nil)
+	n := openNode(t, d.path)
+	r := startReader(n)
+
+	d.emit(evKey, 30, 1)
+	if got := r.next(t); got.Code != control.Key(30) || got.Value != 1 {
+		t.Fatalf("received %v, want KEY 30 down", got)
+	}
+
+	// Another program takes the device; the release goes to it alone.
+	other, err := os.Open(d.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer other.Close()
+	if err := unix.IoctlSetInt(int(other.Fd()), uint(reqGrab), 1); err != nil {
+		t.Fatalf("grabbing from elsewhere: %v", err)
+	}
+	d.emit(evKey, 30, 0)
+	if !r.quiet() {
+		t.Fatal("the reader saw an event through another program's grab")
+	}
+	unix.IoctlSetInt(int(other.Fd()), uint(reqGrab), 0)
+
+	n.Resync()
+	if got := r.next(t); got.Code != control.Key(30) || got.Value != 0 {
+		t.Errorf("received %v after Resync, want KEY 30 up", got)
+	}
+	n.Resync() // nothing differs any more
+	if !r.quiet() {
+		t.Error("a second Resync reported an event")
+	}
+	d.emit(evKey, 31, 1) // and reading goes on as before
+	if got := r.next(t); got.Code != control.Key(31) || got.Value != 1 {
+		t.Errorf("received %v, want KEY 31 down", got)
 	}
 }

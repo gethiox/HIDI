@@ -113,6 +113,16 @@ func (d *Device) read(node *Node, part string) {
 	}
 }
 
+// Resync reports released every key and button that was reported down and
+// is not down now, and where every axis stands if it moved meanwhile, as
+// the kernel has them: see [input.Resyncer]. What is passed on to the
+// system follows.
+func (d *Device) Resync() {
+	for _, n := range d.nodes {
+		n.Resync()
+	}
+}
+
 // shutdown stops the device, recording the first reason given.
 func (d *Device) shutdown(reason error) {
 	d.stopOnce.Do(func() {

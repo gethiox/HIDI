@@ -24,6 +24,12 @@ var (
 	procPostQuitMessage   = user32.NewProc("PostQuitMessage")
 	procRegisterSession   = wtsapi.NewProc("WTSRegisterSessionNotification")
 	procUnregisterSession = wtsapi.NewProc("WTSUnRegisterSessionNotification")
+	procSetWinEventHook   = user32.NewProc("SetWinEventHook")
+	procUnhookWinEvent    = user32.NewProc("UnhookWinEvent")
+	procOpenInputDesktop  = user32.NewProc("OpenInputDesktop")
+	procCloseDesktop      = user32.NewProc("CloseDesktop")
+	procGetThreadDesktop  = user32.NewProc("GetThreadDesktop")
+	procGetObjectInfo     = user32.NewProc("GetUserObjectInformationW")
 )
 
 const (
@@ -45,6 +51,11 @@ const (
 	pbtSuspend         = 0x4
 	pbtResumeSuspend   = 0x7
 	pbtResumeAutomatic = 0x12
+
+	eventSystemDesktopSwitch = 0x0020
+	winEventOutOfContext     = 0x0000
+	uoiName                  = 2
+	desktopReadObjects       = 0x0001
 )
 
 type wndClassEx struct {
@@ -79,7 +90,70 @@ var (
 	current   *tracker
 )
 
-var procCallback = windows.NewCallback(windowProc)
+var (
+	procCallback  = windows.NewCallback(windowProc)
+	eventCallback = windows.NewCallback(winEventProc)
+)
+
+// desktops says that the desktop that has the input can be told; it
+// belongs to the window's thread. See [inputHere].
+var desktops bool
+
+// desktopName returns the name of a desktop, or "" where it is not told.
+func desktopName(desktop uintptr) string {
+	var name [256]uint16
+	var need uint32
+	if r, _, _ := procGetObjectInfo.Call(desktop, uoiName, uintptr(unsafe.Pointer(&name[0])), uintptr(len(name)*2), uintptr(unsafe.Pointer(&need))); r == 0 {
+		return ""
+	}
+	return windows.UTF16ToString(name[:])
+}
+
+// inputHere reports whether the desktop that has the input is the one
+// HIDI's windows are on. Windows does not let a program open the secure
+// desktop, that of the lock screen, of Ctrl+Alt+Del and of the prompts of
+// the User Account Control, so while it has the input, opening the input
+// desktop fails.
+func inputHere() bool {
+	own, _, _ := procGetThreadDesktop.Call(uintptr(windows.GetCurrentThreadId()))
+	name := desktopName(own)
+	input, _, _ := procOpenInputDesktop.Call(0, 0, desktopReadObjects)
+	if input == 0 {
+		return false
+	}
+	defer procCloseDesktop.Call(input)
+	return name != "" && desktopName(input) == name
+}
+
+// desktopSwitched looks at which desktop has the input. Every switch may
+// have kept keys from HIDI, even one that is over by the time HIDI looks,
+// as a quick prompt of the User Account Control can be.
+func desktopSwitched(t *tracker) {
+	if t == nil || !desktops {
+		return
+	}
+	t.setOrMissed(Secure, !inputHere())
+}
+
+// desktopBack ends Secure if the input is on HIDI's desktop again, for
+// where the switch back went untold.
+func desktopBack(t *tracker) {
+	if t != nil && desktops && t.on[Secure] && inputHere() {
+		t.set(Secure, false)
+	}
+}
+
+// winEventProc is told of the switches between desktops, on the window's
+// thread.
+func winEventProc(hook, event, hwnd, object, child, thread, at uintptr) uintptr {
+	if uint32(event) == eventSystemDesktopSwitch {
+		currentMu.Lock()
+		t := current
+		currentMu.Unlock()
+		desktopSwitched(t)
+	}
+	return 0
+}
 
 // watch follows the session through a window that is never shown: it is
 // told of the session's lock and of its connection to the screen by the
@@ -122,6 +196,19 @@ func watch(ctx context.Context, t *tracker) error {
 	} else {
 		defer procUnregisterSession.Call(hwnd)
 	}
+	// A secure desktop has the input when HIDI starts only where the
+	// input desktop cannot be told at all, as in a service: HIDI is
+	// started by its user, on the desktop. There switches are not
+	// followed, lest HIDI take itself for away for good.
+	desktops = inputHere()
+	if !desktops {
+		t.log.Debug("which desktop has the input is not told")
+	} else if hook, _, err := procSetWinEventHook.Call(eventSystemDesktopSwitch, eventSystemDesktopSwitch, 0, eventCallback, 0, 0, winEventOutOfContext); hook == 0 {
+		desktops = false
+		t.log.Debug("the switches of the desktop are not told", "error", err)
+	} else {
+		defer procUnhookWinEvent.Call(hook)
+	}
 
 	stop := context.AfterFunc(ctx, func() { procPostMessage.Call(hwnd, wmClose, 0, 0) })
 	defer stop()
@@ -149,10 +236,12 @@ func windowProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 			t.set(Locked, true)
 		case wtsSessionUnlock:
 			t.set(Locked, false)
+			desktopBack(t)
 		case wtsConsoleDisconnect, wtsRemoteDisconnect:
 			t.set(Elsewhere, true)
 		case wtsConsoleConnect, wtsRemoteConnect:
 			t.set(Elsewhere, false)
+			desktopBack(t)
 		}
 		return 0
 	case wmPowerBroadcast:
@@ -164,6 +253,7 @@ func windowProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 			t.set(Asleep, true) // returns once HIDI is quiet
 		case pbtResumeSuspend, pbtResumeAutomatic:
 			t.set(Asleep, false)
+			desktopBack(t)
 		}
 		return 1
 	case wmClose:

@@ -337,15 +337,27 @@ HIDI is off while you are away from your session, as far as the system
 tells it: while the screen is locked, while another user has the screen,
 and before the system sleeps. Nothing plays then, game controllers
 included, the keyboards are the system's, so that a lock screen can be
-typed on, and the lights show HIDI off. The toggle does nothing while you
-are away, so a Caps Lock typed into a password is not taken. When you are
-back HIDI is on again if it was on; "HIDI stays off after the screen was
-locked" in the settings (`stay_off_after_lock`) keeps it off instead.
-Before the system sleeps HIDI holds it back for a moment, until the notes
-have ended and the lights are set.
+typed on, and the lights show HIDI off. What you type while away is not
+looked at: the keys do not light up, so a password does not show on the
+keyboard, and the toggle does nothing, so a Caps Lock typed into a
+password is not taken. When you are back HIDI is on again if it was on;
+"HIDI stays off after the screen was locked" in the settings
+(`stay_off_after_lock`) keeps it off instead. Before the system sleeps
+HIDI holds it back for a moment, until the notes have ended and the lights
+are set.
+
+Whenever this changes, HIDI sets right which keys are down, so that none
+stays lit: the L of Win+L, say, whose release went to the lock screen.
+On Linux the keyboards are asked which of their keys are down. Windows
+cannot tell that of one keyboard, so there every key HIDI took for down is
+let go of; one you really hold lights up again when pressed again.
 
 - Windows tells every program: the session's lock and unlock, another
-  user taking the screen, and sleep.
+  user taking the screen, and sleep. It also tells when a secure desktop
+  takes the input: the screen of Ctrl+Alt+Del or a prompt of the User
+  Account Control, which no program can read the keys of either. HIDI is
+  off for those as well, and on again after them even with
+  `stay_off_after_lock`.
 - On Linux HIDI asks systemd-logind (or elogind), whatever the desktop.
   Sleep and another session taking the screen are always told. A locked
   screen is told where the screen locker says so to logind, as GNOME and

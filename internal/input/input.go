@@ -79,3 +79,16 @@ type Passer interface {
 type Follower interface {
 	Follow(on bool) error
 }
+
+// Resyncer is a [Device] that can set right what it reported as held
+// when its input may have been missed: while another desktop or session
+// had the input, or while the system slept. A key or button it reported
+// down and that is not down now is reported released, through Events like
+// any release, so that whatever follows the device, its lights among
+// them, lets go of it. Where the device can read the state of its
+// controls back, it reports what changed; where it cannot, as with the
+// keyboards of Windows, everything it reported down is released, and a
+// key still held is reported again by its next press or repeat.
+type Resyncer interface {
+	Resync()
+}

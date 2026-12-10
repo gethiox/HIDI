@@ -260,9 +260,25 @@ func (m *Manager) SetAway(away, stayOff bool) {
 	}
 	m.away = away
 	for r := range m.running {
+		r.away.Store(away)
 		r.setWanted(m.wants(r))
 	}
 	m.changed()
+}
+
+// Resync has every device that can set right what it reported as held,
+// for when it may have missed input: the releases of keys typed into a
+// lock screen, for one, whose presses it saw. Without it such a key
+// would stay lit, and down for the instrument, until pressed again. See
+// [input.Resyncer].
+func (m *Manager) Resync() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for r := range m.running {
+		if d, ok := r.device.(input.Resyncer); ok {
+			d.Resync()
+		}
+	}
 }
 
 // Away reports whether the user is away from the session, as
@@ -674,6 +690,7 @@ func (m *Manager) add(dev input.Device) {
 	m.running[r] = struct{}{}
 	r.endpointName = m.takeName(EndpointPrefix + info.Name)
 	r.wanted.Store(m.wants(r))
+	r.away.Store(m.away)
 	r.learn.Store(&learnWish{m.learning, m.opts.LearnThreshold})
 	r.lightMode = m.prefs[r.key].Lights
 	m.assign(r, m.choose(info, r.has, r.log))
@@ -1057,7 +1074,10 @@ type runner struct {
 	// goroutine to look.
 	wanted  atomic.Bool
 	pending atomic.Pointer[assignment]
-	wake    chan struct{}
+	// away says that the user is away from the session; see
+	// [Manager.SetAway].
+	away atomic.Bool
+	wake chan struct{}
 	// asked counts what the manager asked for, and answered how much of
 	// it the runner's goroutine had seen when it was last done: see
 	// [Manager.Settle].

@@ -5,14 +5,20 @@
 // as before when the user is back.
 //
 // Only what the system itself offers for this is used. On Windows that is
-// the session notifications of the terminal services and the power
-// broadcasts. On Linux it is systemd-logind (or elogind), over D-Bus: the
+// the session notifications of the terminal services, the power
+// broadcasts, and the event that another desktop has the input, which
+// tells of the screens of Ctrl+Alt+Del and of the User Account Control. On Linux it is systemd-logind (or elogind), over D-Bus: the
 // session's LockedHint, which the desktop's screen locker sets where it
 // does, the session's Active, which is false while another session has
 // the seat, and PrepareForSleep, before which HIDI holds the sleep back
 // until it is quiet. Neither X11 nor Wayland tells an ordinary program
 // that the screen is locked. Where none of this is to be had, HIDI does
 // not notice, and is as it always was.
+//
+// Whenever any of this changes, input may have gone past HIDI: Windows
+// tells no program of the keys typed on the lock screen, the releases of
+// keys pressed before it included, and keys may change while the system
+// sleeps. The handler is then told to set right what the devices hold.
 package away
 
 import (
@@ -32,8 +38,21 @@ const (
 	Elsewhere
 	// Asleep: the system goes to sleep, or sleeps.
 	Asleep
+	// Secure: another desktop has the input, one no program of the
+	// session can read: the lock screen, the screen of Ctrl+Alt+Del or
+	// a prompt of the User Account Control. Windows alone tells of it.
+	Secure
 	reasons
 )
+
+// Reasons is a set of reasons.
+type Reasons uint8
+
+// Has reports whether r is among the reasons.
+func (rs Reasons) Has(r Reason) bool { return rs&(1<<r) != 0 }
+
+// Only reports whether r is the only reason.
+func (rs Reasons) Only(r Reason) bool { return rs == 1<<r }
 
 func (r Reason) String() string {
 	switch r {
@@ -43,6 +62,8 @@ func (r Reason) String() string {
 		return "another session has the screen"
 	case Asleep:
 		return "the system goes to sleep"
+	case Secure:
+		return "a secure desktop has the input"
 	}
 	return "away"
 }
@@ -50,9 +71,13 @@ func (r Reason) String() string {
 // Handler is told when the user is away and back.
 type Handler struct {
 	// Away is called when the user is away for a first reason, Back once
-	// no reason holds any more.
+	// no reason holds any more, with every reason that held in between.
 	Away func(why Reason)
-	Back func()
+	Back func(had Reasons)
+	// Missed is called whenever a reason begins or ends, after Away and
+	// before Back: input may have gone past HIDI, and what the devices
+	// report as held is to be set right.
+	Missed func()
 	// Quiet is called after Away when the system is about to sleep. It
 	// returns once HIDI is quiet and its lights are set, or soon anyway:
 	// the system waits for it, a few seconds at the most.
@@ -65,6 +90,7 @@ type tracker struct {
 	h   Handler
 	log *slog.Logger
 	on  [reasons]bool
+	had Reasons // what held since being away began
 }
 
 // away reports whether any reason holds.
@@ -87,21 +113,42 @@ func (t *tracker) set(r Reason, on bool) {
 	}
 	was := t.away()
 	t.on[r] = on
-	switch now := t.away(); {
-	case now && !was:
+	now := t.away()
+	if now && !was {
+		t.had = 0
 		t.log.Info("HIDI is off while the user is away", "reason", r.String())
 		if t.h.Away != nil {
 			t.h.Away(r)
 		}
-	case !now && was:
+	}
+	if on {
+		t.had |= 1 << r
+	}
+	if t.h.Missed != nil {
+		t.h.Missed()
+	}
+	if !now && was {
 		t.log.Info("the user is back")
 		if t.h.Back != nil {
-			t.h.Back()
+			t.h.Back(t.had)
 		}
 	}
 	if on && r == Asleep && t.h.Quiet != nil {
 		t.h.Quiet()
 	}
+}
+
+// setOrMissed is set, and where the reason holds as it did, tells the
+// handler that input may have been missed all the same: it was told of a
+// change that came and went.
+func (t *tracker) setOrMissed(r Reason, on bool) {
+	if t.on[r] == on {
+		if t.h.Missed != nil {
+			t.h.Missed()
+		}
+		return
+	}
+	t.set(r, on)
 }
 
 // Watch tells h when the user is away and back, until ctx ends. It

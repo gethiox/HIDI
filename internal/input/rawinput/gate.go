@@ -40,6 +40,9 @@ type gate struct {
 	passed map[uint32]bool
 	// held holds the keys whose press was swallowed.
 	held map[uint32]bool
+	// forget has the hook clear passed and held before the next key,
+	// when releases may have gone past it; see [Device.Resync].
+	forget atomic.Bool
 }
 
 // hide sets the keys a keyboard keeps from other programs while it is
@@ -103,6 +106,12 @@ func (g *gate) kept(code uint16, known bool) bool {
 
 // swallowKey is swallow for a key whose Linux code may be known.
 func (g *gate) swallowKey(vk uint32, code uint16, known, up bool) bool {
+	if g.forget.Swap(false) {
+		// A key still held is then released without a known press,
+		// which passes: harmless, where a stale entry would let the
+		// next press of a released key through a grab as a repeat.
+		g.held, g.passed = nil, nil
+	}
 	if g.held == nil {
 		g.held = map[uint32]bool{}
 	}

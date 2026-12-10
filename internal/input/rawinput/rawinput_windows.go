@@ -1340,7 +1340,7 @@ var (
 )
 
 // Device is one keyboard or game controller. It implements [input.Device],
-// [input.Passer] and [input.Describer].
+// [input.Passer], [input.Describer] and [input.Resyncer].
 type Device struct {
 	watcher *Watcher
 	info    control.DeviceInfo
@@ -1494,6 +1494,29 @@ func (d *Device) Err() error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	return d.err
+}
+
+// Resync releases every key the keyboard reported down, for when Windows
+// may have kept releases from HIDI: while another desktop has the input,
+// the lock screen, the screen of Ctrl+Alt+Del or a prompt of the User
+// Account Control, neither Raw Input nor the hook hears of the keys.
+// Windows cannot tell what is down on one keyboard, so everything is
+// released; a key that is really held is then not seen again until it is
+// pressed again. The hook also forgets which presses it let through or
+// swallowed, lest the next press of such a key be taken for a repeat.
+//
+// The media keys and game controllers are read from the devices
+// themselves, which goes on whatever desktop has the input; their state
+// is right as it is.
+func (d *Device) Resync() {
+	w := d.watcher
+	w.keys.Lock()
+	for code := range d.down {
+		w.put(d, code, false)
+	}
+	w.claims.release(d)
+	w.keys.Unlock()
+	w.gate.forget.Store(true)
 }
 
 // Grab keeps the keys from other programs. Windows cannot do that for one

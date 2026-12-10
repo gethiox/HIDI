@@ -555,7 +555,13 @@ func cmdRun(ctx context.Context, args []string, stderr io.Writer, app bool) int 
 		awayLog := logs.Logger("session")
 		err := away.Watch(ctx, awayLog, away.Handler{
 			Away: func(away.Reason) { manager.SetAway(true, false) },
-			Back: func() { manager.SetAway(false, live.stayOffAfterLock()) },
+			Back: func(had away.Reasons) {
+				// A prompt of the User Account Control alone is no
+				// lock to stay off after.
+				manager.SetAway(false, live.stayOffAfterLock() && !had.Only(away.Secure))
+			},
+			// Keys may have gone up unseen, the L of Win+L for one.
+			Missed: manager.Resync,
 			Quiet: func() {
 				wait, done := context.WithTimeout(ctx, quietWait)
 				defer done()

@@ -946,6 +946,13 @@ loop:
 			if s.failed || s.eng == nil {
 				continue // draining, or parked a moment ago
 			}
+			if s.away.Load() && ev.Code.Kind == control.KindKey && ev.Pressed() {
+				// What is typed while the user is away goes to a lock
+				// screen, a password perhaps: it is not shown on the
+				// lights or anywhere, and toggles nothing. Releases go
+				// on, so that what was down before comes up.
+				continue
+			}
 			s.saw(ev)
 			if s.toggled(ev) {
 				continue
