@@ -217,11 +217,14 @@ rows, laid out like a piano.
 | F11, F12 | Previous, next layout |
 | Escape | Silence everything |
 
-Tab, the modifier keys but the right Shift, the menu key, the space bar,
+Tab, the modifier keys, Enter, Backspace, the menu key, the space bar,
 the arrows, the six keys above them, Print Screen, Scroll Lock and Pause,
 and the media keys (previous, play/pause, next, stop, mute, volume down and
 up) are left to the system in the two layouts that play notes: they type, also while HIDI plays, so that the
-program played into can still be worked. Every layout has its own commands
+program played into can still be worked. Backslash does nothing there. The
+tilde key, left of 1, holds the pitch bend and 1 the modulation wheel: while
+one is held, the mouse or the touchpad turns it, and the pitch bend springs
+back when the key is let go (see [Knobs](#knobs)). Every layout has its own commands
 and keys of this kind, and the window changes them layout by layout.
 
 A game controller of any kind, a pad, a stick, a throttle or a wheel,
@@ -237,8 +240,8 @@ everything else, is in the [profiles](#settings-and-profiles).
 
 A keyboard has no knobs or wheels, so a profile can give it some: a knob
 is a controller, or the pitch bend, that HIDI keeps for the instrument and
-keys move. The profiles HIDI comes with have none; a profile of your own
-names them under `[knobs]`, and the window makes them too (see [Changing a
+keys move. The keyboard profile HIDI comes with has two, the pitch bend
+and the modulation wheel; a profile of your own names them under `[knobs]`, and the window makes them too (see [Changing a
 profile](#changing-a-profile)).
 
 ```toml

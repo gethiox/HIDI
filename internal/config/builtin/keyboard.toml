@@ -22,6 +22,17 @@ layout = "Piano"
 # layout, which has its own.
 KEY_CAPSLOCK = "hidi_global_toggle"
 
+# Knobs belong to the profile and keep where they stand when the layout
+# changes. A key that names a knob alone grips it: while the key is held,
+# the mouse or a finger on the touchpad turns it.
+[knobs.knob1]            # a pitch bend wheel that springs back
+pitch_bend = true
+release = "rest"
+glide = "50ms"
+
+[knobs.knob2]            # the modulation wheel: it stays where it is put
+cc = 1
+
 [[layout]]
 name = "Piano"
 
@@ -72,6 +83,16 @@ KEY_STOPCD = "passthrough"
 KEY_MUTE = "passthrough"
 KEY_VOLUMEDOWN = "passthrough"
 KEY_VOLUMEUP = "passthrough"
+KEY_RIGHTSHIFT = "passthrough"
+KEY_ENTER = "passthrough"
+KEY_BACKSPACE = "passthrough"
+
+# knobs: the key next to 1 grips the pitch bend, 1 the modulation
+KEY_GRAVE = { knob = "knob1" }
+KEY_1 = { knob = "knob2" }
+
+# nothing: the key neither plays nor types
+KEY_BACKSLASH = "nothing"
 
 # notes
 KEY_Z = "C0"
@@ -91,8 +112,6 @@ KEY_L = "C#1"
 KEY_DOT = "D1"
 KEY_SEMICOLON = "D#1"
 KEY_SLASH = "E1"
-KEY_RIGHTSHIFT = "F1"
-KEY_ENTER = "F#1"
 KEY_Q = "C1"
 KEY_2 = "C#1"
 KEY_W = "D1"
@@ -113,8 +132,6 @@ KEY_P = "E2"
 KEY_LEFTBRACE = "F2"
 KEY_EQUAL = "F#2"
 KEY_RIGHTBRACE = "G2"
-KEY_BACKSPACE = "G#2"
-KEY_BACKSLASH = "A2"
 
 # numpad drumpad
 KEY_KP1 = "C0"
@@ -184,9 +201,18 @@ KEY_STOPCD = "passthrough"
 KEY_MUTE = "passthrough"
 KEY_VOLUMEDOWN = "passthrough"
 KEY_VOLUMEUP = "passthrough"
+KEY_RIGHTSHIFT = "passthrough"
+KEY_ENTER = "passthrough"
+KEY_BACKSPACE = "passthrough"
+
+# knobs: the key next to 1 grips the pitch bend, 1 the modulation
+KEY_GRAVE = { knob = "knob1" }
+KEY_1 = { knob = "knob2" }
+
+# nothing: the key neither plays nor types
+KEY_BACKSLASH = "nothing"
 
 # notes
-KEY_1 = "B-1"
 KEY_Q = "C0"
 KEY_A = "C#0"
 KEY_Z = "D0"
@@ -229,12 +255,8 @@ KEY_SLASH = "F2"
 KEY_MINUS = "F2"
 KEY_LEFTBRACE = "F#2"
 KEY_APOSTROPHE = "G2"
-KEY_RIGHTSHIFT = "G#2"
 KEY_EQUAL = "G#2"
 KEY_RIGHTBRACE = "A2"
-KEY_ENTER = "A#2"
-KEY_BACKSPACE = "B2"
-KEY_BACKSLASH = "C3"
 
 # numpad drumpad
 KEY_KP1 = "C0"
@@ -357,6 +379,7 @@ KEY_NEXTSONG = 75
 KEY_MUTE = 76
 KEY_VOLUMEUP = 77
 KEY_VOLUMEDOWN = 78
+KEY_STOPCD = 97
 
 # keypad
 KEY_NUMLOCK = 79
