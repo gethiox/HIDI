@@ -198,3 +198,24 @@ The tray's middle button: on Windows every press counts, reported as a
 press or, the second of two quick ones, as a double click, which was
 lost before (the toggle was on the release). Both hosts queue up to 64
 clicks while HIDI answers, where they kept 4.
+
+## Settings named as other programs name them (done)
+
+The settings page uses short names, with a faint line below only where
+the name cannot say it all: "Global toggle key", "Toggle on tap only",
+"Turn on at startup", "Stay off after screen lock", "Block keyboard
+typing", "Exclusive game controller access", "Active devices" (chips
+"all except ticked" and "only ticked"), "Learning mode threshold",
+"Axis button hysteresis", "Velocity step", "Extra MIDI outputs",
+"Virtual raw MIDI ports", "Key lighting (OpenRGB)", "OpenRGB address",
+"Key colours", "Open window at startup", "Check for updates", "Show
+control names", "Interface scale", "Frame rate limit", "Background frame
+rate limit", "Your profiles", "Factory profiles", "Configuration
+folder". "State control" is "On / Off", and the knob settings have a
+section of their own, "Virtual knobs": "Step per tap", "Hold turn time",
+"Swell time", "Pointer travel per turn", "Fine adjustment (Shift)",
+"Lock pointer while turning", "Anchor pointer at knob ends".
+
+The colours of the lights have labels of their own in the window
+(`Colours.Named` gives `Label` beside `Name`); the names in
+`settings.toml`, and every other key and value there, are as they were.
