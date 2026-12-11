@@ -146,11 +146,11 @@ keys move. The default keyboard profile has two: `vknob1` (pitch bend) and
 A key bound to a knob can:
 
 - **grip** it: while the key is held, the mouse turns it, or the touchpad
-  moves an XY knob. Shift turns finely.
-- **turn** it up or down: a step on a tap, continuous while held, faster
-  the longer it is held.
+  moves an XY knob.
+- **step** it up or down: one step for each press.
+- **turn** it up or down: it moves while the key is held, faster the
+  longer it is held.
 - **set** it to a value.
-- **swell** it: up while held, back down on release.
 
 A knob can glide, return to its start on release, or be endless (it sends
 relative steps like an encoder). XY knobs move two values together. Knobs
@@ -174,8 +174,10 @@ name = "Knobs"
 
 [layout.bindings]
 KEY_Q = { knob = "cutoff" }                # grip: the mouse turns it
-KEY_W = { knob = "cutoff", turn = "up" }
+KEY_W = { knob = "cutoff", turn = "up" }   # while held
 KEY_S = { knob = "cutoff", turn = "down" }
+KEY_R = { knob = "cutoff", step = "up" }   # one step a press
+KEY_F = { knob = "cutoff", step = "down" }
 KEY_E = { knob = "cutoff", set = 127 }
 KEY_T = { knob = "pad" }                   # grip: the touchpad is an XY pad
 ```
@@ -221,6 +223,7 @@ Each device has a card:
 - **Name, type and profile.** The profile's colour shows its kind: grey
   for a factory profile, yellow for a customised factory profile (all
   devices of a type), green for a customised device profile (one model).
+  A key to the colours follows the last card.
 - **State:** octave, transpose, channel and velocity with −/+ buttons, the
   number of notes playing, and input and output rates. A graph behind the
   card shows the last 12 seconds of input (green) and MIDI output (yellow).
@@ -240,8 +243,13 @@ axis sends nothing until it moves half its range (setting: **Learning mode
 threshold**), so a DAW's MIDI learn picks up only the control you mean.
 
 The status bar at the bottom shows the last log line; click or drag it up
-for the full log. It also shows warnings: unsaved settings, unsaved
-profiles, and on Windows "keyboards held as one".
+for the full log. On its right is what is known of new releases (with
+**Check for updates** on), and left of that the warnings: unsaved
+settings, unsaved profiles, and on Windows "keyboards held as one". A new
+warning joins the others on their left.
+
+The window opens where it was closed, at the same size (setting:
+**Remember window position and size**).
 
 The window needs OpenGL 3.3 and a 64-bit system.
 
@@ -266,7 +274,8 @@ profiles are read-only; "Customise" makes your own copy.
 
 - **Choose a control** by clicking it or pressing it on the device. Then
   make it play a note, send a controller or pitch bend, run a command, move
-  a virtual knob, or do nothing.
+  a virtual knob, or do nothing. Pressing chooses nothing while a field is
+  being typed in, and **Select on press** in the header turns it off.
 - **Mouse:** drag to swap two controls, Ctrl+drag to copy. Right click
   empties a control, Ctrl+right click leaves a key to the system, Alt+right
   click restores the generated mapping. The page footer lists these.

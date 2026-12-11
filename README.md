@@ -27,7 +27,7 @@ synthesizer can use.
 - **Ready to play.** Keyboards play notes in a piano layout; game
   controllers play notes on buttons and send controllers from axes, with
   the stick on pitch bend. No setup needed.
-- **Virtual knobs.** Keys turn, set and swell controllers or the pitch bend;
+- **Virtual knobs.** Keys step, turn and set controllers or the pitch bend;
   while a key is held, the mouse turns a knob or the touchpad acts as an XY
   pad.
 - **Profile editor.** Change what every key, button and axis does in the

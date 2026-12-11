@@ -61,6 +61,10 @@ type kit struct {
 	// typings are the states of the text fields, by their names; see
 	// typingOf.
 	typings map[string]*typing
+	// typingNow says that a field drawn in the frame being drawn is typed
+	// in, whoever keeps its state, and typed that one was in the frame
+	// before: see typingAny.
+	typingNow, typed bool
 	// press is the button the left mouse button is held down on, and
 	// pressing tells which one it is.
 	press    *press
@@ -152,6 +156,7 @@ func (k *kit) end() {
 	rl.EndDrawing()
 	k.applyCursor()
 	k.forgetTypings()
+	k.typed, k.typingNow = k.typingNow, false
 }
 
 // setCursor asks for a cursor for the frame being drawn.

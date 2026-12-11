@@ -189,8 +189,7 @@ The card writes the profile's name in the colour of whose it is: grey
 (`colProfileDevice`) for one of the user's for a model or one device. The
 last is told by the snapshot's new `profile_for_device`: a user profile
 whose match names a vendor, product or serial (`Match.Specific`). The key
-to the colours stands at the foot of the main page, above the status bar,
-and the cards scroll above it. The main page no longer gives up its foot
+to the colours follows the last card (see below). The main page no longer gives up its foot
 to the log: the log, pulled up, lies over the page, which keeps its place
 and takes no pointer under it.
 
@@ -212,9 +211,10 @@ typing", "Exclusive game controller access", "Active devices" (chips
 control names", "Interface scale", "Frame rate limit", "Background frame
 rate limit", "Your profiles", "Factory profiles", "Configuration
 folder". "State control" is "On / Off", and the knob settings have a
-section of their own, "Virtual knobs": "Step per tap", "Hold turn time",
-"Swell time", "Pointer travel per turn", "Fine adjustment (Shift)",
-"Lock pointer while turning", "Anchor pointer at knob ends".
+section of their own, "Virtual knobs": "Step size", "Turn time",
+"Pointer travel per turn", "Lock pointer while turning", "Anchor pointer
+at knob ends" (the section's swell time and Shift's fine share went later;
+see below).
 
 The colours of the lights have labels of their own in the window
 (`Colours.Named` gives `Label` beside `Name`); the names in
@@ -234,3 +234,42 @@ reported, so it cannot drift from start to start. The size is kept
 within the monitor and above the window's smallest.
 
 Tests: `TestWindowSize`.
+
+## Simpler knobs, quieter choosing, a calmer status bar (done)
+
+Knob keys do one thing each. `step = "up"` moves the knob a step on every
+press and nothing more while held; `turn = "up"` moves it while held,
+from the slow pace at once (four times `turn_time` for the travel) to the
+fast one a second later, and a tap barely moves it. The old `turn` did
+both, a step at once and on after 300 ms. The editor offers "step ▲▼◀▶"
+and "turn ↑↓←→"; key caps show the triangle or the arrow. Swelling keys
+(`swell = true`, `knobs.swell_time`) are gone, and so is the fine share
+of the pointer's movement while Shift is held (`knobs.fine`): Shift is a
+key like any other. A settings file that still has `swell_time` or `fine`
+loads, and they are ignored; a profile with `swell` is refused as any
+unknown setting is.
+
+`window.remember_place`, on as HIDI comes ("Remember window position and
+size"): off, the window opens at its usual size in the middle and notes
+nothing of its place. The start reads it from the settings file; while
+running the window follows the settings in use.
+
+On the profile page, pressing a control on the device chooses nothing
+while any field is typed in, and a key held when the typing ends does not
+choose either: only a new press does. Every field says so through the
+kit (`field` marks the frame; `typingAny` reads it), so a field added
+later needs nothing of its own. "Select on press", left of "Reset" in the
+header (left of Undo where there is no Reset), turns choosing by pressing
+off; it is kept in `window.json` (`no_press_choice`). Building a
+combination takes presses either way.
+
+The key to the profile colours is no longer kept at the foot of the
+page: it follows the last card, at the foot where the cards leave room,
+and otherwise only seen by scrolling to the end of the list.
+
+The status bar's right end is what is known of new releases; the
+warnings stand left of it in the order they came up, so a new one joins
+on the left and none moves.
+
+Tests: `TestKnobTurnHeld`, `TestKnobStepHeld`, `TestKnobMovesWithTime`,
+`TestKnobs`, `TestKnobMistakes`.

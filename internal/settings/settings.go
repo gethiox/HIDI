@@ -206,6 +206,9 @@ type Window struct {
 	// CheckUpdates lets the window ask GitHub whether a newer HIDI has
 	// been released. It is off unless the user turns it on.
 	CheckUpdates bool
+	// RememberPlace opens the window where it was last, at the size it
+	// had, and maximized if it was.
+	RememberPlace bool
 }
 
 // Default returns the settings of a HIDI nobody has changed.
@@ -226,7 +229,7 @@ func Default() Settings {
 		Output:  Output{ResetPitchBend: true},
 		Devices: Devices{Mode: Blacklist},
 		Lights:  Lights{Colours: light.DefaultColours()},
-		Window:  Window{Scale: 100, ShowAtStart: true, BackgroundFPS: 60},
+		Window:  Window{Scale: 100, ShowAtStart: true, BackgroundFPS: 60, RememberPlace: true},
 	}
 }
 
@@ -277,6 +280,7 @@ type file struct {
 		Scale         *int  `toml:"scale"`
 		CheckUpdates  *bool `toml:"check_updates"`
 		ControlNames  *bool `toml:"control_names"`
+		RememberPlace *bool `toml:"remember_place"`
 	} `toml:"window"`
 }
 
@@ -393,6 +397,7 @@ func Parse(data []byte) (Settings, error) {
 	}
 	set(&s.Window.CheckUpdates, f.Window.CheckUpdates)
 	set(&s.Window.ControlNames, f.Window.ControlNames)
+	set(&s.Window.RememberPlace, f.Window.RememberPlace)
 	if s.Window.FPS < 0 || s.Window.BackgroundFPS < 0 {
 		problems = append(problems, "window: fps and background_fps cannot be negative")
 	}
@@ -650,12 +655,16 @@ check_updates = %t
 # is plugged in. With this the names profiles use for them, such as
 # BTN_SOUTH and ABS_X, stand beside the numbers.
 control_names = %t
+
+# Open the window where it was last, at the size it had. Off, it opens in
+# the middle of the screen at its usual size.
+remember_place = %t
 `, Schema, list(toggle), s.Input.GrabKeyboards, s.Input.GrabGamepads, s.Input.StartOn, s.Input.StayOffAfterLock, s.Input.ToggleTap, s.Input.LearnThreshold, s.Input.Hysteresis, s.Input.VelocityStep,
 		s.Knobs.StepSize, s.Knobs.TurnTime, s.Knobs.PointerTravel, s.Knobs.LockPointer, s.Knobs.AnchorPointer, s.Knobs.RightButtonReleases,
 		tomlString(s.Devices.Mode), list(s.Devices.List), list(s.Devices.ByModel),
 		list(s.Output.Connect), s.Output.RawMIDI, s.Output.ResetPitchBend, s.Output.ResetControllers, s.Lights.OpenRGB, tomlString(s.Lights.Address), colours.String(),
 		s.Window.ShowAtStart, s.Window.FPS, s.Window.BackgroundFPS, s.Window.Scale,
-		s.Window.CheckUpdates, s.Window.ControlNames)
+		s.Window.CheckUpdates, s.Window.ControlNames, s.Window.RememberPlace)
 	return []byte(b.String())
 }
 

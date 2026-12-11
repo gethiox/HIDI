@@ -26,6 +26,9 @@ type State struct {
 	// maximized nor minimized; Maximized says that it was maximized.
 	Size      *Size `json:"size,omitempty"`
 	Maximized bool  `json:"maximized,omitempty"`
+	// NoPressChoice says that pressing a control on the device does not
+	// choose it on the profile page; it does unless this was turned off.
+	NoPressChoice bool `json:"no_press_choice,omitempty"`
 }
 
 // Size is the width and height of the window.
