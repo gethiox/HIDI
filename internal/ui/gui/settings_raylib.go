@@ -277,9 +277,9 @@ func (sh *sheet) section(title string) {
 
 // row draws the name of a setting and returns where its value goes.
 func (sh *sheet) row(name, about string) float32 {
-	sh.text(sh.sans, fit(sh.sans, name, sizeText, sh.valueX-10), sh.x, sh.y+2, sizeText, col(colText))
+	sh.fitText(sh.sans, name, sh.x, sh.y+2, sizeText, sh.valueX-10, col(colText))
 	if about != "" {
-		sh.text(sh.sans, fit(sh.sans, about, sizeText-2, sh.valueX-10), sh.x, sh.y+20, sizeText-2, col(colFaint))
+		sh.fitText(sh.sans, about, sh.x, sh.y+20, sizeText-2, sh.valueX-10, col(colFaint))
 	}
 	return sh.x + sh.valueX
 }
@@ -307,9 +307,9 @@ func (sh *sheet) switches(items ...toggleItem) {
 			if item.only != "" && item.only != runtime.GOOS {
 				// Not for this system: shown, and not to be changed.
 				sh.frozen(rl.NewRectangle(cx, sh.y, 40, 20), *item.value)
-				sh.text(sh.sans, name, cx+50, sh.y+2, sizeText, col(colOff))
+				sh.fitText(sh.sans, item.name, cx+50, sh.y+2, sizeText, room, col(colOff))
 				if about != "" {
-					sh.text(sh.sans, about, cx+50, sh.y+20, sizeText-2, col(colOff))
+					sh.fitText(sh.sans, item.about, cx+50, sh.y+20, sizeText-2, room, col(colOff))
 				}
 				continue
 			}
@@ -318,9 +318,9 @@ func (sh *sheet) switches(items ...toggleItem) {
 				*item.value = !*item.value
 				sh.changed()
 			}
-			sh.text(sh.sans, name, cx+50, sh.y+2, sizeText, col(colText))
+			sh.fitText(sh.sans, item.name, cx+50, sh.y+2, sizeText, room, col(colText))
 			if about != "" {
-				sh.text(sh.sans, about, cx+50, sh.y+20, sizeText-2, col(colFaint))
+				sh.fitText(sh.sans, item.about, cx+50, sh.y+20, sizeText-2, room, col(colFaint))
 			}
 		}
 		sh.y += high
@@ -432,7 +432,7 @@ func (w *window) drawSettings(state *ipc.Snapshot, area rl.Rectangle) {
 	if message == "" && v.edit.Dirty() && v.exists {
 		message = "In use now, and not saved: the disk in the corner keeps it, Revert takes it back."
 	}
-	w.text(w.sans, fit(w.sans, message, sizeText, sh.right-sh.x-130), sh.x, sh.y, sizeText, col(AnsiColour(93)))
+	w.fitText(w.sans, message, sh.x, sh.y, sizeText, sh.right-sh.x-130, col(AnsiColour(93)))
 	sh.y += 28
 
 	sh.onOff(state)
@@ -554,32 +554,44 @@ func (sh *sheet) devices(state *ipc.Snapshot) {
 	// mode, the hysteresis of axes that act as buttons, the step of the
 	// velocity, and how fast keys move knobs. Typed, and taken with Enter; out of range, a number is
 	// red.
+	// A slider beside each covers what makes sense to choose; a number
+	// beyond that, as far as the setting may go, is typed.
 	for _, n := range []struct {
 		name, label, about string
 		value              *int
 		spec               numberSpec
+		slide              slideSpec
 	}{
 		{"learn threshold", "Learning mode lets an axis through", "moved this share of its way, a stick's middle to end; 1 to 75",
-			&sh.s.Input.LearnThreshold, numberSpec{lo: 1, hi: settings.MaxLearnThreshold, whole: true, unit: "%"}},
+			&sh.s.Input.LearnThreshold, numberSpec{lo: 1, hi: settings.MaxLearnThreshold, whole: true, unit: "%"}, slideSpec{lo: 1, hi: settings.MaxLearnThreshold}},
 		{"hysteresis", "Hysteresis of axes that act as buttons", "pressed half of this past the trigger point, let go half of it before; 0 to 100",
-			&sh.s.Input.Hysteresis, numberSpec{lo: 0, hi: 100, whole: true, unit: "%"}},
+			&sh.s.Input.Hysteresis, numberSpec{lo: 0, hi: 100, whole: true, unit: "%"}, slideSpec{lo: 0, hi: 50}},
 		{"velocity step", "Velocity increment value", "1 to 127, from the profile's velocity, stopping at 1 and 127",
-			&sh.s.Input.VelocityStep, numberSpec{lo: 1, hi: 127, whole: true}},
+			&sh.s.Input.VelocityStep, numberSpec{lo: 1, hi: 127, whole: true}, slideSpec{lo: 1, hi: 64}},
 		{"knob step", "Virtual knob step of a tapped key", "steps of a controller a turning key moves a knob; 1 to 64",
-			&sh.s.Knobs.Step, numberSpec{lo: 1, hi: settings.MaxKnobStep, whole: true}},
+			&sh.s.Knobs.Step, numberSpec{lo: 1, hi: settings.MaxKnobStep, whole: true}, slideSpec{lo: 1, hi: 32}},
 		{"knob turn time", "Virtual knob turned all the way by a held key in", "once held a second; it starts four times slower",
-			&sh.s.Knobs.TurnTime, numberSpec{lo: settings.MinKnobTime, hi: settings.MaxKnobTime, whole: true, unit: "ms"}},
+			&sh.s.Knobs.TurnTime, numberSpec{lo: settings.MinKnobTime, hi: settings.MaxKnobTime, whole: true, unit: "ms"}, slideSpec{lo: 100, hi: 3000, log: true}},
 		{"knob swell time", "Virtual knob swelled to the top by a key in", "and falls back as fast when the key is let go",
-			&sh.s.Knobs.SwellTime, numberSpec{lo: settings.MinKnobTime, hi: settings.MaxKnobTime, whole: true, unit: "ms"}},
+			&sh.s.Knobs.SwellTime, numberSpec{lo: settings.MinKnobTime, hi: settings.MaxKnobTime, whole: true, unit: "ms"}, slideSpec{lo: 100, hi: 5000, log: true}},
 		{"knob travel", "Virtual knob turned all the way by the pointer moved", "while a key grips it; in mouse counts; a touchpad's width is 600",
-			&sh.s.Knobs.Travel, numberSpec{lo: settings.MinTravel, hi: settings.MaxTravel, whole: true}},
+			&sh.s.Knobs.Travel, numberSpec{lo: settings.MinTravel, hi: settings.MaxTravel, whole: true}, slideSpec{lo: 100, hi: 3000, log: true}},
 		{"knob fine", "Pointer movement that counts with Shift held", "to turn a virtual knob finely",
-			&sh.s.Knobs.Fine, numberSpec{lo: 1, hi: 100, whole: true, unit: "%"}},
+			&sh.s.Knobs.Fine, numberSpec{lo: 1, hi: 100, whole: true, unit: "%"}, slideSpec{lo: 1, hi: 100}},
 	} {
 		vx := sh.row(n.label, n.about)
-		if typed, ok, _ := w.numberField("settings "+n.name, float64(*n.value), n.spec, !sh.editable, vx, sh.y-2); ok && int(typed) != *n.value {
+		typed, ok, end := w.numberField("settings "+n.name, float64(*n.value), n.spec, !sh.editable, vx, sh.y-2)
+		if ok && int(typed) != *n.value {
 			*n.value = int(typed)
 			sh.changed()
+		}
+		// Every slider starts in one column, past the widest unit.
+		sx := max(end, vx+w.numberWidth()+4+width(w.mono, "ms", sizeMono)) + 24
+		if room := min(sh.right-sx-12, 260); room >= 80 {
+			if v, ok := w.slider("settings "+n.name, float64(*n.value), n.slide, rl.NewRectangle(sx, sh.y-2, room, 24), sh.editable); ok {
+				*n.value = int(v)
+				sh.changed()
+			}
 		}
 		sh.y += 46
 	}
@@ -634,10 +646,10 @@ func (sh *sheet) midi() {
 	case v.portsErr != "" && !ports.empty():
 		// The reason goes below what is chosen.
 		py += chipH + 6
-		w.text(w.sans, fit(w.sans, v.portsErr, sizeText-2, sh.right-vx), vx, py+3, sizeText-2, col(colFaint))
+		w.fitText(w.sans, v.portsErr, vx, py+3, sizeText-2, sh.right-vx, col(colFaint))
 	case !ports.empty():
 	case v.portsErr != "":
-		w.text(w.sans, fit(w.sans, v.portsErr, sizeText-2, sh.right-vx), vx, sh.y+3, sizeText-2, col(colFaint))
+		w.fitText(w.sans, v.portsErr, vx, sh.y+3, sizeText-2, sh.right-vx, col(colFaint))
 	default:
 		w.text(w.mono, "no MIDI ports found", vx, sh.y+3, sizeMono, col(colFaint))
 	}
@@ -730,7 +742,7 @@ func (sh *sheet) profiles() {
 	// its end where the sheet is too narrow.
 	about := func(profile *config.Profile, from float32, ink RGB) {
 		name := fit(w.sans, profile.Name, sizeText, sh.right-from)
-		w.text(w.sans, name, from, sh.y+5, sizeText, col(ink))
+		w.fitText(w.sans, profile.Name, from, sh.y+5, sizeText, sh.right-from, col(ink))
 		ax := from + width(w.sans, name, sizeText) + 12
 		if Overrides(profile, v.profiles) {
 			// It takes the place of a factory profile for every
@@ -749,7 +761,7 @@ func (sh *sheet) profiles() {
 	}
 
 	w.text(w.sans, "Yours", sh.x, sh.y, sizeText, col(colText))
-	w.text(w.sans, fit(w.sans, "used before the factory profiles, and yours to change", sizeText-2, sh.right-sh.x-60), sh.x+width(w.sans, "Yours", sizeText)+12, sh.y+2, sizeText-2, col(colFaint))
+	w.fitText(w.sans, "used before the factory profiles, and yours to change", sh.x+width(w.sans, "Yours", sizeText)+12, sh.y+2, sizeText-2, sh.right-sh.x-60, col(colFaint))
 	sh.y += 26
 	if len(own) == 0 {
 		w.text(w.sans, "None yet. \"Customise\" makes one of a factory profile.", sh.x, sh.y, sizeText, col(colFaint))
@@ -804,7 +816,7 @@ func (sh *sheet) profiles() {
 	sh.y += 10
 
 	w.text(w.sans, "Factory", sh.x, sh.y, sizeText, col(colText))
-	w.text(w.sans, fit(w.sans, "come with HIDI, which keeps them as they are", sizeText-2, sh.right-sh.x-70), sh.x+width(w.sans, "Factory", sizeText)+12, sh.y+2, sizeText-2, col(colFaint))
+	w.fitText(w.sans, "come with HIDI, which keeps them as they are", sh.x+width(w.sans, "Factory", sizeText)+12, sh.y+2, sizeText-2, sh.right-sh.x-70, col(colFaint))
 	sh.y += 26
 	if len(factory) == 0 {
 		w.text(w.sans, "None. HIDI writes them when it starts.", sh.x, sh.y, sizeText, col(colFaint))

@@ -101,3 +101,45 @@ func noteName(text string) (midi.Note, bool) {
 	n, err := midi.ParseNote(text)
 	return n, err == nil
 }
+
+// slideSpec is the range a slider beside a number covers: lo to hi, which
+// may be less than the number may be, evenly or, with log, so that every
+// doubling takes as much of the slider. A number typed beyond the range
+// stands at the slider's end, and the slider gives only numbers in it.
+type slideSpec struct {
+	lo, hi float64
+	log    bool
+}
+
+// at is where a number stands on the slider, from 0 to 1.
+func (s slideSpec) at(v float64) float64 {
+	var f float64
+	if s.log {
+		f = math.Log(v/s.lo) / math.Log(s.hi/s.lo)
+	} else {
+		f = (v - s.lo) / (s.hi - s.lo)
+	}
+	if !(f > 0) { // also NaN, of a number at or below zero on a log slider
+		return 0
+	}
+	return min(f, 1)
+}
+
+// value is the number at a place on the slider, from 0 to 1, rounded to
+// a whole number, and on a log slider to two places that say something:
+// 5s below 100, 10s below 1000, 50s above.
+func (s slideSpec) value(f float64) float64 {
+	f = min(max(f, 0), 1)
+	if !s.log {
+		return math.Round(s.lo + f*(s.hi-s.lo))
+	}
+	v := s.lo * math.Pow(s.hi/s.lo, f)
+	step := 50.0
+	switch {
+	case v < 100:
+		step = 5
+	case v < 1000:
+		step = 10
+	}
+	return min(max(math.Round(v/step)*step, s.lo), s.hi)
+}

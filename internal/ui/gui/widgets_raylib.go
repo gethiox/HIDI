@@ -504,6 +504,39 @@ func (k *kit) checkbox(ticked bool, x, y, room float32) bool {
 
 // hot lays a light over something that can be clicked while the pointer
 // is on it, and asks for the hand.
+// slider draws a slider for a number across r, which follows the pointer
+// while the slider is held where on says so, and reports the number it
+// was moved to. name says which slider it is, as for a field.
+func (k *kit) slider(name string, value float64, spec slideSpec, r rl.Rectangle, on bool) (moved float64, ok bool) {
+	track := rl.NewRectangle(r.X, r.Y+r.Height/2-3, r.Width, 6)
+	grip := rl.NewRectangle(r.X-8, r.Y, r.Width+16, r.Height)
+	if on && k.hovered(grip) {
+		k.setCursor(rl.MouseCursorPointingHand)
+	}
+	if on && k.clicked(grip) {
+		k.sliding = name
+	}
+	if k.sliding == name {
+		if rl.IsMouseButtonDown(rl.MouseButtonLeft) && on {
+			k.moving = true
+			if v := spec.value(float64((k.mouse().X - track.X) / track.Width)); v != value {
+				moved, ok, value = v, true, v
+			}
+		} else {
+			k.sliding = ""
+		}
+	}
+	at := track.X + track.Width*float32(spec.at(value))
+	ink, knob := Mix(colPanelEdge, colAccent, 0.55), colText
+	if !on {
+		ink, knob = colPanelEdge, colOff
+	}
+	rl.DrawRectangleRounded(track, 1, 4, col(colPanelEdge))
+	rl.DrawRectangleRounded(rl.NewRectangle(track.X, track.Y, at-track.X, track.Height), 1, 4, col(ink))
+	rl.DrawCircleV(rl.NewVector2(at, track.Y+3), 7, col(knob))
+	return moved, ok
+}
+
 func (k *kit) hot(r rl.Rectangle, roundness float32) bool {
 	if !k.hovered(r) {
 		return false

@@ -58,18 +58,26 @@ func Wrap(text string, room float32, measure func(string) float32) []string {
 	return lines
 }
 
-// Beside returns where a box of the given size goes so that it stands
-// below and to the right of a point, and is moved back into an area of
-// the given size where it would leave it: above the point when there is
-// no room below, and to the left as far as needed.
-func Beside(px, py, wide, high, areaW, areaH float32) (x, y float32) {
-	const gap = 16
-	x, y = px+gap, py+gap
-	if y+high > areaH {
-		y = py - gap/2 - high
+// Around returns where a box of the given size goes beside an object, so
+// that it covers none of it and stays inside an area of the given size:
+// below the object where there is room, above where not, then to its
+// right or left. Below and above, it begins at the object's left edge,
+// to the right or left at its top, moved back into the area as far as
+// needed. Where there is room on no side, it goes below and covers the
+// object as little as it can.
+func Around(ox, oy, ow, oh, wide, high, areaW, areaH float32) (x, y float32) {
+	const gap = 6
+	inX := func(x float32) float32 { return max(min(x, areaW-wide), 0) }
+	inY := func(y float32) float32 { return max(min(y, areaH-high), 0) }
+	switch {
+	case oy+oh+gap+high <= areaH:
+		return inX(ox), oy + oh + gap
+	case oy-gap-high >= 0:
+		return inX(ox), oy - gap - high
+	case ox+ow+gap+wide <= areaW:
+		return ox + ow + gap, inY(oy)
+	case ox-gap-wide >= 0:
+		return ox - gap - wide, inY(oy)
 	}
-	if x+wide > areaW {
-		x = areaW - wide
-	}
-	return max(x, 0), max(y, 0)
+	return inX(ox), inY(oy + oh + gap)
 }

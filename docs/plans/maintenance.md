@@ -140,3 +140,43 @@ platform, and a kept size could drift from start to start.
 
 Tests: `TestDo`, `TestDeviceCommand` (instrument and control interface),
 `TestWindowPosition`.
+
+## Hints beside their object, whole descriptions, sliders, unsaved warnings (done)
+
+A hint no longer follows the pointer. It is placed once for the object it
+is about (`Around`): below it if it fits, else above, else right, else
+left, kept inside the window, and it never covers the object. It stays
+where it is while the pointer moves over the object, and goes when the
+pointer leaves it.
+
+Text cut short with "…" (`fitText`) registers its whole text: after
+300 ms of rest on it, the whole text is laid over the cut one, in the same
+place, font, size and colour, on the bar's colour, wrapped to the window
+if it is wider. The settings use it for every row's name and description,
+the switches, the message line, the ports' error, the captions of the
+profile lists and the profiles' names.
+
+The devices section's numbers each have a slider (`slider`, `slideSpec`)
+after the field and its unit, all starting in one column. A slider covers
+what usually makes sense, and a time on a log scale (rounded to 5 ms below
+100, 10 below 1000, 50 above); a number beyond it, as far as the setting
+may go, is typed, and the slider then stands at its end:
+
+| setting | slider | typed |
+|---|---|---|
+| learning threshold | 1–75 % | 1–75 |
+| hysteresis | 0–50 % | 0–100 |
+| velocity increment | 1–64 | 1–127 |
+| knob step | 1–32 | 1–64 |
+| knob turn time | 100–3000 ms, log | its limits |
+| knob swell time | 100–5000 ms, log | its limits |
+| knob travel | 100–3000, log | its limits |
+| fine | 1–100 % | 1–100 |
+
+The status bar has warnings that cannot be dismissed beside the one about
+keyboards held as one on Windows (which a right click hides): "unsaved
+settings" while the settings in use differ from the file, and "unsaved
+profile" or "N unsaved profiles" while profiles are changed in the window
+and not saved. A click opens the settings, or the first such profile.
+
+Tests: `TestAround`, `TestSlideSpec`.

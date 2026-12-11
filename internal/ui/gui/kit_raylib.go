@@ -26,6 +26,9 @@ import (
 type kit struct {
 	sans, bold, title, mono rl.Font
 
+	// sliding names the slider that is held, if any.
+	sliding string
+
 	// scale is the size everything is drawn at, as a factor, and
 	// wantScale the one to draw at from the next frame on. The fonts are
 	// made for the size they end up at, so that text stays sharp; they

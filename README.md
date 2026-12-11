@@ -450,7 +450,15 @@ saved, and "Revert" beside it takes it back. Closing the window changes
 nothing: HIDI keeps going by what is in use, and the window shows that, and
 that it is not saved, when it opens again. A few settings matter only when
 HIDI starts, and say so. A setting that only the other system has is shown
-greyed out.
+greyed out. A number of the devices section has a slider beside it over
+the values that usually make sense; a number beyond them, as far as the
+setting goes, can still be typed. A description cut short shows whole
+when the pointer rests on it.
+
+While settings or profiles are changed and not saved, the status bar says
+so, "unsaved settings" and "unsaved profile" (or how many), and keeps
+saying it until they are saved or taken back; a click on one opens the
+settings, or the first profile not saved.
 
 - "One toggle for every device" shows "by profile" as HIDI comes: each
   profile says which key turns HIDI off and on. "Set one" takes a key, or

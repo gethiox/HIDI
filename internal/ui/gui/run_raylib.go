@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
@@ -1690,41 +1691,101 @@ func (w *window) drawUpdate(bar rl.Rectangle, right float32) float32 {
 	return area.Width + 10
 }
 
-// warningChip is where the warning about keyboards held as one stands in
-// the status bar, at its right end; empty while there is none.
-func (w *window) warningChip(bar rl.Rectangle) rl.Rectangle {
-	right := bar.X + bar.Width - margin
-	if len(w.heldAsOne) < 2 || w.shown.HeldAsOneSeen {
-		return rl.NewRectangle(right, bar.Y, 0, 0)
-	}
-	cw := width(w.sans, w.warningLabel(), sizeText-1) + 32
-	return rl.NewRectangle(right-cw, bar.Y+(barH-22)/2, cw, 22)
+// warning is one of the warnings on the right of the status bar: a few
+// words, all of it when the pointer rests on them, what a click on it
+// does, if anything, and what a right click that hides it for good does,
+// for one that may be hidden.
+type warning struct {
+	label, about string
+	click, hide  func()
 }
 
-func (w *window) warningLabel() string {
-	return fmt.Sprintf("%d keyboards held as one", len(w.heldAsOne))
+// warnings returns the warnings of the status bar, from the right: what is
+// changed and not saved, which no click hides, and the keyboards that
+// Windows holds as one.
+func (w *window) warnings() []warning {
+	var out []warning
+	if w.settings.edit.Dirty() {
+		out = append(out, warning{
+			label: "unsaved settings",
+			about: "The settings were changed here and are in use, but not saved: HIDI goes back to the settings file when it starts again. Save them on the settings page, with the disk in its corner, or take them back with Revert.\n\nClick to open the settings.",
+			click: func() { w.gear.set(true, time.Now()) },
+		})
+	}
+	var unsaved []string
+	for path := range w.docs {
+		if w.unsaved(path) {
+			unsaved = append(unsaved, path)
+		}
+	}
+	if len(unsaved) > 0 {
+		slices.Sort(unsaved)
+		label := "unsaved profile"
+		if len(unsaved) > 1 {
+			label = fmt.Sprintf("%d unsaved profiles", len(unsaved))
+		}
+		names := make([]string, len(unsaved))
+		for i, path := range unsaved {
+			names[i] = filepath.Base(path)
+		}
+		first := unsaved[0]
+		out = append(out, warning{
+			label: label,
+			about: "Changed here and played with, but not saved: " + strings.Join(names, ", ") + ". HIDI goes back to the files when the window closes. Save each on its page, with the disk in its corner, or take the changes back with Revert.\n\nClick to open " + names[0] + ".",
+			click: func() { w.editProfile(first, "") },
+		})
+	}
+	if len(w.heldAsOne) >= 2 && !w.shown.HeldAsOneSeen {
+		out = append(out, warning{
+			label: fmt.Sprintf("%d keyboards held as one", len(w.heldAsOne)),
+			about: "Windows cannot tell keyboards apart while HIDI holds them: none of them " +
+				"types, and every key plays on the one typed on last. Turn off \"Keyboards do not " +
+				"type while HIDI is on\" in the settings to use them apart.\n\nRight-click to hide this for good.",
+			hide: func() {
+				w.shown.HeldAsOneSeen = true
+				w.saveShown()
+			},
+		})
+	}
+	return out
 }
 
-// drawWarning draws the warning about keyboards held as one, which says
-// all of it when the pointer rests on it: Windows keeps every keyboard
-// from typing while HIDI keeps one, and does not say which one a key
-// comes from. A right click acknowledges it: it is not shown again, also
-// after a restart.
-func (w *window) drawWarning(chip rl.Rectangle) {
-	if chip.Width == 0 {
-		return
+// warningChips returns where the warnings stand on the bar, from the
+// right, and where the leftmost begins; at the right end where there are
+// none.
+func (w *window) warningChips(bar rl.Rectangle, warnings []warning) (chips []rl.Rectangle, left float32) {
+	left = bar.X + bar.Width - margin
+	for i, warn := range warnings {
+		if i > 0 {
+			left -= 8
+		}
+		cw := width(w.sans, warn.label, sizeText-1) + 32
+		left -= cw
+		chips = append(chips, rl.NewRectangle(left, bar.Y+(barH-22)/2, cw, 22))
 	}
-	rl.DrawRectangleRounded(chip, 0.5, 8, col(Mix(colBar, colUnsaved, 0.14)))
-	rl.DrawRectangleRoundedLinesEx(chip, 0.5, 8, w.hair(), col(colUnsaved))
-	rl.DrawCircle(int32(chip.X+12), int32(chip.Y+chip.Height/2), 7, col(colUnsaved))
-	w.text(w.bold, "!", chip.X+10, chip.Y+3, sizeText, col(colBar))
-	w.text(w.sans, w.warningLabel(), chip.X+24, chip.Y+3, sizeText-1, col(colUnsaved))
-	w.hint(chip, "Windows cannot tell keyboards apart while HIDI holds them: none of them "+
-		"types, and every key plays on the one typed on last. Turn off \"Keyboards do not "+
-		"type while HIDI is on\" in the settings to use them apart.\n\nRight-click to hide this for good.")
-	if w.hovered(chip) && rl.IsMouseButtonPressed(rl.MouseButtonRight) {
-		w.shown.HeldAsOneSeen = true
-		w.saveShown()
+	return chips, left
+}
+
+// drawWarnings draws the warnings of the status bar, each of which says
+// all of it when the pointer rests on it.
+func (w *window) drawWarnings(warnings []warning, chips []rl.Rectangle) {
+	for i, warn := range warnings {
+		chip := chips[i]
+		rl.DrawRectangleRounded(chip, 0.5, 8, col(Mix(colBar, colUnsaved, 0.14)))
+		rl.DrawRectangleRoundedLinesEx(chip, 0.5, 8, w.hair(), col(colUnsaved))
+		rl.DrawCircle(int32(chip.X+12), int32(chip.Y+chip.Height/2), 7, col(colUnsaved))
+		w.text(w.bold, "!", chip.X+10, chip.Y+3, sizeText, col(colBar))
+		w.text(w.sans, warn.label, chip.X+24, chip.Y+3, sizeText-1, col(colUnsaved))
+		w.hint(chip, warn.about)
+		if warn.click != nil && w.hovered(chip) {
+			w.setCursor(rl.MouseCursorPointingHand)
+		}
+		switch {
+		case warn.click != nil && w.clicked(chip):
+			warn.click()
+		case warn.hide != nil && w.hovered(chip) && rl.IsMouseButtonPressed(rl.MouseButtonRight):
+			warn.hide()
+		}
 	}
 }
 
@@ -1740,9 +1801,10 @@ func (w *window) drawLog(area rl.Rectangle) {
 	// The warning about keyboards held as one has the right end of the
 	// bar, and what is known of newer releases stands left of it; a
 	// click there is not a pull at the bar.
-	warning := w.warningChip(bar)
-	cornerX := warning.X
-	if warning.Width > 0 {
+	warnings := w.warnings()
+	chips, warnLeft := w.warningChips(bar, warnings)
+	cornerX := warnLeft
+	if len(chips) > 0 {
 		cornerX -= 10
 	}
 	if label, _, _ := w.newest.words(); label != "" {
@@ -1779,11 +1841,11 @@ func (w *window) drawLog(area rl.Rectangle) {
 	// without what follows it, in its colours but faint, so that it
 	// informs without drawing the eye, and what is known of newer
 	// releases. The whole line is in the log above.
-	taken := bar.X + bar.Width - margin - warning.X
-	w.drawWarning(warning)
+	taken := bar.X + bar.Width - margin - warnLeft
+	w.drawWarnings(warnings, chips)
 	right := bar.X + bar.Width - margin
-	if warning.Width > 0 {
-		right = warning.X - 10
+	if len(chips) > 0 {
+		right = warnLeft - 10
 	}
 	taken += w.drawUpdate(bar, right)
 	if n := len(lines); n > 0 {

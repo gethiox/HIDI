@@ -44,20 +44,31 @@ func TestWrap(t *testing.T) {
 	}
 }
 
-func TestBeside(t *testing.T) {
-	// Room on all sides: below and to the right.
-	if x, y := Beside(100, 100, 50, 20, 400, 300); x != 116 || y != 116 {
-		t.Errorf("in the open: %v, %v", x, y)
+func TestAround(t *testing.T) {
+	covers := func(x, y, w, h, ox, oy, ow, oh float32) bool {
+		return x < ox+ow && ox < x+w && y < oy+oh && oy < y+h
 	}
-	// At the bottom edge it goes above the point, at the right edge it
-	// is moved in, and it never leaves at the top or the left.
-	if _, y := Beside(100, 290, 50, 20, 400, 300); y != 262 {
-		t.Errorf("at the bottom: %v", y)
+	for _, tt := range []struct {
+		name                       string
+		ox, oy, ow, oh, wide, high float32
+		x, y                       float32
+	}{
+		{"room below", 100, 100, 40, 20, 50, 20, 100, 126},
+		{"at the bottom: above", 100, 270, 40, 20, 50, 20, 100, 244},
+		{"at the right: moved in, below", 380, 100, 20, 20, 50, 20, 350, 126},
+		{"tall: to the right", 100, 40, 40, 220, 50, 100, 146, 40},
+		{"tall at the right: to the left", 340, 40, 40, 220, 50, 100, 284, 40},
+	} {
+		x, y := Around(tt.ox, tt.oy, tt.ow, tt.oh, tt.wide, tt.high, 400, 300)
+		if x != tt.x || y != tt.y {
+			t.Errorf("%s: %v, %v; want %v, %v", tt.name, x, y, tt.x, tt.y)
+		}
+		if covers(x, y, tt.wide, tt.high, tt.ox, tt.oy, tt.ow, tt.oh) {
+			t.Errorf("%s: covers the object", tt.name)
+		}
 	}
-	if x, _ := Beside(390, 100, 50, 20, 400, 300); x != 350 {
-		t.Errorf("at the right: %v", x)
-	}
-	if x, y := Beside(5, 5, 500, 400, 400, 300); x != 0 || y != 0 {
+	// No room anywhere: inside the area all the same.
+	if x, y := Around(0, 0, 400, 300, 500, 400, 400, 300); x != 0 || y != 0 {
 		t.Errorf("larger than the area: %v, %v", x, y)
 	}
 }
