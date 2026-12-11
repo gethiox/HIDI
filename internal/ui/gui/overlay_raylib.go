@@ -14,26 +14,63 @@ import (
 // and drawn when it ends, on top.
 
 // hintDelay is how long the pointer has to rest on something before the
-// note about it shows.
-const hintDelay = 600 * time.Millisecond
+// note about it shows, and wholeDelay before the whole of a text cut
+// short shows.
+const (
+	hintDelay  = 600 * time.Millisecond
+	wholeDelay = 300 * time.Millisecond
+)
 
 // hints is what the kit keeps for the notes.
 type hints struct {
 	// want is the note asked for in the frame being drawn, by what the
-	// pointer is on; empty if it is on nothing that has one.
-	want string
-	// text is the note the pointer has been resting on, and since when.
-	text  string
+	// pointer is on; one with no text if it is on nothing that has one.
+	want hintAsk
+	// shown is the note the pointer has been resting on, and since when.
+	shown hintAsk
 	since time.Time
 }
 
+// hintAsk is a note about something drawn in r. A whole one is the whole
+// of a text that was cut short in r: it is laid over it, in its font, size
+// and colour.
+type hintAsk struct {
+	text  string
+	r     rl.Rectangle
+	whole bool
+	font  rl.Font
+	size  float32
+	ink   rl.Color
+}
+
+// same reports whether two notes are one: the same words about the same
+// place.
+func (a hintAsk) same(b hintAsk) bool {
+	return a.text == b.text && a.r == b.r && a.whole == b.whole
+}
+
 // hint says what the note about r is: it shows when the pointer has
-// rested on r for a moment, beside the pointer, and goes when the pointer
-// moves on. A widget calls it wherever it draws itself; text may run to
-// several lines.
+// rested on r for a moment, beside r without covering any of it, and
+// stays where it is until the pointer leaves r. A widget calls it
+// wherever it draws itself; text may run to several lines.
 func (k *kit) hint(r rl.Rectangle, text string) {
 	if text != "" && k.hovered(r) {
-		k.hints.want = text
+		k.hints.want = hintAsk{text: text, r: r}
+	}
+}
+
+// fitText draws a line of text at x, y, cut short with "…" where it is
+// wider than room; the whole of a line cut short shows over it, in the
+// same place, font and size, while the pointer rests on it.
+func (k *kit) fitText(font rl.Font, s string, x, y, size, room float32, ink rl.Color) {
+	shown := fit(font, s, size, room)
+	k.text(font, shown, x, y, size, ink)
+	if shown == s {
+		return
+	}
+	r := rl.NewRectangle(x, y, width(font, shown, size), size+4)
+	if k.hovered(r) {
+		k.hints.want = hintAsk{text: s, r: r, whole: true, font: font, size: size, ink: ink}
 	}
 }
 
@@ -42,34 +79,70 @@ func (k *kit) hint(r rl.Rectangle, text string) {
 func (k *kit) drawHint(now time.Time) {
 	h := &k.hints
 	want := h.want
-	h.want = ""
-	moved := k.dragged()
-	if want == "" {
-		h.text = ""
+	h.want = hintAsk{}
+	if want.text == "" {
+		h.shown = hintAsk{}
 		return
 	}
-	// Another note, or a pointer on its way: the waiting starts anew.
-	if want != h.text || (now.Sub(h.since) < hintDelay && (moved.X != 0 || moved.Y != 0)) {
-		h.text, h.since = want, now
+	delay := hintDelay
+	if want.whole {
+		delay = wholeDelay
 	}
-	if now.Sub(h.since) < hintDelay {
+	// Another note, or a pointer on its way across: the waiting starts
+	// anew. Once shown, the note stays put while the pointer is on its
+	// object.
+	moved := k.dragged()
+	if !want.same(h.shown) || (now.Sub(h.since) < delay && (moved.X != 0 || moved.Y != 0)) {
+		h.shown, h.since = want, now
+	}
+	if now.Sub(h.since) < delay {
 		k.moving = true // frames go on until it shows
 		return
 	}
+	if want.whole {
+		k.drawWhole(want)
+		return
+	}
 	const pad, room, lineH = 8, 300, 18
-	lines := Wrap(h.text, room, func(s string) float32 { return width(k.sans, s, sizeText-1) })
+	lines := Wrap(want.text, room, func(s string) float32 { return width(k.sans, s, sizeText-1) })
 	wide := float32(0)
 	for _, line := range lines {
 		wide = max(wide, width(k.sans, line, sizeText-1))
 	}
 	wide, high := wide+2*pad, float32(len(lines))*lineH+2*pad-4
-	p := k.mouse()
-	x, y := Beside(p.X, p.Y, wide, high, k.wide, k.high)
+	r := want.r
+	x, y := Around(r.X, r.Y, r.Width, r.Height, wide, high, k.wide, k.high)
 	box := rl.NewRectangle(x, y, wide, high)
 	rl.DrawRectangleRounded(box, 0.25, 6, col(colBar))
 	rl.DrawRectangleRoundedLinesEx(box, 0.25, 6, k.hair(), col(colFaint))
 	for i, line := range lines {
 		k.text(k.sans, line, x+pad, y+pad-2+float32(i)*lineH, sizeText-1, col(colText))
+	}
+}
+
+// drawWhole lays the whole of a text cut short over where it was cut: on
+// the same line, in the same font, size and colour, on a ground of its
+// own that goes on to the right, and onto more lines below where the
+// window is too narrow for one.
+func (k *kit) drawWhole(a hintAsk) {
+	const padX, padY = 6, 3
+	room := max(k.wide-a.r.X-padX-4, 80)
+	lines := Wrap(a.text, room, func(s string) float32 { return width(a.font, s, a.size) })
+	lineH := a.size + 4
+	wide := float32(0)
+	for _, line := range lines {
+		wide = max(wide, width(a.font, line, a.size))
+	}
+	x, y := a.r.X, a.r.Y
+	high := float32(len(lines)) * lineH
+	if y+high+padY > k.high {
+		y = max(k.high-high-padY, padY) // the last line stays in the window
+	}
+	box := rl.NewRectangle(x-padX, y-padY, wide+2*padX, high+2*padY)
+	rl.DrawRectangleRounded(box, 6/box.Height, 6, col(colBar))
+	rl.DrawRectangleRoundedLinesEx(box, 6/box.Height, 6, k.hair(), col(colPanelEdge))
+	for i, line := range lines {
+		k.text(a.font, line, x, y+float32(i)*lineH, a.size, a.ink)
 	}
 }
 
