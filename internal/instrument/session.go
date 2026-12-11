@@ -424,11 +424,8 @@ func (s *session) roles() {
 	}
 	s.rolesFor, s.rolesLayout = s.eng, s.state.Layout
 	now, _, _ := s.eng.Keys()
-	rests := s.eng.Neutrals()
-	s.mu.Lock()
-	s.status.Keys, s.status.Neutrals = now, rests
-	s.mu.Unlock()
-	s.changed()
+	s.stage.roles, s.stage.keys, s.stage.neutrals = true, now, s.eng.Neutrals()
+	s.flush()
 }
 
 // sends records what the instrument sends by the position of controls,
@@ -450,12 +447,9 @@ func (s *session) sends(look bool, sent []midi.Message) {
 	if s.eng != nil {
 		now = s.eng.Controllers()
 	}
-	s.mu.Lock()
-	same := slices.Equal(s.status.Controllers, now)
-	s.status.Controllers = now
-	s.mu.Unlock()
-	if !same {
-		s.changed()
+	if !slices.Equal(s.controllers(), now) {
+		s.stage.controllers = &now
+		s.flush()
 	}
 }
 
@@ -574,7 +568,8 @@ func (s *session) reassign() {
 
 // apply brings the device to the state the manager wants.
 func (s *session) apply() {
-	defer s.show() // whatever changed, the lights follow
+	defer s.begin()() // the window sees all of it at once
+	defer s.show()    // whatever changed, the lights follow
 	defer s.sends(true, nil)
 	defer s.grip()
 	s.reassign()
@@ -649,6 +644,7 @@ func (s *session) apply() {
 
 // play passes one event through the engine to the endpoint.
 func (s *session) play(ev control.Event) {
+	defer s.begin()() // the window sees all of it at once
 	s.out = s.eng.Handle(ev, s.out[:0])
 	if !s.send(s.endpoint, s.out) {
 		s.fail()
@@ -693,6 +689,7 @@ func (s *session) schedule() {
 
 // moveOn moves the engine on to now: glides, and knobs held keys turn.
 func (s *session) moveOn() {
+	defer s.begin()() // the window sees all of it at once
 	s.tick = nil
 	if s.eng == nil || !s.active || s.failed {
 		return
@@ -728,6 +725,7 @@ func (s *session) grip() {
 // turn turns the knobs the instrument grips by the movement of the pointer
 // that gathered.
 func (s *session) turn() {
+	defer s.begin()() // the window sees all of it at once
 	dx, dy, touch, touched := s.takeTurn()
 	if s.eng == nil || !s.active || s.failed || !s.gripped {
 		return
@@ -1016,11 +1014,13 @@ loop:
 			// What the manager asked for meanwhile first: HIDI may have
 			// been turned off, and the device is then not taken again
 			// for a moment, nor anything played.
+			end := s.begin()
 			s.apply()
 			s.replay() // the new device knows nothing of where the axes stand
 			if s.eng != nil {
 				s.publish(s.eng, &s.state)
 			}
+			end()
 		}
 	}
 

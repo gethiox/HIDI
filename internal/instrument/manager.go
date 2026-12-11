@@ -1023,6 +1023,8 @@ type runner struct {
 	// lightMode is what is to be done with the lights of the keyboard;
 	// lamp follows it when the runner's goroutine gets to it.
 	lightMode LightMode
+	// stage is what the goroutine changed of status and has not written.
+	stage stage
 }
 
 // learnWish is what the manager wants of learning mode.
@@ -1112,10 +1114,69 @@ func (r *runner) saw(ev control.Event) {
 }
 
 func (r *runner) setStatus(status Status, instrument bool) {
+	r.stage = stage{depth: r.stage.depth} // what was gathered is of before
 	r.mu.Lock()
 	r.status, r.instrument = status, instrument
 	r.mu.Unlock()
 	r.changed()
+}
+
+// stage gathers what one step of the instrument's goroutine changes in
+// its status, to be written in one go when the step ends: a snapshot
+// taken meanwhile would otherwise show the new channel with the
+// controllers of the old, or the new layout with the old keys, and the
+// window would draw that for a frame. Only the runner's goroutine uses
+// it.
+type stage struct {
+	// depth counts the steps begun and not ended; outside of any, what
+	// is changed is written at once.
+	depth       int
+	state       *engine.State
+	roles       bool
+	keys        []engine.KeyRole
+	neutrals    []engine.Neutral
+	controllers *[]engine.Sent
+}
+
+// begin begins a step, and returns what ends it.
+func (r *runner) begin() (end func()) {
+	r.stage.depth++
+	return func() {
+		r.stage.depth--
+		r.flush()
+	}
+}
+
+// flush writes what was gathered, unless a step is under way.
+func (r *runner) flush() {
+	st := &r.stage
+	if st.depth > 0 || st.state == nil && !st.roles && st.controllers == nil {
+		return
+	}
+	r.mu.Lock()
+	if st.state != nil {
+		r.status.State = *st.state
+	}
+	if st.roles {
+		r.status.Keys, r.status.Neutrals = st.keys, st.neutrals
+	}
+	if st.controllers != nil {
+		r.status.Controllers = *st.controllers
+	}
+	r.mu.Unlock()
+	r.stage = stage{}
+	r.changed()
+}
+
+// controllers returns the controllers of the status as they will be once
+// what was gathered is written.
+func (r *runner) controllers() []engine.Sent {
+	if c := r.stage.controllers; c != nil {
+		return *c
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.status.Controllers
 }
 
 // poke tells the runner's goroutine to look at what the manager asked for.
@@ -1217,10 +1278,8 @@ func (r *runner) publish(eng *engine.Engine, last *engine.State) {
 		now.Channel != last.Channel || now.Velocity != last.Velocity || now.Layout != last.Layout
 	chord := now.Chord != last.Chord
 	*last = now
-	r.mu.Lock()
-	r.status.State = now
-	r.mu.Unlock()
-	r.changed()
+	r.stage.state = &now
+	r.flush()
 	if changed {
 		r.log.Debug("instrument changed",
 			"octave", now.Octave, "transpose", now.Transpose,

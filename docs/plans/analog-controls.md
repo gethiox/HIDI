@@ -466,3 +466,35 @@ of a knob (`resolution = 14`, only for controllers below 32), not now.
 - The lights: a key of a knob is red for X and green for Y, each from dim
   at its start to full at its end, never dark; a knob of one value lights
   both by its value.
+
+### The maintainer's second look (done)
+
+- One frame of a wrong card on a change of channel: the snapshot could be
+  taken between the instrument's new state and its new list of what it
+  sends, so a knob's controllers were labelled as of another channel, the
+  labels widened and the bars moved for a frame. A step of the
+  instrument's goroutine (an event played, a tick, a turn, what the
+  manager asked for) now gathers state, keys and controllers and writes
+  them in one go (`runner.stage`, `begin`, `flush`). The same held for a
+  new layout and its keys. The lights of a keyboard drawn in the window
+  can still be a step ahead of the rest for a moment: they are read from
+  the light itself; a colour a frame early moves nothing.
+- Glides are a critically damped spring, the same as two one-pole
+  smoothers in a row, rather than a straight line begun anew at every
+  move of the control: with the pointer pushing a knob on past its end
+  the line began anew at every report, and so crept towards the end and
+  never got there while the pointer moved. Now the same end again keeps
+  the glide's time, so the end is reached a glide's time after the knob
+  got there, as rest is a glide's time after letting go; a moving control
+  is followed a quarter of a glide's time behind, with no lurch where a
+  new move begins (the speed carries over) and without going past where
+  the control is (a speed towards the new place beyond the spring's own
+  is cut). Half of a move is done in a fifth of the time, and the last
+  third of a percent is put there at the glide's time. A Kalman filter
+  would be for a measurement with noise; what a control says is what the
+  user wants, and the spring is what smooths it with the least lag.
+- Tray: Y of an XY knob is blue, apart from the green of HIDI on. The
+  icon in the window's header shows the same bars (`tray.KnobWatch`).
+- Profile page: "controlled by"; a value that bends the pitch shows no
+  controller number ("—"); the pointer resting on absolute, endless and
+  the three encodings says what each does.
