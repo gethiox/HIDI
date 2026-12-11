@@ -52,14 +52,24 @@ func (d *ProfileDoc) KnobUses(name string) []KnobUse {
 	return out
 }
 
+// anyEndless reports whether a value of a knob sends its turns, and
+// allEndless whether every value does.
+func anyEndless(k engine.Knob) bool {
+	return k.X.Encoding != engine.EncodingNone || k.XY && k.Y.Encoding != engine.EncodingNone
+}
+
+func allEndless(k engine.Knob) bool {
+	return k.X.Encoding != engine.EncodingNone && (!k.XY || k.Y.Encoding != engine.EncodingNone)
+}
+
 // fit makes what a control does with a knob one the knob allows: an XY
-// knob does not swell and a knob of one value turns up and down only; an
-// endless knob is neither set nor swelled; a value to set it to is one of
-// the knob's.
+// knob does not swell and a knob of one value turns up and down only; a
+// knob with an endless value is neither set nor swelled; a value to set it
+// to is one of the knob's.
 func (k KnobKey) fit(knob engine.Knob) KnobKey {
 	k.Name, k.XY = knob.Name, knob.XY
 	switch {
-	case knob.Encoding != engine.EncodingNone && (k.Role == engine.KnobSet || k.Role == engine.KnobSwell):
+	case anyEndless(knob) && (k.Role == engine.KnobSet || k.Role == engine.KnobSwell):
 		k.Role = engine.KnobGrip
 	case knob.XY && k.Role == engine.KnobSwell:
 		k.Role = engine.KnobGrip
@@ -88,7 +98,7 @@ func (d *ProfileDoc) SetKnobAt(layout string, at Spot, k KnobKey) error {
 	}
 	k = k.fit(knob)
 	return d.PutAt(layout, at, func(r *Role) {
-		if r.Kind != RoleKnob || r.Knob.Name != k.Name || knob.Encoding != engine.EncodingNone {
+		if r.Kind != RoleKnob || r.Knob.Name != k.Name || allEndless(knob) {
 			*r = Role{Kind: RoleKnob, Shape: r.Shape, Section: r.Section}
 		}
 		r.Knob = k
@@ -129,8 +139,9 @@ func usesSection(u KnobUse) config.Section {
 // PutKnob changes a knob of the profile, which is there by its name. The
 // controls bound to it are fitted to it in the same change: a value they
 // set stays where it was on the knob's travel, a way to turn or a swell
-// the knob no longer has becomes one it has, and the keys of an endless
-// knob lose how they let go and glide, which it has none of.
+// the knob no longer has becomes one it has, and the keys of a knob whose
+// every value is endless lose how they let go and glide, which it has none
+// of.
 func (d *ProfileDoc) PutKnob(k engine.Knob) error {
 	old, ok := d.knob(k.Name)
 	if !ok {
@@ -161,7 +172,7 @@ func (d *ProfileDoc) PutKnob(k engine.Knob) error {
 			}
 		}
 		role.Knob = key.fit(k)
-		if k.Encoding != engine.EncodingNone {
+		if allEndless(k) {
 			role.More = ""
 		}
 		now, err := role.value(u.At)
@@ -203,13 +214,13 @@ func axisOf(k *engine.Knob, i int) *engine.KnobAxis {
 	return &k.X
 }
 
-// NewKnob adds a knob to the profile and returns its name: "knob1" or the
-// first number free, on the first controller no control sends and no knob
-// has, from the modulation wheel on.
+// NewKnob adds a virtual knob to the profile and returns its name:
+// "vknob1" or the first number free, on the first controller no control
+// sends and no knob has, from the modulation wheel on.
 func (d *ProfileDoc) NewKnob() (string, error) {
 	name := ""
 	for n := 1; ; n++ {
-		name = "knob" + strconv.Itoa(n)
+		name = "vknob" + strconv.Itoa(n)
 		if _, taken := d.knob(name); !taken {
 			break
 		}
@@ -296,11 +307,9 @@ const firstController = 1
 // A value the device does not have yet, as the page has just given the
 // knob, is not known until it does. Without a device, they stand where the
 // knob starts. A running HIDI plays with the profile as the page shows it,
-// saved or not. An endless knob sends its turns and has no value: none.
+// saved or not. An endless value sends its turns and stands nowhere: it is
+// never known.
 func KnobNow(k engine.Knob, device *ipc.Instrument, path string) (now []ipc.Controller, live bool) {
-	if k.Encoding != engine.EncodingNone {
-		return nil, false
-	}
 	axes := []engine.KnobAxis{k.X}
 	if k.XY {
 		axes = append(axes, k.Y)

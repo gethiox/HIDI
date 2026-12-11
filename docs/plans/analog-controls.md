@@ -435,3 +435,34 @@ of a knob (`resolution = 14`, only for controllers below 32), not now.
   the layout chosen on it, in green. The knobs' "moved by" chips show as
   controls do (white edge chosen, lit while held) rather than green. The
   room for the chosen control is marked out while nothing is chosen.
+
+### After the maintainer's look at the knobs and the editor (done)
+
+- Each value of a knob moves and lets go as it says: `release`, `glide`,
+  `output` and `encoding` belong to `KnobAxis`, so an XY knob can bend the
+  pitch and spring back on X while Y is an endless controller. Written for
+  an XY knob as a whole they are those of both values, unless a value says
+  otherwise, which is how files written before read; the page writes them
+  with the knob where both values are alike and with each value where not.
+  The touchpad places the values that are not endless and turns those that
+  are. A knob with an endless value is neither set nor swelled by a key; a
+  key's `release` and `glide` go to the values that have a place.
+- Naming: the page calls them virtual knobs, "Virtual Knobs" is the
+  section, a new one is `vknob1`, `vknob2` and so on, and the keyboard
+  profile's two are `vknob1` (the pitch bend) and `vknob2` (the modulation
+  wheel). The file keeps `[knobs]`, so that nothing written is to be
+  changed. Backslash is left to the system in Piano and Chromatic.
+- Profile page: "single value" and "XY"; each value takes two rows, the
+  first what it sends (pitch bend or controller, one or the other, the
+  controller's number, centred, where it starts), the second absolute or
+  endless with the three encodings, how it lets go ("stays", "resets") and
+  its glide. Nothing disappears: what does not apply is greyed out where it
+  stands and takes no click (`kit.grey`), a centred start shows 64, and a
+  knob of one value keeps the empty room of a second. The control's row:
+  the knobs in the orange of their key caps, "set" last, and the values to
+  set to always there, greyed out while the control does something else.
+  The "moved by" chips always say their layout.
+- The card draws what a knob sends as any controller or pitch bend.
+- The lights: a key of a knob is red for X and green for Y, each from dim
+  at its start to full at its end, never dark; a knob of one value lights
+  both by its value.

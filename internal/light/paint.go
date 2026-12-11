@@ -33,8 +33,10 @@ type Scene struct {
 	// Levels says, for the keys of Keys by their index, how far what the
 	// key moves stands, from 0 to 1, where its light shows it: a knob,
 	// or a controller a key latches (see [engine.Engine.Level]). NaN, or
-	// no entry, for a key that shows none.
-	Levels []float64
+	// no entry, for a key that shows none. LevelsY are the levels of
+	// the Y of the XY knobs the keys move, by the same index, and for a
+	// knob of one value its level again.
+	Levels, LevelsY []float64
 	// Blink says that the blinking of learning mode is in its lit half
 	// (package blink). Whoever paints the scene sets it: the hub when it
 	// sends the lights.
@@ -82,8 +84,9 @@ type Colours struct {
 	// Velocity colours the keys that move the velocity, the brighter the
 	// higher it is.
 	Learn, Velocity RGB
-	// Knob colours the keys of knobs, the brighter the further the knob
-	// is turned.
+	// Knob colours the keys of virtual knobs in the window. On the
+	// keyboard they light X in red and Y in green, the brighter the
+	// further each is turned.
 	Knob RGB
 	// Other colours a key that sends something else, a controller for
 	// one.
@@ -127,7 +130,7 @@ func (c *Colours) Named() []struct {
 		{"panic", "the panic key", &c.Panic},
 		{"learn", "the learning key, at its brightest", &c.Learn},
 		{"velocity", "the velocity keys, at their brightest", &c.Velocity},
-		{"knob", "the keys of a knob, at their brightest", &c.Knob},
+		{"knob", "the keys of a virtual knob in the window; on the keyboard its X lights red and its Y green", &c.Knob},
 		{"other", "keys that send something else", &c.Other},
 		{"passthrough", "keys left to the system", &c.Passthrough},
 		{"idle", "every key while HIDI is off", &c.Idle},
@@ -178,6 +181,15 @@ func hsv(hue float64) RGB {
 	return RGB{uint8(r*255 + 0.5), uint8(g*255 + 0.5), uint8(b*255 + 0.5)}
 }
 
+// knobBright is how bright a value of a knob lights its keys, at a level
+// from 0 to 1: never dark, so that a knob at its start still shows.
+func knobBright(level float64) int {
+	if math.IsNaN(level) {
+		level = 0
+	}
+	return dim + int(float64(bright-dim)*min(max(level, 0), 1)+0.5)
+}
+
 func third(c RGB) RGB { return RGB{c.R / 3, c.G / 3, c.B / 3} }
 
 func has(set [2]uint64, note int) bool { return set[note/64]&(1<<(note%64)) != 0 }
@@ -223,11 +235,13 @@ func Paint(s Scene, c Colours) map[control.Code]RGB {
 				out[key.Code] = c.Pressed
 			}
 		case engine.KnobAction:
-			// As the velocity keys: dim at one end, full at the other.
-			if math.IsNaN(level) {
-				level = 0
+			// X in red, Y in green, each as the velocity keys are:
+			// dim at one end, full at the other.
+			y := level
+			if i < len(s.LevelsY) {
+				y = s.LevelsY[i]
 			}
-			out[key.Code] = scale(c.Knob, dim+int(float64(bright-dim)*min(max(level, 0), 1)+0.5))
+			out[key.Code] = RGB{R: uint8(knobBright(level)), G: uint8(knobBright(y))}
 		case engine.ControlChange:
 			// A latching key is lit while its controller is on; any
 			// other as below.

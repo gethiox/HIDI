@@ -648,10 +648,10 @@ is how a stick that springs back to the middle sends 0 at rest and not 64:
 "Split into two halves" on the page of a profile in the window writes
 that.
 
-### Knobs
+### Virtual knobs
 
-A knob is a controller or the pitch bend that HIDI keeps for the
-instrument and keys move: a filter cutoff or a modulation for a keyboard
+A virtual knob, or knob for short, is a controller or the pitch bend that
+HIDI keeps for the instrument and keys move: a filter cutoff or a modulation for a keyboard
 that has no knob or wheel of its own. The profile describes each knob once,
 under `[knobs]`, and its keys name it.
 
@@ -666,8 +666,8 @@ glide = "150ms"          # how long a move takes
 cc = 11
 
 [knobs.pad]              # an XY knob: two values that move together
-x = { cc = 74 }
-y = { cc = 71, start = 64 }
+x = { pitch_bend = true, release = "rest", glide = "50ms" }
+y = { cc = 1, output = "relative" }
 
 [[layout]]
 name = "Piano"
@@ -694,9 +694,12 @@ A knob has these settings:
 | `output` | `"absolute"`, the knob sends where it stands, or `"relative"`: it is endless and sends how far it turned, as an encoder does. See below. |
 | `encoding` | For `output = "relative"`: how a turn is written, `"offset"` (64 and the change: 65 is one step up, 63 one down), `"twos"` (two's complement: 1 up, 127 down) or `"signed"` (1 up, 65 down). `"offset"` unless set. |
 
-An XY knob writes `x` and `y` as tables with `cc` or `pitch_bend`,
-`channel_offset`, `start` and `centered` each, and `release`, `glide`,
-`output` and `encoding` for both.
+An XY knob writes `x` and `y` as tables with these settings each: each
+value sends, starts, lets go and glides as it says, and one may be endless
+beside one that is not. `release`, `glide`, `output` and `encoding` written
+for the knob as a whole are those of both values, unless a value says
+otherwise. A knob with an endless value is not set to a value nor swelled
+by a key.
 
 A key of a knob does one of these:
 

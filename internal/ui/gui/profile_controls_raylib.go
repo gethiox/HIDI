@@ -994,7 +994,7 @@ func (w *window) chosenSlots(e *editor, inner float32) chosenRows {
 	for _, k := range e.doc.Knobs() {
 		knobs = append(knobs, w.chipWidth(k.Name))
 	}
-	knobs = append(knobs, w.buttonWidth("New knob"))
+	knobs = append(knobs, w.buttonWidth(newKnobLabel))
 	moves := []float32{w.chipWidth("with the pointer")}
 	for _, d := range []engine.Direction{engine.DirectionUp, engine.DirectionDown, engine.DirectionLeft, engine.DirectionRight} {
 		moves = append(moves, w.chipWidth("turn "+arrows[d]))

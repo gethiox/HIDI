@@ -29,15 +29,6 @@ type Knob struct {
 	X, Y KnobAxis
 	// XY says that the knob has two values, X and Y.
 	XY bool
-	// Release says what happens when the last key holding the knob is let
-	// go: [ReleaseStay] (also for the zero value) or [ReleaseRest].
-	Release Release
-	// Glide is how long a move takes: the value goes there evenly instead
-	// of at once. Zero moves at once.
-	Glide time.Duration
-	// Encoding makes the knob endless, as an encoder is: it sends how far
-	// it turned rather than where it stands. Zero sends where it stands.
-	Encoding Encoding
 }
 
 // KnobAxis is one value of a knob.
@@ -52,7 +43,21 @@ type KnobAxis struct {
 	// Rest is where the value starts and where it returns to, from 0 to
 	// 1: a pitch bend rests in the middle, which is no bend.
 	Rest float64
+	// Release says what the value does when the last key holding the
+	// knob is let go: [ReleaseStay] (also for the zero value) or
+	// [ReleaseRest].
+	Release Release
+	// Glide is how long a move of the value takes: it goes there evenly
+	// instead of at once. Zero moves at once.
+	Glide time.Duration
+	// Encoding makes the value endless, as an encoder is: it sends how
+	// far it turned rather than where it stands. Zero sends where it
+	// stands.
+	Encoding Encoding
 }
+
+// endless reports whether the value sends its turns rather than its place.
+func (a *KnobAxis) endless() bool { return a.Encoding != EncodingNone }
 
 // Release says what a knob does when the last key holding it is let go.
 type Release uint8
@@ -257,24 +262,25 @@ func (k *Knob) validate() error {
 			errs = append(errs, fmt.Errorf("value %+v is out of range", a))
 		case !(a.Rest >= 0 && a.Rest <= 1):
 			errs = append(errs, fmt.Errorf("rest %v is outside 0 to 1", a.Rest))
-		case a.PitchBend && k.Encoding != EncodingNone:
+		case a.PitchBend && a.endless():
 			errs = append(errs, errors.New("a pitch bend cannot be endless"))
+		case a.Release > ReleaseRest:
+			errs = append(errs, fmt.Errorf("invalid release %d", a.Release))
+		case a.Glide < 0 || a.Glide > MaxGlide:
+			errs = append(errs, fmt.Errorf("glide %v is outside 0 to %v", a.Glide, MaxGlide))
+		case a.Encoding >= encodingCount:
+			errs = append(errs, fmt.Errorf("invalid encoding %d", a.Encoding))
+		case a.endless() && (a.Release == ReleaseRest || a.Glide != 0):
+			errs = append(errs, errors.New("an endless value has no place to rest at, and turns without a glide"))
 		}
-	}
-	if k.Release > ReleaseRest {
-		errs = append(errs, fmt.Errorf("invalid release %d", k.Release))
-	}
-	if k.Glide < 0 || k.Glide > MaxGlide {
-		errs = append(errs, fmt.Errorf("glide %v is outside 0 to %v", k.Glide, MaxGlide))
-	}
-	if k.Encoding >= encodingCount {
-		errs = append(errs, fmt.Errorf("invalid encoding %d", k.Encoding))
-	}
-	if k.Encoding != EncodingNone && (k.Release == ReleaseRest || k.Glide != 0) {
-		errs = append(errs, errors.New("an endless knob has no place to rest at, and turns without a glide"))
 	}
 	return errors.Join(errs...)
 }
+
+// anyEndless reports whether a value of the knob is endless, and
+// allEndless whether every one is.
+func (k *Knob) anyEndless() bool { return k.X.endless() || k.XY && k.Y.endless() }
+func (k *Knob) allEndless() bool { return k.X.endless() && (!k.XY || k.Y.endless()) }
 
 func (a KnobAction) validate() error {
 	switch {
@@ -307,8 +313,10 @@ func (b *Binding) validateKnob(knobs map[string]*Knob) error {
 		return fmt.Errorf("%v: knob %q turns up and down; left and right are for an XY knob", b.Source.Code, a.Knob)
 	case a.Role == KnobSwell && k.XY:
 		return fmt.Errorf("%v: knob %q is an XY knob, which does not swell", b.Source.Code, a.Knob)
-	case k.Encoding != EncodingNone && (a.Role == KnobSet || a.Role == KnobSwell || a.Release == ReleaseRest || a.Glide != 0):
-		return fmt.Errorf("%v: knob %q is endless: it turns, without a glide, and has no value to be set to or to rest at", b.Source.Code, a.Knob)
+	case k.anyEndless() && (a.Role == KnobSet || a.Role == KnobSwell):
+		return fmt.Errorf("%v: knob %q has an endless value, which turns and has no value to be set to", b.Source.Code, a.Knob)
+	case k.allEndless() && (a.Release == ReleaseRest || a.Glide != 0):
+		return fmt.Errorf("%v: knob %q is endless: it turns, without a glide, and has no value to rest at", b.Source.Code, a.Knob)
 	}
 	return nil
 }
@@ -414,7 +422,7 @@ func (e *Engine) Turn(now time.Time, dx, dy float64, out []midi.Message) []midi.
 			continue
 		}
 		k.turnBy(dx, dy, e.pace.Anchored)
-		out = e.knobOut(k, k.glide, out)
+		out = e.knobOut(k, false, out)
 	}
 	return out
 }
@@ -428,7 +436,7 @@ func (k *knobState) turnBy(dx, dy float64, anchored bool) {
 		by = [2]float64{dx, dy}
 	}
 	for i := range k.axes() {
-		if !anchored || k.endless() {
+		if !anchored || k.endless(i) {
 			k.move(i, k.pos[i]+by[i])
 			continue
 		}
@@ -455,14 +463,14 @@ type Touch struct {
 	Lifted bool
 }
 
-// padded reports whether a touchpad places the knob rather than turning it:
-// an XY knob that is not endless.
-func (k *knobState) padded() bool { return k.def.XY && !k.endless() }
+// padded reports whether a touchpad places a value of the knob rather than
+// turning it: a value of an XY knob that is not endless.
+func (k *knobState) padded(i int) bool { return k.def.XY && !k.endless(i) }
 
 // Touch places the XY knobs that keys hold for the pointer where a finger
 // is on a touchpad, and turns the other knobs held so by the finger's
-// movement. Lifting the finger returns a placed knob to rest where it
-// rests when let go.
+// movement, as well as an endless value of an XY knob. Lifting the finger
+// returns a placed value to rest where it rests when let go.
 func (e *Engine) Touch(now time.Time, t Touch, out []midi.Message) []midi.Message {
 	if !now.IsZero() {
 		e.now = now
@@ -476,40 +484,50 @@ func (e *Engine) Touch(now time.Time, t Touch, out []midi.Message) []midi.Messag
 		if k.grips == 0 {
 			continue
 		}
-		switch {
-		case !k.padded():
+		if !k.def.XY {
 			if dx == 0 && dy == 0 {
 				continue
 			}
 			k.turnBy(dx, dy, e.pace.Anchored)
-		default:
-			// Where the finger was last, also where it was lifted there
-			// since: a knob that stays, stays there.
-			rests := t.Lifted && k.gripRelease() == ReleaseRest
-			if !rests && !t.Known[0] && !t.Known[1] {
+			out = e.knobOut(k, false, out)
+			continue
+		}
+		moved := false
+		by := [2]float64{dx, dy}
+		for i := range 2 {
+			if !k.padded(i) {
+				if by[i] != 0 {
+					k.move(i, k.pos[i]+by[i])
+					moved = true
+				}
 				continue
 			}
-			for i := range 2 {
-				switch {
-				case rests:
-					k.move(i, k.axis(i).Rest)
-				case t.Known[i]:
-					k.move(i, t.At[i])
-				}
+			// Where the finger was last, also where it was lifted there
+			// since: a value that stays, stays there.
+			switch {
+			case t.Lifted && k.gripRelease(i) == ReleaseRest:
+				k.move(i, k.axis(i).Rest)
+			case t.Known[i]:
+				k.move(i, t.At[i])
+			default:
+				continue
 			}
+			moved = true
 		}
-		out = e.knobOut(k, k.glide, out)
+		if moved {
+			out = e.knobOut(k, false, out)
+		}
 	}
 	return out
 }
 
-// gripRelease is what lifting a finger from the touchpad does with a knob:
-// what the key that grips it last says, or else the knob.
-func (k *knobState) gripRelease() Release {
+// gripRelease is what lifting a finger from the touchpad does with a value
+// of a knob: what the key that grips it last says, or else the value.
+func (k *knobState) gripRelease(i int) Release {
 	if k.gripsRelease != ReleaseUnset {
 		return k.gripsRelease
 	}
-	return k.def.Release
+	return k.axis(i).Release
 }
 
 // Level is how far what a key does stands, from 0 to 1, for a key whose
@@ -524,15 +542,13 @@ func (e *Engine) Level(a Action) (level float64, ok bool) {
 		switch {
 		case k == nil:
 			return 0, false
-		case k.endless():
-			return 0.5, true
 		case k.def.XY && a.Role == KnobTurn:
 			i, _ := knobAxisOf(k, a)
-			return k.pos[i], true
+			return k.level(i), true
 		case k.def.XY:
-			return (k.pos[0] + k.pos[1]) / 2, true
+			return (k.level(0) + k.level(1)) / 2, true
 		}
-		return k.pos[0], true
+		return k.level(0), true
 	case ControlChange:
 		if !a.Latch {
 			return 0, false
@@ -544,6 +560,21 @@ func (e *Engine) Level(a Action) (level float64, ok bool) {
 		return 0, true
 	}
 	return 0, false
+}
+
+// LevelXY is where the values of the knob a key moves stand, from 0 to 1,
+// for its light, as [Engine.Level] has them: X and Y of an XY knob, and for
+// a knob of one value that value as both. ok is false for a knob the
+// profile does not have.
+func (e *Engine) LevelXY(a KnobAction) (x, y float64, ok bool) {
+	k := e.knobs[a.Knob]
+	switch {
+	case k == nil:
+		return 0, 0, false
+	case k.def.XY:
+		return k.level(0), k.level(1), true
+	}
+	return k.level(0), k.level(0), true
 }
 
 // knobState is a knob of the running instrument.
@@ -562,9 +593,11 @@ type knobState struct {
 	// it is to once the last key that holds it is let go: a swelling key
 	// was let go while another key held it.
 	falling, swelled bool
-	// glide is the glide of the moves under way: the knob's, or that of
-	// the key that moved it last.
-	glide time.Duration
+	// keyGlide, where ownGlide says so, is the glide of the key that
+	// moved the knob last, for the moves under way; otherwise each value
+	// glides as it does.
+	keyGlide time.Duration
+	ownGlide bool
 	// moved says that the knob was moved since the instrument began.
 	moved bool
 	// past is how far the pointer moved the knob past an end since a key
@@ -573,7 +606,7 @@ type knobState struct {
 }
 
 func newKnobState(k *Knob) *knobState {
-	return &knobState{def: k, pos: [2]float64{k.X.Rest, k.Y.Rest}, counted: [2]float64{k.X.Rest, k.Y.Rest}, glide: k.Glide}
+	return &knobState{def: k, pos: [2]float64{k.X.Rest, k.Y.Rest}, counted: [2]float64{k.X.Rest, k.Y.Rest}}
 }
 
 // axes returns how many values the knob has.
@@ -592,13 +625,31 @@ func (k *knobState) axis(i int) *KnobAxis {
 	return &k.def.X
 }
 
-// endless reports whether the knob sends its turns rather than its place.
-func (k *knobState) endless() bool { return k.def.Encoding != EncodingNone }
+// endless reports whether a value of the knob sends its turns rather than
+// its place.
+func (k *knobState) endless(i int) bool { return k.axis(i).endless() }
+
+// level is where a value stands for a light, from 0 to 1: the middle for
+// an endless value, which has no place.
+func (k *knobState) level(i int) float64 {
+	if k.endless(i) {
+		return 0.5
+	}
+	return k.pos[i]
+}
+
+// glide is the glide of the moves under way of a value.
+func (k *knobState) glide(i int) time.Duration {
+	if k.ownGlide {
+		return k.keyGlide
+	}
+	return k.axis(i).Glide
+}
 
 // move aims one value of the knob at a place, within its travel unless it
 // is endless.
 func (k *knobState) move(i int, to float64) {
-	if !k.endless() {
+	if !k.endless(i) {
 		to = min(max(to, 0), 1)
 	}
 	k.pos[i] = to
@@ -615,13 +666,8 @@ func knobAxisOf(k *knobState, a KnobAction) (axis int, sign float64) {
 	return axis, sign
 }
 
-// glideOf is the glide of the moves of a key.
-func glideOf(k *knobState, a KnobAction) time.Duration {
-	if a.OwnGlide {
-		return a.Glide
-	}
-	return k.def.Glide
-}
+// glideBy makes the glide of the moves under way that of a key.
+func (k *knobState) glideBy(a KnobAction) { k.keyGlide, k.ownGlide = a.Glide, a.OwnGlide }
 
 // knobPress starts what a key does with its knob.
 func (e *Engine) knobPress(st *sourceState, a KnobAction, out []midi.Message) []midi.Message {
@@ -638,7 +684,7 @@ func (e *Engine) knobPress(st *sourceState, a KnobAction, out []midi.Message) []
 	if a.Role != KnobGrip && a.Role != KnobSwell {
 		k.swelled = false // the key moves it from where the swell left it
 	}
-	k.glide = glideOf(k, a)
+	k.glideBy(a)
 	switch a.Role {
 	case KnobGrip:
 		k.grips++
@@ -655,7 +701,7 @@ func (e *Engine) knobPress(st *sourceState, a KnobAction, out []midi.Message) []
 		k.swells++
 		return out // it rises with time
 	}
-	return e.knobOut(k, k.glide, out)
+	return e.knobOut(k, false, out)
 }
 
 // knobRelease ends what a key does with its knob.
@@ -680,7 +726,7 @@ func (e *Engine) knobRelease(st *sourceState, a KnobAction, out []midi.Message) 
 		}
 		return out
 	}
-	if k.holders > 0 || k.endless() {
+	if k.holders > 0 || k.def.allEndless() {
 		return out
 	}
 	if k.swelled && k.swells == 0 {
@@ -688,18 +734,24 @@ func (e *Engine) knobRelease(st *sourceState, a KnobAction, out []midi.Message) 
 		k.swelled, k.falling = false, true
 		return out
 	}
-	release := a.Release
-	if release == ReleaseUnset {
-		release = k.def.Release
+	rests := false
+	for i := range k.axes() {
+		release := a.Release
+		if release == ReleaseUnset {
+			release = k.axis(i).Release
+		}
+		if release == ReleaseRest && !k.endless(i) {
+			if !rests {
+				k.glideBy(a)
+			}
+			rests = true
+			k.move(i, k.axis(i).Rest)
+		}
 	}
-	if release != ReleaseRest {
+	if !rests {
 		return out
 	}
-	k.glide = glideOf(k, a)
-	for i := range k.axes() {
-		k.move(i, k.axis(i).Rest)
-	}
-	return e.knobOut(k, k.glide, out)
+	return e.knobOut(k, false, out)
 }
 
 // turnSpeed is how fast a turning key that was pressed held ago moves its
@@ -775,7 +827,7 @@ func (e *Engine) advance(now time.Time, out []midi.Message) []midi.Message {
 	}
 	for _, k := range e.knobOrder {
 		if moved[k] {
-			out = e.knobOut(k, k.glide, out)
+			out = e.knobOut(k, false, out)
 		}
 	}
 	return out
@@ -831,16 +883,21 @@ func valuePlace(ax *KnobAxis, v uint32) float64 {
 	return 0.5 + float64(v-midi.ValueCenter)/float64(midi.ValueMax-midi.ValueCenter)/2
 }
 
-// knobOut sends where a knob is aimed: its values glide there over glide,
-// or an endless knob says how far it turned.
-func (e *Engine) knobOut(k *knobState, glide time.Duration, out []midi.Message) []midi.Message {
+// knobOut sends where a knob is aimed: its values glide there as they
+// glide, or get there at once where instant says so, and an endless value
+// says how far it turned.
+func (e *Engine) knobOut(k *knobState, instant bool, out []midi.Message) []midi.Message {
 	for i := range k.axes() {
 		ax := k.axis(i)
 		t := e.knobTarget(ax)
-		if !k.endless() {
+		if !ax.endless() {
 			value, rest := placeValue(ax, k.pos[i]), placeValue(ax, ax.Rest)
 			if e.targets[t] == nil && t.sameOnWire(value, rest) {
 				continue // nothing was sent, and it is at rest
+			}
+			glide := k.glide(i)
+			if instant {
+				glide = 0
 			}
 			out = e.aim(t, value, rest, glide, out)
 			continue
@@ -848,7 +905,7 @@ func (e *Engine) knobOut(k *knobState, glide time.Duration, out []midi.Message) 
 		steps := int(math.Round((k.pos[i] - k.counted[i]) * 127))
 		for steps != 0 {
 			n := min(max(steps, -63), 63)
-			out = append(out, midi.ControlChange(t.channel, t.controller, midi.From7(k.def.Encoding.encode(n))))
+			out = append(out, midi.ControlChange(t.channel, t.controller, midi.From7(ax.Encoding.encode(n))))
 			k.counted[i] += float64(n) / 127
 			steps -= n
 		}
@@ -881,8 +938,8 @@ type KnobValue struct {
 	At, Rest [2]float64
 	// PitchBend says that the first value is the pitch bend.
 	PitchBend bool
-	// Endless says that the knob sends its turns.
-	Endless bool
+	// Endless says which values send their turns.
+	Endless [2]bool
 	// Held says that a key holds the knob.
 	Held bool
 }
@@ -894,7 +951,7 @@ func (e *Engine) Knobs() []KnobValue {
 	for _, k := range e.knobOrder {
 		out = append(out, KnobValue{
 			Name: k.def.Name, XY: k.def.XY, At: k.pos, Rest: [2]float64{k.def.X.Rest, k.def.Y.Rest},
-			PitchBend: k.def.X.PitchBend, Endless: k.endless(), Held: k.holders > 0,
+			PitchBend: k.def.X.PitchBend, Endless: [2]bool{k.endless(0), k.def.XY && k.endless(1)}, Held: k.holders > 0,
 		})
 	}
 	return out
@@ -908,7 +965,7 @@ func (e *Engine) silenceKnobs() {
 		k.holders, k.swells, k.grips, k.falling, k.swelled = 0, 0, 0, false, false
 		k.past = [2]float64{}
 		for i := range k.axes() {
-			if k.endless() {
+			if k.endless(i) {
 				k.pos[i] = k.counted[i]
 				continue
 			}
@@ -927,7 +984,7 @@ func (e *Engine) silenceKnobs() {
 func (e *Engine) knobsLeave(out []midi.Message) []midi.Message {
 	for _, k := range e.knobOrder {
 		for i := range k.axes() {
-			if ax := k.axis(i); ax.PitchBend && !k.endless() {
+			if ax := k.axis(i); ax.PitchBend && !ax.endless() {
 				t := e.knobTarget(ax)
 				if !e.heldElsewhere(t, nil) {
 					out = e.rest(t, out)
@@ -942,8 +999,8 @@ func (e *Engine) knobsLeave(out []midi.Message) []midi.Message {
 // channel selected now.
 func (e *Engine) knobsArrive(out []midi.Message) []midi.Message {
 	for _, k := range e.knobOrder {
-		if k.moved && !k.endless() {
-			out = e.knobOut(k, 0, out)
+		if k.moved && !k.def.allEndless() {
+			out = e.knobOut(k, true, out)
 		}
 	}
 	return out

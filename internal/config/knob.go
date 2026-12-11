@@ -18,8 +18,12 @@ import (
 //	glide = "150ms"
 //
 //	[knobs.pad]
-//	x = { cc = 74 }
-//	y = { cc = 71, start = 64 }
+//	x = { cc = 74, output = "relative" }
+//	y = { cc = 71, start = 64, release = "rest" }
+//
+// release, glide, output and encoding belong to each value; written for
+// an XY knob as a whole they are those of both, unless a value says
+// otherwise.
 func (r *reader) knobs(t *table) []engine.Knob {
 	names := make([]string, 0, len(t.values))
 	for name := range t.values {
@@ -36,8 +40,9 @@ func (r *reader) knobs(t *table) []engine.Knob {
 	return out
 }
 
-// knobKeys are the settings of a knob beside those of its values.
-var knobKeys = []string{"release", "glide", "output", "encoding"}
+// sendKeys are how a value of a knob moves and lets go, which an XY knob
+// may say for both its values at once.
+var sendKeys = []string{"release", "glide", "output", "encoding"}
 
 func (r *reader) knob(t *table, name string) (engine.Knob, bool) {
 	before := len(r.errs)
@@ -51,39 +56,72 @@ func (r *reader) knob(t *table, name string) (engine.Knob, bool) {
 		if !t.has("x") || !t.has("y") {
 			r.failf(t.where, "an XY knob has both x and y")
 		}
+		both := r.knobSend(t, knobSend{})
 		k.X = r.knobAxis(x)
 		k.Y = r.knobAxis(y)
+		r.knobSend(x, both).put(&k.X)
+		r.knobSend(y, both).put(&k.Y)
 		x.done(knobAxisKeys...)
 		y.done(knobAxisKeys...)
-		t.done(append([]string{"x", "y"}, knobKeys...)...)
+		t.done(append([]string{"x", "y"}, sendKeys...)...)
 	} else {
 		k.X = r.knobAxis(t)
-		t.done(append(append([]string(nil), knobAxisKeys...), knobKeys...)...)
-	}
-	k.Release = r.release(t)
-	k.Glide = r.glide(t)
-	switch output := t.str("output", "absolute"); output {
-	case "absolute":
-		if t.has("encoding") {
-			r.failf(t.where, "encoding is for output = \"relative\"")
-		}
-	case "relative":
-		k.Encoding = engine.EncodingOffset
-		if t.has("encoding") {
-			enc, err := engine.ParseEncoding(t.str("encoding", ""))
-			if err != nil {
-				r.failf(t.where, "%v", err)
-			}
-			k.Encoding = enc
-		}
-	default:
-		r.failf(t.where, "output: unknown output %q; use absolute or relative", output)
+		r.knobSend(t, knobSend{}).put(&k.X)
+		t.done(knobAxisKeys...)
 	}
 	return k, len(r.errs) == before
 }
 
 // knobAxisKeys are the settings of one value of a knob.
-var knobAxisKeys = []string{"cc", "pitch_bend", "channel_offset", "start", "centered"}
+var knobAxisKeys = []string{"cc", "pitch_bend", "channel_offset", "start", "centered", "release", "glide", "output", "encoding"}
+
+// knobSend is how a value of a knob moves and lets go.
+type knobSend struct {
+	release  engine.Release
+	glide    time.Duration
+	encoding engine.Encoding
+}
+
+func (s knobSend) put(a *engine.KnobAxis) {
+	a.Release, a.Glide, a.Encoding = s.release, s.glide, s.encoding
+}
+
+// knobSend reads how a value moves and lets go, where t says it, and
+// otherwise as of says.
+func (r *reader) knobSend(t *table, of knobSend) knobSend {
+	s := of
+	if t.values == nil {
+		return s
+	}
+	if t.has("release") {
+		s.release = r.release(t)
+	}
+	if t.has("glide") {
+		s.glide = r.glide(t)
+	}
+	if t.has("output") {
+		switch output := t.str("output", ""); output {
+		case "absolute":
+			s.encoding = engine.EncodingNone
+		case "relative":
+			s.encoding = engine.EncodingOffset
+		default:
+			r.failf(t.where, "output: unknown output %q; use absolute or relative", output)
+		}
+	}
+	if t.has("encoding") {
+		if s.encoding == engine.EncodingNone {
+			r.failf(t.where, "encoding is for output = \"relative\"")
+			return s
+		}
+		enc, err := engine.ParseEncoding(t.str("encoding", ""))
+		if err != nil {
+			r.failf(t.where, "%v", err)
+		}
+		s.encoding = enc
+	}
+	return s
+}
 
 // knobAxis reads what one value of a knob sends, and where it starts.
 func (r *reader) knobAxis(t *table) engine.KnobAxis {

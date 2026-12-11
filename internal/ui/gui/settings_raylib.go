@@ -564,15 +564,15 @@ func (sh *sheet) devices(state *ipc.Snapshot) {
 			&sh.s.Input.Hysteresis, numberSpec{lo: 0, hi: 100, whole: true, unit: "%"}},
 		{"velocity step", "Velocity increment value", "1 to 127, from the profile's velocity, stopping at 1 and 127",
 			&sh.s.Input.VelocityStep, numberSpec{lo: 1, hi: 127, whole: true}},
-		{"knob step", "Knob step of a tapped key", "steps of a controller a turning key moves a knob; 1 to 64",
+		{"knob step", "Virtual knob step of a tapped key", "steps of a controller a turning key moves a knob; 1 to 64",
 			&sh.s.Knobs.Step, numberSpec{lo: 1, hi: settings.MaxKnobStep, whole: true}},
-		{"knob turn time", "Knob turned all the way by a held key in", "once held a second; it starts four times slower",
+		{"knob turn time", "Virtual knob turned all the way by a held key in", "once held a second; it starts four times slower",
 			&sh.s.Knobs.TurnTime, numberSpec{lo: settings.MinKnobTime, hi: settings.MaxKnobTime, whole: true, unit: "ms"}},
-		{"knob swell time", "Knob swelled to the top by a key in", "and falls back as fast when the key is let go",
+		{"knob swell time", "Virtual knob swelled to the top by a key in", "and falls back as fast when the key is let go",
 			&sh.s.Knobs.SwellTime, numberSpec{lo: settings.MinKnobTime, hi: settings.MaxKnobTime, whole: true, unit: "ms"}},
-		{"knob travel", "Knob turned all the way by the pointer moved", "while a key grips it; in mouse counts; a touchpad's width is 600",
+		{"knob travel", "Virtual knob turned all the way by the pointer moved", "while a key grips it; in mouse counts; a touchpad's width is 600",
 			&sh.s.Knobs.Travel, numberSpec{lo: settings.MinTravel, hi: settings.MaxTravel, whole: true}},
-		{"knob fine", "Pointer movement that counts with Shift held", "to turn a knob finely",
+		{"knob fine", "Pointer movement that counts with Shift held", "to turn a virtual knob finely",
 			&sh.s.Knobs.Fine, numberSpec{lo: 1, hi: 100, whole: true, unit: "%"}},
 	} {
 		vx := sh.row(n.label, n.about)
@@ -583,8 +583,8 @@ func (sh *sheet) devices(state *ipc.Snapshot) {
 		sh.y += 46
 	}
 	sh.switches(
-		toggleItem{"The pointer stays still while it turns a knob", "its movement goes to the knob alone, not the screen", &sh.s.Knobs.HoldPointer, ""},
-		toggleItem{"The pointer is anchored where it gripped a knob", "moved past an end, it comes back as far before the knob turns back", &sh.s.Knobs.AnchorPointer, ""},
+		toggleItem{"The pointer stays still while it turns a virtual knob", "its movement goes to the knob alone, not the screen", &sh.s.Knobs.HoldPointer, ""},
+		toggleItem{"The pointer is anchored where it gripped a virtual knob", "moved past an end, it comes back as far before the knob turns back", &sh.s.Knobs.AnchorPointer, ""},
 	)
 }
 

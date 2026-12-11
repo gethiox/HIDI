@@ -3,7 +3,6 @@ package gui
 import (
 	"fmt"
 	"math"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -177,34 +176,6 @@ func ControllerLabel(c ipc.Controller, channel int) string {
 		label += "/" + strconv.Itoa(c.Channel)
 	}
 	return label
-}
-
-// SendLabel is the label of the controller numbered i of an instrument's
-// on the card: [ControllerLabel], and for the values of an XY knob "X" or
-// "Y" after it.
-func SendLabel(cs []ipc.Controller, i, channel int) string {
-	c := cs[i]
-	label := ControllerLabel(c, channel)
-	switch {
-	case c.Knob == "":
-	case c.Y:
-		label += " Y"
-	case slices.ContainsFunc(cs, func(o ipc.Controller) bool { return o.Y && o.Knob == c.Knob }):
-		label += " X"
-	}
-	return label
-}
-
-// KnobHint says what a knob of the profile sends a controller: the note
-// on its row of the card. Empty for a controller no knob sends.
-func KnobHint(c ipc.Controller) string {
-	switch {
-	case c.Knob == "":
-		return ""
-	case c.Y:
-		return "Knob " + c.Knob + ", its Y: HIDI keeps it, keys and the pointer move it"
-	}
-	return "Knob " + c.Knob + ": HIDI keeps it, keys and the pointer move it"
 }
 
 // ControllerValue writes the value a controller last sent as MIDI has

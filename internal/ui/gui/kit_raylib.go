@@ -42,6 +42,9 @@ type kit struct {
 	// deaf makes what is drawn deaf to the pointer: it is set while a
 	// part of the window is drawn that lies under another.
 	deaf bool
+	// inert makes what is drawn deaf to the pointer as well, for a
+	// setting that does not apply as things are; see grey.
+	inert bool
 
 	// moving says that something drawn in this frame is on its way
 	// somewhere, a caret that blinks for one, so that another frame has
@@ -211,7 +214,7 @@ func (k *kit) dragged() rl.Vector2 {
 func (k *kit) hovered(r rl.Rectangle) bool {
 	// A pointer that left the window in a hurry is last seen inside it;
 	// nothing is under a pointer that is not over the window.
-	if k.deaf || k.blocked || !rl.IsCursorOnScreen() {
+	if k.deaf || k.inert || k.blocked || !rl.IsCursorOnScreen() {
 		return false
 	}
 	p := k.mouse()
@@ -308,4 +311,19 @@ func (k *kit) snap(v float32) float32 {
 func (k *kit) span(r rl.Rectangle, from, to float64) rl.Rectangle {
 	left, right := k.snap(r.X+r.Width*float32(from)), k.snap(r.X+r.Width*float32(to))
 	return rl.NewRectangle(left, r.Y, right-left, r.Height)
+}
+
+// grey makes what is drawn until the returned func is called, with the
+// room it took, greyed out and deaf to the pointer where off says so: a
+// setting shown where it stands though it does not apply as things are,
+// so that nothing moves as it comes and goes.
+func (k *kit) grey(off bool) (done func(r rl.Rectangle)) {
+	was := k.inert
+	k.inert = was || off
+	return func(r rl.Rectangle) {
+		if off && !was {
+			rl.DrawRectangleRec(r, colA(colBackground, 165))
+		}
+		k.inert = was
+	}
 }

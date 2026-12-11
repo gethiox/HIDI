@@ -17,35 +17,37 @@ type knobEntry struct{ key, value string }
 
 // knobLines writes a knob as the lines of its table say it, leaving out
 // what is as a knob has it without a word: a start of 0, a release that
-// stays, no glide, an absolute output.
+// stays, no glide, an absolute output. How the values of an XY knob move
+// and let go is written for the knob as a whole where both are alike, and
+// with each value where not.
 func knobLines(k engine.Knob) []knobEntry {
 	var out []knobEntry
-	if k.XY {
-		out = append(out, knobEntry{"x", "{ " + axisText(k.X, ", ") + " }"}, knobEntry{"y", "{ " + axisText(k.Y, ", ") + " }"})
-	} else {
-		for _, part := range strings.Split(axisText(k.X, "\n"), "\n") {
+	if !k.XY {
+		for _, part := range strings.Split(axisText(k.X, true, "\n"), "\n") {
 			key, value, _ := strings.Cut(part, " = ")
 			out = append(out, knobEntry{key, value})
 		}
+		return out
 	}
-	if k.Release == engine.ReleaseRest {
-		out = append(out, knobEntry{"release", strconv.Quote(k.Release.String())})
-	}
-	if k.Glide != 0 {
-		out = append(out, knobEntry{"glide", strconv.Quote(k.Glide.String())})
-	}
-	if k.Encoding != engine.EncodingNone {
-		out = append(out, knobEntry{"output", `"relative"`})
-		if k.Encoding != engine.EncodingOffset {
-			out = append(out, knobEntry{"encoding", strconv.Quote(k.Encoding.String())})
+	alike := sameSend(k.X, k.Y)
+	out = append(out, knobEntry{"x", "{ " + axisText(k.X, !alike, ", ") + " }"}, knobEntry{"y", "{ " + axisText(k.Y, !alike, ", ") + " }"})
+	if alike {
+		for _, part := range sendParts(k.X) {
+			key, value, _ := strings.Cut(part, " = ")
+			out = append(out, knobEntry{key, value})
 		}
 	}
 	return out
 }
 
-// axisText writes what one value of a knob sends and where it starts, its
-// settings joined by sep.
-func axisText(a engine.KnobAxis, sep string) string {
+// sameSend reports whether two values of a knob move and let go alike.
+func sameSend(a, b engine.KnobAxis) bool {
+	return a.Release == b.Release && a.Glide == b.Glide && a.Encoding == b.Encoding
+}
+
+// axisText writes what one value of a knob sends and where it starts, and
+// with send how it moves and lets go, its settings joined by sep.
+func axisText(a engine.KnobAxis, send bool, sep string) string {
 	var parts []string
 	if a.PitchBend {
 		parts = append(parts, "pitch_bend = true")
@@ -62,7 +64,28 @@ func axisText(a engine.KnobAxis, sep string) string {
 	case start != 0:
 		parts = append(parts, fmt.Sprintf("start = %d", start))
 	}
+	if send {
+		parts = append(parts, sendParts(a)...)
+	}
 	return strings.Join(parts, sep)
+}
+
+// sendParts writes how a value moves and lets go.
+func sendParts(a engine.KnobAxis) []string {
+	var parts []string
+	if a.Release == engine.ReleaseRest {
+		parts = append(parts, "release = "+strconv.Quote(a.Release.String()))
+	}
+	if a.Glide != 0 {
+		parts = append(parts, "glide = "+strconv.Quote(a.Glide.String()))
+	}
+	if a.Encoding != engine.EncodingNone {
+		parts = append(parts, `output = "relative"`)
+		if a.Encoding != engine.EncodingOffset {
+			parts = append(parts, "encoding = "+strconv.Quote(a.Encoding.String()))
+		}
+	}
+	return parts
 }
 
 // PutKnob writes a knob into its table, [knobs.NAME]: the lines of a table

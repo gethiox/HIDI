@@ -28,7 +28,7 @@ KEY_A = { knob = "cutoff" }
 func TestPutKnob(t *testing.T) {
 	// A knob that is there keeps its lines and their notes; what it no
 	// longer has goes, and what it has anew goes behind the rest.
-	out, err := PutKnob([]byte(knobEditProfile), engine.Knob{Name: "cutoff", X: engine.KnobAxis{Controller: 71}, Release: engine.ReleaseRest})
+	out, err := PutKnob([]byte(knobEditProfile), engine.Knob{Name: "cutoff", X: engine.KnobAxis{Controller: 71, Release: engine.ReleaseRest}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,7 +49,7 @@ func TestPutKnob(t *testing.T) {
 
 	// A new knob goes behind the others; an XY knob writes its values on
 	// a line each.
-	pad := engine.Knob{Name: "pad", XY: true, X: engine.KnobAxis{Controller: 20, Rest: 0.5}, Y: engine.KnobAxis{Controller: 21, Rest: 1}, Glide: time.Second}
+	pad := engine.Knob{Name: "pad", XY: true, X: engine.KnobAxis{Controller: 20, Rest: 0.5, Glide: time.Second}, Y: engine.KnobAxis{Controller: 21, Rest: 1, Glide: time.Second}}
 	out, err = PutKnob([]byte(knobEditProfile), pad)
 	if err != nil {
 		t.Fatal(err)
@@ -69,7 +69,7 @@ func TestPutKnob(t *testing.T) {
 	// the note that stands over it.
 	plain := strings.Replace(knobEditProfile, "[knobs.cutoff]\ncc = 74 # the filter\nstart = 64\nglide = \"150ms\"\n\n", "", 1)
 	plain = strings.Replace(plain, "KEY_A = { knob = \"cutoff\" }\n", "", 1)
-	out, err = PutKnob([]byte(plain), engine.Knob{Name: "enc", X: engine.KnobAxis{Controller: 16}, Encoding: engine.EncodingTwos})
+	out, err = PutKnob([]byte(plain), engine.Knob{Name: "enc", X: engine.KnobAxis{Controller: 16, Encoding: engine.EncodingTwos}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +81,7 @@ func TestPutKnob(t *testing.T) {
 	if _, err := PutKnob([]byte(knobEditProfile), engine.Knob{Name: "bad name"}); err == nil {
 		t.Error("a name with a space was taken")
 	}
-	if _, err := PutKnob([]byte(knobEditProfile), engine.Knob{Name: "cutoff", X: engine.KnobAxis{PitchBend: true}, Encoding: engine.EncodingOffset}); err == nil {
+	if _, err := PutKnob([]byte(knobEditProfile), engine.Knob{Name: "cutoff", X: engine.KnobAxis{PitchBend: true, Encoding: engine.EncodingOffset}}); err == nil {
 		t.Error("an endless pitch bend was taken")
 	}
 

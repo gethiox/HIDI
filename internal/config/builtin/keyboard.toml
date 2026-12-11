@@ -22,16 +22,16 @@ layout = "Piano"
 # layout, which has its own.
 KEY_CAPSLOCK = "hidi_global_toggle"
 
-# Knobs belong to the profile and keep where they stand when the layout
-# changes. A key that names a knob alone grips it: while the key is held,
-# the mouse or a finger on the touchpad turns it.
+# Virtual knobs belong to the profile and keep where they stand when the
+# layout changes. A key that names a knob alone grips it: while the key is
+# held, the mouse or a finger on the touchpad turns it.
 
-[knobs.knob1]            # a pitch bend wheel that springs back
+[knobs.vknob1]            # a pitch bend wheel that springs back
 pitch_bend = true
 release = "rest"
 glide = "50ms"
 
-[knobs.knob2]            # the modulation wheel: it stays where it is put
+[knobs.vknob2]            # the modulation wheel: it stays where it is put
 cc = 1
 
 [[layout]]
@@ -87,13 +87,11 @@ KEY_VOLUMEUP = "passthrough"
 KEY_RIGHTSHIFT = "passthrough"
 KEY_ENTER = "passthrough"
 KEY_BACKSPACE = "passthrough"
+KEY_BACKSLASH = "passthrough"
 
-# knobs: the key next to 1 grips the pitch bend, 1 the modulation
-KEY_GRAVE = { knob = "knob1" }
-KEY_1 = { knob = "knob2" }
-
-# nothing: the key neither plays nor types
-KEY_BACKSLASH = "nothing"
+# virtual knobs: the key next to 1 grips the pitch bend, 1 the modulation
+KEY_GRAVE = { knob = "vknob1" }
+KEY_1 = { knob = "vknob2" }
 
 # notes
 KEY_Z = "C0"
@@ -205,13 +203,11 @@ KEY_VOLUMEUP = "passthrough"
 KEY_RIGHTSHIFT = "passthrough"
 KEY_ENTER = "passthrough"
 KEY_BACKSPACE = "passthrough"
+KEY_BACKSLASH = "passthrough"
 
-# knobs: the key next to 1 grips the pitch bend, 1 the modulation
-KEY_GRAVE = { knob = "knob1" }
-KEY_1 = { knob = "knob2" }
-
-# nothing: the key neither plays nor types
-KEY_BACKSLASH = "nothing"
+# virtual knobs: the key next to 1 grips the pitch bend, 1 the modulation
+KEY_GRAVE = { knob = "vknob1" }
+KEY_1 = { knob = "vknob2" }
 
 # notes
 KEY_Q = "C0"

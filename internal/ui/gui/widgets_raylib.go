@@ -136,6 +136,23 @@ func (k *kit) chip(label string, on bool, x, y float32) bool {
 
 func (k *kit) chipWidth(label string) float32 { return width(k.mono, label, sizeMono) + 14 }
 
+// capChip is a chip in the colour of the key caps that do what it
+// chooses, with a white edge while it is on, as a chosen control has.
+func (k *kit) capChip(label string, on bool, cap RGB, x, y float32) bool {
+	r := rl.NewRectangle(x, y, k.chipWidth(label), chipH)
+	back := cap
+	if k.hovered(r) {
+		k.setCursor(rl.MouseCursorPointingHand)
+		back = Mix(cap, colText, 0.18)
+	}
+	rl.DrawRectangleRounded(r, 0.4, 6, col(back))
+	if on {
+		rl.DrawRectangleRoundedLinesEx(r, 0.4, 6, 2, col(colText))
+	}
+	k.text(k.mono, label, x+7, y+3, sizeMono, col(colText))
+	return k.clicked(r)
+}
+
 // toggle draws an on/off switch that fills r, in lit while it is on, and
 // reports a click on area: the switch, and whatever words belong to it.
 func (k *kit) toggle(r rl.Rectangle, on bool, lit RGB, area rl.Rectangle) bool {

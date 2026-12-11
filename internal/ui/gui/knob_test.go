@@ -105,10 +105,10 @@ KEY_A = { cc = 1 }
 		t.Fatal(err)
 	}
 	// The modulation wheel is taken by KEY_A: the knob has the next.
-	if k, _ := doc.knob(name); name != "knob1" || k.X.Controller != 2 || k.XY {
+	if k, _ := doc.knob(name); name != "vknob1" || k.X.Controller != 2 || k.XY {
 		t.Fatalf("new knob %q: %+v", name, k)
 	}
-	if again, _ := doc.NewKnob(); again != "knob2" {
+	if again, _ := doc.NewKnob(); again != "vknob2" {
 		t.Errorf("the second new knob is %q", again)
 	}
 	keyB, keyC, keyD := control.Key(48), control.Key(46), control.Key(32)
@@ -117,9 +117,9 @@ KEY_A = { cc = 1 }
 		key  KnobKey
 		text string
 	}{
-		{keyB, KnobKey{Name: name}, "knob1"},
-		{keyC, KnobKey{Name: name, Role: engine.KnobTurn, Direction: engine.DirectionLeft}, "knob1↑"}, // no left on one value
-		{keyD, KnobKey{Name: name, Role: engine.KnobSet, Set: [2]int{100, 5}}, "knob1=100"},
+		{keyB, KnobKey{Name: name}, "vknob1"},
+		{keyC, KnobKey{Name: name, Role: engine.KnobTurn, Direction: engine.DirectionLeft}, "vknob1↑"}, // no left on one value
+		{keyD, KnobKey{Name: name, Role: engine.KnobSet, Set: [2]int{100, 5}}, "vknob1=100"},
 	} {
 		if err := doc.SetKnobAt(layout, Whole(step.code), step.key); err != nil {
 			t.Fatal(err)
@@ -130,24 +130,24 @@ KEY_A = { cc = 1 }
 	}
 	// The knob becomes an XY knob on the pitch bend and a controller:
 	// a key that sets it by one number sets both values to it.
-	xy := engine.Knob{Name: name, XY: true, X: engine.KnobAxis{PitchBend: true, Rest: 0.5}, Y: engine.KnobAxis{Controller: 3, Rest: 0.5}, Release: engine.ReleaseRest}
+	xy := engine.Knob{Name: name, XY: true, X: engine.KnobAxis{PitchBend: true, Rest: 0.5, Release: engine.ReleaseRest}, Y: engine.KnobAxis{Controller: 3, Rest: 0.5, Release: engine.ReleaseRest}}
 	if err := doc.PutKnob(xy); err != nil {
 		t.Fatal(err)
 	}
 	if err := doc.SetKnobAt(layout, Whole(keyD), KnobKey{Name: name, Role: engine.KnobSet, Set: [2]int{-8192, 127}}); err != nil {
 		t.Fatal(err)
 	}
-	if r := doc.Role(layout, keyD); r.Short() != "knob1=-8192,127" {
+	if r := doc.Role(layout, keyD); r.Short() != "vknob1=-8192,127" {
 		t.Errorf("set on the XY knob: %q", r.Short())
 	}
 	if err := doc.SetKnobAt(layout, Whole(keyC), KnobKey{Name: name, Role: engine.KnobSwell}); err != nil {
 		t.Fatal(err)
 	}
-	if r := doc.Role(layout, keyC); r.Short() != "knob1" {
+	if r := doc.Role(layout, keyC); r.Short() != "vknob1" {
 		t.Errorf("an XY knob swells: %q", r.Short())
 	}
 	uses := doc.KnobUses(name)
-	if len(uses) != 3 || uses[0].At != Whole(keyB) || uses[2].Role.Short() != "knob1=-8192,127" {
+	if len(uses) != 3 || uses[0].At != Whole(keyB) || uses[2].Role.Short() != "vknob1=-8192,127" {
 		t.Errorf("uses: %+v", uses)
 	}
 	// Taking the knob out takes its keys' lines with it.
@@ -206,7 +206,7 @@ KEY_E = { knob = "bend", swell = true }
 		t.Errorf("KEY_A lost its place or its note:\n%s", doc.Text())
 	}
 	// Endless: what lets go and glides of a key goes.
-	if err := doc.PutKnob(engine.Knob{Name: "pad", X: engine.KnobAxis{Controller: 20}, Encoding: engine.EncodingOffset}); err != nil {
+	if err := doc.PutKnob(engine.Knob{Name: "pad", X: engine.KnobAxis{Controller: 20, Encoding: engine.EncodingOffset}}); err != nil {
 		t.Fatal(err)
 	}
 	if r := doc.Role(layout, control.Key(46)); r.More != "" || r.Short() != "pad↑" {
@@ -292,8 +292,8 @@ func TestKnobNow(t *testing.T) {
 	if now, live := KnobNow(xy, device, "/p.toml"); !live || len(now) != 2 || now[0].Value != 90 || now[1].Known || now[1].Number != 75 || !now[1].Y {
 		t.Errorf("cutoff made XY: %+v, %v", now, live)
 	}
-	// Endless: nothing to show.
-	if now, _ := KnobNow(engine.Knob{Name: "enc", Encoding: engine.EncodingTwos}, device, "/p.toml"); len(now) != 0 {
+	// Endless: it stands nowhere, and is never known.
+	if now, _ := KnobNow(engine.Knob{Name: "enc", X: engine.KnobAxis{Encoding: engine.EncodingTwos}}, device, "/p.toml"); len(now) != 1 || now[0].Known {
 		t.Errorf("endless: %+v", now)
 	}
 }

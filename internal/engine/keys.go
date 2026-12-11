@@ -116,10 +116,10 @@ func (e *Engine) Controllers() []Sent {
 	// those that send their turns have no value to show.
 	var knobs []Sent
 	for _, k := range e.knobOrder {
-		if k.endless() {
-			continue
-		}
 		for i := range k.axes() {
+			if k.endless(i) {
+				continue
+			}
 			t := e.knobTarget(k.axis(i))
 			s := e.sent(t, controlKey{}, RangeWhole)
 			s.Knob, s.Y, s.Held = k.def.Name, i == 1, k.holders > 0

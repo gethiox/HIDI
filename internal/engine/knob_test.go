@@ -222,7 +222,7 @@ func TestKnobSetAndRelease(t *testing.T) {
 	r.press(keyB, cc(1, 0.5))
 	r.release(keyB, cc(1, 0)) // back to rest
 	// A knob that rests by itself, set by a key that says to stay.
-	knobs[0].Release = ReleaseRest
+	knobs[0].X.Release = ReleaseRest
 	r = newRig(t, knobProfile(knobs,
 		key(keyA, KnobAction{Knob: "k", Role: KnobSet, Set: [2]float64{1, 0}}),
 		key(keyB, KnobAction{Knob: "k", Role: KnobSet, Set: [2]float64{0.5, 0}, Release: ReleaseStay}),
@@ -239,7 +239,7 @@ func TestKnobSetAndRelease(t *testing.T) {
 }
 
 func TestKnobGlide(t *testing.T) {
-	r := newRig(t, knobProfile([]Knob{{Name: "bend", X: KnobAxis{PitchBend: true, Rest: 0.5}, Glide: 100 * time.Millisecond, Release: ReleaseRest}},
+	r := newRig(t, knobProfile([]Knob{{Name: "bend", X: KnobAxis{PitchBend: true, Rest: 0.5, Glide: 100 * time.Millisecond, Release: ReleaseRest}}},
 		key(keyA, KnobAction{Knob: "bend", Role: KnobSet, Set: [2]float64{1, 0}}),
 		key(keyB, KnobAction{Knob: "bend", Role: KnobSet, Set: [2]float64{0, 0}, OwnGlide: true}),
 	))
@@ -295,7 +295,7 @@ func TestEndlessKnob(t *testing.T) {
 		enc      Encoding
 		up, down uint8
 	}{{EncodingOffset, 72, 56}, {EncodingTwos, 8, 120}, {EncodingSigned, 8, 72}} {
-		r := newRig(t, knobProfile([]Knob{{Name: "enc", X: KnobAxis{Controller: 20}, Encoding: c.enc}},
+		r := newRig(t, knobProfile([]Knob{{Name: "enc", X: KnobAxis{Controller: 20, Encoding: c.enc}}},
 			key(keyUp, KnobAction{Knob: "enc", Role: KnobTurn}),
 			key(keyDown, KnobAction{Knob: "enc", Role: KnobTurn, Direction: DirectionDown}),
 		))
@@ -319,14 +319,14 @@ func TestEndlessKnobLimits(t *testing.T) {
 		key(keyA, KnobAction{Knob: "enc", Role: KnobTurn, OwnGlide: true, Glide: time.Second}),
 	}
 	for _, b := range bad {
-		p := knobProfile([]Knob{{Name: "enc", X: KnobAxis{Controller: 20}, Encoding: EncodingTwos}}, b)
+		p := knobProfile([]Knob{{Name: "enc", X: KnobAxis{Controller: 20, Encoding: EncodingTwos}}}, b)
 		if err := p.Validate(); err == nil {
 			t.Errorf("%+v: no error", b.Action)
 		}
 	}
 	for _, k := range []Knob{
-		{Name: "pb", X: KnobAxis{PitchBend: true}, Encoding: EncodingOffset},
-		{Name: "rest", X: KnobAxis{Controller: 1}, Encoding: EncodingOffset, Release: ReleaseRest},
+		{Name: "pb", X: KnobAxis{PitchBend: true, Encoding: EncodingOffset}},
+		{Name: "rest", X: KnobAxis{Controller: 1, Encoding: EncodingOffset, Release: ReleaseRest}},
 		{Name: "bad name", X: KnobAxis{Controller: 1}},
 		{Name: "far", X: KnobAxis{Controller: 1, Rest: 2}},
 	} {
@@ -394,7 +394,7 @@ func TestKnobFollowsTheChannel(t *testing.T) {
 }
 
 func TestKnobGrip(t *testing.T) {
-	r := newRig(t, knobProfile([]Knob{{Name: "k", X: KnobAxis{Controller: 1}, Release: ReleaseRest}},
+	r := newRig(t, knobProfile([]Knob{{Name: "k", X: KnobAxis{Controller: 1, Release: ReleaseRest}}},
 		key(keyA, KnobAction{Knob: "k"})))
 	r.press(keyA, "")
 	if k := r.e.Knobs()[0]; !k.Held {
@@ -444,7 +444,7 @@ func TestKnobPlacedByTheTouchpad(t *testing.T) {
 	r := newRig(t, knobProfile([]Knob{
 		{Name: "k", X: KnobAxis{Controller: 1}},
 		{Name: "pad", XY: true, X: KnobAxis{Controller: 74}, Y: KnobAxis{Controller: 71, Rest: 0.5}},
-		{Name: "enc", XY: true, X: KnobAxis{Controller: 20}, Y: KnobAxis{Controller: 21}, Encoding: EncodingOffset},
+		{Name: "enc", XY: true, X: KnobAxis{Controller: 20, Encoding: EncodingOffset}, Y: KnobAxis{Controller: 21, Encoding: EncodingOffset}},
 	},
 		key(keyA, KnobAction{Knob: "k"}),
 		key(keyB, KnobAction{Knob: "pad"}),
@@ -480,7 +480,7 @@ func TestKeyLevels(t *testing.T) {
 	r := newRig(t, knobProfile([]Knob{
 		{Name: "k", X: KnobAxis{Controller: 1}},
 		{Name: "pad", XY: true, X: KnobAxis{Controller: 74}, Y: KnobAxis{Controller: 71}},
-		{Name: "enc", X: KnobAxis{Controller: 20}, Encoding: EncodingOffset},
+		{Name: "enc", X: KnobAxis{Controller: 20, Encoding: EncodingOffset}},
 	},
 		key(keyA, KnobAction{Knob: "k", Role: KnobSet, Set: [2]float64{0.75, 0}}),
 		key(keyB, KnobAction{Knob: "pad", Role: KnobSet, Set: [2]float64{1, 0.5}}),
@@ -705,7 +705,7 @@ func TestHandoverKeepsKnobs(t *testing.T) {
 	// Another glide for one knob, another start for another: nothing
 	// is sent, and every knob stands where it stood.
 	changed := slices.Clone(knobs)
-	changed[0].Glide = 50 * time.Millisecond
+	changed[0].X.Glide = 50 * time.Millisecond
 	changed[1].X.Rest = 1
 	r.handover(knobProfile(changed, bindings...), "")
 	got := r.e.Knobs()
@@ -735,7 +735,7 @@ func TestHandoverKeepsKnobs(t *testing.T) {
 }
 
 func TestHandoverLetsGo(t *testing.T) {
-	knobs := []Knob{{Name: "bend", X: KnobAxis{PitchBend: true, Rest: 0.5}, Release: ReleaseRest, Glide: 50 * time.Millisecond}}
+	knobs := []Knob{{Name: "bend", X: KnobAxis{PitchBend: true, Rest: 0.5, Release: ReleaseRest, Glide: 50 * time.Millisecond}}}
 	bindings := []Binding{
 		key(keyA, KnobAction{Knob: "bend", Role: KnobSet, Set: [2]float64{1, 0}}),
 		key(keyB, Note{Note: 60}),
@@ -769,4 +769,42 @@ func TestHandoverRestsWhatAnAxisNoLongerDrives(t *testing.T) {
 	stickCC := Binding{Source: Source{Code: stickX, Centered: true}, Action: ControlChange{Controller: 1}}
 	r.set(stickX, 1, "")
 	r.handover(baseProfile(stickCC, bend), midi.PitchBend(0, midi.ValueCenter).String())
+}
+
+// Each value of an XY knob moves and lets go as it says: a pitch bend that
+// glides back to the middle beside an endless controller.
+func TestKnobValuesOfTheirOwn(t *testing.T) {
+	knobs := []Knob{{Name: "pad", XY: true,
+		X: KnobAxis{PitchBend: true, Rest: 0.5, Release: ReleaseRest, Glide: 100 * time.Millisecond},
+		Y: KnobAxis{Controller: 1, Encoding: EncodingOffset},
+	}}
+	r := newRig(t, knobProfile(knobs, key(keyA, KnobAction{Knob: "pad"})))
+	r.at(ms(0), keyA, 1, "")
+	// The pointer turns both; the bend glides, the endless one says how
+	// far it turned at once.
+	r.expect("turn", r.e.Turn(ms(0), 0.25, 1.0/127, nil), midi.ControlChange(0, 1, midi.From7(65)).String())
+	if last := r.ticks(10, 100, 10); len(last) == 0 || last[len(last)-1] != midi.PitchBend(0, midi.Bipolar(0.5)).String() {
+		t.Errorf("the bend glides to a quarter of the way up: %v", last)
+	}
+	// Let go, the bend glides back, the endless value stays.
+	r.at(ms(100), keyA, 0, "")
+	if last := r.ticks(110, 200, 10); len(last) == 0 || last[len(last)-1] != midi.PitchBend(0, midi.ValueCenter).String() {
+		t.Errorf("the bend glides back: %v", last)
+	}
+	// On a touchpad the bend is placed by the finger, and the endless
+	// value turns by its movement.
+	r.at(ms(300), keyA, 1, "")
+	got := render(r.e.Touch(ms(300), Touch{Move: [2]float64{0.5, 2.0 / 127}, At: [2]float64{0.5, 0.9}, Known: [2]bool{true, true}}, nil))
+	if got != midi.ControlChange(0, 1, midi.From7(66)).String() {
+		t.Errorf("touch: %s", got)
+	}
+	if v := r.e.Knobs()[0]; v.Endless != [2]bool{false, true} || v.At[0] != 0.5 {
+		t.Errorf("knob: %+v", v)
+	}
+	// A key that sets the knob is no key of it: an endless value has no
+	// value to be set to.
+	bad := knobProfile(knobs, key(keyB, KnobAction{Knob: "pad", Role: KnobSet}))
+	if _, err := New(bad); err == nil || !strings.Contains(err.Error(), "no value to be set to") {
+		t.Errorf("set: %v", err)
+	}
 }

@@ -199,19 +199,31 @@ func TestPaintKnobsAndLatches(t *testing.T) {
 		{Code: knob, Action: engine.KnobAction{Knob: "cutoff"}},
 		{Code: latch, Action: engine.ControlChange{Controller: 64, Latch: true}},
 	}}
-	// Without levels a knob is dim and a latch as any controller key.
+	// Without levels a knob is dim red and green, never dark, and a latch
+	// as any controller key.
 	got := Paint(s, c)
-	if got[knob] != scale(c.Knob, dim) || got[latch] != c.Other {
+	if got[knob] != (RGB{dim, dim, 0}) || got[latch] != c.Other {
 		t.Errorf("without levels: knob %v, latch %v", got[knob], got[latch])
 	}
 	s.Levels = []float64{1, 1}
-	if got = Paint(s, c); got[knob] != c.Knob || got[latch] != c.Playing {
+	if got = Paint(s, c); got[knob] != (RGB{bright, bright, 0}) || got[latch] != c.Playing {
 		t.Errorf("at the top and latched: knob %v, latch %v", got[knob], got[latch])
 	}
 	// A latch that is off stays dark while its key is held.
 	s.Levels, s.Pressed = []float64{0.5, 0}, []control.Code{latch}
-	if got = Paint(s, c); got[knob] != scale(c.Knob, dim+(bright-dim)/2) || got[latch] != c.Other {
+	half := uint8(dim + (bright-dim)/2)
+	if got = Paint(s, c); got[knob] != (RGB{half, half, 0}) || got[latch] != c.Other {
 		t.Errorf("halfway, and off: knob %v, latch %v", got[knob], got[latch])
+	}
+	// An XY knob: X in red, Y in green; both at their starts are still
+	// lit.
+	s.Levels, s.LevelsY = []float64{1, 0}, []float64{0, 0}
+	if got = Paint(s, c); got[knob] != (RGB{bright, dim, 0}) {
+		t.Errorf("X at the top: %v", got[knob])
+	}
+	s.Levels, s.LevelsY = []float64{0, 0}, []float64{0, 0}
+	if got = Paint(s, c); got[knob] != (RGB{dim, dim, 0}) {
+		t.Errorf("both at their starts: %v", got[knob])
 	}
 }
 

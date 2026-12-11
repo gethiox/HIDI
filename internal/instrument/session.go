@@ -359,14 +359,20 @@ func (s *session) show() {
 	// Knobs and latching keys show how far they stand. A new slice each
 	// time: the hub paints the scene later, on its own.
 	for i, k := range s.keys {
-		if level, ok := s.eng.Level(k.Action); ok {
-			if scene.Levels == nil {
-				scene.Levels = make([]float64, len(s.keys))
-				for j := range scene.Levels {
-					scene.Levels[j] = math.NaN()
-				}
+		level, ok := s.eng.Level(k.Action)
+		if !ok {
+			continue
+		}
+		if scene.Levels == nil {
+			scene.Levels = make([]float64, len(s.keys))
+			scene.LevelsY = make([]float64, len(s.keys))
+			for j := range scene.Levels {
+				scene.Levels[j], scene.LevelsY[j] = math.NaN(), math.NaN()
 			}
-			scene.Levels[i] = level
+		}
+		scene.Levels[i], scene.LevelsY[i] = level, level
+		if a, isKnob := k.Action.(engine.KnobAction); isKnob {
+			scene.Levels[i], scene.LevelsY[i], _ = s.eng.LevelXY(a)
 		}
 	}
 	// The keys that are down show while HIDI is off, and those left to

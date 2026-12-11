@@ -65,10 +65,10 @@ func TestKnobs(t *testing.T) {
 		knobs[k.Name] = k
 	}
 	want := map[string]engine.Knob{
-		"cutoff": {Name: "cutoff", X: engine.KnobAxis{Controller: 74, Rest: 64.0 / 127}, Release: engine.ReleaseRest, Glide: 150 * time.Millisecond},
+		"cutoff": {Name: "cutoff", X: engine.KnobAxis{Controller: 74, Rest: 64.0 / 127, Release: engine.ReleaseRest, Glide: 150 * time.Millisecond}},
 		"bend":   {Name: "bend", X: engine.KnobAxis{PitchBend: true, ChannelOffset: 1, Rest: 0.5}},
 		"mod":    {Name: "mod", X: engine.KnobAxis{Controller: 1, Rest: 0.5}},
-		"enc":    {Name: "enc", X: engine.KnobAxis{Controller: 20}, Encoding: engine.EncodingTwos},
+		"enc":    {Name: "enc", X: engine.KnobAxis{Controller: 20, Encoding: engine.EncodingTwos}},
 		"pad":    {Name: "pad", XY: true, X: engine.KnobAxis{Controller: 74}, Y: engine.KnobAxis{Controller: 71, Rest: 32.0 / 127}},
 	}
 	if len(knobs) != len(want) {
@@ -133,7 +133,11 @@ func TestKnobMistakes(t *testing.T) {
 		{"[knobs.k]\ncc = 1\noutput = \"relative\"\nencoding = \"gray\"\n", "unknown encoding"},
 		{"[knobs.k]\ncc = 1\ncolour = 3\n", "unknown setting \"colour\""},
 		{"[knobs.k]\nx = { cc = 1 }\n", "both x and y"},
-		{"[knobs.k]\nx = { cc = 1 }\ny = { cc = 2, glide = \"1s\" }\n", "unknown setting \"glide\""},
+		{"[knobs.k]\nx = { cc = 1 }\ny = { cc = 2, swell = true }\n", "unknown setting \"swell\""},
+		{"[knobs.k]\nx = { cc = 1 }\ny = { cc = 2, encoding = \"twos\" }\n", "for output = \"relative\""},
+		{"[knobs.k]\nx = { pitch_bend = true }\ny = { cc = 2 }\noutput = \"relative\"\n", "pitch bend cannot be endless"},
+		{"[knobs.k]\nx = { cc = 1, output = \"relative\", release = \"rest\" }\ny = { cc = 2 }\n", "no place to rest at"},
+		{"[knobs.k]\nx = { cc = 1, output = \"relative\" }\ny = { cc = 2 }\n[[layout]]\nname = \"L\"\n[layout.bindings]\nKEY_A = { knob = \"k\", set = 1 }\n", "no value to be set to"},
 		{"[knobs.\"a b\"]\ncc = 1\n", "letters, digits and _"},
 		{"[knobs.k]\ncc = 1\n[[layout]]\nname = \"L\"\n[layout.bindings]\nKEY_A = { knob = \"other\" }\n", "no knob \"other\""},
 		{"[knobs.k]\ncc = 1\n[[layout]]\nname = \"L\"\n[layout.bindings]\nKEY_A = { knob = \"k\", set = 1, swell = true }\n", "either turns, sets or swells"},
@@ -148,6 +152,85 @@ func TestKnobMistakes(t *testing.T) {
 		_, err := Parse([]byte("schema = 1\n" + c.body))
 		if err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%q\n got: %v\nwant: an error with %q", c.body, err, c.want)
+		}
+	}
+}
+
+// Each value of an XY knob moves and lets go as it says, and otherwise as
+// the knob says for both.
+func TestKnobSendsOfTheirOwn(t *testing.T) {
+	p, err := Parse([]byte(`schema = 1
+[knobs.pad]
+x = { pitch_bend = true }
+y = { cc = 1, output = "relative", encoding = "twos", release = "stay", glide = "0s" }
+release = "rest"
+glide = "50ms"
+
+[knobs.both]
+x = { cc = 2 }
+y = { cc = 3, output = "absolute" }
+output = "relative"
+
+[[layout]]
+name = "L"
+[layout.bindings]
+KEY_A = { knob = "pad" }
+KEY_B = { knob = "pad", release = "rest" }
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []engine.Knob{
+		{Name: "both", XY: true, X: engine.KnobAxis{Controller: 2, Encoding: engine.EncodingOffset}, Y: engine.KnobAxis{Controller: 3}},
+		{Name: "pad", XY: true,
+			X: engine.KnobAxis{PitchBend: true, Rest: 0.5, Release: engine.ReleaseRest, Glide: 50 * time.Millisecond},
+			Y: engine.KnobAxis{Controller: 1, Release: engine.ReleaseStay, Encoding: engine.EncodingTwos}},
+	}
+	for i, w := range want {
+		if got := p.Engine.Knobs[i]; got != w {
+			t.Errorf("knob %s\n got: %+v\nwant: %+v", w.Name, got, w)
+		}
+	}
+	if _, err := engine.New(p.Engine); err != nil {
+		t.Errorf("engine: %v", err)
+	}
+
+	// Written back, what is alike stays with the knob, and what is not
+	// goes with each value; read again, it is the same knob.
+	text := []byte("schema = 1\n\n[[layout]]\nname = \"L\"\n")
+	for _, k := range want {
+		if text, err = PutKnob(text, k); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, line := range []string{
+		"x = { cc = 2, output = \"relative\" }\ny = { cc = 3 }\n",
+		"x = { pitch_bend = true, release = \"rest\", glide = \"50ms\" }\ny = { cc = 1, output = \"relative\", encoding = \"twos\" }\n",
+	} {
+		if !strings.Contains(string(text), line) {
+			t.Errorf("written without %q:\n%s", line, text)
+		}
+	}
+	alike := engine.Knob{Name: "alike", XY: true, X: engine.KnobAxis{Controller: 5, Release: engine.ReleaseRest}, Y: engine.KnobAxis{Controller: 6, Release: engine.ReleaseRest}}
+	if text, err = PutKnob(text, alike); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(text), "[knobs.alike]\nx = { cc = 5 }\ny = { cc = 6 }\nrelease = \"rest\"\n") {
+		t.Errorf("values alike:\n%s", text)
+	}
+	back, err := Parse(text)
+	if err != nil {
+		t.Fatal(err)
+	}
+	read := map[string]engine.Knob{}
+	for _, k := range back.Engine.Knobs {
+		read[k.Name] = k
+	}
+	// A release that stays is as one not said.
+	want[1].Y.Release = engine.ReleaseUnset
+	for _, w := range append(want, alike) {
+		if read[w.Name] != w {
+			t.Errorf("read back %s\n got: %+v\nwant: %+v", w.Name, read[w.Name], w)
 		}
 	}
 }

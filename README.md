@@ -217,14 +217,16 @@ rows, laid out like a piano.
 | F11, F12 | Previous, next layout |
 | Escape | Silence everything |
 
-Tab, the modifier keys, Enter, Backspace, the menu key, the space bar,
-the arrows, the six keys above them, Print Screen, Scroll Lock and Pause,
-and the media keys (previous, play/pause, next, stop, mute, volume down and
-up) are left to the system in the two layouts that play notes: they type, also while HIDI plays, so that the
-program played into can still be worked. Backslash does nothing there. The
-tilde key, left of 1, holds the pitch bend and 1 the modulation wheel: while
-one is held, the mouse or the touchpad turns it, and the pitch bend springs
-back when the key is let go (see [Knobs](#knobs)). Every layout has its own commands
+Tab, the modifier keys, Enter, Backspace, Backslash, the menu key, the
+space bar, the arrows, the six keys above them, Print Screen, Scroll Lock
+and Pause, and the media keys (previous, play/pause, next, stop, mute,
+volume down and up) are left to the system in the two layouts that play
+notes: they type, also while HIDI plays, so that the program played into
+can still be worked. The tilde key, left of 1, holds the pitch bend
+(virtual knob vknob1) and 1 the modulation wheel (vknob2): while one is
+held, the mouse or the touchpad turns it, and the pitch bend springs back
+when the key is let go (see [Virtual knobs](#virtual-knobs)). Every layout
+has its own commands
 and keys of this kind, and the window changes them layout by layout.
 
 A game controller of any kind, a pad, a stick, a throttle or a wheel,
@@ -236,13 +238,14 @@ plays a note. HIDI has no profiles for single products: it asks each controller 
 everything a part by its number, the same every time. What exactly, and
 everything else, is in the [profiles](#settings-and-profiles).
 
-### Knobs
+### Virtual knobs
 
-A keyboard has no knobs or wheels, so a profile can give it some: a knob
-is a controller, or the pitch bend, that HIDI keeps for the instrument and
-keys move. The keyboard profile HIDI comes with has two, the pitch bend
-and the modulation wheel; a profile of your own names them under `[knobs]`, and the window makes them too (see [Changing a
-profile](#changing-a-profile)).
+A keyboard has no knobs or wheels, so a profile can give it virtual ones:
+a virtual knob is a controller, or the pitch bend, that HIDI keeps for the
+instrument and keys move. The keyboard profile HIDI comes with has two,
+vknob1 the pitch bend and vknob2 the modulation wheel; a profile of your
+own names them under `[knobs]`, and the window makes them too (see
+[Changing a profile](#changing-a-profile)).
 
 ```toml
 [knobs.cutoff]
@@ -273,13 +276,15 @@ follows every way. On a touchpad an XY knob goes where the finger is, as
 on a pad. With Shift held the pointer turns finely, and the pointer stays
 where it is meanwhile. A knob can glide to where it is sent, return to its
 start when let go, and be endless, sending how far it turned as an
-encoder does. Knobs belong to the profile, not to a layout: they stay
+encoder does; each value of an XY knob does so as it says, so that one
+can bend the pitch and spring back while the other is an endless
+controller. Knobs belong to the profile, not to a layout: they stay
 where they were put when the layout changes.
 
 Keys that send a controller can latch it (`latch = true`: a tap on, the
 next tap off), send a value of their own (`value = 90`) and glide there;
 a key that bends the pitch can glide too. All of it is in the
-[configuration reference](docs/configuration.md#knobs).
+[configuration reference](docs/configuration.md#virtual-knobs).
 
 ### Turning HIDI off and on
 

@@ -453,14 +453,14 @@ func (e *Engine) carryKnobs(from *Engine) {
 		e.targetOrder = append(e.targetOrder, t)
 	}
 	for _, k := range e.knobOrder {
-		if k.endless() {
-			if old := from.knobs[k.def.Name]; old != nil && old.endless() {
-				k.pos, k.counted = old.counted, old.counted
-			}
-			continue
-		}
 		for i := range k.axes() {
 			ax := k.axis(i)
+			if ax.endless() {
+				if old := from.knobs[k.def.Name]; old != nil && old.axes() > i && old.endless(i) {
+					k.pos[i], k.counted[i] = old.counted[i], old.counted[i]
+				}
+				continue
+			}
 			if ts := e.targets[e.knobTarget(ax)]; ts != nil {
 				k.pos[i], k.moved = valuePlace(ax, ts.value), true
 				ts.rest = placeValue(ax, ax.Rest)
@@ -518,7 +518,7 @@ func (e *Engine) Handover(next *Engine, out []midi.Message) []midi.Message {
 			for i := range k.axes() {
 				k.move(i, k.axis(i).Rest)
 			}
-			out = e.knobOut(k, 0, out)
+			out = e.knobOut(k, true, out)
 		}
 	}
 	for _, t := range e.targetOrder {
