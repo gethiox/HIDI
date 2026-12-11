@@ -150,15 +150,15 @@ Emulated analog controls for keyboards; the plan and its status are in
   keeps, or an XY knob of two; a start or the middle to rest at, a release
   that stays or returns, a glide, and endless knobs that send their turns
   (offset, two's complement or signed bit).
-- Keys turn a knob a step and on while held, set it, swell it, or grip it
+- Keys step a knob, turn it while held, set it, or grip it
   for the pointer: the mouse turns it, and a touchpad places an XY knob
   where the finger is (Linux: evdev; Windows: Raw Input while gripped,
-  for mice and precision touchpads, the pointer confined to its pixel). Shift turns finely; the pointer
+  for mice and precision touchpads, the pointer confined to its pixel). The pointer
   stays still unless the settings say otherwise.
 - Controller keys latch and send a value of their own; controller and
   pitch bend keys glide.
-- The settings: step, turn and swell times, the pointer's travel, the fine
-  share, holding the pointer.
+- The settings: step size, turn time, the pointer's travel, holding the
+  pointer.
 - The window: knob controllers marked on the card; the profile page makes
   knobs, binds controls to them and lists them with their controls. The
   lights show knobs and latches; the tray icon shows a moving knob in its
@@ -267,5 +267,5 @@ that stands still while moved. Two candidates if that starts to hurt:
 - Knobs: the pointer on Windows (the hook, holding the pointer still) and
   a precision touchpad there, whose reports Raw Input should deliver in
   the background; on Linux, a real mouse and touchpad grabbed while a
-  knob is gripped; and whether the turning, swelling and travel speeds
+  knob is gripped; and whether the step, turning and travel speeds
   HIDI comes with feel right.

@@ -288,6 +288,8 @@ func (k *kit) field(state *typing, r rl.Rectangle, value *string, look fieldLook
 	if look.locked && state.on {
 		state.on = false
 	}
+	// Every field says so while it is typed in: the keys are its own.
+	defer func() { k.typingNow = k.typingNow || state.on }()
 	over := !look.locked && k.hovered(r)
 	if over {
 		k.setCursor(rl.MouseCursorIBeam)
@@ -575,9 +577,14 @@ func (k *kit) forgetTypings() {
 	}
 }
 
-// typingAny reports whether one of the fields of typingOf is being typed
-// in: the keys are then the field's, and the page's own wait.
+// typingAny reports whether a field is being typed in: one of typingOf,
+// or any other drawn in the last frame. The keys are then the field's,
+// and what the page does with keys, and with presses on the devices,
+// waits.
 func (k *kit) typingAny() bool {
+	if k.typed || k.typingNow {
+		return true
+	}
 	for _, t := range k.typings {
 		if t.on {
 			return true

@@ -101,9 +101,7 @@ velocity_step = 16
 [knobs]
 step = 8
 turn_time = 500
-swell_time = 1000
 travel = 600
-fine = 10
 hold_pointer = true
 anchor_pointer = false
 
@@ -146,6 +144,7 @@ background_fps = 60
 scale = 100
 check_updates = false
 control_names = false
+remember_place = true
 ```
 
 | Setting | Meaning | Option |
@@ -162,11 +161,9 @@ control_names = false
 | `devices.by_model` | The kinds of device, `"keyboard"` and `"gamepad"`, that HIDI remembers by their model rather than by the port they are plugged into: whether one is turned off by itself, and what is done with its lights. Such a device keeps that in any port, and every device of one model shares it: two keyboards of one model are turned off and on together. Empty as HIDI comes. | |
 | `input.hysteresis` | The hysteresis of an axis that acts as a button, in hundredths of its travel, 0 to 100; 2 as HIDI comes. An axis that plays a note or runs a command has to pass its trigger point by half of this to count as pressed, and to come back behind the point by half of this to count as let go, so that an axis resting near the point does not trigger over and over. Neither goes past the ends of the travel: with the point at 50 % and a hysteresis of 100, the axis is pressed at its far end and let go at rest. 0 turns it off. | |
 | `input.velocity_step` | How far `velocity_up` and `velocity_down` move the velocity, 1 to 127 ("Velocity step" in the window). The velocity goes along the values this far apart from the velocity the profile starts with, and stops at 127 and 1; the step back from either end goes to the value before, so the velocity of the profile is always reached again. With 16, as HIDI comes, and a profile at 64: 80, 96, 112, 127 up, and 48, 32, 16, 1 down. | |
-| `knobs.step` | How far a tap of a turning key moves a knob, in steps of a controller, 1 to 64; 8 as HIDI comes, a sixteenth of the way. See "Knobs". | |
-| `knobs.turn_time` | How long a turning key that is held takes to move a knob all the way, in milliseconds, 50 to 10000, once it has been held for a second; 500 as HIDI comes. The knob begins to move on after a moment, four times slower, and speeds up to this. | |
-| `knobs.swell_time` | How long a swelling key takes to raise a knob from rest to the top, and to let it fall back, in milliseconds, 50 to 10000; 1000 as HIDI comes. | |
+| `knobs.step` | How far a press of a stepping key moves a knob, in steps of a controller, 1 to 64; 8 as HIDI comes, a sixteenth of the way ("Step size" in the window). See "Knobs". | |
+| `knobs.turn_time` | How long a turning key that is held takes to move a knob all the way, in milliseconds, 50 to 10000, once it has been held for a second; 500 as HIDI comes ("Turn time"). The knob starts moving at once, four times slower, and speeds up to this. | |
 | `knobs.travel` | How far the pointer moves to turn a knob all the way while a key grips it, in the counts of the mouse, 50 to 10000; 600 as HIDI comes. A finger across the whole of a touchpad counts as 600: at 1200 it turns a knob half the way. | |
-| `knobs.fine` | The share of the pointer's movement that counts while Shift is held, for turning a knob finely, in hundredths, 1 to 100; 10 as HIDI comes. | |
 | `knobs.hold_pointer` | `true`, as HIDI comes, keeps the pointer where it is while it turns a knob: its movement goes to the knob alone. `false` lets it move on the screen as well. | |
 | `knobs.anchor_pointer` | `true` keeps what the pointer moves a knob past an end while a key grips it: having gone 100 counts past the top, the pointer comes back those 100 before the knob turns down, as a slider stuck at its end would. `false`, as HIDI comes, turns the knob back at once, however far the pointer went past. A new grip starts afresh. | |
 | `output.connect` | Existing MIDI ports every instrument also sends to. | `--connect` |
@@ -178,6 +175,7 @@ control_names = false
 | `lights.colours` | The colours of the keys, each as `"#rrggbb"`. See below. | |
 | `window.show_at_start` | Open the window when HIDI starts; without it HIDI starts as an icon in the tray. | |
 | `window.check_updates` | Let the window ask GitHub, once when it opens and once a day after, whether a newer HIDI has been released. The answer is shown in the lower right corner; a click opens the release. Nothing is installed, and the request says nothing but the version of HIDI that asks. Off unless turned on. | |
+| `window.remember_place` | Open the window where it was last, at the size it had, and maximized if it was ("Remember window position and size"). On as HIDI comes; off, the window opens in the middle of the screen at its usual size, and its place is not noted. | |
 | `window.control_names` | The window numbers the buttons and axes of game controllers from 0, in an order that is the same whenever a controller of that kind is plugged in. With this the names profiles use, such as `BTN_SOUTH`, stand beside the numbers. | |
 | `window.fps` | The most the window is drawn per second; 0 sets no limit, and the window keeps to the monitor's refresh rate. The window offers none, 30, 60, 120, 144 and 240, and takes any number from 0 to 1000 typed beside "custom". | `hidi gui --fps` |
 | `window.background_fps` | The same limit for while another window has the focus: 60 as HIDI comes; 0 sets none of its own. The window offers 10, 15, 30 and 60, and takes any number from 0 to 1000 typed beside "custom". | `hidi gui --background-fps` |
@@ -675,10 +673,11 @@ y = { cc = 1, output = "relative" }
 name = "Piano"
 
 [layout.bindings]
-KEY_F2 = { knob = "cutoff", turn = "down" }
-KEY_F3 = { knob = "cutoff", turn = "up" }
+KEY_F2 = { knob = "cutoff", step = "down" }
+KEY_F3 = { knob = "cutoff", step = "up" }
 KEY_F4 = { knob = "cutoff", set = 127 }
-KEY_F5 = { knob = "expression", swell = true }
+KEY_F5 = { knob = "expression", turn = "up" }
+KEY_F6 = { knob = "expression", turn = "down" }
 KEY_LEFT = { knob = "pad", turn = "left" }
 KEY_UP = { knob = "pad", turn = "up" }
 ```
@@ -700,17 +699,16 @@ An XY knob writes `x` and `y` as tables with these settings each: each
 value sends, starts, lets go and glides as it says, and one may be endless
 beside one that is not. `release`, `glide`, `output` and `encoding` written
 for the knob as a whole are those of both values, unless a value says
-otherwise. A knob with an endless value is not set to a value nor swelled
-by a key.
+otherwise. A knob with an endless value is not set to a value by a key.
 
 A key of a knob does one of these:
 
 | Binding | What the key does |
 |---|---|
-| `{ knob = "cutoff", turn = "up" }` | A tap moves the knob a step: 8 steps of a controller unless the settings say otherwise (`knobs.step`). Held, the knob moves on after a moment, slowly, and faster the longer the key is held. `"down"` moves it the other way; an XY knob has `"up"` and `"down"` for Y and `"left"` and `"right"` for X. A knob stops at its ends. |
+| `{ knob = "cutoff", step = "up" }` | Each press moves the knob a step: 8 steps of a controller unless the settings say otherwise (`knobs.step`). Holding the key does nothing more. `"down"` moves it the other way; an XY knob has `"up"` and `"down"` for Y and `"left"` and `"right"` for X. A knob stops at its ends. |
+| `{ knob = "cutoff", turn = "up" }` | The knob moves while the key is held: slowly at first, and faster the longer the key is held (`knobs.turn_time`). A short tap barely moves it; `step` is for that. The directions are those of `step`. |
 | `{ knob = "cutoff", set = 0 }` | The knob goes to a value when the key is pressed: 0 to 127 for a controller, -8192 to 8191 for a pitch bend, one number for both values of an XY knob or `[x, y]`. |
-| `{ knob = "expression", swell = true }` | The knob rises while the key is held, from rest to the top in a second (`knobs.swell_time`), and falls back as fast when it is let go. For a knob of one value. |
-| `{ knob = "cutoff" }` | Grips the knob for the pointer: while the key is down, moving the mouse or a finger on the touchpad up raises it, and down lowers it; an XY knob follows every way, right and up raising X and Y. On a touchpad an XY knob goes where the finger is instead, as on a pad. With Shift held the pointer turns it finely. See below. |
+| `{ knob = "cutoff" }` | Grips the knob for the pointer: while the key is down, moving the mouse or a finger on the touchpad up raises it, and down lowers it; an XY knob follows every way, right and up raising X and Y. On a touchpad an XY knob goes where the finger is instead, as on a pad. See below. |
 
 A key may say `release` and `glide` for itself, in place of the knob's:
 one key can set a knob and spring it back (`release = "rest"`), another
@@ -784,8 +782,8 @@ and the middle show too.
 row of the profile's knobs: clicking one binds the control to it, and "New
 knob" makes one, on the first controller the profile does not send yet,
 and binds the control to that. A control bound to a knob says how it moves
-it: with the pointer (it grips it), turning it one way, setting it to a
-value, which is typed or stepped beside, or swelling it. Below the
+it: with the pointer (it grips it), stepping it one way, turning it one
+way, or setting it to a value, which is typed or stepped beside. Below the
 controls, "Virtual Knobs" lists every knob with, for each of its values,
 what it sends, where it starts, whether it is absolute or endless and how
 an endless one writes its turns (the pointer resting on a choice says
@@ -795,8 +793,8 @@ layout; clicking one of those chooses it. Where it stands now
 is what the device the page is for says, or the first that plays with the
 profile, which plays with it as the page shows it, saved or not; with no
 such device, the bar shows where the knob starts. A knob that changes takes its controls along: a
-value they set stays where it was on the knob's travel, a way of turning
-or a swell the knob no longer has becomes one it has, and the controls of
+value they set stays where it was on the knob's travel, a way of stepping
+or turning the knob no longer has becomes one it has, and the controls of
 an endless knob lose their own `release` and `glide`. "Remove" takes a
 knob out together with the lines that bind controls to it. A knob is
 renamed, and `release` and `glide` of a key of its own are changed, in the

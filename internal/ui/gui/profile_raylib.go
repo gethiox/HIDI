@@ -323,8 +323,13 @@ func (w *window) drawEditor(state *ipc.Snapshot, area rl.Rectangle) {
 				}
 			}
 		}
+		// Not while a field is typed in: the keys typed are not choices,
+		// and the user may have turned choosing by pressing off. What is
+		// held is noted all the same, so that it does not choose when
+		// either ends.
+		choosing := !w.typingAny() && (e.building || !w.shown.NoPressChoice)
 		for _, code := range down {
-			if !e.held[code.String()] {
+			if choosing && !e.held[code.String()] {
 				e.pressed(code, down)
 			}
 		}
@@ -375,6 +380,14 @@ func (w *window) drawEditor(state *ipc.Snapshot, area rl.Rectangle) {
 			}
 		}
 	}
+	// Whether pressing a control on the device chooses it here.
+	const pressLabel = "Select on press"
+	tools -= w.chipWidth(pressLabel) + 14
+	if w.chip(pressLabel, !w.shown.NoPressChoice, tools, y+2) {
+		w.shown.NoPressChoice = !w.shown.NoPressChoice
+		w.saveShown()
+	}
+	w.hint(rl.NewRectangle(tools, y+2, w.chipWidth(pressLabel), chipH), "Pressing a control on the device selects it here")
 	w.text(w.bold, doc.Profile.Name, end+14, y+2, sizeName, col(colText))
 	hx := end + 14 + width(w.bold, doc.Profile.Name, sizeName) + 12
 	if doc.ReadOnly && doc.Profile.Generate.Any() {

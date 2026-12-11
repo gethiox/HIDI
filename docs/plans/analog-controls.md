@@ -8,6 +8,10 @@ Each phase is one or more commits on `claude/issue-59-analog-controls`,
 written as before (what, why, what was tried). No pull request until the
 maintainer asks.
 
+Later changes (see `maintenance.md`, "Simpler knobs"): swelling keys and
+Shift's fine pointer movement were removed, and the old `turn`, a step on
+a tap and on while held, became two roles: `step` and `turn`.
+
 ## What exists
 
 - A key bound to `cc` sends 127 while held and 0 when released; a key

@@ -671,6 +671,7 @@ func (sh *sheet) windowSettings() {
 	sh.section("Window")
 	sh.switches(
 		toggleItem{"Open window at startup", "", &sh.s.Window.ShowAtStart, ""},
+		toggleItem{"Remember window position and size", "", &sh.s.Window.RememberPlace, ""},
 		toggleItem{"Check for updates", "once a day; never downloads", &sh.s.Window.CheckUpdates, ""},
 		toggleItem{"Show control names", "such as BTN_SOUTH and ABS_X", &sh.s.Window.ControlNames, ""},
 	)

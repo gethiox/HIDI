@@ -103,6 +103,9 @@ type window struct {
 	// heldAsOne the keyboards Windows keeps from typing as one.
 	active    bool
 	heldAsOne []string
+	// warned are the kinds of the warnings on the status bar, in the
+	// order they came up.
+	warned []string
 	// dt is the time since the frame before, and drawn when that one
 	// was drawn.
 	dt    time.Duration
@@ -172,14 +175,15 @@ func Run(ctx context.Context, hidi Controller, opts Options) error {
 	}
 	defer rl.CloseWindow()
 	shown := LoadState(opts.Paths.Window())
-	if s := shown.Size; s != nil {
+	remember := remembersPlace(opts.Paths)
+	if s := shown.Size; s != nil && remember {
 		resize(*s)
 	}
-	if p := shown.Position; p != nil && OnScreen(*p, screens()) {
+	if p := shown.Position; p != nil && remember && OnScreen(*p, screens()) {
 		rl.SetWindowPosition(p.X, p.Y)
 	}
 	rl.ClearWindowState(rl.FlagWindowHidden)
-	if shown.Maximized {
+	if shown.Maximized && remember {
 		rl.MaximizeWindow()
 	}
 	rl.SetWindowFocused()
@@ -384,6 +388,9 @@ const positionLook = time.Second
 // corner of the desktop: neither place is noted. A maximized window
 // notes only that it is: the place and size it goes back to stay.
 func (w *window) notePosition(now bool) {
+	if !w.settings.edit.shown.Window.RememberPlace {
+		return
+	}
 	if !now && time.Since(w.positionAt) < positionLook {
 		return
 	}
@@ -405,6 +412,16 @@ func (w *window) notePosition(now bool) {
 		return
 	}
 	w.saveShown()
+}
+
+// remembersPlace reports whether the window opens where it was left, as
+// the settings file says; without a file it does.
+func remembersPlace(p settings.Paths) bool {
+	if p.Root == "" || !settings.Managed(p) {
+		return settings.Default().Window.RememberPlace
+	}
+	s, _ := settings.Load(p.Settings) // the defaults where it is broken
+	return s.Window.RememberPlace
 }
 
 func samePoint(a, b *Point) bool { return a == nil && b == nil || a != nil && b != nil && *a == *b }
@@ -752,10 +769,6 @@ func (w *window) drawInstruments(state *ipc.Snapshot, area rl.Rectangle) {
 		return
 	}
 	w.active = state.Active
-	// What the colours of the profiles' names say stands at the foot of
-	// the page; the cards scroll above it.
-	area.Height -= legendH
-	w.drawProfileLegend(margin, area.Y+area.Height+4)
 	cardW := area.Width - 2*margin
 	heights := make([]float32, len(state.Instruments))
 	total := float32(margin) - cardGap
@@ -763,6 +776,10 @@ func (w *window) drawInstruments(state *ipc.Snapshot, area rl.Rectangle) {
 		heights[i] = w.cardHeight(in, cardW-2*cardPad)
 		total += heights[i] + cardGap
 	}
+	// What the colours of the profiles' names say comes after the last
+	// card: at the foot of the page where the cards leave room, and else
+	// only once the list is scrolled to its end.
+	total += legendH
 	w.cards.Target -= w.wheel(area) * 60
 	w.cards.Clamp(total - area.Height)
 	if w.cards.Step(w.dt) {
@@ -778,6 +795,7 @@ func (w *window) drawInstruments(state *ipc.Snapshot, area rl.Rectangle) {
 		}
 		y += heights[i] + cardGap
 	}
+	w.drawProfileLegend(margin, max(y+4, area.Y+area.Height-legendH+4))
 }
 
 const cardPad = 14
@@ -1795,17 +1813,40 @@ func (w *window) drawUpdate(bar rl.Rectangle, right float32) float32 {
 // does, if anything, and what a right click that hides it for good does,
 // for one that may be hidden.
 type warning struct {
+	// kind tells the warning apart from the others whatever its label
+	// says at the moment.
+	kind         string
 	label, about string
 	click, hide  func()
 }
 
-// warnings returns the warnings of the status bar, from the right: what is
-// changed and not saved, which no click hides, and the keyboards that
-// Windows holds as one.
+// warnings returns the warnings of the status bar, from the right in the
+// order they came up: one that comes up joins the others on their left,
+// and they stay where they are. They are what is changed and not saved,
+// which no click hides, and the keyboards that Windows holds as one.
 func (w *window) warnings() []warning {
+	out := w.warningsNow()
+	w.warned = slices.DeleteFunc(w.warned, func(kind string) bool {
+		return !slices.ContainsFunc(out, func(warn warning) bool { return warn.kind == kind })
+	})
+	for _, warn := range out {
+		if !slices.Contains(w.warned, warn.kind) {
+			w.warned = append(w.warned, warn.kind)
+		}
+	}
+	slices.SortStableFunc(out, func(a, b warning) int {
+		return slices.Index(w.warned, a.kind) - slices.Index(w.warned, b.kind)
+	})
+	return out
+}
+
+// warningsNow returns the warnings of the status bar, in no order of
+// their coming up.
+func (w *window) warningsNow() []warning {
 	var out []warning
 	if w.settings.edit.Dirty() {
 		out = append(out, warning{
+			kind:  "settings",
 			label: "unsaved settings",
 			about: "The settings were changed here and are in use, but not saved: HIDI goes back to the settings file when it starts again. Save them on the settings page, with the disk in its corner, or take them back with Revert.\n\nClick to open the settings.",
 			click: func() { w.gear.set(true, time.Now()) },
@@ -1829,6 +1870,7 @@ func (w *window) warnings() []warning {
 		}
 		first := unsaved[0]
 		out = append(out, warning{
+			kind:  "profiles",
 			label: label,
 			about: "Changed here and played with, but not saved: " + strings.Join(names, ", ") + ". HIDI goes back to the files when the window closes. Save each on its page, with the disk in its corner, or take the changes back with Revert.\n\nClick to open " + names[0] + ".",
 			click: func() { w.editProfile(first, "") },
@@ -1836,10 +1878,11 @@ func (w *window) warnings() []warning {
 	}
 	if len(w.heldAsOne) >= 2 && !w.shown.HeldAsOneSeen {
 		out = append(out, warning{
+			kind:  "held as one",
 			label: fmt.Sprintf("%d keyboards held as one", len(w.heldAsOne)),
 			about: "Windows cannot tell keyboards apart while HIDI holds them: none of them " +
-				"types, and every key plays on the one typed on last. Turn off \"Keyboards do not " +
-				"type while HIDI is on\" in the settings to use them apart.\n\nRight-click to hide this for good.",
+				"types, and every key plays on the one typed on last. Turn off \"Block keyboard " +
+				"typing\" in the settings to use them apart.\n\nRight-click to hide this for good.",
 			hide: func() {
 				w.shown.HeldAsOneSeen = true
 				w.saveShown()
@@ -1849,11 +1892,11 @@ func (w *window) warnings() []warning {
 	return out
 }
 
-// warningChips returns where the warnings stand on the bar, from the
-// right, and where the leftmost begins; at the right end where there are
+// warningChips returns where the warnings stand on the bar, from right
+// on to the left, and where the leftmost begins; at right where there are
 // none.
-func (w *window) warningChips(bar rl.Rectangle, warnings []warning) (chips []rl.Rectangle, left float32) {
-	left = bar.X + bar.Width - margin
+func (w *window) warningChips(bar rl.Rectangle, right float32, warnings []warning) (chips []rl.Rectangle, left float32) {
+	left = right
 	for i, warn := range warnings {
 		if i > 0 {
 			left -= 8
@@ -1897,17 +1940,19 @@ func (w *window) drawLog(area rl.Rectangle) {
 
 	// Pulling the bar up and down changes the height of the log; a click
 	// on it opens and closes the log. The pointer stays as it is.
-	// The warning about keyboards held as one has the right end of the
-	// bar, and what is known of newer releases stands left of it; a
-	// click there is not a pull at the bar.
+	// What is known of newer releases has the right end of the bar, and
+	// the warnings stand left of it, each new one on the left of the
+	// others; a click there is not a pull at the bar.
+	end := bar.X + bar.Width - margin
+	right := end
+	if label, _, _ := w.newest.words(); label != "" {
+		right -= width(w.sans, label, sizeText-1) + 12 + 10
+	}
 	warnings := w.warnings()
-	chips, warnLeft := w.warningChips(bar, warnings)
+	chips, warnLeft := w.warningChips(bar, right, warnings)
 	cornerX := warnLeft
 	if len(chips) > 0 {
 		cornerX -= 10
-	}
-	if label, _, _ := w.newest.words(); label != "" {
-		cornerX -= width(w.sans, label, sizeText-1) + 12
 	}
 	corner := rl.NewRectangle(cornerX, bar.Y, bar.X+bar.Width-cornerX, bar.Height)
 	if w.clicked(bar) && !rl.CheckCollisionPointRec(w.mouse(), corner) {
@@ -1940,13 +1985,9 @@ func (w *window) drawLog(area rl.Rectangle) {
 	// without what follows it, in its colours but faint, so that it
 	// informs without drawing the eye, and what is known of newer
 	// releases. The whole line is in the log above.
-	taken := bar.X + bar.Width - margin - warnLeft
+	w.drawUpdate(bar, end)
 	w.drawWarnings(warnings, chips)
-	right := bar.X + bar.Width - margin
-	if len(chips) > 0 {
-		right = warnLeft - 10
-	}
-	taken += w.drawUpdate(bar, right)
+	taken := end - cornerX
 	if n := len(lines); n > 0 {
 		last := lines[n-1].Brief
 		if last == "" {
