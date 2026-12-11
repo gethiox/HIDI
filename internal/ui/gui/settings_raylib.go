@@ -568,16 +568,12 @@ func (sh *sheet) devices(state *ipc.Snapshot) {
 			&sh.s.Input.Hysteresis, numberSpec{lo: 0, hi: 100, whole: true, unit: "%"}, slideSpec{lo: 0, hi: 50}},
 		{"velocity step", "Velocity step", "",
 			&sh.s.Input.VelocityStep, numberSpec{lo: 1, hi: 127, whole: true}, slideSpec{lo: 1, hi: 64}},
-		{"knob step", "Step per tap", "",
+		{"knob step", "Step size", "",
 			&sh.s.Knobs.Step, numberSpec{lo: 1, hi: settings.MaxKnobStep, whole: true}, slideSpec{lo: 1, hi: 32}},
-		{"knob turn time", "Hold turn time", "end to end; the first second is 4× slower",
+		{"knob turn time", "Turn time", "end to end; starts 4× slower",
 			&sh.s.Knobs.TurnTime, numberSpec{lo: settings.MinKnobTime, hi: settings.MaxKnobTime, whole: true, unit: "ms"}, slideSpec{lo: 100, hi: 3000, log: true}},
-		{"knob swell time", "Swell time", "",
-			&sh.s.Knobs.SwellTime, numberSpec{lo: settings.MinKnobTime, hi: settings.MaxKnobTime, whole: true, unit: "ms"}, slideSpec{lo: 100, hi: 5000, log: true}},
 		{"knob travel", "Pointer travel per turn", "in mouse counts; a touchpad's width is 600",
 			&sh.s.Knobs.Travel, numberSpec{lo: settings.MinTravel, hi: settings.MaxTravel, whole: true}, slideSpec{lo: 100, hi: 3000, log: true}},
-		{"knob fine", "Fine adjustment (Shift)", "",
-			&sh.s.Knobs.Fine, numberSpec{lo: 1, hi: 100, whole: true, unit: "%"}, slideSpec{lo: 1, hi: 100}},
 	} {
 		if n.name == "knob step" {
 			sh.section("Virtual knobs")

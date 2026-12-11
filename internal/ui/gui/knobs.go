@@ -62,18 +62,15 @@ func allEndless(k engine.Knob) bool {
 	return k.X.Encoding != engine.EncodingNone && (!k.XY || k.Y.Encoding != engine.EncodingNone)
 }
 
-// fit makes what a control does with a knob one the knob allows: an XY
-// knob does not swell and a knob of one value turns up and down only; a
-// knob with an endless value is neither set nor swelled; a value to set it
-// to is one of the knob's.
+// fit makes what a control does with a knob one the knob allows: a knob
+// of one value steps and turns up and down only; a knob with an endless
+// value is not set; a value to set it to is one of the knob's.
 func (k KnobKey) fit(knob engine.Knob) KnobKey {
 	k.Name, k.XY = knob.Name, knob.XY
 	switch {
-	case anyEndless(knob) && (k.Role == engine.KnobSet || k.Role == engine.KnobSwell):
+	case anyEndless(knob) && k.Role == engine.KnobSet:
 		k.Role = engine.KnobGrip
-	case knob.XY && k.Role == engine.KnobSwell:
-		k.Role = engine.KnobGrip
-	case !knob.XY && k.Role == engine.KnobTurn && (k.Direction == engine.DirectionLeft || k.Direction == engine.DirectionRight):
+	case !knob.XY && (k.Role == engine.KnobStep || k.Role == engine.KnobTurn) && (k.Direction == engine.DirectionLeft || k.Direction == engine.DirectionRight):
 		k.Direction = engine.DirectionUp
 	}
 	axes := []engine.KnobAxis{knob.X, knob.Y}
@@ -138,7 +135,7 @@ func usesSection(u KnobUse) config.Section {
 
 // PutKnob changes a knob of the profile, which is there by its name. The
 // controls bound to it are fitted to it in the same change: a value they
-// set stays where it was on the knob's travel, a way to turn or a swell
+// set stays where it was on the knob's travel, a way to step or turn
 // the knob no longer has becomes one it has, and the keys of a knob whose
 // every value is endless lose how they let go and glide, which it has none
 // of.

@@ -989,7 +989,7 @@ func (w *window) chosenSlots(e *editor, inner float32) chosenRows {
 	}
 	r.commands = flowHeight(commands) + 14
 	// The knobs to choose from, and the most a control can do with one:
-	// every way to turn it, setting both its values, and swelling.
+	// every way to step and turn it, and setting both its values.
 	var knobs []float32
 	for _, k := range e.doc.Knobs() {
 		knobs = append(knobs, w.chipWidth(k.Name))
@@ -997,9 +997,9 @@ func (w *window) chosenSlots(e *editor, inner float32) chosenRows {
 	knobs = append(knobs, w.buttonWidth(newKnobLabel))
 	moves := []float32{w.chipWidth("with the pointer")}
 	for _, d := range []engine.Direction{engine.DirectionUp, engine.DirectionDown, engine.DirectionLeft, engine.DirectionRight} {
-		moves = append(moves, w.chipWidth("turn "+arrows[d]))
+		moves = append(moves, w.chipWidth("step "+steps[d]), w.chipWidth("turn "+arrows[d]))
 	}
-	moves = append(moves, w.chipWidth("set"), w.chipWidth("swell"))
+	moves = append(moves, w.chipWidth("set"))
 	for range 2 {
 		moves = append(moves, w.stepperWidth("to", "")+8)
 	}

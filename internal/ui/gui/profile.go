@@ -387,14 +387,20 @@ type KnobKey struct {
 	XY bool
 }
 
-// arrows are the directions of a turning key, as a key cap shows them.
-var arrows = map[engine.Direction]string{engine.DirectionUp: "↑", engine.DirectionDown: "↓", engine.DirectionLeft: "←", engine.DirectionRight: "→"}
+// arrows are the directions of a turning key, as a key cap shows them,
+// and steps those of a stepping key.
+var (
+	arrows = map[engine.Direction]string{engine.DirectionUp: "↑", engine.DirectionDown: "↓", engine.DirectionLeft: "←", engine.DirectionRight: "→"}
+	steps  = map[engine.Direction]string{engine.DirectionUp: "▲", engine.DirectionDown: "▼", engine.DirectionLeft: "◀", engine.DirectionRight: "▶"}
+)
 
 // text says what the control does with the knob in a few characters: the
-// knob's name, with an arrow for a turning control, the value of a
-// setting one and a • for a swelling one.
+// knob's name, with a triangle for a stepping control, an arrow for a
+// turning one and the value of a setting one.
 func (k KnobKey) text() string {
 	switch k.Role {
+	case engine.KnobStep:
+		return k.Name + steps[k.Direction]
 	case engine.KnobTurn:
 		return k.Name + arrows[k.Direction]
 	case engine.KnobSet:
@@ -402,8 +408,6 @@ func (k KnobKey) text() string {
 			return fmt.Sprintf("%s=%d,%d", k.Name, k.Set[0], k.Set[1])
 		}
 		return fmt.Sprintf("%s=%d", k.Name, k.Set[0])
-	case engine.KnobSwell:
-		return k.Name + "•"
 	}
 	return k.Name
 }
@@ -413,6 +417,8 @@ func (k KnobKey) text() string {
 func (k KnobKey) value() string {
 	out := "knob = " + strconv.Quote(k.Name)
 	switch k.Role {
+	case engine.KnobStep:
+		out += ", step = " + strconv.Quote(k.Direction.String())
 	case engine.KnobTurn:
 		out += ", turn = " + strconv.Quote(k.Direction.String())
 	case engine.KnobSet:
@@ -421,8 +427,6 @@ func (k KnobKey) value() string {
 		} else {
 			out += fmt.Sprintf(", set = %d", k.Set[0])
 		}
-	case engine.KnobSwell:
-		out += ", swell = true"
 	}
 	return out
 }

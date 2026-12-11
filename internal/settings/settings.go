@@ -137,23 +137,17 @@ type Input struct {
 
 // Knobs says how fast keys move the knobs of profiles.
 type Knobs struct {
-	// Step is how far a tap of a turning key moves a knob, in steps of a
-	// controller, from 1 to 64.
+	// Step is how far a press of a stepping key moves a knob, in steps of
+	// a controller, from 1 to 64.
 	Step int
 	// TurnTime is how long a held turning key takes to move a knob all
 	// the way, in milliseconds, once it has been held a second; it starts
 	// four times slower.
 	TurnTime int
-	// SwellTime is how long a swelling key takes to raise a knob from
-	// rest to the top, and to let it back, in milliseconds.
-	SwellTime int
 	// Travel is how far the pointer moves to turn a knob all the way
 	// while a key grips it, in the counts of a mouse;
 	// a finger across the whole of a touchpad counts as 600.
 	Travel int
-	// Fine is the share of that movement that counts while Shift is held,
-	// in hundredths, from 1 to 100.
-	Fine int
 	// HoldPointer keeps the pointer where it is while it turns a knob.
 	HoldPointer bool
 	// AnchorPointer keeps what the pointer moves a knob past an end while
@@ -171,9 +165,7 @@ const (
 	MaxTravel   = 10000
 	knobStepOf  = 8
 	travelOf    = 600
-	fineOf      = 10
 	turnTimeOf  = 500
-	swellTimeOf = 1000
 )
 
 // Output says where the instruments send, besides their own MIDI devices.
@@ -212,6 +204,9 @@ type Window struct {
 	// CheckUpdates lets the window ask GitHub whether a newer HIDI has
 	// been released. It is off unless the user turns it on.
 	CheckUpdates bool
+	// RememberPlace opens the window where it was last, at the size it
+	// had, and maximized if it was.
+	RememberPlace bool
 }
 
 // Default returns the settings of a HIDI nobody has changed.
@@ -228,11 +223,11 @@ func Default() Settings {
 			Hysteresis:     2,
 			VelocityStep:   16,
 		},
-		Knobs:   Knobs{Step: knobStepOf, TurnTime: turnTimeOf, SwellTime: swellTimeOf, Travel: travelOf, Fine: fineOf, HoldPointer: true},
+		Knobs:   Knobs{Step: knobStepOf, TurnTime: turnTimeOf, Travel: travelOf, HoldPointer: true},
 		Output:  Output{ResetPitchBend: true},
 		Devices: Devices{Mode: Blacklist},
 		Lights:  Lights{Colours: light.DefaultColours()},
-		Window:  Window{Scale: 100, ShowAtStart: true, BackgroundFPS: 60},
+		Window:  Window{Scale: 100, ShowAtStart: true, BackgroundFPS: 60, RememberPlace: true},
 	}
 }
 
@@ -254,11 +249,12 @@ type file struct {
 	Knobs struct {
 		Step          *int  `toml:"step"`
 		TurnTime      *int  `toml:"turn_time"`
-		SwellTime     *int  `toml:"swell_time"`
 		Travel        *int  `toml:"travel"`
-		Fine          *int  `toml:"fine"`
 		HoldPointer   *bool `toml:"hold_pointer"`
 		AnchorPointer *bool `toml:"anchor_pointer"`
+		// Read and not used: test builds wrote them.
+		SwellTime *int `toml:"swell_time"`
+		Fine      *int `toml:"fine"`
 	} `toml:"knobs"`
 	Devices struct {
 		Mode    *string   `toml:"mode"`
@@ -283,6 +279,7 @@ type file struct {
 		Scale         *int  `toml:"scale"`
 		CheckUpdates  *bool `toml:"check_updates"`
 		ControlNames  *bool `toml:"control_names"`
+		RememberPlace *bool `toml:"remember_place"`
 	} `toml:"window"`
 }
 
@@ -361,22 +358,12 @@ func Parse(data []byte) (Settings, error) {
 		problems = append(problems, fmt.Sprintf("knobs.step: %d is not a number of steps from 1 to %d", s.Knobs.Step, MaxKnobStep))
 	}
 	set(&s.Knobs.TurnTime, f.Knobs.TurnTime)
-	set(&s.Knobs.SwellTime, f.Knobs.SwellTime)
-	for _, c := range []struct {
-		name string
-		ms   int
-	}{{"turn_time", s.Knobs.TurnTime}, {"swell_time", s.Knobs.SwellTime}} {
-		if c.ms < MinKnobTime || c.ms > MaxKnobTime {
-			problems = append(problems, fmt.Sprintf("knobs.%s: %d is not a time in milliseconds from %d to %d", c.name, c.ms, MinKnobTime, MaxKnobTime))
-		}
+	if s.Knobs.TurnTime < MinKnobTime || s.Knobs.TurnTime > MaxKnobTime {
+		problems = append(problems, fmt.Sprintf("knobs.turn_time: %d is not a time in milliseconds from %d to %d", s.Knobs.TurnTime, MinKnobTime, MaxKnobTime))
 	}
 	set(&s.Knobs.Travel, f.Knobs.Travel)
 	if s.Knobs.Travel < MinTravel || s.Knobs.Travel > MaxTravel {
 		problems = append(problems, fmt.Sprintf("knobs.travel: %d is not a distance from %d to %d", s.Knobs.Travel, MinTravel, MaxTravel))
-	}
-	set(&s.Knobs.Fine, f.Knobs.Fine)
-	if s.Knobs.Fine < 1 || s.Knobs.Fine > 100 {
-		problems = append(problems, fmt.Sprintf("knobs.fine: %d is not a number of hundredths from 1 to 100", s.Knobs.Fine))
 	}
 	set(&s.Knobs.HoldPointer, f.Knobs.HoldPointer)
 	set(&s.Knobs.AnchorPointer, f.Knobs.AnchorPointer)
@@ -408,6 +395,7 @@ func Parse(data []byte) (Settings, error) {
 	}
 	set(&s.Window.CheckUpdates, f.Window.CheckUpdates)
 	set(&s.Window.ControlNames, f.Window.ControlNames)
+	set(&s.Window.RememberPlace, f.Window.RememberPlace)
 	if s.Window.FPS < 0 || s.Window.BackgroundFPS < 0 {
 		problems = append(problems, "window: fps and background_fps cannot be negative")
 	}
@@ -557,18 +545,14 @@ velocity_step = %d
 # How keys move the knobs of profiles: the controllers and pitch bends a
 # profile describes under [knobs], which HIDI keeps and keys turn.
 #
-# How far a tap of a turning key moves a knob, in steps of a controller,
-# 1 to 64: 8 is a sixteenth of the way.
+# How far a press of a stepping key moves a knob, in steps of a
+# controller, 1 to 64: 8 is a sixteenth of the way.
 step = %d
 
 # How long a turning key that is held moves a knob all the way, in
-# milliseconds, once it has been held for a second. It begins to move the
-# knob on after a moment, four times slower, and speeds up to this.
+# milliseconds, once it has been held for a second. It starts four times
+# slower and speeds up to this.
 turn_time = %d
-
-# How long a swelling key raises a knob from rest to the top, in
-# milliseconds; let go, the knob falls back as fast.
-swell_time = %d
 
 # While a key grips a knob, the mouse or the touchpad turns it: up and
 # down, or every way for a knob of two values. This is how far the
@@ -576,10 +560,6 @@ swell_time = %d
 # 50 to 10000; a finger across the whole touchpad
 # counts as 600.
 travel = %d
-
-# The share of the movement that counts while Shift is held, for turning
-# a knob finely, in hundredths.
-fine = %d
 
 # Keep the pointer where it is while it turns a knob, rather than moving
 # it on the screen as well.
@@ -667,12 +647,16 @@ check_updates = %t
 # is plugged in. With this the names profiles use for them, such as
 # BTN_SOUTH and ABS_X, stand beside the numbers.
 control_names = %t
+
+# Open the window where it was last, at the size it had. Off, it opens in
+# the middle of the screen at its usual size.
+remember_place = %t
 `, Schema, list(toggle), s.Input.GrabKeyboards, s.Input.GrabGamepads, s.Input.StartOn, s.Input.StayOffAfterLock, s.Input.ToggleTap, s.Input.LearnThreshold, s.Input.Hysteresis, s.Input.VelocityStep,
-		s.Knobs.Step, s.Knobs.TurnTime, s.Knobs.SwellTime, s.Knobs.Travel, s.Knobs.Fine, s.Knobs.HoldPointer, s.Knobs.AnchorPointer,
+		s.Knobs.Step, s.Knobs.TurnTime, s.Knobs.Travel, s.Knobs.HoldPointer, s.Knobs.AnchorPointer,
 		tomlString(s.Devices.Mode), list(s.Devices.List), list(s.Devices.ByModel),
 		list(s.Output.Connect), s.Output.RawMIDI, s.Output.ResetPitchBend, s.Output.ResetControllers, s.Lights.OpenRGB, tomlString(s.Lights.Address), colours.String(),
 		s.Window.ShowAtStart, s.Window.FPS, s.Window.BackgroundFPS, s.Window.Scale,
-		s.Window.CheckUpdates, s.Window.ControlNames)
+		s.Window.CheckUpdates, s.Window.ControlNames, s.Window.RememberPlace)
 	return []byte(b.String())
 }
 

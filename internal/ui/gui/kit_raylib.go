@@ -92,7 +92,7 @@ func glyphs() []rune {
 		}
 		out = append(out, r)
 	}
-	return append(out, []rune("–—−‘’“”…·•←→↑↓▲▼♯♭")...)
+	return append(out, []rune("–—−‘’“”…·•←→↑↓▲▼◀▶♯♭")...)
 }
 
 // loadFonts prepares the fonts at the sizes used, in the pixels of the

@@ -39,7 +39,7 @@
 // # Time
 //
 // Some things move with time: a controller or a pitch bend that glides to
-// a new value, and a knob ([Knob]) that a held key turns or swells. The
+// a new value, and a knob ([Knob]) that a held key turns. The
 // engine still reads no clock. It goes by the times of the events, and
 // whoever owns it calls [Engine.Tick] with the time now, every few
 // milliseconds, while [Engine.Moving] says that something moves.

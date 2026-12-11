@@ -20,15 +20,15 @@ import (
 // name: "grips virtual knob cutoff: the pointer turns it while held".
 func knobDoes(k KnobKey) string {
 	switch k.Role {
+	case engine.KnobStep:
+		return fmt.Sprintf("steps virtual knob %s %s: one step a press", k.Name, k.Direction)
 	case engine.KnobTurn:
-		return fmt.Sprintf("turns virtual knob %s %s: a step when tapped, on while held", k.Name, k.Direction)
+		return fmt.Sprintf("turns virtual knob %s %s while held, faster the longer", k.Name, k.Direction)
 	case engine.KnobSet:
 		if k.XY {
 			return fmt.Sprintf("sets virtual knob %s to %d, %d", k.Name, k.Set[0], k.Set[1])
 		}
 		return fmt.Sprintf("sets virtual knob %s to %d", k.Name, k.Set[0])
-	case engine.KnobSwell:
-		return fmt.Sprintf("swells virtual knob %s: up while held, back when let go", k.Name)
 	}
 	return fmt.Sprintf("grips virtual knob %s: the pointer turns it while held", k.Name)
 }
@@ -87,21 +87,23 @@ func (w *window) editKnobKey(e *editor, at Spot, role Role, x, y, inner float32)
 		ways = append(ways, engine.DirectionLeft, engine.DirectionRight)
 	}
 	for _, d := range ways {
+		choices = append(choices, choice{"step " + steps[d], KnobKey{Name: k.Name, Role: engine.KnobStep, Direction: d}, true})
+	}
+	for _, d := range ways {
 		choices = append(choices, choice{"turn " + arrows[d], KnobKey{Name: k.Name, Role: engine.KnobTurn, Direction: d}, true})
 	}
-	// Set and swell where the knob has them, last: an endless value
-	// has no value to be set to, an XY knob does not swell.
+	// Set where the knob has it, last: an endless value has no value to
+	// be set to.
 	rests := [2]int{config.KnobValue(knob.X, knob.X.Rest), config.KnobValue(knob.Y, knob.Y.Rest)}
 	set := k
 	set.Role = engine.KnobSet
 	if k.Role != engine.KnobSet {
 		set.Set = rests
 	}
-	choices = append(choices,
-		choice{"swell", KnobKey{Name: k.Name, Role: engine.KnobSwell}, !knob.XY && !anyEndless(knob)},
-		choice{"set", set, !anyEndless(knob)})
+	choices = append(choices, choice{"set", set, !anyEndless(knob)})
 	for _, c := range choices {
-		on := k.Role == c.key.Role && (k.Role != engine.KnobTurn || k.Direction == c.key.Direction)
+		moves := k.Role == engine.KnobStep || k.Role == engine.KnobTurn
+		on := k.Role == c.key.Role && (!moves || k.Direction == c.key.Direction)
 		cx, cy := row.put(w.chipWidth(c.label))
 		done := w.grey(!c.can)
 		if w.chip(c.label, on, cx, cy) && !on {
@@ -170,9 +172,9 @@ func (w *window) editKnobs(e *editor, device *ipc.Instrument, x, y, inner float3
 	y += 12
 	const head = "Virtual Knobs"
 	w.text(w.bold, head, x, y, sizeName, col(colText))
-	about := "HIDI keeps them: keys turn, set and swell them, the pointer turns one while a key grips it."
+	about := "HIDI keeps them: keys step, turn and set them, the pointer turns one while a key grips it."
 	if len(knobs) == 0 {
-		about = "None yet. A virtual knob is a controller or the pitch bend HIDI keeps: keys turn, set and swell it, the pointer turns it while a key grips it."
+		about = "None yet. A virtual knob is a controller or the pitch bend HIDI keeps: keys step, turn and set it, the pointer turns it while a key grips it."
 	}
 	ax := x + width(w.bold, head, sizeName) + 14
 	if hit, _ := w.button(newKnobLabel, x+inner-w.buttonWidth(newKnobLabel), y-2); hit {
@@ -477,6 +479,8 @@ func (w *window) editSend(e *editor, k engine.Knob, i int, x, y float32, put fun
 // knobRoleWord says what a control does with a knob in a word or two.
 func knobRoleWord(k KnobKey) string {
 	switch k.Role {
+	case engine.KnobStep:
+		return "step " + steps[k.Direction]
 	case engine.KnobTurn:
 		return "turn " + arrows[k.Direction]
 	case engine.KnobSet:
@@ -484,8 +488,6 @@ func knobRoleWord(k KnobKey) string {
 			return fmt.Sprintf("set %d, %d", k.Set[0], k.Set[1])
 		}
 		return fmt.Sprintf("set %d", k.Set[0])
-	case engine.KnobSwell:
-		return "swell"
 	}
 	return "grip"
 }

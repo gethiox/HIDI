@@ -47,7 +47,7 @@ KEY_2 = { knob = "bend", set = -8192 }
 KEY_3 = { knob = "bend", set = 8191 }
 KEY_4 = { knob = "pad", set = [0, 127] }
 KEY_5 = { knob = "pad", set = 127 }
-KEY_6 = { knob = "mod", swell = true }
+KEY_6 = { knob = "mod", step = "down" }
 KEY_7 = { knob = "pad", turn = "left" }
 KEY_8 = { knob = "enc", turn = "down" }
 KEY_SPACE = { cc = 64, latch = true }
@@ -96,7 +96,7 @@ func TestKnobs(t *testing.T) {
 		"KEY_3":     engine.KnobAction{Knob: "bend", Role: engine.KnobSet, Set: [2]float64{1, 0}},
 		"KEY_4":     engine.KnobAction{Knob: "pad", Role: engine.KnobSet, Set: [2]float64{0, 1}},
 		"KEY_5":     engine.KnobAction{Knob: "pad", Role: engine.KnobSet, Set: [2]float64{1, 1}},
-		"KEY_6":     engine.KnobAction{Knob: "mod", Role: engine.KnobSwell},
+		"KEY_6":     engine.KnobAction{Knob: "mod", Role: engine.KnobStep, Direction: engine.DirectionDown},
 		"KEY_7":     engine.KnobAction{Knob: "pad", Role: engine.KnobTurn, Direction: engine.DirectionLeft},
 		"KEY_8":     engine.KnobAction{Knob: "enc", Role: engine.KnobTurn, Direction: engine.DirectionDown},
 		"KEY_SPACE": engine.ControlChange{Controller: 64, Latch: true},
@@ -140,7 +140,9 @@ func TestKnobMistakes(t *testing.T) {
 		{"[knobs.k]\nx = { cc = 1, output = \"relative\" }\ny = { cc = 2 }\n[[layout]]\nname = \"L\"\n[layout.bindings]\nKEY_A = { knob = \"k\", set = 1 }\n", "no value to be set to"},
 		{"[knobs.\"a b\"]\ncc = 1\n", "letters, digits and _"},
 		{"[knobs.k]\ncc = 1\n[[layout]]\nname = \"L\"\n[layout.bindings]\nKEY_A = { knob = \"other\" }\n", "no knob \"other\""},
-		{"[knobs.k]\ncc = 1\n[[layout]]\nname = \"L\"\n[layout.bindings]\nKEY_A = { knob = \"k\", set = 1, swell = true }\n", "either turns, sets or swells"},
+		{"[knobs.k]\ncc = 1\n[[layout]]\nname = \"L\"\n[layout.bindings]\nKEY_A = { knob = \"k\", set = 1, step = \"up\" }\n", "either steps, turns or sets"},
+		{"[knobs.k]\ncc = 1\n[[layout]]\nname = \"L\"\n[layout.bindings]\nKEY_A = { knob = \"k\", swell = true }\n", "unknown setting \"swell\""},
+		{"[knobs.k]\ncc = 1\n[[layout]]\nname = \"L\"\n[layout.bindings]\nKEY_A = { knob = \"k\", step = \"left\" }\n", "left and right are for an XY knob"},
 		{"[knobs.k]\ncc = 1\n[[layout]]\nname = \"L\"\n[layout.bindings]\nKEY_A = { knob = \"k\", set = 200 }\n", "outside 0 to 127"},
 		{"[knobs.k]\ncc = 1\n[[layout]]\nname = \"L\"\n[layout.bindings]\nKEY_A = { knob = \"k\", set = [1, 2] }\n", "[x, y] for an XY knob"},
 		{"[knobs.k]\ncc = 1\n[[layout]]\nname = \"L\"\n[layout.bindings]\nKEY_A = { knob = \"k\", turn = \"left\" }\n", "left and right are for an XY knob"},

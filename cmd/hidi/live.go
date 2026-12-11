@@ -98,8 +98,6 @@ func playingOf(s settings.Settings) instrument.Playing {
 			Step:     float64(s.Knobs.Step) / 127,
 			Fast:     time.Duration(s.Knobs.TurnTime) * time.Millisecond,
 			Slow:     4 * time.Duration(s.Knobs.TurnTime) * time.Millisecond,
-			Swell:    time.Duration(s.Knobs.SwellTime) * time.Millisecond,
-			Fine:     float64(s.Knobs.Fine) / 100,
 			Anchored: s.Knobs.AnchorPointer,
 		},
 		Travel:      float64(s.Knobs.Travel),
@@ -177,8 +175,8 @@ func (l *liveSettings) apply(s settings.Settings) {
 		l.manager.SetPlaying(playing)
 		l.log.Info("settings changed", "hysteresis", s.Input.Hysteresis, "velocity_step", s.Input.VelocityStep,
 			"reset_pitch_bend", s.Output.ResetPitchBend, "reset_controllers", s.Output.ResetControllers,
-			"knob_step", s.Knobs.Step, "knob_turn_time", s.Knobs.TurnTime, "knob_swell_time", s.Knobs.SwellTime,
-			"knob_travel", s.Knobs.Travel, "knob_fine", s.Knobs.Fine, "hold_pointer", s.Knobs.HoldPointer, "anchor_pointer", s.Knobs.AnchorPointer)
+			"knob_step", s.Knobs.Step, "knob_turn_time", s.Knobs.TurnTime,
+			"knob_travel", s.Knobs.Travel, "hold_pointer", s.Knobs.HoldPointer, "anchor_pointer", s.Knobs.AnchorPointer)
 	}
 	// The lights follow at once, unless the command line said where the
 	// server is.

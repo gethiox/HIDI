@@ -140,11 +140,11 @@ KEY_A = { cc = 1 }
 	if r := doc.Role(layout, keyD); r.Short() != "vknob1=-8192,127" {
 		t.Errorf("set on the XY knob: %q", r.Short())
 	}
-	if err := doc.SetKnobAt(layout, Whole(keyC), KnobKey{Name: name, Role: engine.KnobSwell}); err != nil {
+	if err := doc.SetKnobAt(layout, Whole(keyC), KnobKey{Name: name, Role: engine.KnobStep, Direction: engine.DirectionRight}); err != nil {
 		t.Fatal(err)
 	}
-	if r := doc.Role(layout, keyC); r.Short() != "vknob1" {
-		t.Errorf("an XY knob swells: %q", r.Short())
+	if r := doc.Role(layout, keyC); r.Short() != "vknob1▶" {
+		t.Errorf("a step right on the XY knob: %q", r.Short())
 	}
 	uses := doc.KnobUses(name)
 	if len(uses) != 3 || uses[0].At != Whole(keyB) || uses[2].Role.Short() != "vknob1=-8192,127" {
@@ -184,7 +184,7 @@ KEY_A = { knob = "pad", set = [0, 127] } # the corner
 KEY_B = { knob = "pad", turn = "left" }
 KEY_C = { knob = "pad", turn = "up", release = "rest", glide = "0s" }
 KEY_D = { knob = "bend", set = -8192 }
-KEY_E = { knob = "bend", swell = true }
+KEY_E = { knob = "bend", step = "down" }
 `), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -216,14 +216,14 @@ KEY_E = { knob = "bend", swell = true }
 		t.Errorf("the setting key of an endless knob: %q", r.Short())
 	}
 	// The pitch bend becomes a controller: its bottom stays the bottom,
-	// and the swell stays.
+	// and the step stays.
 	if err := doc.PutKnob(engine.Knob{Name: "bend", X: engine.KnobAxis{Controller: 1}}); err != nil {
 		t.Fatal(err)
 	}
 	if got := doc.Role(layout, control.Key(32)).Short(); got != "bend=0" {
 		t.Errorf("KEY_D: %q", got)
 	}
-	if got := doc.Role(layout, control.Key(18)).Short(); got != "bend•" {
+	if got := doc.Role(layout, control.Key(18)).Short(); got != "bend▼" {
 		t.Errorf("KEY_E: %q", got)
 	}
 	// One change, taken back at once.
