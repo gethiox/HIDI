@@ -21,6 +21,29 @@ type State struct {
 	// Position is where the window's top left corner was on the screen
 	// when it was last moved or closed, if it was noted.
 	Position *Point `json:"position,omitempty"`
+	// Size is how large the window was, in the units the window reports
+	// its size in, when it was last resized or closed while neither
+	// maximized nor minimized; Maximized says that it was maximized.
+	Size      *Size `json:"size,omitempty"`
+	Maximized bool  `json:"maximized,omitempty"`
+}
+
+// Size is the width and height of the window.
+type Size struct {
+	W int `json:"w"`
+	H int `json:"h"`
+}
+
+// Reask returns the size to ask the window for so that it reports want,
+// where asking for asked made it report got. Where the display is scaled,
+// the size a window is asked for and the size it reports can be apart by
+// the scale, differently on each system; the size that is kept is the one
+// reported, so that it stays the same from start to start.
+func Reask(want, asked, got Size) Size {
+	if got.W <= 0 || got.H <= 0 {
+		return want
+	}
+	return Size{(asked.W*want.W + got.W/2) / got.W, (asked.H*want.H + got.H/2) / got.H}
 }
 
 // Point is a place on the screen, in the system's screen coordinates.
