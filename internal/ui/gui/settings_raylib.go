@@ -430,7 +430,7 @@ func (w *window) drawSettings(state *ipc.Snapshot, area rl.Rectangle) {
 	// there, so that nothing below moves when it appears.
 	message := v.message
 	if message == "" && v.edit.Dirty() && v.exists {
-		message = "In use now, and not saved: the disk in the corner keeps it, Revert takes it back."
+		message = "Unsaved changes are already in use. Save to keep them, or Revert."
 	}
 	w.fitText(w.sans, message, sh.x, sh.y, sizeText, sh.right-sh.x-130, col(AnsiColour(93)))
 	sh.y += 28
@@ -446,17 +446,17 @@ func (w *window) drawSettings(state *ipc.Snapshot, area rl.Rectangle) {
 // onOff draws what turns HIDI on and off.
 func (sh *sheet) onOff(state *ipc.Snapshot) {
 	w, v := sh.window, &sh.window.settings
-	sh.section("State control")
+	sh.section("On / Off")
 	toggleNames := make([]string, len(sh.s.Input.Toggle))
 	for i, c := range sh.s.Input.Toggle {
 		toggleNames[i] = strings.TrimPrefix(c.String(), "KEY_")
 	}
 	// The toggle is each profile's own unless one is named here for
 	// every device.
-	vx := sh.row("One toggle for every device", "otherwise each profile has its own, as hidi_global_toggle")
+	vx := sh.row("Global toggle key", "")
 	combination := strings.Join(toggleNames, " + ")
 	if combination == "" {
-		combination = "by profile"
+		combination = "per profile"
 	}
 	if state == nil && v.capture != nil {
 		// HIDI went away; what was pressed so far is not a combination.
@@ -494,9 +494,9 @@ func (sh *sheet) onOff(state *ipc.Snapshot) {
 		w.text(w.sans, "start HIDI to change it here", vx+width(w.mono, combination, sizeMono)+14, sh.y+3, sizeText-2, col(colFaint))
 	default:
 		w.text(w.mono, combination, vx, sh.y+3, sizeMono, col(colText))
-		label := "Set one"
+		label := "Set…"
 		if len(sh.s.Input.Toggle) > 0 {
-			label = "Change"
+			label = "Change…"
 		}
 		hit, end := w.button(label, vx+width(w.mono, combination, sizeMono)+14, sh.y-2)
 		if hit && sh.editable {
@@ -504,7 +504,7 @@ func (sh *sheet) onOff(state *ipc.Snapshot) {
 		}
 		if len(sh.s.Input.Toggle) > 0 {
 			// Back to what the profiles say.
-			if hit, _ := w.button("Use the profiles'", end+8, sh.y-2); hit && sh.editable {
+			if hit, _ := w.button("Use profile keys", end+8, sh.y-2); hit && sh.editable {
 				sh.s.Input.Toggle = nil
 				sh.changed()
 			}
@@ -512,11 +512,11 @@ func (sh *sheet) onOff(state *ipc.Snapshot) {
 	}
 	sh.y += 48
 	sh.switches(
-		toggleItem{"Pass the toggle key through to the system when held", "one key: a tap toggles; otherwise the key is HIDI's alone", &sh.s.Input.ToggleTap, ""},
-		toggleItem{"HIDI is on when it starts", "", &sh.s.Input.StartOn, ""},
-		toggleItem{"HIDI stays off after the screen was locked", "it is off while locked or asleep; otherwise it comes back on", &sh.s.Input.StayOffAfterLock, ""},
-		toggleItem{"Reset the pitch bend when HIDI is turned off", "otherwise it stays bent as it was", &sh.s.Output.ResetPitchBend, ""},
-		toggleItem{"Reset controllers when HIDI is turned off", "otherwise every controller keeps its last value", &sh.s.Output.ResetControllers, ""},
+		toggleItem{"Toggle on tap only", "holding the key uses it normally", &sh.s.Input.ToggleTap, ""},
+		toggleItem{"Turn on at startup", "", &sh.s.Input.StartOn, ""},
+		toggleItem{"Stay off after screen lock", "", &sh.s.Input.StayOffAfterLock, ""},
+		toggleItem{"Reset pitch bend when turned off", "", &sh.s.Output.ResetPitchBend, ""},
+		toggleItem{"Reset controllers when turned off", "", &sh.s.Output.ResetControllers, ""},
 	)
 }
 
@@ -525,8 +525,8 @@ func (sh *sheet) devices(state *ipc.Snapshot) {
 	w := sh.window
 	sh.section("Devices")
 	sh.switches(
-		toggleItem{"Keyboards do not type while HIDI is on", "one without a toggle is left typing", &sh.s.Input.GrabKeyboards, ""},
-		toggleItem{"Game controllers are kept from other programs", "Linux only: Windows cannot", &sh.s.Input.GrabGamepads, "linux"},
+		toggleItem{"Block keyboard typing", "keyboards without a toggle key keep typing", &sh.s.Input.GrabKeyboards, ""},
+		toggleItem{"Exclusive game controller access", "Linux only", &sh.s.Input.GrabGamepads, "linux"},
 	)
 	sh.y = w.drawDeviceList(state, sh.s, sh.editable, sh.x, sh.y, sh.right)
 	// Devices remembered by their model rather than their port, kind by
@@ -534,8 +534,8 @@ func (sh *sheet) devices(state *ipc.Snapshot) {
 	keyboards := slices.Contains(sh.s.Devices.ByModel, "keyboard")
 	gamepads := slices.Contains(sh.s.Devices.ByModel, "gamepad")
 	sh.switches(
-		toggleItem{"Keyboards are remembered by model", "not by port: all of one model share their switch and lights", &keyboards, ""},
-		toggleItem{"Game controllers are remembered by model", "not by port: all of one model share their switch", &gamepads, ""},
+		toggleItem{"Remember keyboards by model", "", &keyboards, ""},
+		toggleItem{"Remember game controllers by model", "", &gamepads, ""},
 	)
 	var kinds []string
 	for _, k := range []struct {
@@ -562,23 +562,26 @@ func (sh *sheet) devices(state *ipc.Snapshot) {
 		spec               numberSpec
 		slide              slideSpec
 	}{
-		{"learn threshold", "Learning mode lets an axis through", "moved this share of its way, a stick's middle to end; 1 to 75",
+		{"learn threshold", "Learning mode threshold", "",
 			&sh.s.Input.LearnThreshold, numberSpec{lo: 1, hi: settings.MaxLearnThreshold, whole: true, unit: "%"}, slideSpec{lo: 1, hi: settings.MaxLearnThreshold}},
-		{"hysteresis", "Hysteresis of axes that act as buttons", "pressed half of this past the trigger point, let go half of it before; 0 to 100",
+		{"hysteresis", "Axis button hysteresis", "",
 			&sh.s.Input.Hysteresis, numberSpec{lo: 0, hi: 100, whole: true, unit: "%"}, slideSpec{lo: 0, hi: 50}},
-		{"velocity step", "Velocity increment value", "1 to 127, from the profile's velocity, stopping at 1 and 127",
+		{"velocity step", "Velocity step", "",
 			&sh.s.Input.VelocityStep, numberSpec{lo: 1, hi: 127, whole: true}, slideSpec{lo: 1, hi: 64}},
-		{"knob step", "Virtual knob step of a tapped key", "steps of a controller a turning key moves a knob; 1 to 64",
+		{"knob step", "Step per tap", "",
 			&sh.s.Knobs.Step, numberSpec{lo: 1, hi: settings.MaxKnobStep, whole: true}, slideSpec{lo: 1, hi: 32}},
-		{"knob turn time", "Virtual knob turned all the way by a held key in", "once held a second; it starts four times slower",
+		{"knob turn time", "Hold turn time", "end to end; the first second is 4× slower",
 			&sh.s.Knobs.TurnTime, numberSpec{lo: settings.MinKnobTime, hi: settings.MaxKnobTime, whole: true, unit: "ms"}, slideSpec{lo: 100, hi: 3000, log: true}},
-		{"knob swell time", "Virtual knob swelled to the top by a key in", "and falls back as fast when the key is let go",
+		{"knob swell time", "Swell time", "",
 			&sh.s.Knobs.SwellTime, numberSpec{lo: settings.MinKnobTime, hi: settings.MaxKnobTime, whole: true, unit: "ms"}, slideSpec{lo: 100, hi: 5000, log: true}},
-		{"knob travel", "Virtual knob turned all the way by the pointer moved", "while a key grips it; in mouse counts; a touchpad's width is 600",
+		{"knob travel", "Pointer travel per turn", "in mouse counts; a touchpad's width is 600",
 			&sh.s.Knobs.Travel, numberSpec{lo: settings.MinTravel, hi: settings.MaxTravel, whole: true}, slideSpec{lo: 100, hi: 3000, log: true}},
-		{"knob fine", "Pointer movement that counts with Shift held", "to turn a virtual knob finely",
+		{"knob fine", "Fine adjustment (Shift)", "",
 			&sh.s.Knobs.Fine, numberSpec{lo: 1, hi: 100, whole: true, unit: "%"}, slideSpec{lo: 1, hi: 100}},
 	} {
+		if n.name == "knob step" {
+			sh.section("Virtual knobs")
+		}
 		vx := sh.row(n.label, n.about)
 		typed, ok, end := w.numberField("settings "+n.name, float64(*n.value), n.spec, !sh.editable, vx, sh.y-2)
 		if ok && int(typed) != *n.value {
@@ -596,8 +599,8 @@ func (sh *sheet) devices(state *ipc.Snapshot) {
 		sh.y += 46
 	}
 	sh.switches(
-		toggleItem{"The pointer stays still while it turns a virtual knob", "its movement goes to the knob alone, not the screen", &sh.s.Knobs.HoldPointer, ""},
-		toggleItem{"The pointer is anchored where it gripped a virtual knob", "moved past an end, it comes back as far before the knob turns back", &sh.s.Knobs.AnchorPointer, ""},
+		toggleItem{"Lock pointer while turning", "", &sh.s.Knobs.HoldPointer, ""},
+		toggleItem{"Anchor pointer at knob ends", "overshoot must be undone first", &sh.s.Knobs.AnchorPointer, ""},
 	)
 }
 
@@ -606,7 +609,7 @@ func (sh *sheet) devices(state *ipc.Snapshot) {
 func (sh *sheet) midi() {
 	w, v := sh.window, &sh.window.settings
 	sh.section("MIDI")
-	vx := sh.row("Also send to MIDI ports", "every instrument")
+	vx := sh.row("Extra MIDI outputs", "")
 	ports := newFlow(vx, sh.right, sh.y, chipH+6, 6)
 	portChip := func(label string, on bool) bool {
 		px, py := ports.put(w.chipWidth(label))
@@ -654,8 +657,8 @@ func (sh *sheet) midi() {
 		w.text(w.mono, "no MIDI ports found", vx, sh.y+3, sizeMono, col(colFaint))
 	}
 	sh.y = max(py+chipH+26, sh.y+46)
-	sh.switches(toggleItem{"Every instrument is a raw MIDI device too",
-		"for Bitwig, which reads raw MIDI devices only; needs snd-virmidi",
+	sh.switches(toggleItem{"Virtual raw MIDI ports",
+		"for Bitwig; needs snd-virmidi",
 		&sh.s.Output.RawMIDI, "linux"})
 }
 
@@ -671,12 +674,12 @@ func (sh *sheet) lights(state *ipc.Snapshot) {
 func (sh *sheet) windowSettings() {
 	sh.section("Window")
 	sh.switches(
-		toggleItem{"The window opens when HIDI starts", "otherwise HIDI starts as an icon in the tray", &sh.s.Window.ShowAtStart, ""},
-		toggleItem{"Look for a newer HIDI", "asks GitHub once a day; installs nothing", &sh.s.Window.CheckUpdates, ""},
-		toggleItem{"Name the controls of game controllers", "BTN_SOUTH and ABS_X, as profiles call them, beside their numbers", &sh.s.Window.ControlNames, ""},
+		toggleItem{"Open window at startup", "", &sh.s.Window.ShowAtStart, ""},
+		toggleItem{"Check for updates", "once a day; never downloads", &sh.s.Window.CheckUpdates, ""},
+		toggleItem{"Show control names", "such as BTN_SOUTH and ABS_X", &sh.s.Window.ControlNames, ""},
 	)
 	// The window itself follows these at once.
-	vx := sh.row("Size of the interface", "of everything this window draws")
+	vx := sh.row("Interface scale", "")
 	if picked, hit := sh.choices(vx, sh.s.Window.Scale, []int{85, 100, 125, 150, 175, 200}, percent); hit {
 		sh.s.Window.Scale = picked
 		sh.changed()
@@ -690,10 +693,10 @@ func (sh *sheet) windowSettings() {
 	}
 	// Any number can be typed as well; 0 is none.
 	frames := numberSpec{lo: 0, hi: 1000, whole: true}
-	vx = sh.row("Frame limit", "none (0) keeps to the monitor's refresh rate")
+	vx = sh.row("Frame rate limit", "")
 	sh.choicesOrTyped("fps", vx, &sh.s.Window.FPS, []int{0, 30, 60, 120, 144, 240}, fps, frames)
 	sh.y += 46
-	vx = sh.row("Frame limit while unfocused", "for less work while another window is in use; 0 sets none")
+	vx = sh.row("Background frame rate limit", "")
 	sh.choicesOrTyped("background fps", vx, &sh.s.Window.BackgroundFPS, []int{10, 15, 30, 60}, fps, frames)
 	sh.y += 46
 }
@@ -705,7 +708,7 @@ func (sh *sheet) profiles() {
 	w, v := sh.window, &sh.window.settings
 	p := w.opts.Paths
 	sh.section("Profiles")
-	w.text(w.sans, "HIDI's directory", sh.x, sh.y+5, sizeText, col(colText))
+	w.text(w.sans, "Configuration folder", sh.x, sh.y+5, sizeText, col(colText))
 	bx := sh.x + 130
 	if _, err := os.Stat(p.Root); err == nil {
 		hit, end := w.button("Open folder", bx, sh.y)
@@ -748,7 +751,7 @@ func (sh *sheet) profiles() {
 			// It takes the place of a factory profile for every
 			// device of a kind, which one for a single product
 			// does not.
-			const mark = "(factory override)"
+			const mark = "(replaces factory)"
 			if ax+width(w.sans, mark, sizeText) < sh.right {
 				w.text(w.sans, mark, ax-4, sh.y+5, sizeText, col(colUnsaved))
 				ax += width(w.sans, mark, sizeText) + 8
@@ -760,8 +763,7 @@ func (sh *sheet) profiles() {
 		}
 	}
 
-	w.text(w.sans, "Yours", sh.x, sh.y, sizeText, col(colText))
-	w.fitText(w.sans, "used before the factory profiles, and yours to change", sh.x+width(w.sans, "Yours", sizeText)+12, sh.y+2, sizeText-2, sh.right-sh.x-60, col(colFaint))
+	w.text(w.sans, "Your profiles", sh.x, sh.y, sizeText, col(colText))
 	sh.y += 26
 	if len(own) == 0 {
 		w.text(w.sans, "None yet. \"Customise\" makes one of a factory profile.", sh.x, sh.y, sizeText, col(colFaint))
@@ -815,8 +817,7 @@ func (sh *sheet) profiles() {
 	}
 	sh.y += 10
 
-	w.text(w.sans, "Factory", sh.x, sh.y, sizeText, col(colText))
-	w.fitText(w.sans, "come with HIDI, which keeps them as they are", sh.x+width(w.sans, "Factory", sizeText)+12, sh.y+2, sizeText-2, sh.right-sh.x-70, col(colFaint))
+	w.text(w.sans, "Factory profiles", sh.x, sh.y, sizeText, col(colText))
 	sh.y += 26
 	if len(factory) == 0 {
 		w.text(w.sans, "None. HIDI writes them when it starts.", sh.x, sh.y, sizeText, col(colFaint))
@@ -910,16 +911,11 @@ func (w *window) customise(factoryFile, device string) {
 // list is read, and the list itself, of the devices that are connected,
 // those HIDI has met before, and those the settings name.
 func (w *window) drawDeviceList(state *ipc.Snapshot, s *settings.Settings, editable bool, x, y, right float32) float32 {
-	w.text(w.sans, "Devices that play", x, y+2, sizeText, col(colText))
-	about := "blacklist: all but the ticked ones play"
-	if s.Devices.Mode == settings.Whitelist {
-		about = "whitelist: only the ticked ones play"
-	}
-	w.text(w.sans, about, x, y+20, sizeText-2, col(colFaint))
+	w.text(w.sans, "Active devices", x, y+2, sizeText, col(colText))
 	vx := x + w.valueX
 	for _, mode := range []struct{ value, label string }{
-		{settings.Blacklist, "blacklist"},
-		{settings.Whitelist, "whitelist"},
+		{settings.Blacklist, "all except ticked"},
+		{settings.Whitelist, "only ticked"},
 	} {
 		if w.chip(mode.label, s.Devices.Mode == mode.value, vx, y) && editable && s.Devices.Mode != mode.value {
 			s.Devices.Mode = mode.value
@@ -970,8 +966,8 @@ func (w *window) drawDeviceList(state *ipc.Snapshot, s *settings.Settings, edita
 // and the colours, of which the one that is clicked can be changed.
 func (w *window) drawLights(state *ipc.Snapshot, s *settings.Settings, editable bool, x, y, right float32) float32 {
 	v := &w.settings
-	w.text(w.sans, "Light the keys through OpenRGB", x, y+2, sizeText, col(colText))
-	w.text(w.sans, "needs an OpenRGB server, a program of its own", x, y+20, sizeText-2, col(colFaint))
+	w.text(w.sans, "Key lighting (OpenRGB)", x, y+2, sizeText, col(colText))
+	w.text(w.sans, "needs the OpenRGB SDK server", x, y+20, sizeText-2, col(colFaint))
 	vx := x + w.valueX
 	if w.pill(s.Lights.OpenRGB, vx, y) && editable {
 		s.Lights.OpenRGB = !s.Lights.OpenRGB
@@ -982,12 +978,10 @@ func (w *window) drawLights(state *ipc.Snapshot, s *settings.Settings, editable 
 	// Where the server is. The usual place shows faintly while none is
 	// named. It can be changed while the lights are off: a HIDI that is
 	// talking to a server is not sent elsewhere letter by letter.
-	w.text(w.sans, "OpenRGB server", x, y+2, sizeText, col(colText))
-	about := "address and port; turn the lights off to change it"
-	if !s.Lights.OpenRGB {
-		about = "address and port; empty means the usual place"
+	w.text(w.sans, "OpenRGB address", x, y+2, sizeText, col(colText))
+	if s.Lights.OpenRGB {
+		w.text(w.sans, "turn key lighting off to edit", x, y+20, sizeText-2, col(colFaint))
 	}
-	w.text(w.sans, about, x, y+20, sizeText-2, col(colFaint))
 	// What is typed is taken as it is; whether it is an address is
 	// said when it is to be used.
 	address := s.Lights.Address
@@ -1001,8 +995,7 @@ func (w *window) drawLights(state *ipc.Snapshot, s *settings.Settings, editable 
 	w.connectionMark(state, s.Lights.OpenRGB, rl.NewRectangle(vx+fieldW+10, y-2, 24, 24))
 	y += 46
 
-	w.text(w.sans, "Colours of the keys", x, y+2, sizeText, col(colText))
-	w.text(w.sans, "click one to change it", x, y+20, sizeText-2, col(colFaint))
+	w.text(w.sans, "Key colours", x, y+2, sizeText, col(colText))
 	// The colours are changed in what the page holds, and written with
 	// everything else when the user saves.
 	colours := v.edit.shown.Lights.Colours.Named()
@@ -1025,7 +1018,7 @@ func (w *window) drawLights(state *ipc.Snapshot, s *settings.Settings, editable 
 		swatch := rl.NewRectangle(cx, cy, 18, 18)
 		rl.DrawRectangleRounded(swatch, 0.3, 4, col(Glow(RGB(*n.Colour))))
 		rl.DrawRectangleRoundedLinesEx(swatch, 0.3, 4, w.hair(), col(colOff))
-		w.text(w.mono, n.Name, cx+26, cy+2, sizeMono, col(colText))
+		w.text(w.sans, n.Label, cx+26, cy+1, sizeText, col(colText))
 	}
 	y += float32((len(colours)+cols-1)/cols)*26 + 8
 

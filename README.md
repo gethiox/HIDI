@@ -188,9 +188,8 @@ running as the icon.
 - The icon tells whether HIDI is on or off: its keys are green while HIDI
   is on and grey while it is off.
 
-To start as the icon alone, turn off "The window opens when HIDI starts" in
-the settings; `hidi --window` then opens it once. "HIDI is on when it
-starts" is there too. Starting `hidi` while it runs already opens the
+To start as the icon alone, turn off "Open window at startup" in
+the settings; `hidi --window` then opens it once. "Turn on at startup" is there too. Starting `hidi` while it runs already opens the
 window of the one that runs.
 
 On Linux the icon needs a desktop that shows such icons the modern way
@@ -304,8 +303,7 @@ away, so they keep working in other programs.
 
 A tap of Caps Lock no longer switches capitals, whether HIDI is on or off;
 held for longer than half a second, the key is passed through to the
-system and does what it normally does. With "Pass the toggle key through
-to the system when held" turned off in the settings, the key is HIDI's
+system and does what it normally does. With "Toggle on tap only" turned off in the settings, the key is HIDI's
 alone, tapped or held. On Linux this needs the udev rule that comes with
 HIDI; see "One key that turns HIDI off and on" in the
 [configuration reference](docs/configuration.md).
@@ -342,7 +340,7 @@ typed on, and the lights show HIDI off. What you type while away is not
 looked at: the keys do not light up, so a password does not show on the
 keyboard, and the toggle does nothing, so a Caps Lock typed into a
 password is not taken. When you are back HIDI is on again if it was on;
-"HIDI stays off after the screen was locked" in the settings
+"Stay off after screen lock" in the settings
 (`stay_off_after_lock`) keeps it off instead. Before the system sleeps
 HIDI holds it back for a moment, until the notes have ended and the lights
 are set.
@@ -390,7 +388,7 @@ stand out. Where HIDI lights the keyboard through OpenRGB, the keys also
 glow in the colours of their lights, so the drawing shows what the keyboard
 shows. A game controller shows all the buttons and axes it has, numbered
 from 0: the numbers are the same whenever a controller of that kind is
-plugged in. "Name the controls of game controllers" in the settings shows
+plugged in. "Show control names" in the settings shows
 the names profiles use beside the numbers, such as BTN_SOUTH and ABS_X. A
 controller that cannot say what it has shows its controls by name as they
 are used. Hardware that is more than one kind of device is an instrument of
@@ -461,28 +459,26 @@ so, "unsaved settings" and "unsaved profile" (or how many), and keeps
 saying it until they are saved or taken back; a click on one opens the
 settings, or the first profile not saved.
 
-- "One toggle for every device" shows "by profile" as HIDI comes: each
-  profile says which key turns HIDI off and on. "Set one" takes a key, or
+- "Global toggle key" shows "per profile" as HIDI comes: each
+  profile says which key turns HIDI off and on. "Set…" takes a key, or
   several pressed together, from the keyboard and makes it the toggle for
-  all devices; "Change" takes another, and "Use the profiles'" goes back.
-- "Pass the toggle key through to the system when held" lets a toggle of
+  all devices; "Change…" takes another, and "Use profile keys" goes back.
+- "Toggle on tap only" lets a toggle of
   one key, such as Caps Lock, work by a tap and do what it normally does
   when it is held; turned off, the key is HIDI's alone, held or tapped.
-- "Reset the pitch bend when HIDI is turned off", on as HIDI comes, and
-  "Reset controllers when HIDI is turned off", off as HIDI comes: what
+- "Reset pitch bend when turned off", on as HIDI comes, and
+  "Reset controllers when turned off", off as HIDI comes: what
   turning off puts back to rest beside ending the notes.
-- "Keyboards do not type while HIDI is on", on as HIDI comes, and "Game
-  controllers are kept from other programs", off as HIDI comes and on
-  Linux only. "Keyboards are remembered by model" and "Game controllers are
-  remembered by model" make every device of one model share its switch,
+- "Block keyboard typing", on as HIDI comes, and "Exclusive game controller access", off as HIDI comes and on
+  Linux only. "Remember keyboards by model" and "Remember game controllers by model" make every device of one model share its switch,
   and a keyboard its lights, in any port.
-- "Learning mode lets an axis through": how far an axis has to move in
+- "Learning mode threshold": how far an axis has to move in
   learning mode, from 1 to 75 % of its way; 50 % as HIDI comes.
-- "Hysteresis of axes that act as buttons": how far past its trigger point
+- "Axis button hysteresis": how far past its trigger point
   an axis has to go to count as pressed, and behind it to count as let go,
   half of the value each way. 2 % as HIDI comes; 100 % means pressed at
   the far end and let go at rest.
-- "Velocity increment value": how far F7 and F8 (`velocity_down` and
+- "Velocity step": how far F7 and F8 (`velocity_down` and
   `velocity_up`) move the velocity, from 1 to 127; 16 as HIDI comes.
 - The knobs: how far a tap of a turning key moves a knob (8 steps of a
   controller), how long a held key takes for the whole way (half a second,
@@ -492,25 +488,25 @@ settings, or the first profile not saved.
   whether the pointer stays still while it turns a knob (on), and whether
   it is anchored where it gripped one (off): moved past an end, it then
   comes back as far before the knob turns back.
-- "Devices that play" chooses which devices become instruments: with
-  "blacklist" every one except those you tick, with "whitelist" only those
+- "Active devices" chooses which devices become instruments: with
+  "all except ticked" every one except those you tick, with "only ticked" only those
   you tick. The list has the devices that are connected and, after them and
   in grey, those that were unplugged since HIDI started and those the
   settings name.
-- "Also send to MIDI ports" lists the MIDI ports that exist. A click on one
+- "Extra MIDI outputs" lists the MIDI ports that exist. A click on one
   makes every instrument send there as well.
-- "OpenRGB server" is where the lights are sent: an address and a port.
+- "OpenRGB address" is where the lights are sent: an address and a port.
   Left empty it is the usual place, shown faintly. It can be changed while
   the switch above it is off. The square beside it shows how HIDI stands
   with the server: a green tick while it has it, a red cross while it
   cannot reach it (the pointer on it says why), and empty while the
   lights are off or no keyboard is to be lit yet.
-- "Colours of the keys" are the colours of the lights. Click one and move
+- "Key colours" are the colours of the lights. Click one and move
   the three sliders.
-- "Size of the interface" draws everything in the window smaller or larger,
+- "Interface scale" draws everything in the window smaller or larger,
   from 85 % to 200 %. The window follows at once, and keeps the size when
   you save.
-- "Look for a newer HIDI" lets the window ask GitHub once a day whether
+- "Check for updates" lets the window ask GitHub once a day whether
   there is a newer release. It is off unless you turn it on. The answer is
   in the lower right corner of the window, grey while HIDI is up to date
   and yellow when there is a newer one; a click opens its page. Nothing is
@@ -518,20 +514,19 @@ settings, or the first profile not saved.
 
 Below them is HIDI's directory, with a button that opens it in the file
 manager, and every profile, also those of devices that are not connected,
-in two groups. "Yours" are your own: each has a switch that turns it off
+in two groups. "Your profiles" are your own: each has a switch that turns it off
 without removing it, "Edit", "Show in folder", and "Delete", which asks
 before it removes the file. Those that stand in for a factory profile,
-for every device of a kind, come first, say "(factory override)" in
+for every device of a kind, come first, say "(replaces factory)" in
 yellow and have a yellow switch; those for a single product follow,
-a little apart. "Factory" are the ones HIDI comes with, which it keeps as
+a little apart. "Factory profiles" are the ones HIDI comes with, which it keeps as
 they are: "View" shows one, and "Customise" makes a copy of your own,
 used in its place, and opens it; once you have that copy, the button says
 "Edit yours".
 
 The window is drawn at the refresh rate of the monitor it is on, and only
 when something it shows has changed, so an idle window costs next to
-nothing. "Frame limit" lowers that rate, and "Frame limit while
-unfocused" lowers it only while another window is in use, to 60 as HIDI
+nothing. "Frame rate limit" lowers that rate, and "Background frame rate limit" lowers it only while another window is in use, to 60 as HIDI
 comes. Besides the choices, any number from 0 to 1000 can be typed in the
 field beside "custom" and taken with Enter; 0 sets no limit.
 
@@ -596,8 +591,7 @@ A game controller's profile has three groups:
 - **Hats** are lines with their two directions as two chips, each a
   button of its own.
 
-Numbers are the ones the main page shows. With "Name the controls of game
-controllers" the names profiles use stand beside them.
+Numbers are the ones the main page shows. With "Show control names" the names profiles use stand beside them.
 
 What lights up and fills is not an estimate: the page runs the profile as
 it is shown through the same engine HIDI plays with, fed with what the
@@ -873,8 +867,7 @@ hidi --raw-midi
 
 That makes eight, one for each instrument: the module makes at most four
 on a card, and `enable=1,1` asks for two cards (`1,1,1` for three, with
-`midi_devs=4,4,4`). Turn on "Every
-instrument is a raw MIDI device too" in the settings (`raw_midi = true`
+`midi_devs=4,4,4`). Turn on "Virtual raw MIDI ports" in the settings (`raw_midi = true`
 under `[output]`) to have it at every start. Each instrument then also sends
 to a Virtual Raw MIDI port of its own, and its card in the window, and
 `hidi status`, say which: "Virtual Raw MIDI 2-0" is device 0 of card 2.

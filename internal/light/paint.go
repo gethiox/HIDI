@@ -110,31 +110,31 @@ func DefaultColours() Colours {
 	}
 }
 
-// Named gives the colours by the names they have in the settings, in the
-// order they are shown.
+// Named gives the colours by the names they have in the settings, with
+// the label the window shows, in the order they are shown.
 func (c *Colours) Named() []struct {
-	Name, About string
-	Colour      *RGB
+	Name, Label, About string
+	Colour             *RGB
 } {
 	return []struct {
-		Name, About string
-		Colour      *RGB
+		Name, Label, About string
+		Colour             *RGB
 	}{
-		{"white", "keys that play white keys", &c.White},
-		{"black", "keys that play black keys", &c.Black},
-		{"c", "keys that play a C", &c.C},
-		{"unbound", "keys that do nothing", &c.Unbound},
-		{"playing", "a key whose note sounds, or that sends while held", &c.Playing},
-		{"external", "a note another program sent", &c.External},
-		{"command", "command keys, at their brightest", &c.Command},
-		{"panic", "the panic key", &c.Panic},
-		{"learn", "the learning key, at its brightest", &c.Learn},
-		{"velocity", "the velocity keys, at their brightest", &c.Velocity},
-		{"knob", "the keys of a virtual knob in the window; on the keyboard its X lights red and its Y green", &c.Knob},
-		{"other", "keys that send something else", &c.Other},
-		{"passthrough", "keys left to the system", &c.Passthrough},
-		{"idle", "every key while HIDI is off", &c.Idle},
-		{"pressed", "a key held while HIDI is off, or one left to the system", &c.Pressed},
+		{"white", "white notes", "keys that play white keys", &c.White},
+		{"black", "black notes", "keys that play black keys", &c.Black},
+		{"c", "C notes", "keys that play a C", &c.C},
+		{"unbound", "unassigned", "keys that do nothing", &c.Unbound},
+		{"playing", "active", "a key whose note sounds, or that sends while held", &c.Playing},
+		{"external", "incoming notes", "a note another program sent", &c.External},
+		{"command", "commands", "command keys, at their brightest", &c.Command},
+		{"panic", "panic", "the panic key", &c.Panic},
+		{"learn", "learning mode", "the learning key, at its brightest", &c.Learn},
+		{"velocity", "velocity", "the velocity keys, at their brightest", &c.Velocity},
+		{"knob", "knobs", "the keys of a virtual knob in the window; on the keyboard its X lights red and its Y green", &c.Knob},
+		{"other", "other", "keys that send something else", &c.Other},
+		{"passthrough", "system keys", "keys left to the system", &c.Passthrough},
+		{"idle", "HIDI off", "every key while HIDI is off", &c.Idle},
+		{"pressed", "held while off", "a key held while HIDI is off, or one left to the system", &c.Pressed},
 	}
 }
 
