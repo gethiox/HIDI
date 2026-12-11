@@ -141,3 +141,19 @@ func placeOf(c ipc.Controller) float64 {
 	}
 	return float64(c.Value) / 127
 }
+
+// KnobWatch gives the knobs that keys hold the bars of the icon, as the
+// icon in the tray shows them, for HIDI's window to show them on its own
+// icon. The zero value is ready to use.
+type KnobWatch struct{ w knobWatch }
+
+// Update takes a snapshot, nil for a HIDI that is not running, and
+// returns what the icon is to show of the knobs: nothing while HIDI is
+// off. It may be called again with the same snapshot.
+func (k *KnobWatch) Update(s *ipc.Snapshot) icon.Meter {
+	m := k.w.update(s)
+	if s == nil || !s.Active {
+		return icon.Meter{}
+	}
+	return m
+}

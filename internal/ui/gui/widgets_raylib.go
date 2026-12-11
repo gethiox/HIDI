@@ -3,6 +3,7 @@
 package gui
 
 import (
+	"math"
 	"runtime"
 	"time"
 
@@ -553,6 +554,9 @@ func (k *kit) numberField(name string, value float64, spec numberSpec, locked bo
 	r := rl.NewRectangle(x, y, k.numberWidth(), 24)
 	text := spec.format(value)
 	look := fieldLook{rules: spec.rules(), locked: locked, valid: func(s string) bool { _, ok := spec.parse(s); return ok }}
+	if math.IsNaN(value) {
+		text, look.hint = "", "—" // no number, as a control's own field shows none
+	}
 	if _, end := k.field(k.typingOf(name), r, &text, look); end == accepted {
 		typed, ok = spec.parse(text)
 	}

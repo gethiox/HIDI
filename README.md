@@ -179,8 +179,9 @@ running as the icon.
 - While learning mode is on, the icon blinks between green and yellow.
 - While keys hold knobs, the icon shows their values in bars over its
   keys: up to three knobs in yellow on the white keys, and one XY knob on
-  the black keys, X in red and Y in green. The icon is as before as soon
-  as no key holds a knob.
+  the black keys, X in red and Y in blue. The icon is as before as soon
+  as no key holds a knob. The icon at the top of HIDI's window shows the
+  same.
 - The icon's menu lists the instruments, turns HIDI on and off, and ends it
   with "Quit HIDI".
 - The icon tells whether HIDI is on or off: its keys are green while HIDI
@@ -656,16 +657,18 @@ edge on the one chosen, lit while it is held down.
 The keys for all this reach the window only while the keyboard is not
 HIDI's alone: turn HIDI off, or use the buttons.
 
-A chosen control also has a row of the profile's knobs: a click on one
-binds the control to it, and "New knob" makes one on the first controller
-the profile does not send yet. A control bound to a knob says how it moves
-it: with the pointer, turning it one way, setting it to a value typed
-beside, or swelling it. "Knobs", below the controls, lists every knob:
-one value or XY, absolute or endless, what it sends and where it starts,
-a bar for where it stands now on the device that plays with the profile,
-whether it stays or returns to its start when let go, how long it glides,
-and the controls that move it, layout by layout; a click on one of them
-chooses it. A knob that changes takes its controls along, and "Remove"
+A chosen control also has a row of the profile's virtual knobs: a click
+on one binds the control to it, and "New virtual knob" makes one on the
+first controller the profile does not send yet. A control bound to a
+virtual knob says how it moves it: with the pointer, turning it one way,
+swelling it, or setting it to a value typed beside. "Virtual Knobs",
+below the controls, lists every virtual knob: a single value or XY, and
+for each value what it sends and where it starts, absolute or endless
+(the pointer resting on a choice says what it does), whether it stays or
+resets when let go and how long it glides; then a bar for where it
+stands now on the device that plays with the profile, and the controls
+it is controlled by, layout by layout; a click on one of them chooses
+it. What does not apply as things are is greyed out where it stands. A knob that changes takes its controls along, and "Remove"
 takes a knob out with the lines that bind controls to it. Keys of a knob
 are drawn orange. What a chosen control can do takes as much room
 whatever it does, and while nothing is chosen, so that nothing below moves

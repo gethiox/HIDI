@@ -19,6 +19,7 @@ import (
 	"github.com/gethiox/HIDI/internal/ipc"
 	"github.com/gethiox/HIDI/internal/logging"
 	"github.com/gethiox/HIDI/internal/settings"
+	"github.com/gethiox/HIDI/internal/ui/tray"
 	"github.com/gethiox/HIDI/internal/update"
 )
 
@@ -84,6 +85,7 @@ type window struct {
 	dragMoved   bool
 	logScroll   float32 // lines scrolled back from the newest
 	cards       glide   // how far the instruments are scrolled
+	logo        logoMeter
 	toggling    chan struct{}
 
 	// active says whether HIDI is on, as of the frame being drawn, and
@@ -221,6 +223,7 @@ func Run(ctx context.Context, hidi Controller, opts Options) error {
 		w.icons[i] = loadIcon(colours)
 		defer rl.UnloadTexture(w.icons[i])
 	}
+	defer w.logo.free()
 	for i, look := range []icon.RGBLook{icon.RGBColour, icon.RGBGrey, icon.RGBYellow, icon.RGBMuted} {
 		drawn := icon.OpenRGB(96, look)
 		w.signs[i] = loadPictureSize(drawn.Bounds().Dx(), drawn.Bounds().Dy(), func(x, y int) rl.Color {
@@ -454,6 +457,11 @@ func (w *window) drawHeader(state *ipc.Snapshot, sw float32) {
 	}
 	if state != nil && state.Active && state.Learning {
 		w.moving = true // the blinking goes on
+	}
+	// While keys hold knobs, their values show over the keys of the
+	// icon, as in the tray.
+	if m := w.logo.watch.Update(state); m.Shows() {
+		picture = w.logo.picture(m, picture == w.icons[2])
 	}
 	rl.DrawTexturePro(picture, rl.NewRectangle(0, 0, float32(picture.Width), float32(picture.Height)),
 		rl.NewRectangle(margin, (headerH-iconSize)/2, iconSize, iconSize), rl.NewVector2(0, 0), 0, rl.NewColor(255, 255, 255, strength))
@@ -1352,6 +1360,51 @@ func loadGear() rl.Texture2D {
 }
 
 // loadIcon makes the picture of HIDI's icon in the given colours.
+// logoMeter is the icon of the header with the values of the knobs that
+// keys hold over it, as the icon in the tray shows them.
+type logoMeter struct {
+	watch tray.KnobWatch
+	// shown is the meter the picture shows, as it rounds, and learning
+	// whether it is in the colours of learning mode.
+	shown    icon.Meter
+	learning bool
+	tex      rl.Texture2D
+	has      bool
+}
+
+// logoSize is how many pixels wide and high the icon with the meter is
+// drawn: as large as the header shows it at twice the size.
+const logoSize = 64
+
+// picture returns the icon with the meter over it, drawn anew where it
+// shows something else than the last time.
+func (l *logoMeter) picture(m icon.Meter, learning bool) rl.Texture2D {
+	m = m.Rounded(logoSize)
+	if l.has && m == l.shown && learning == l.learning {
+		return l.tex
+	}
+	l.free()
+	colours := icon.On
+	if learning {
+		colours = icon.Learning
+	}
+	img := icon.RenderMeter(logoSize, colours, m)
+	l.tex = loadPicture(logoSize, func(x, y int) rl.Color {
+		c := img.NRGBAAt(x, y)
+		return rl.NewColor(c.R, c.G, c.B, c.A)
+	})
+	l.shown, l.learning, l.has = m, learning, true
+	return l.tex
+}
+
+// free lets go of the picture, if there is one.
+func (l *logoMeter) free() {
+	if l.has {
+		rl.UnloadTexture(l.tex)
+		l.has = false
+	}
+}
+
 func loadIcon(colours icon.Colours) rl.Texture2D {
 	const size = 128
 	img := icon.Render(size, colours)

@@ -4,6 +4,7 @@ package gui
 
 import (
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
@@ -150,7 +151,7 @@ func (w *window) editKnobKey(e *editor, at Spot, role Role, x, y, inner float32)
 		}
 	}
 	y = row.y + chipH + 10
-	line := "The virtual knob's own settings, and every control that moves it, are under Virtual Knobs below."
+	line := "The virtual knob's own settings, and every control it is controlled by, are under Virtual Knobs below."
 	w.text(w.sans, fit(w.sans, line, sizeText-1, inner), x, y, sizeText-1, col(colFaint))
 	return y + 24
 }
@@ -190,7 +191,7 @@ func (w *window) editKnobs(e *editor, device *ipc.Instrument, x, y, inner float3
 // they hold.
 const (
 	knobLabelX = 12
-	knobRowX   = 82
+	knobRowX   = 112
 	knobRowH   = 32
 )
 
@@ -276,11 +277,11 @@ func (w *window) editKnob(e *editor, k engine.Knob, device *ipc.Instrument, x, y
 	}
 	y += 30
 
-	// The controls that move it, each with its layout; a click chooses
-	// one, in its layout.
+	// The controls it is controlled by, each with its layout; a click
+	// chooses one, in its layout.
 	uses := e.doc.KnobUses(k.Name)
 	held := liveOf(device)
-	w.text(w.sans, "moved by", x+knobLabelX, y+3, sizeText, col(colFaint))
+	w.text(w.sans, "controlled by", x+knobLabelX, y+3, sizeText, col(colFaint))
 	row = newFlow(x+knobRowX, x+inner, y, chipH+6, 6)
 	if len(uses) == 0 {
 		w.text(w.sans, "no control yet: choose one above, and this virtual knob in its vknob row", x+knobRowX, y+3, sizeText, col(colFaint))
@@ -301,6 +302,16 @@ func (w *window) editKnob(e *editor, k engine.Knob, device *ipc.Instrument, x, y
 		}
 	}
 	return row.y + chipH + 22
+}
+
+// sendHints say what the choices of a knob's value do, for the pointer
+// resting on them.
+var sendHints = map[string]string{
+	"absolute": "Absolute: the virtual knob sends where it stands, 0 to 127, or the pitch bend's place. It has two ends and stops at them.",
+	"endless":  "Endless: the virtual knob sends how far it was turned, as an endless encoder does, not where it stands: it has no ends. For a synthesizer whose controller takes relative turns; written as one of the three ways beside.",
+	"offset":   "Offset (binary offset): 64 is no turn; 65 is one step up, 63 one down, and so on. The most common way.",
+	"twos":     "Two's complement: 0 is no turn; 1 is one step up, 127 one down, 126 two down, and so on.",
+	"signed":   "Signed bit: 0 is no turn; 1 is one step up, 65 one down, 66 two down: the top bit says down.",
 }
 
 // editSend draws the two rows of one value of a knob, at x, y: what it
@@ -343,10 +354,11 @@ func (w *window) editSend(e *editor, k engine.Knob, i int, x, y float32, put fun
 	}
 	bx += 14
 	// The controller's settings, greyed out while it bends the pitch:
-	// the controller it would take, the middle it would start in.
+	// no controller, as a control's own shows none, and the middle it
+	// would start in.
 	number := float64(a.Controller)
 	if bend {
-		number = float64(e.doc.FreeController(false))
+		number = math.NaN()
 	}
 	done := w.grey(bend)
 	from := bx
@@ -401,6 +413,7 @@ func (w *window) editSend(e *editor, k engine.Knob, i int, x, y float32, put fun
 		label   string
 		endless bool
 	}{{"absolute", false}, {"endless", true}} {
+		w.hint(rl.NewRectangle(bx, y+2, w.chipWidth(c.label), chipH), sendHints[c.label])
 		done := w.grey(c.endless && bend) // a pitch bend has an end on both sides
 		if w.chip(c.label, endless == c.endless, bx, y+2) && endless != c.endless && !(c.endless && bend) {
 			change(func(a *engine.KnobAxis) {
@@ -419,6 +432,7 @@ func (w *window) editSend(e *editor, k engine.Knob, i int, x, y float32, put fun
 	done = w.grey(!endless)
 	from = bx
 	for _, enc := range encodings {
+		w.hint(rl.NewRectangle(bx, y+2, w.chipWidth(enc.String()), chipH), sendHints[enc.String()])
 		if w.chip(enc.String(), a.Encoding == enc, bx, y+2) && endless && a.Encoding != enc {
 			change(func(a *engine.KnobAxis) { a.Encoding = enc })
 		}
