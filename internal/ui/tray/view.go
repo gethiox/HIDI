@@ -88,11 +88,16 @@ func ViewOf(s *ipc.Snapshot) View {
 	return v
 }
 
+// actionQueue is how many clicks wait while HIDI answers one: enough
+// that quick clicks are not lost.
+const actionQueue = 64
+
 // Action is something the user did with the icon.
 type Action uint8
 
 const (
 	// ActionToggle: turn HIDI on if it is off, and off if it is on.
+	// Every one counts: a quick second click turns HIDI back.
 	ActionToggle Action = iota + 1
 	// ActionQuit: the last menu entry. For an icon that runs beside HIDI
 	// it removes the icon; for the icon of the application it ends HIDI.

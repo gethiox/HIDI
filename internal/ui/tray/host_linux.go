@@ -108,7 +108,7 @@ func NewHost() (Host, error) {
 	h := &linuxHost{
 		conn:    conn,
 		name:    fmt.Sprintf("org.kde.StatusNotifierItem-%d-1", os.Getpid()),
-		actions: make(chan Action, 4),
+		actions: make(chan Action, actionQueue),
 		signals: make(chan *dbus.Signal, 16),
 		done:    make(chan struct{}),
 		view:    ViewOf(nil),
