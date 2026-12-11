@@ -31,3 +31,43 @@ func TestWindowState(t *testing.T) {
 		t.Errorf("read from nonsense: %+v", got)
 	}
 }
+
+// Where the window was is kept with the rest, and the window goes back
+// there only where a monitor still shows enough of it to take hold of.
+func TestWindowPosition(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "window.json")
+	if err := (State{Position: &Point{X: 1930, Y: -40}}).Save(path); err != nil {
+		t.Fatal(err)
+	}
+	if got := LoadState(path).Position; got == nil || *got != (Point{1930, -40}) {
+		t.Errorf("read back: %+v", got)
+	}
+	if got := LoadState(filepath.Join(t.TempDir(), "none.json")).Position; got != nil {
+		t.Errorf("a position before any was kept: %+v", got)
+	}
+
+	two := []Screen{{0, 0, 1920, 1080}, {1920, -200, 2560, 1440}}
+	for _, tt := range []struct {
+		p    Point
+		want bool
+	}{
+		{Point{100, 100}, true},
+		{Point{0, 0}, true},
+		{Point{1930, -40}, true},       // on the second monitor, above the first
+		{Point{1850, 100}, true},       // its title bar reaches onto the second
+		{Point{1850, 1070}, true},      // its bar's end on the second
+		{Point{100, 1070}, false},      // only the top of its bar on the first
+		{Point{5000, 100}, false},      // where a third monitor was
+		{Point{-300, 100}, false},      // off the left edge
+		{Point{100, -100}, false},      // above the first monitor
+		{Point{4400, 1200}, false},     // only a sliver on the second
+		{Point{4360, 1240 - 24}, true}, // just enough of it
+	} {
+		if got := OnScreen(tt.p, two); got != tt.want {
+			t.Errorf("%+v on screen: got %v, want %v", tt.p, got, tt.want)
+		}
+	}
+	if OnScreen(Point{10, 10}, nil) {
+		t.Error("on screen with no monitors known")
+	}
+}

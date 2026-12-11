@@ -451,7 +451,9 @@ func (w *window) drawEditor(state *ipc.Snapshot, area rl.Rectangle) {
 
 	// What an instrument starts with.
 	d := doc.Profile.Engine.Defaults
-	sx := x
+	const defaults = "Default state:"
+	w.text(w.sans, defaults, x, y+5, sizeText, col(colText))
+	sx := x + width(w.sans, defaults, sizeText) + 16
 	for _, field := range []struct {
 		label, key string
 		value      int

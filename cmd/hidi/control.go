@@ -57,7 +57,17 @@ func controlHost(manager *instrument.Manager, rawPort func(midiName string) stri
 			return nil
 		},
 		ToggleDevice: manager.ToggleDevice,
-		Changes:      changes,
+		DeviceCommand: func(id, command string) error {
+			c, err := engine.ParseCommand(command)
+			if err != nil {
+				return err
+			}
+			if !manager.Command(id, c) {
+				return fmt.Errorf("no device %q is connected", id)
+			}
+			return nil
+		},
+		Changes: changes,
 		LogLines: func(from, to int) []ipc.LogLine {
 			lines, first := logs.Lines(from, to)
 			out := make([]ipc.LogLine, len(lines))

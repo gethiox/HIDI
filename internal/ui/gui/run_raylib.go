@@ -87,6 +87,11 @@ type window struct {
 	cards       glide   // how far the instruments are scrolled
 	logo        logoMeter
 	toggling    chan struct{}
+	// positionAt is when the window last looked where it is.
+	positionAt time.Time
+	// commands are what the buttons of the cards ask devices to do, in
+	// order; see [window.command].
+	commands chan deviceCommand
 
 	// active says whether HIDI is on, as of the frame being drawn, and
 	// heldAsOne the keyboards Windows keeps from typing as one.
@@ -152,12 +157,20 @@ func Run(ctx context.Context, hidi Controller, opts Options) error {
 	// Drawing waits for the monitor, whatever its refresh rate is. The
 	// library that opens the window does not keep the system or the
 	// display awake.
-	rl.SetConfigFlags(rl.FlagVsyncHint | rl.FlagWindowResizable | rl.FlagWindowHighdpi | rl.FlagMsaa4xHint)
+	// The window opens hidden, to be shown where it was left, if that is
+	// still on a monitor.
+	rl.SetConfigFlags(rl.FlagVsyncHint | rl.FlagWindowResizable | rl.FlagWindowHighdpi | rl.FlagMsaa4xHint | rl.FlagWindowHidden)
 	rl.InitWindow(windowW, windowH, "HIDI")
 	if !rl.IsWindowReady() {
 		return fmt.Errorf("the window could not be opened; HIDI needs a display with OpenGL 3.3")
 	}
 	defer rl.CloseWindow()
+	shown := LoadState(opts.Paths.Window())
+	if p := shown.Position; p != nil && OnScreen(*p, screens()) {
+		rl.SetWindowPosition(p.X, p.Y)
+	}
+	rl.ClearWindowState(rl.FlagWindowHidden)
+	rl.SetWindowFocused()
 	rl.SetWindowMinSize(minW, minH)
 	// The icon of the window, for the title bar and the task bar.
 	drawn := icon.Render(64, icon.Program)
@@ -186,7 +199,8 @@ func Run(ctx context.Context, hidi Controller, opts Options) error {
 	}
 	go Follow(ctx, hidi, model)
 
-	w := &window{hidi: hidi, model: model, opts: opts, ctx: ctx, toggling: make(chan struct{}, 1)}
+	w := &window{hidi: hidi, model: model, opts: opts, ctx: ctx, toggling: make(chan struct{}, 1), commands: make(chan deviceCommand, 32)}
+	go w.sendCommands()
 	w.scale = 1
 	w.profiles.hand = func(file, text string) {
 		ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
@@ -239,7 +253,8 @@ func Run(ctx context.Context, hidi Controller, opts Options) error {
 	// running HIDI is what the settings are about; the file is only where
 	// they are kept.
 	w.settings.refresh(opts.Paths, opts.Ports, time.Now(), true)
-	w.shown = LoadState(opts.Paths.Window())
+	w.shown = shown
+	defer w.notePosition(true) // before the window closes
 	if w.settings.exists {
 		ask, cancel := context.WithTimeout(ctx, 500*time.Millisecond)
 		if text, err := hidi.Settings(ask); err == nil && text != "" {
@@ -275,6 +290,7 @@ func Run(ctx context.Context, hidi Controller, opts Options) error {
 	focused := true
 	for !rl.WindowShouldClose() && ctx.Err() == nil {
 		pace.frame()
+		w.notePosition(false)
 		// The window is drawn anew only when something it shows may have
 		// changed: HIDI's state or log, or something the user did. A
 		// window that just sits there costs next to nothing. A few more
@@ -313,6 +329,42 @@ func Run(ctx context.Context, hidi Controller, opts Options) error {
 		}
 	}
 	return nil
+}
+
+// screens returns the room each monitor takes on the desktop.
+func screens() []Screen {
+	var all []Screen
+	for i := range rl.GetMonitorCount() {
+		at := rl.GetMonitorPosition(i)
+		all = append(all, Screen{int(at.X), int(at.Y), rl.GetMonitorWidth(i), rl.GetMonitorHeight(i)})
+	}
+	return all
+}
+
+// positionLook is how often the window looks where it is, to note it
+// when it was moved; asking costs the windowing system a little.
+const positionLook = time.Second
+
+// notePosition notes where the window is, if it was moved, for the
+// next time it opens: now, or when it last looked a while ago. A window
+// made small to the task bar stands nowhere, and one the system does
+// not say the place of, as on Wayland, at the corner of the desktop:
+// neither is noted.
+func (w *window) notePosition(now bool) {
+	if !now && time.Since(w.positionAt) < positionLook {
+		return
+	}
+	w.positionAt = time.Now()
+	if rl.IsWindowMinimized() || rl.IsWindowHidden() {
+		return
+	}
+	at := rl.GetWindowPosition()
+	p := Point{int(at.X), int(at.Y)}
+	if p == (Point{}) || w.shown.Position != nil && *w.shown.Position == p {
+		return
+	}
+	w.shown.Position = &p
+	w.saveShown()
 }
 
 // idlePoll is the longest the idle window goes without looking at the
@@ -734,6 +786,8 @@ func (w *window) drawCard(in ipc.Instrument, r rl.Rectangle) {
 		right -= 14
 	}
 	showInput, showOutput := w.isShown(w.shown.ShowInput, EntryKey(in)), w.isShown(w.shown.ShowOutput, EntryKey(in))
+	right -= 6
+	showEnd := right
 	right -= w.chipWidth("output")
 	if w.chip("output", showOutput, right, r.Y+11) {
 		w.shown.ShowOutput = flip(w.shown.ShowOutput, EntryKey(in))
@@ -746,6 +800,8 @@ func (w *window) drawCard(in ipc.Instrument, r rl.Rectangle) {
 	}
 	right -= width(w.sans, "show", sizeText) + 8
 	w.text(w.sans, "show", right, r.Y+13, sizeText, col(colFaint))
+	right -= 8
+	rl.DrawRectangleRoundedLinesEx(rl.NewRectangle(right, r.Y+7, showEnd-right, stepHigh), 0.35, 6, w.hair(), col(colPanelEdge))
 	if isKeyboard(in) {
 		w.drawSign(in, right-12, r.Y+10)
 		right -= 12 + 18
@@ -776,14 +832,18 @@ func (w *window) drawCard(in ipc.Instrument, r rl.Rectangle) {
 
 	// The numbers are set in the fixed-width font with a fixed number of
 	// places, so that nothing moves sideways when one of them changes.
-	// Where the line does not fit, the labels are shortened and the notes
-	// left out; where even that does not fit, the card's edge cuts it.
+	// What can be changed from here is in a frame of its own, with the
+	// buttons that step it, which act while the device plays. Where the
+	// line does not fit, the labels are shortened and the notes left
+	// out; where even that does not fit, the card's edge cuts it.
 	y += 30
+	steps := []stepField{
+		{statusField{"octave", "oct", fmt.Sprintf("%+3d", in.Octave), nil, false}, "octave_down", "octave_up"},
+		{statusField{"transpose", "tr", fmt.Sprintf("%+4d", in.Transpose), nil, false}, "transpose_down", "transpose_up"},
+		{statusField{"channel", "ch", fmt.Sprintf("%2d", in.Channel), nil, false}, "channel_down", "channel_up"},
+		{statusField{"velocity", "vel", fmt.Sprintf("%3d", in.Velocity), nil, false}, "velocity_down", "velocity_up"},
+	}
 	fields := []statusField{
-		{"octave", "oct", fmt.Sprintf("%+3d", in.Octave), nil, false},
-		{"transpose", "tr", fmt.Sprintf("%+4d", in.Transpose), nil, false},
-		{"channel", "ch", fmt.Sprintf("%2d", in.Channel), nil, false},
-		{"velocity", "vel", fmt.Sprintf("%3d", in.Velocity), nil, false},
 		{"notes", "", fmt.Sprintf("%2d", in.Sounding), nil, true},
 		{"input", "in", fmt.Sprintf("%4d/s", in.InputRate), tint(in.InputRate, &colInputText), false},
 		{"output", "out", fmt.Sprintf("%4d/s", in.MIDIRate), tint(in.MIDIRate, &colMIDIText), false},
@@ -791,12 +851,24 @@ func (w *window) drawCard(in ipc.Instrument, r rl.Rectangle) {
 		{"chord", "chord", in.Chord, nil, false},
 	}
 	room = r.X + r.Width - cardPad - x
-	short := w.statusWidth(fields, false) > room
-	w.clip(rl.NewRectangle(r.X, y-4, r.Width-cardPad+6, 30))
+	short := w.stepsWidth(steps, false)+w.statusWidth(fields, false) > room
+	playing := w.active && !in.Off
+	w.clip(rl.NewRectangle(r.X, y-6, r.Width-cardPad+6, 32))
+	for _, s := range steps {
+		down, up, end := w.stepGroup(s.statusField, short, playing, x, y)
+		switch {
+		case down:
+			w.command(in.ID, s.down)
+		case up:
+			w.command(in.ID, s.up)
+		}
+		x = end + stepGap
+	}
+	x += 6
 	for _, field := range fields {
-		label, gap := field.label, float32(20)
+		label, gap := field.label, float32(16)
 		if short {
-			label, gap = field.short, 12
+			label, gap = field.short, 10
 		}
 		if field.value == "" || short && field.long {
 			continue // no chord remembered; the notes in the short form
@@ -838,23 +910,128 @@ type statusField struct {
 	long                bool
 }
 
-// statusWidth is how wide the line of fields is, in full or short.
+// statusWidth is how wide the fields of the line are, in full or short.
 func (w *window) statusWidth(fields []statusField, short bool) float32 {
 	total := float32(0)
 	for _, f := range fields {
 		if f.value == "" || short && f.long {
 			continue
 		}
-		label, gap := f.label, float32(20)
+		label, gap := f.label, float32(16)
 		if short {
-			label, gap = f.short, 12
+			label, gap = f.short, 10
 		}
 		if label != "" {
 			total += width(w.sans, label, sizeText) + 6
 		}
 		total += width(w.mono, f.value, sizeMono) + gap
 	}
-	return total - 20
+	return total
+}
+
+// stepField is a field of the line of an instrument's state that the
+// card's buttons step, by the commands down and up.
+type stepField struct {
+	statusField
+	down, up string
+}
+
+// The frame of a stepped field, and its buttons.
+const (
+	stepGap    = 6  // between two frames
+	stepButton = 20 // the side of a button
+	stepHigh   = 26 // the height of a frame
+)
+
+// stepsWidth is how wide the frames of the stepped fields are together,
+// with the room after them.
+func (w *window) stepsWidth(steps []stepField, short bool) float32 {
+	total := float32(6)
+	for _, s := range steps {
+		total += w.stepGroupWidth(s.statusField, short) + stepGap
+	}
+	return total
+}
+
+func (w *window) stepGroupWidth(f statusField, short bool) float32 {
+	label := f.label
+	if short {
+		label = f.short
+	}
+	return 8 + width(w.sans, label, sizeText) + 6 + stepButton + 5 + width(w.mono, f.value, sizeMono) + 5 + stepButton + 3
+}
+
+// stepGroup draws a field the buttons step, in its frame at x, with the
+// text on the line at y: "label [−] value [+]". The buttons act where on
+// says so and repeat while held. It reports the clicks, and where the
+// frame ends.
+func (w *window) stepGroup(f statusField, short, on bool, x, y float32) (down, up bool, right float32) {
+	label := f.label
+	if short {
+		label = f.short
+	}
+	frame := rl.NewRectangle(x, y-5, w.stepGroupWidth(f, short), stepHigh)
+	rl.DrawRectangleRoundedLinesEx(frame, 0.35, 6, w.hair(), col(colPanelEdge))
+	x += 8
+	w.text(w.sans, label, x, y, sizeText, col(colFaint))
+	x += width(w.sans, label, sizeText) + 6
+	by := y - 2
+	down = w.stepPush("−", rl.NewRectangle(x, by, stepButton, stepButton), on)
+	x += stepButton + 5
+	w.text(w.mono, f.value, x, y+1, sizeMono, col(colText))
+	x += width(w.mono, f.value, sizeMono) + 5
+	up = w.stepPush("+", rl.NewRectangle(x, by, stepButton, stepButton), on)
+	return down, up, frame.X + frame.Width
+}
+
+// stepPush draws one small button of a stepped field, faint and deaf
+// where on is false, and reports its clicks, which repeat while it is
+// held.
+func (w *window) stepPush(glyph string, r rl.Rectangle, on bool) bool {
+	gx := r.X + (r.Width-width(w.sans, glyph, sizeText))/2
+	if !on {
+		w.text(w.sans, glyph, gx, r.Y+2, sizeText, colA(colFaint, 90))
+		return false
+	}
+	fire, lit := w.pushed(pressID{glyph, r.X, r.Y}, r, true)
+	over := w.hovered(r)
+	switch {
+	case lit:
+		rl.DrawRectangleRounded(r, 0.35, 6, col(colPushed))
+	case over:
+		w.setCursor(rl.MouseCursorPointingHand)
+		rl.DrawRectangleRounded(r, 0.35, 6, col(colPanelEdge))
+	}
+	w.text(w.sans, glyph, gx, r.Y+2, sizeText, col(colText))
+	return fire
+}
+
+// deviceCommand is a command a card's button asks of a device.
+type deviceCommand struct{ id, command string }
+
+// command asks HIDI to have a device carry out a command. The commands
+// go in the order they were asked for, one after another; while too many
+// wait, as when HIDI does not answer, more are dropped.
+func (w *window) command(id, command string) {
+	select {
+	case w.commands <- deviceCommand{id, command}:
+	default:
+	}
+}
+
+// sendCommands hands the commands the cards ask for to HIDI until the
+// window closes.
+func (w *window) sendCommands() {
+	for {
+		select {
+		case <-w.ctx.Done():
+			return
+		case c := <-w.commands:
+			ctx, cancel := context.WithTimeout(w.ctx, 2*time.Second)
+			w.hidi.DeviceCommand(ctx, c.id, c.command)
+			cancel()
+		}
+	}
 }
 
 // drawSign draws the sign of the lights of a keyboard, the logo of

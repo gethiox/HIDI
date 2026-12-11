@@ -227,6 +227,16 @@ func handle(ctx context.Context, conn net.Conn, host Host) {
 		}
 		host.ToggleDevice(req.ID)
 		snapshot()
+	case "device_command":
+		if host.DeviceCommand == nil {
+			out.Encode(response{Error: "this HIDI takes no commands for devices"})
+			return
+		}
+		if err := host.DeviceCommand(req.ID, req.Command); err != nil {
+			out.Encode(response{Error: err.Error()})
+			return
+		}
+		snapshot()
 	case "preview":
 		if host.Preview == nil {
 			out.Encode(response{Error: "this HIDI cannot try profiles"})

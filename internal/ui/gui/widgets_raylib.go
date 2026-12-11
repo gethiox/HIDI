@@ -29,25 +29,31 @@ var colPushed = Mix(colPanelEdge, colAccent, 0.4)
 // button draws a button and reports a click on it. It shows as pressed
 // while the mouse button is held down on it.
 func (k *kit) button(label string, x, y float32) (clickedNow bool, right float32) {
-	return k.drawButton(label, x, y, false, nil)
+	return k.drawButton(label, x, y, false, nil, false)
 }
 
 // repeatButton is a button that goes on clicking while it is held down,
 // for one that steps a number: see [repeatDelay].
 func (k *kit) repeatButton(label string, x, y float32) (clickedNow bool, right float32) {
-	return k.drawButton(label, x, y, true, nil)
+	return k.drawButton(label, x, y, true, nil, false)
 }
 
 // tintedButton is a button with a faint tint of its own, which says
 // something about what a click would do without asking for attention.
 func (k *kit) tintedButton(label string, x, y float32, tint RGB) (clickedNow bool, right float32) {
-	return k.drawButton(label, x, y, false, &tint)
+	return k.drawButton(label, x, y, false, &tint, false)
+}
+
+// capButton is a button in the colour of the key caps that do what it
+// makes a control do.
+func (k *kit) capButton(label string, cap RGB, x, y float32) (clickedNow bool, right float32) {
+	return k.drawButton(label, x, y, false, &cap, true)
 }
 
 // buttonWidth is how wide a button is with its label.
 func (k *kit) buttonWidth(label string) float32 { return width(k.sans, label, sizeText) + 20 }
 
-func (k *kit) drawButton(label string, x, y float32, repeat bool, tint *RGB) (clickedNow bool, right float32) {
+func (k *kit) drawButton(label string, x, y float32, repeat bool, tint *RGB, filled bool) (clickedNow bool, right float32) {
 	bw := k.buttonWidth(label)
 	r := rl.NewRectangle(x, y, bw, 24)
 	fire, lit := k.pushed(pressID{label, x, y}, r, repeat)
@@ -58,6 +64,11 @@ func (k *kit) drawButton(label string, x, y float32, repeat bool, tint *RGB) (cl
 	switch {
 	case lit:
 		rl.DrawRectangleRounded(r, 0.35, 6, col(colPushed))
+	case filled && over:
+		rl.DrawRectangleRounded(r, 0.35, 6, col(Mix(*tint, colText, 0.18)))
+	case filled:
+		rl.DrawRectangleRounded(r, 0.35, 6, col(*tint))
+		rl.DrawRectangleRoundedLinesEx(r, 0.35, 6, k.hair(), col(Mix(*tint, colText, 0.22)))
 	case over:
 		rl.DrawRectangleRounded(r, 0.35, 6, col(colPanelEdge))
 	case tint != nil:

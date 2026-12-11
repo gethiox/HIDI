@@ -272,6 +272,9 @@ type request struct {
 	// is to be done with its lights: "on", "off" or "simulated".
 	ID   string `json:"id,omitempty"`
 	Mode string `json:"mode,omitempty"`
+	// Command, for "device_command", is what the device named by ID is
+	// to do, named as in a profile: "octave_up" and so on.
+	Command string `json:"command,omitempty"`
 }
 
 // previewHead is how a preview request begins, byte for byte: such a
@@ -313,6 +316,10 @@ type Host struct {
 	// [Instrument.ID], in one step like Toggle. Nil for a host that
 	// cannot.
 	ToggleDevice func(id string)
+	// DeviceCommand makes one device, named by its [Instrument.ID], carry
+	// out a command named as in a profile, as a key of its own would. A
+	// device that does not play ignores it. Nil for a host that cannot.
+	DeviceCommand func(id, command string) error
 	// Reload makes HIDI look at its profile files now, where it would
 	// otherwise notice a change within a second or two. Whoever wrote
 	// one asks for it. Nil for a host that does not follow its files.

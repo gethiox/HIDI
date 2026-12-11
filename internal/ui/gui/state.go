@@ -18,6 +18,43 @@ type State struct {
 	// HeldAsOneSeen says that the warning about keyboards Windows holds
 	// as one was acknowledged, and is not shown again.
 	HeldAsOneSeen bool `json:"held_as_one_seen,omitempty"`
+	// Position is where the window's top left corner was on the screen
+	// when it was last moved or closed, if it was noted.
+	Position *Point `json:"position,omitempty"`
+}
+
+// Point is a place on the screen, in the system's screen coordinates.
+type Point struct {
+	X int `json:"x"`
+	Y int `json:"y"`
+}
+
+// Screen is the room one monitor takes on the desktop.
+type Screen struct{ X, Y, Width, Height int }
+
+// grip is how much of the window's top edge, from its left corner, has
+// to be on a monitor for the window to be put back where it was: enough
+// of its title bar to take hold of and drag.
+const (
+	gripWide = 120
+	gripHigh = 24
+)
+
+// OnScreen reports whether a window with its top left corner at p could
+// be taken hold of on one of the screens: a window put back where it was
+// last must not be lost on a monitor that is no longer there.
+// Both ends of that stretch of the title bar have to be on a monitor,
+// the same or two side by side.
+func OnScreen(p Point, screens []Screen) bool {
+	on := func(x, y int) bool {
+		for _, s := range screens {
+			if x >= s.X && y >= s.Y && x < s.X+s.Width && y < s.Y+s.Height {
+				return true
+			}
+		}
+		return false
+	}
+	return on(p.X, p.Y) && on(p.X+gripWide-1, p.Y+gripHigh-1)
 }
 
 // LoadState reads how the window was left. A file that is missing or

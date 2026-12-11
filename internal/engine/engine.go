@@ -1118,7 +1118,17 @@ func (e *Engine) commandPress(c Command, out []midi.Message) []midi.Message {
 	if opposite := c.opposite(); opposite != 0 && e.held[opposite] > 0 {
 		return e.resetPair(c, out)
 	}
+	return e.command(c, out)
+}
 
+// Do carries out one command as if a key pressed and let go of it at
+// once, where no key held the opposite: the window's buttons ask for
+// them. It returns out with what is to be sent because of it.
+func (e *Engine) Do(c Command, out []midi.Message) []midi.Message {
+	return e.command(c, out)
+}
+
+func (e *Engine) command(c Command, out []midi.Message) []midi.Message {
 	switch c {
 	case CommandOctaveUp:
 		e.octave = min(e.octave+1, MaxOctave)

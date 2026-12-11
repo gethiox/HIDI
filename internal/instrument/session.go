@@ -574,6 +574,7 @@ func (s *session) apply() {
 	defer s.show()                // whatever changed, the lights follow
 	defer s.sends(true, nil)
 	defer s.grip()
+	defer s.commanded() // after the rest: on what the instrument now is
 	s.reassign()
 	s.mu.Lock()
 	mode := s.lightMode
@@ -642,6 +643,39 @@ func (s *session) apply() {
 		s.fail()
 	}
 	s.publish(s.eng, &s.state)
+}
+
+// commanded carries out the commands the manager was asked for, where the
+// instrument plays; elsewhere they are dropped, as a key's would be.
+func (s *session) commanded() {
+	s.mu.Lock()
+	commands := s.commands
+	s.commands = nil
+	s.mu.Unlock()
+	if len(commands) == 0 {
+		return
+	}
+	if s.eng == nil || !s.active || s.failed {
+		s.log.Debug("commands for an instrument that does not play are dropped", "count", len(commands))
+		return
+	}
+	for _, c := range commands {
+		s.out = s.eng.Do(c, s.out[:0])
+		if !s.send(s.endpoint, s.out) {
+			s.fail()
+			return
+		}
+	}
+	s.publish(s.eng, &s.state)
+	s.sentLayout, s.sentChannel, s.sentHolds = s.state.Layout, s.state.Channel, s.eng.KnobHolds()
+	if s.state.Layout != s.passedLayout {
+		s.regrab()
+	}
+	s.roles()
+	if s.eng.LearnRequested() {
+		s.onLearn()
+	}
+	s.schedule()
 }
 
 // play passes one event through the engine to the endpoint.

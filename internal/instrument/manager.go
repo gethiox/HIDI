@@ -974,6 +974,36 @@ func (m *Manager) SetLights(key string, mode LightMode) {
 	m.changed()
 }
 
+// maxCommands is how many commands may wait for one instrument; more are
+// dropped, as a key pressed that often in a moment would be lost to the
+// system's own buffer.
+const maxCommands = 64
+
+// Command carries out one command on the instruments of a device, named
+// by [DeviceKey], as a key of its own would, except that it holds
+// nothing: a key holding the opposite command does not make the two a
+// reset. An instrument that does not play ignores it. It reports whether
+// a device of that name is connected.
+func (m *Manager) Command(key string, c engine.Command) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	found := false
+	for r := range m.running {
+		if r.key != key {
+			continue
+		}
+		found = true
+		r.mu.Lock()
+		if len(r.commands) < maxCommands {
+			r.commands = append(r.commands, c)
+		}
+		r.mu.Unlock()
+		r.asked.Add(1)
+		r.poke()
+	}
+	return found
+}
+
 // KeyboardsHeld returns the names of the keyboards that are connected,
 // whether they play or not, ordered by name, and reports whether one of
 // them is kept from the rest of the system. Where the system can keep
@@ -1118,6 +1148,9 @@ type runner struct {
 	// lightMode is what is to be done with the lights of the keyboard;
 	// lamp follows it when the runner's goroutine gets to it.
 	lightMode LightMode
+	// commands are what the manager was asked to carry out on the
+	// instrument, the first first, until the runner's goroutine does.
+	commands []engine.Command
 	// stage is what the goroutine changed of status and has not written.
 	stage stage
 }

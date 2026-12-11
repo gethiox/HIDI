@@ -9,6 +9,7 @@ import (
 
 	"github.com/gethiox/HIDI/internal/config"
 	"github.com/gethiox/HIDI/internal/control"
+	"github.com/gethiox/HIDI/internal/engine"
 )
 
 // twoToggles is a keyboard profile with both toggles: Ctrl+Alt turns HIDI
@@ -495,4 +496,35 @@ func TestDevicesByModel(t *testing.T) {
 	// By model once more: what was chosen for the model counts.
 	r.manager.SetByModel(keyboards)
 	eventually(t, "both twins off by their model", func() bool { return !a.isGrabbed() && !b.isGrabbed() })
+}
+
+// A command for a device moves what its instrument plays, and one for a
+// device that does not play is dropped rather than kept for later.
+func TestDeviceCommand(t *testing.T) {
+	key := DeviceKey("Keyboard A", control.DeviceKeyboard.String(), "")
+	r := newRigWith(t, Options{Grab: GrabKeyboards}, twoToggles(t))
+	a := newFakeDevice("Keyboard A", control.DeviceKeyboard)
+	ea := r.plug(a)
+	eventually(t, "the keyboard to play", func() bool { return a.isGrabbed() })
+	if r.manager.Command("nobody", engine.CommandOctaveUp) {
+		t.Error("a command for no device was taken")
+	}
+	if !r.manager.Command(key, engine.CommandOctaveUp) {
+		t.Fatal("the command was not taken")
+	}
+	eventually(t, "the octave to go up", func() bool { s, _ := r.statusOf("Keyboard A"); return s.State.Octave == 1 })
+	a.set(keyZ, 1)
+	r.expectSent(ea, "NoteOn ch=1 note=C4 velocity=100")
+	a.set(keyZ, 0)
+	r.expectSent(ea, "NoteOn ch=1 note=C4 velocity=100; NoteOff ch=1 note=C4 velocity=0")
+
+	tapF12(a)
+	eventually(t, "the keyboard to be off", func() bool { return r.isOff("Keyboard A") })
+	r.manager.Command(key, engine.CommandOctaveDown)
+	r.manager.Settle(t.Context())
+	tapF12(a)
+	eventually(t, "the keyboard to be on", func() bool { return !r.isOff("Keyboard A") })
+	if s, _ := r.statusOf("Keyboard A"); s.State.Octave != 1 {
+		t.Errorf("octave after a command while off: got %d, want 1", s.State.Octave)
+	}
 }
