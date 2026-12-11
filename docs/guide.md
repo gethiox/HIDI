@@ -1,0 +1,549 @@
+# HIDI guide
+
+The details behind the [README](../README.md). The file formats are in the
+[configuration reference](configuration.md).
+
+- [Installing](#installing)
+- [Starting](#starting)
+- [Playing](#playing)
+- [Virtual knobs](#virtual-knobs)
+- [Turning HIDI off and on](#turning-hidi-off-and-on)
+- [The window](#the-window)
+- [Settings](#settings)
+- [Editing a profile](#editing-a-profile)
+- [Headless mode](#headless-mode)
+- [Files](#files)
+- [Hardware MIDI interfaces](#hardware-midi-interfaces)
+- [Bitwig Studio](#bitwig-studio)
+- [Key lighting](#key-lighting)
+- [Windows](#windows)
+- [Troubleshooting](#troubleshooting)
+- [Building from source](#building-from-source)
+
+## Installing
+
+### Linux
+
+HIDI reads `/dev/input` and creates MIDI devices through the ALSA
+sequencer. It does not need root, but your user needs access to both.
+
+- **Input devices:** install `70-hidi.rules` (see the README). It gives the
+  devices to whoever is logged in at the machine. The alternative is the
+  `input` group (and `audio` where sound is not given by login), followed by
+  logging out and in:
+
+  ```bash
+  sudo usermod -aG input,audio "$USER"
+  ```
+
+  Either way, any program you run can read every key pressed. Programs
+  under X11 can do that anyway.
+- **On your `PATH`:** link the program; do not copy it. It looks for
+  `libraylib.so.6.2.0` next to itself.
+
+  ```bash
+  ln -s "$PWD/HIDI" ~/.local/bin/hidi
+  ```
+
+- **Desktop menu entry:**
+
+  ```bash
+  cp hidi.desktop ~/.local/share/applications/
+  ```
+
+  ```bash
+  mkdir -p ~/.local/share/icons/hicolor/256x256/apps && cp hidi.png ~/.local/share/icons/hicolor/256x256/apps/
+  ```
+
+- **Libraries:** the build with a window needs glibc, `libX11.so.6`,
+  `libffi.so.8` (`libffi8` on Debian and Ubuntu, `libffi` on Fedora and
+  Arch) and `libraylib.so.6.2.0` from the archive. Without them, HIDI does
+  not start, not even headless.
+- **Wayland:** the title bar may show a generic icon; the task bar shows
+  HIDI's when it matches `hidi.desktop`.
+- **No desktop:** use `linux-amd64-headless` or `linux-arm64-headless`. They
+  need no libraries. There are no 32-bit builds.
+
+### Windows
+
+- Windows 11 25H2 or later.
+- Windows MIDI Services API: until Microsoft ships it with Windows (planned
+  for 2027), `Windows.Devices.Midi2.dll` and its `.pri` file must sit next to
+  `HIDI.exe`. The release archive includes them (Microsoft's "In-box
+  Preview 11", 0.99.92-preview.11, under its own licence). When Windows has
+  the API itself, Windows' copy is used. `hidi doctor` shows which one was
+  found. For your own build, take both files from
+  `Windows.Devices.Midi2.<version>.nupkg` (a zip) on the
+  [microsoft/MIDI releases page](https://github.com/microsoft/MIDI/releases);
+  do not use the copy from Microsoft's Tools installer.
+- `raylib.dll` and `libffi-8.dll` draw the window and must sit next to
+  `HIDI.exe`. Their licences are in `raylib-LICENSE.txt` and
+  `libffi-LICENSE.txt`.
+- `HIDI.exe` opens no console. From a command line it writes there, but the
+  prompt returns at once: use `start /wait hidi doctor` or redirect the
+  output (`hidi doctor > report.txt`). `--console` opens a console window of
+  its own, for example in a shortcut: `HIDI.exe --console --headless`.
+
+## Starting
+
+Run `hidi`. The window opens and the tray icon appears. HIDI starts off:
+your keyboard types until you turn HIDI on. Closing the window keeps HIDI
+running in the tray. Starting `hidi` again opens the window of the running
+one.
+
+Tray icon:
+
+- Click: open the window.
+- Middle click: turn HIDI on or off. Every click counts.
+- Menu: the instruments, on/off, learning mode, "Quit HIDI".
+- Green keys: on. Grey keys: off. Blinking green and yellow: learning mode.
+- While keys hold virtual knobs, bars over the icon show their values:
+  up to three knobs in yellow, and one XY knob with X in red and Y in blue.
+  The logo in the window shows the same.
+
+Settings decide whether the window opens at start and whether HIDI starts
+on.
+
+On Linux the tray icon needs StatusNotifierItem support: KDE, Xfce, Waybar
+and similar bars, or GNOME with the AppIndicator extension. Without it, HIDI
+shows the window instead, and closing the window quits HIDI, unless a tray
+appears later.
+
+## Playing
+
+### Keyboards
+
+The default profile has three layouts: **Piano**, **Chromatic** and
+**Control** (every key plays its own note number, from 0 up, for
+triggering clips or pads). F11 and F12 switch between them.
+The function keys and Esc work as listed in the README. F7 and F8 change
+the velocity by 16 by default; the settings change the step.
+
+In Piano and Chromatic, these keys keep working for the system: modifiers,
+Tab, Enter, Backspace, Backslash, Menu, Space, arrows, the navigation block,
+Print Screen, Scroll Lock, Pause and media keys.
+
+`` ` `` holds the pitch bend and `1` the modulation wheel: while held, the
+mouse or touchpad moves them, and the pitch bend springs back on release.
+
+### Game controllers
+
+Any controller works without a profile of its own:
+
+- Buttons play notes from C1 up, in button order. Hat and D-pad directions
+  count as buttons.
+- Axes send controllers from CC 16 up.
+- The (left) stick bends the pitch.
+
+The mapping is by control number, so it is the same every time the
+controller is plugged in.
+
+## Virtual knobs
+
+A virtual knob is a controller, or the pitch bend, that HIDI keeps and that
+keys move. The default keyboard profile has two: `vknob1` (pitch bend) and
+`vknob2` (modulation).
+
+A key bound to a knob can:
+
+- **grip** it: while the key is held, the mouse turns it, or the touchpad
+  moves an XY knob. Shift turns finely.
+- **turn** it up or down: a step on a tap, continuous while held, faster
+  the longer it is held.
+- **set** it to a value.
+- **swell** it: up while held, back down on release.
+
+A knob can glide, return to its start on release, or be endless (it sends
+relative steps like an encoder). XY knobs move two values together. Knobs
+belong to the profile, so they keep their values when the layout changes.
+
+Keys that send a controller can also latch (tap on, tap off), send a value
+of their own, and glide.
+
+```toml
+[knobs.cutoff]
+cc = 74
+start = 64
+glide = "150ms"
+
+[knobs.pad]
+x = { cc = 20, centered = true }
+y = { cc = 21 }
+
+[[layout]]
+name = "Knobs"
+
+[layout.bindings]
+KEY_Q = { knob = "cutoff" }                # grip: the mouse turns it
+KEY_W = { knob = "cutoff", turn = "up" }
+KEY_S = { knob = "cutoff", turn = "down" }
+KEY_E = { knob = "cutoff", set = 127 }
+KEY_T = { knob = "pad" }                   # grip: the touchpad is an XY pad
+```
+
+Full reference: [Virtual knobs](configuration.md#virtual-knobs).
+
+## Turning HIDI off and on
+
+While HIDI is on, keyboards do not type. Tap **Caps Lock** (shorter than
+half a second) to turn HIDI off or on. Held longer, Caps Lock works as
+usual; a tap no longer switches capitals. On Linux the pass-through on
+hold needs the udev rule.
+
+When HIDI turns off, notes stop and the pitch bend resets. Controllers keep
+their values unless the settings say otherwise. MIDI devices stay in place.
+Game controllers are not taken from other programs by default.
+
+- **The toggle key belongs to the profile** (`hidi_global_toggle`). Any key
+  or key combination can be used, or one toggle for all devices can be set
+  in the settings. A keyboard without any toggle is not grabbed: it plays
+  and types, and its card says so.
+- **Per device:** the switch on each card, or a key bound to
+  `hidi_device_toggle`, turns one device off. It stays off until turned on
+  again, also across restarts. It is remembered by name and port, or by
+  model if the settings say so.
+- **Away from the session:** HIDI is off while the screen is locked,
+  another user has the screen, or the system is going to sleep. Keys typed
+  then are ignored and not lit. HIDI comes back on afterwards, unless the
+  settings keep it off.
+  - Windows reports all of these, plus Ctrl+Alt+Del and UAC prompts.
+  - Linux uses systemd-logind (or elogind). GNOME and KDE report screen
+    locks; swaylock, i3lock and similar lockers do not. There, turn HIDI off
+    before locking.
+  - Afterwards HIDI releases keys that were held, so none stays stuck (for
+    example the L of Win+L).
+
+## The window
+
+Each device has a card:
+
+- **Name, type and profile.** The profile's colour shows its kind: grey
+  for a factory profile, yellow for a customised factory profile (all
+  devices of a type), green for a customised device profile (one model).
+- **State:** octave, transpose, channel and velocity with −/+ buttons, the
+  number of notes playing, and input and output rates. A graph behind the
+  card shows the last 12 seconds of input (green) and MIDI output (yellow).
+- **show input / output:** draws the device (a full keyboard, or every
+  button and axis of a controller) and what it sends: notes, controllers,
+  pitch bend and knobs.
+- **Switch on the left:** turns this device off and on.
+- **OpenRGB sign** (keyboards): cycles between enabled, disabled and
+  simulated (lights drawn in the window only).
+
+Controller numbers in the window match the profile. The setting "Name the
+controls of game controllers" adds names such as `BTN_SOUTH`. Hardware that
+is several devices (a flight stick with keys) gets one card per part.
+
+At the top: the on/off switch, and **learning mode**. In learning mode an
+axis sends nothing until it moves half its range, so a DAW's MIDI learn
+picks up only the control you mean.
+
+The status bar at the bottom shows the last log line; click or drag it up
+for the full log. It also shows warnings: unsaved settings, unsaved
+profiles, and on Windows "keyboards held as one".
+
+The window needs OpenGL 3.3 and a 64-bit system.
+
+## Settings
+
+The gear icon opens the settings. Changes apply at once and are saved with
+the disk icon or Ctrl+S; "Revert" undoes them. Settings marked as such
+apply only at the next start. A description that is cut off shows in full
+on hover.
+
+The profile list at the bottom has **Yours** (each can be switched off,
+edited, shown in the folder or deleted) and **Factory** ("View", or
+"Customise" to make your own copy, which then replaces the factory one).
+
+All settings are described in the
+[configuration reference](configuration.md#settings).
+
+## Editing a profile
+
+Open it with "Edit profile" on a card or "Edit" in the settings. Factory
+profiles are read-only; "Customise" makes your own copy.
+
+- **Choose a control** by clicking it or pressing it on the device. Then
+  make it play a note, send a controller or pitch bend, run a command, move
+  a virtual knob, or do nothing.
+- **Mouse:** drag to swap two controls, Ctrl+drag to copy. Right click
+  empties a control, Ctrl+right click leaves a key to the system, Alt+right
+  click restores the generated mapping. The page footer lists these.
+- **Layouts:** the row at the top selects the layout to edit (green). The
+  layout the device plays now has a white border. The checkbox marks the
+  starting layout.
+- **Combinations:** "+ Combination", then click or press the keys or
+  buttons. The last one is the trigger, the others must be held. Ctrl+right
+  click removes one.
+- **Axes:** controller or pitch bend (centred for sticks, reversible, with a
+  dead zone), a note or command triggered at a point, or split into two
+  halves. "Detect axes rest position" sets sticks to centred and can
+  reverse levers; leave the controller alone while pressing it.
+- **Game controllers:** generated mappings are drawn hollow, your own
+  filled. "Back to the rule" restores one; "Reset" rebuilds the whole
+  profile.
+- **One device only:** "Customise for specific device" makes a profile for
+  that model alone.
+- **Virtual knobs:** listed below the controls, with what they send, how
+  they behave, their current value and the controls that move them.
+
+The device plays the profile as shown, saved or not, so changes can be
+tried at once. Save with the disk icon or Ctrl+S; Undo/Redo with Ctrl+Z and
+Ctrl+Y; "Revert" goes back to the file. Saving rewrites only the changed
+lines, so comments in the file stay. While HIDI is on and the keyboard is
+grabbed, the shortcuts do not reach the window: use the buttons.
+
+## Headless mode
+
+```bash
+hidi --headless
+```
+
+Runs without window or tray until Ctrl+C, with a live status at the
+bottom of the terminal. Add `--on` to start turned on (or set `start_on`).
+Turn HIDI off before Ctrl+C, or use `--no-grab`, so your keyboard still
+types.
+
+From another terminal: `hidi status`, `hidi monitor`, `hidi on`/`off`/`toggle`,
+`hidi gui` (window for a running HIDI) and `hidi tray` (icon for a running
+HIDI). All commands: `hidi --help`.
+
+## Files
+
+| | Linux | Windows |
+|---|---|---|
+| Settings and profiles | `~/.config/HIDI` | `%AppData%\HIDI` |
+| HIDI's own state | `~/.local/state/HIDI` | `%LocalAppData%\HIDI` |
+
+`settings.toml` holds the settings; `profiles/factory` the built-in
+profiles (rewritten at every start); `profiles/user` your own, which take
+precedence. Profile changes apply while HIDI runs. `hidi config` prints the
+paths. Details: [configuration reference](configuration.md).
+
+## Hardware MIDI interfaces
+
+HIDI can also send straight to an existing MIDI port, for example a USB
+MIDI interface on a Raspberry Pi (Linux only for now):
+
+```bash
+hidi ports
+```
+
+```bash
+hidi --headless --connect "USB MIDI"
+```
+
+The port name can be partial. HIDI connects when the port appears and
+reconnects after it is unplugged. `connect` under `[output]` in the
+settings makes it permanent.
+
+## Bitwig Studio
+
+Bitwig on Linux reads raw MIDI devices only, not ALSA sequencer ports.
+Create virtual raw MIDI devices and let HIDI use them:
+
+```bash
+sudo modprobe snd-virmidi enable=1,1 midi_devs=4,4
+```
+
+```bash
+hidi --raw-midi
+```
+
+This makes eight ports (four per card). Turn on "Every instrument is a raw
+MIDI device too" in the settings to keep it. Each card shows its port, for
+example "Virtual Raw MIDI 2-0" (card 2, device 0). HIDI gives each
+instrument the same port every time.
+
+In Bitwig, add a controller (Settings → Controllers) with the port as
+input. Bitwig names the ports "Virtual Raw MIDI", "Virtual Raw MIDI 2" and
+so on, with "#2" for the second card, and lists each 16 times ("/0" to
+"/15"); any of the 16 works. To find which port is which, play and watch
+Bitwig's activity indicator.
+
+Load the module at boot:
+
+```bash
+echo "options snd-virmidi enable=1,1 midi_devs=4,4" | sudo tee /etc/modprobe.d/snd-virmidi.conf
+```
+
+```bash
+echo snd-virmidi | sudo tee /etc/modules-load.d/snd-virmidi.conf
+```
+
+## Key lighting
+
+Requires [OpenRGB](https://openrgb.org) running with its SDK server on.
+Turn it on in the settings or with `--openrgb 127.0.0.1:6742`. HIDI
+connects whenever the server is there.
+
+- Playing keys: C, other white keys and black keys in three colours. Unused
+  keys are dim red; system keys have their own colour.
+- A sounding note turns white.
+- Command keys show state: octave and transpose brighter the further they
+  went, channel keys in the channel's colour, learning mode yellow
+  (blinking while on), velocity keys cyan by velocity, chord key lit while a
+  chord is held.
+- Knob keys are orange, brighter with the knob's value. Latched controller
+  keys are lit while on.
+- While HIDI is off, the keyboard is lit evenly.
+- On Linux, notes that other programs send to an instrument's MIDI device
+  light the keys too.
+
+All colours can be changed in the settings.
+
+## Windows
+
+HIDI on Windows is a preview, built on Windows MIDI Services, which is
+new and still has bugs.
+
+Differences from Linux:
+
+- **All keyboards stop typing while HIDI is on.** Windows cannot grab one
+  keyboard and leave another.
+- **Grabbed keyboards act as one.** Windows does not say which grabbed
+  keyboard a key came from, so keys go to the keyboard that typed last
+  before HIDI turned on. The status bar warns about it (right click hides
+  the warning). `--no-grab` keeps every keyboard separate, but they type.
+- **Game controllers are never grabbed.**
+- **Xbox controllers** (and imitations) use XInput, all named "Xbox
+  controller", at most four. Other controllers are read as HID devices
+  with all their buttons (up to 128).
+- **Virtual knobs** read raw mouse movement, unaffected by acceleration or
+  screen edges. The touchpad works as an XY pad only on precision
+  touchpads.
+- Sending to existing MIDI ports and lighting keys from incoming notes are
+  not available yet.
+
+### If MIDI stops working on Windows
+
+The Windows MIDI service can hang after a program removes its MIDI devices
+or quits
+([microsoft/MIDI#1047](https://github.com/microsoft/MIDI/issues/1047),
+[#1236](https://github.com/microsoft/MIDI/issues/1236)). Symptoms: HIDI is
+slow to quit, the next start cannot create MIDI devices, and other programs
+lose MIDI too. Microsoft announced a fix for the end of November 2026.
+
+Fix without restarting Windows (as administrator):
+
+```
+taskkill /F /IM midisrv.exe
+```
+
+`Restart-Service midisrv` does not work. A running HIDI recreates its
+devices within seconds; your DAW may need to rescan.
+
+## Troubleshooting
+
+```bash
+hidi doctor
+```
+
+Checks input access and MIDI device creation step by step, and plays a
+test chord until Ctrl+C. On Windows it also shows the build and where
+Windows MIDI Services was found.
+
+| Problem | Fix |
+|---|---|
+| A device plays the wrong things | `hidi devices` shows which profile it uses. |
+| A profile is ignored | `hidi profiles` lists what is wrong with it. |
+| Nothing in the DAW (Linux) | `aconnect -l` lists HIDI's MIDI ports. |
+| HIDI crashed | The next start names a crash report file; attach it to your bug report. |
+| More detail | `hidi --headless -v` logs ignored devices, `--log-midi` every MIDI message. |
+
+### Many buttons and hats on Linux
+
+The Linux kernel supports at most **80 buttons** and **one hat** per
+controller; the rest are dropped for every program. A VKB stick with 128
+buttons has 80 on Linux and 128 on Windows.
+
+- Easiest: in the controller's configuration tool (such as VKBDevCfg), put
+  the important buttons in the first 80 and make extra hats send buttons.
+- To keep extra hats, add a kernel quirk with the controller's USB IDs
+  (from `lsusb`) to the kernel command line, then reboot. Example for a VKB
+  Gladiator EVO:
+
+  ```
+  usbhid.quirks=0x231d:0x0200:0x100000
+  ```
+
+  This does not raise the button limit.
+
+### Steam Controller
+
+- **Linux:** works through the kernel's `hid-steam` driver. Quit Steam
+  first. The 2026 controller and the Steam Deck need a recent kernel and
+  start as mouse and keyboard: hold Start (three lines) for half a second
+  to switch to controller mode. Motion sensors appear as a separate
+  "Motion Sensors" part. An example profile is in
+  [examples](examples/profiles).
+- **Windows:** HIDI reads the 2026 controller directly (cable, Bluetooth,
+  receiver); quit Steam first. It is a mouse and keyboard again when HIDI
+  quits. The 2015 controller and the Steam Deck work through Steam as an
+  Xbox controller.
+
+### Input remappers
+
+Tools such as input-remapper take the keyboard and forward it through a
+device of their own. Play that forwarded device in HIDI instead.
+
+## Building from source
+
+Go 1.27 or later, no C toolchain:
+
+```bash
+CGO_ENABLED=0 go build -o HIDI ./cmd/hidi
+```
+
+```bash
+CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -o HIDI.exe ./cmd/hidi
+```
+
+- Without `CGO_ENABLED=0` the window is left out; `-tags headless` leaves
+  it out on purpose and needs no system libraries.
+- Windows releases also run `go generate ./cmd/hidi` (icon and version,
+  needs [go-winres](https://github.com/tc-hib/go-winres)) and use
+  `-ldflags "-H windowsgui"` (no console window), plus
+  `-tags extlib,ffi_no_embed` with `raylib.dll` and `libffi-8.dll` shipped
+  next to the program. Without the tags the libraries are embedded and
+  written to `%TEMP%` and `%LocalAppData%` at start.
+- Linux releases use `-tags extlib` and `-ldflags "-r \$ORIGIN"` with
+  `libraylib.so.6.2.0` next to the program. Without them raylib is written
+  to `$TMPDIR` at every start.
+
+### Checking a release
+
+Releases are reproducible: `scripts/release.sh` builds the same files byte
+for byte from the same commit.
+
+```bash
+scripts/release.sh 2.0.0 dist
+```
+
+Compare `dist/SHA256SUMS` with the release's. Release files also carry a
+build provenance attestation:
+
+```bash
+gh attestation verify hidi-2.0.0-linux-amd64.tar.gz --repo gethiox/HIDI
+```
+
+### Working on HIDI
+
+See [architecture](architecture.md) and the [roadmap](roadmap.md). Before
+pushing, run what CI runs:
+
+```bash
+gofmt -l .
+```
+
+```bash
+go vet ./...
+```
+
+```bash
+go test -race ./...
+```
+
+CI also runs staticcheck, `go mod tidy`, a headless build, 32-bit tests
+and Windows tests. Tests that need the kernel's input and MIDI interfaces
+run in a VM (`scripts/vm-test.sh` locally).
