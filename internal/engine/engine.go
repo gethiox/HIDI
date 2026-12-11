@@ -514,16 +514,6 @@ func (e *Engine) Handover(next *Engine, out []midi.Message) []midi.Message {
 			out = e.release(st, out) // a knob may be let go to rest
 		}
 	}
-	// No tick comes any more.
-	for _, k := range e.knobOrder {
-		if k.falling {
-			k.falling = false
-			for i := range k.axes() {
-				k.move(i, k.axis(i).Rest)
-			}
-			out = e.knobOut(k, true, out)
-		}
-	}
 	for _, t := range e.targetOrder {
 		if ts := e.targets[t]; ts.gliding {
 			e.stopGlide(ts)

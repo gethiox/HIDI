@@ -11,8 +11,8 @@ import (
 	"github.com/gethiox/HIDI/internal/midi"
 )
 
-// A key that swells a knob raises it with time, which the session moves on
-// by itself while nothing else happens, and lets it back down when let go.
+// A key that turns a knob moves it with time, which the session moves on
+// by itself while nothing else happens, and stops when it is let go.
 func TestKnobMovesWithTime(t *testing.T) {
 	p, err := config.Parse([]byte(`
 schema = 1
@@ -26,33 +26,26 @@ cc = 11
 [[layout]]
 name = "L"
 [layout.bindings]
-KEY_A = { knob = "expr", swell = true }
+KEY_A = { knob = "expr", turn = "up" }
 `))
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := newRigWith(t, Options{Playing: Playing{Pace: enginePace(100 * time.Millisecond)}}, p)
+	r := newRigWith(t, Options{Playing: Playing{Pace: engine.Pace{Slow: 100 * time.Millisecond, Fast: 100 * time.Millisecond}}}, p)
 	kbd := newFakeDevice("Knob Keyboard", control.DeviceKeyboard)
 	e := r.plug(kbd)
 	keyA := control.Key(30)
 	kbd.events <- control.Event{Code: keyA, Value: 1, Time: time.Now()}
 	top := "ControlChange ch=1 controller=11 value=127"
-	eventually(t, "the swell to reach the top", func() bool {
+	eventually(t, "the turn to reach the top", func() bool {
 		sent, _ := e.state()
 		return strings.HasSuffix(sent, top)
 	})
 	sent, _ := e.state()
 	if n := strings.Count(sent, ";"); n < 3 {
-		t.Errorf("the swell went up in %d steps: %s", n+1, sent)
+		t.Errorf("the turn went up in %d steps: %s", n+1, sent)
 	}
-	kbd.events <- control.Event{Code: keyA, Value: 0, Time: time.Now()}
-	eventually(t, "the swell to fall back", func() bool {
-		sent, _ := e.state()
-		return strings.HasSuffix(sent, "ControlChange ch=1 controller=11 value=0")
-	})
 }
-
-func enginePace(swell time.Duration) engine.Pace { return engine.Pace{Swell: swell} }
 
 // knobProfile is a keyboard whose A grips a knob for the pointer.
 func knobProfile(t *testing.T) *config.Profile {
@@ -244,7 +237,7 @@ glide = "` + glide + `"
 name = "L"
 [layout.bindings]
 KEY_A = { knob = "mod", set = 100 }
-KEY_B = { knob = "mod", turn = "up" }
+KEY_B = { knob = "mod", step = "up" }
 `))
 		if err != nil {
 			t.Fatal(err)

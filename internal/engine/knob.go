@@ -6,7 +6,6 @@ import (
 	"math"
 	"time"
 
-	"github.com/gethiox/HIDI/internal/control"
 	"github.com/gethiox/HIDI/internal/midi"
 )
 
@@ -147,20 +146,22 @@ const (
 	// KnobGrip holds the knob for the pointer, which turns it while the
 	// key is down.
 	KnobGrip KnobRole = iota
-	// KnobTurn moves the knob a step when the key is tapped, and on
-	// while it is held, faster the longer it is.
+	// KnobStep moves the knob a step each time the key is pressed.
+	KnobStep
+	// KnobTurn moves the knob on while the key is held, faster the longer
+	// it is.
 	KnobTurn
 	// KnobSet moves the knob to a value when the key is pressed.
 	KnobSet
-	// KnobSwell raises the knob while the key is held, to the top over a
-	// time ([Pace.Swell]), and lowers it back to rest over the same time
-	// when it is let go.
-	KnobSwell
 
 	knobRoleCount
 )
 
-var knobRoleNames = [knobRoleCount]string{KnobGrip: "grip", KnobTurn: "turn", KnobSet: "set", KnobSwell: "swell"}
+var knobRoleNames = [knobRoleCount]string{KnobGrip: "grip", KnobStep: "step", KnobTurn: "turn", KnobSet: "set"}
+
+// moves says that a key of the role moves the knob one way: up or down,
+// left or right.
+func (r KnobRole) moves() bool { return r == KnobStep || r == KnobTurn }
 
 func (r KnobRole) String() string {
 	if r < knobRoleCount {
@@ -169,8 +170,8 @@ func (r KnobRole) String() string {
 	return fmt.Sprintf("KnobRole(%d)", uint8(r))
 }
 
-// Direction is the way a turning key moves a knob: up or down, and for the
-// X value of an XY knob left or right.
+// Direction is the way a stepping or turning key moves a knob: up or down,
+// and for the X value of an XY knob left or right.
 type Direction uint8
 
 const (
@@ -220,7 +221,7 @@ type KnobAction struct {
 	Knob string
 	// Role is what the key does with it.
 	Role KnobRole
-	// Direction is the way a turning key moves it.
+	// Direction is the way a stepping or turning key moves it.
 	Direction Direction
 	// Set is where a setting key puts it, from 0 to 1: X and Y of an XY
 	// knob, the first alone of any other.
@@ -309,11 +310,9 @@ func (b *Binding) validateKnob(knobs map[string]*Knob) error {
 	switch {
 	case k == nil:
 		return fmt.Errorf("%v: there is no knob %q", b.Source.Code, a.Knob)
-	case a.Role == KnobTurn && !k.XY && (a.Direction == DirectionLeft || a.Direction == DirectionRight):
+	case a.Role.moves() && !k.XY && (a.Direction == DirectionLeft || a.Direction == DirectionRight):
 		return fmt.Errorf("%v: knob %q turns up and down; left and right are for an XY knob", b.Source.Code, a.Knob)
-	case a.Role == KnobSwell && k.XY:
-		return fmt.Errorf("%v: knob %q is an XY knob, which does not swell", b.Source.Code, a.Knob)
-	case k.anyEndless() && (a.Role == KnobSet || a.Role == KnobSwell):
+	case k.anyEndless() && a.Role == KnobSet:
 		return fmt.Errorf("%v: knob %q has an endless value, which turns and has no value to be set to", b.Source.Code, a.Knob)
 	case k.allEndless() && (a.Release == ReleaseRest || a.Glide != 0):
 		return fmt.Errorf("%v: knob %q is endless: it turns, without a glide, and has no value to rest at", b.Source.Code, a.Knob)
@@ -323,19 +322,13 @@ func (b *Binding) validateKnob(knobs map[string]*Knob) error {
 
 // Pace is how fast keys move knobs.
 type Pace struct {
-	// Step is how far a tap of a turning key moves a knob, as a part of
-	// its travel.
+	// Step is how far a press of a stepping key moves a knob, as a part
+	// of its travel.
 	Step float64
 	// Slow is how long a turning key takes for the whole travel when it
-	// begins to move the knob on, and Fast how long once it has been held
-	// a while: it speeds up from the one to the other.
+	// begins to move the knob, and Fast how long once it has been held a
+	// while: it speeds up from the one to the other.
 	Slow, Fast time.Duration
-	// Swell is how long a swelling key takes to raise a knob from rest to
-	// the top, and to let it back.
-	Swell time.Duration
-	// Fine is the share of the pointer's movement that turns a knob while
-	// Shift is held, from above 0 to 1.
-	Fine float64
 	// Anchored keeps what the pointer moves a knob past an end, while it
 	// grips it: moving back, the pointer takes that back first, and the
 	// knob turns again only from where it reached the end. Otherwise a
@@ -344,17 +337,14 @@ type Pace struct {
 }
 
 // DefaultPace is how fast keys move knobs unless [Engine.SetPace] says
-// otherwise: a tap is 8 steps of a controller, a sixteenth of the travel;
-// a held key takes 2 seconds for the travel and half a second after a
-// second; a swell takes a second.
-var DefaultPace = Pace{Step: 8.0 / 127, Slow: 2 * time.Second, Fast: 500 * time.Millisecond, Swell: time.Second, Fine: 0.1}
+// otherwise: a step is 8 steps of a controller, a sixteenth of the
+// travel; a turning key takes 2 seconds for the travel and half a second
+// after a second.
+var DefaultPace = Pace{Step: 8.0 / 127, Slow: 2 * time.Second, Fast: 500 * time.Millisecond}
 
-// A turning key held for turnDelay begins to move its knob on, at the slow
-// pace, and reaches the fast pace turnRamp later.
-const (
-	turnDelay = 300 * time.Millisecond
-	turnRamp  = time.Second
-)
+// A turning key moves its knob at the slow pace when it is pressed, and
+// reaches the fast pace turnRamp later.
+const turnRamp = time.Second
 
 // maxTick is the longest time one step of the movement covers: a session
 // that was held up does not jump a knob a long way at once.
@@ -373,21 +363,9 @@ func (e *Engine) SetPace(p Pace) {
 	if p.Fast > 0 {
 		d.Fast = p.Fast
 	}
-	if p.Swell > 0 {
-		d.Swell = p.Swell
-	}
-	if p.Fine > 0 && p.Fine <= 1 {
-		d.Fine = p.Fine
-	}
 	d.Anchored = p.Anchored
 	e.pace = d
 }
-
-// The Shift keys, which make the pointer turn knobs finely.
-var (
-	keyLeftShift  = control.Key(42)
-	keyRightShift = control.Key(54)
-)
 
 // Gripped reports whether a key holds a knob for the pointer: the pointer's
 // movement is then for [Engine.Turn].
@@ -407,16 +385,12 @@ func (e *Engine) KnobHolds() uint64 { return e.holds }
 
 // Turn moves the knobs that keys hold for the pointer by dx and dy, as
 // parts of their whole travel: right and up are the positive ways. A knob
-// of one value follows dy alone, an XY knob both. While Shift is held the
-// movement counts for the fine share of itself ([Pace.Fine]).
+// of one value follows dy alone, an XY knob both.
 func (e *Engine) Turn(now time.Time, dx, dy float64, out []midi.Message) []midi.Message {
 	if !now.IsZero() {
 		e.now = now
 	}
 	out = e.advance(e.now, out)
-	if e.down[keyLeftShift] || e.down[keyRightShift] {
-		dx, dy = dx*e.pace.Fine, dy*e.pace.Fine
-	}
 	for _, k := range e.knobOrder {
 		if k.grips == 0 {
 			continue
@@ -477,9 +451,6 @@ func (e *Engine) Touch(now time.Time, t Touch, out []midi.Message) []midi.Messag
 	}
 	out = e.advance(e.now, out)
 	dx, dy := t.Move[0], t.Move[1]
-	if e.down[keyLeftShift] || e.down[keyRightShift] {
-		dx, dy = dx*e.pace.Fine, dy*e.pace.Fine
-	}
 	for _, k := range e.knobOrder {
 		if k.grips == 0 {
 			continue
@@ -542,7 +513,7 @@ func (e *Engine) Level(a Action) (level float64, ok bool) {
 		switch {
 		case k == nil:
 			return 0, false
-		case k.def.XY && a.Role == KnobTurn:
+		case k.def.XY && a.Role.moves():
 			i, _ := knobAxisOf(k, a)
 			return k.level(i), true
 		case k.def.XY:
@@ -584,15 +555,11 @@ type knobState struct {
 	// endless knob is not bounded. counted is the position an endless
 	// knob has said it turned to.
 	pos, counted [2]float64
-	// holders counts the keys that hold the knob, swells those of them
-	// that swell it, and grips those that hold it for the pointer.
-	holders, swells, grips int
+	// holders counts the keys that hold the knob, and grips those of them
+	// that hold it for the pointer.
+	holders, grips int
 	// gripsRelease is the release of the key that gripped the knob last.
 	gripsRelease Release
-	// falling says that the knob swells back to rest, and swelled that
-	// it is to once the last key that holds it is let go: a swelling key
-	// was let go while another key held it.
-	falling, swelled bool
 	// keyGlide, where ownGlide says so, is the glide of the key that
 	// moved the knob last, for the moves under way; otherwise each value
 	// glides as it does.
@@ -657,7 +624,7 @@ func (k *knobState) move(i int, to float64) {
 }
 
 // knobAxisOf returns which value of a knob a key's action moves: Y for a
-// turning key of an XY knob that goes up or down.
+// stepping or turning key of an XY knob that goes up or down.
 func knobAxisOf(k *knobState, a KnobAction) (axis int, sign float64) {
 	axis, sign = a.Direction.axis()
 	if !k.def.XY {
@@ -679,27 +646,22 @@ func (e *Engine) knobPress(st *sourceState, a KnobAction, out []midi.Message) []
 	out = e.advance(e.now, out) // what moved until now
 	k.holders++
 	e.holds++
-	k.falling = false
 	k.past = [2]float64{} // a press moves it from where it is
-	if a.Role != KnobGrip && a.Role != KnobSwell {
-		k.swelled = false // the key moves it from where the swell left it
-	}
 	k.glideBy(a)
 	switch a.Role {
 	case KnobGrip:
 		k.grips++
 		k.gripsRelease = a.Release
 		return out
-	case KnobTurn:
+	case KnobStep:
 		i, sign := knobAxisOf(k, a)
 		k.move(i, k.pos[i]+sign*e.pace.Step)
+	case KnobTurn:
+		return out // it moves with time
 	case KnobSet:
 		for i := range k.axes() {
 			k.move(i, a.Set[i])
 		}
-	case KnobSwell:
-		k.swells++
-		return out // it rises with time
 	}
 	return e.knobOut(k, false, out)
 }
@@ -719,19 +681,8 @@ func (e *Engine) knobRelease(st *sourceState, a KnobAction, out []midi.Message) 
 		if k.grips == 0 {
 			k.past = [2]float64{}
 		}
-	case KnobSwell:
-		k.swells--
-		if k.swells == 0 {
-			k.falling, k.swelled = k.holders == 0, k.holders > 0
-		}
-		return out
 	}
 	if k.holders > 0 || k.def.allEndless() {
-		return out
-	}
-	if k.swelled && k.swells == 0 {
-		// The swell falls back now that nothing holds the knob.
-		k.swelled, k.falling = false, true
 		return out
 	}
 	rests := false
@@ -757,11 +708,8 @@ func (e *Engine) knobRelease(st *sourceState, a KnobAction, out []midi.Message) 
 // turnSpeed is how fast a turning key that was pressed held ago moves its
 // knob, in travels a second.
 func (e *Engine) turnSpeed(held time.Duration) float64 {
-	if held < turnDelay {
-		return 0
-	}
 	slow, fast := 1/e.pace.Slow.Seconds(), 1/e.pace.Fast.Seconds()
-	f := min(float64(held-turnDelay)/float64(turnRamp), 1)
+	f := min(max(float64(held)/float64(turnRamp), 0), 1)
 	return slow + (fast-slow)*f
 }
 
@@ -805,26 +753,6 @@ func (e *Engine) advance(now time.Time, out []midi.Message) []midi.Message {
 		k.move(i, k.pos[i]+sign*v)
 		moved[k] = true
 	}
-	swell := dt.Seconds() / e.pace.Swell.Seconds()
-	for _, k := range e.knobOrder {
-		rest := k.def.X.Rest
-		switch {
-		case k.swells > 0:
-			if k.pos[0] < 1 {
-				k.move(0, k.pos[0]+swell*max(1-rest, rest))
-				moved[k] = true
-			}
-		case k.falling:
-			step := swell * max(1-rest, rest)
-			if k.pos[0] > rest {
-				k.move(0, max(k.pos[0]-step, rest))
-			} else {
-				k.move(0, min(k.pos[0]+step, rest))
-			}
-			k.falling = k.pos[0] != rest
-			moved[k] = true
-		}
-	}
 	for _, k := range e.knobOrder {
 		if moved[k] {
 			out = e.knobOut(k, false, out)
@@ -833,16 +761,11 @@ func (e *Engine) advance(now time.Time, out []midi.Message) []midi.Message {
 	return out
 }
 
-// knobsMoving reports whether a knob moves on with time: one that is
-// swelled or falls back, or has a turning key held.
+// knobsMoving reports whether a knob moves on with time: one that has a
+// turning key held.
 func (e *Engine) knobsMoving() bool {
 	if len(e.knobOrder) == 0 {
 		return false
-	}
-	for _, k := range e.knobOrder {
-		if k.swells > 0 || k.falling {
-			return true
-		}
 	}
 	for _, st := range e.stateOrder {
 		if st.pressed {
@@ -962,7 +885,7 @@ func (e *Engine) Knobs() []KnobValue {
 // otherwise.
 func (e *Engine) silenceKnobs() {
 	for _, k := range e.knobOrder {
-		k.holders, k.swells, k.grips, k.falling, k.swelled = 0, 0, 0, false, false
+		k.holders, k.grips = 0, 0
 		k.past = [2]float64{}
 		for i := range k.axes() {
 			if k.endless(i) {

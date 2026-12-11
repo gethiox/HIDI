@@ -217,8 +217,8 @@ func cc(controller uint8, v float64) string {
 
 func TestKnobTurnTaps(t *testing.T) {
 	r := newRig(t, knobProfile([]Knob{{Name: "cutoff", X: KnobAxis{Controller: 74, Rest: 64.0 / 127}}},
-		key(keyUp, KnobAction{Knob: "cutoff", Role: KnobTurn}),
-		key(keyDown, KnobAction{Knob: "cutoff", Role: KnobTurn, Direction: DirectionDown}),
+		key(keyUp, KnobAction{Knob: "cutoff", Role: KnobStep}),
+		key(keyDown, KnobAction{Knob: "cutoff", Role: KnobStep, Direction: DirectionDown}),
 	))
 	r.press(keyUp, midi.ControlChange(0, 74, midi.From7(72)).String())
 	r.release(keyUp, "")
@@ -240,31 +240,49 @@ func TestKnobTurnTaps(t *testing.T) {
 func TestKnobTurnHeld(t *testing.T) {
 	r := newRig(t, knobProfile([]Knob{{Name: "k", X: KnobAxis{Controller: 1}}},
 		key(keyUp, KnobAction{Knob: "k", Role: KnobTurn})))
-	r.at(ms(0), keyUp, 1, midi.ControlChange(0, 1, midi.From7(8)).String())
+	r.e.SetPace(Pace{Slow: 4 * time.Second, Fast: time.Second})
+	// A press alone moves nothing: the knob moves with time.
+	r.at(ms(0), keyUp, 1, "")
 	if !r.e.Moving() {
 		t.Fatal("a held turning key moves nothing")
 	}
-	// Nothing more before the delay, then on at the slow pace, faster
-	// later.
-	if got := r.ticks(10, 300, 10); len(got) != 0 {
-		t.Errorf("moved before the delay: %v", got)
-	}
-	slow := r.e.Knobs()[0].At[0]
-	r.ticks(310, 500, 10)
-	early := r.e.Knobs()[0].At[0] - slow
+	// On at once at the slow pace, faster later.
+	r.ticks(10, 200, 10)
+	early := r.e.Knobs()[0].At[0]
+	r.ticks(210, 1000, 10)
 	before := r.e.Knobs()[0].At[0]
-	r.ticks(1500, 1700, 10) // a second later; one tick covers at most maxTick
-	r.ticks(1710, 1900, 10)
+	r.ticks(1010, 1200, 10)
 	late := r.e.Knobs()[0].At[0] - before
-	if !(early > 0.05 && early < 0.15) {
-		t.Errorf("0.2 s at the slow pace moved %v; want about 0.1", early)
+	if !(early > 0.05 && early < 0.08) {
+		t.Errorf("0.2 s from the press moved %v; want about 0.065", early)
 	}
-	if late <= early {
-		t.Errorf("it did not speed up: %v then %v", early, late)
+	if !(late > 0.19 && late < 0.21) {
+		t.Errorf("0.2 s at the fast pace moved %v; want 0.2", late)
 	}
-	r.at(ms(1900), keyUp, 0, "")
+	r.at(ms(1200), keyUp, 0, "")
 	if r.e.Moving() {
 		t.Error("still moving after the key was let go")
+	}
+	// A tap barely moves it: stepping is another key's work.
+	at := r.e.Knobs()[0].At[0]
+	r.at(ms(2000), keyUp, 1, "")
+	r.e.Tick(ms(2010), nil)
+	r.at(ms(2010), keyUp, 0, "")
+	if moved := r.e.Knobs()[0].At[0] - at; moved > 0.01 {
+		t.Errorf("a tap of a turning key moved %v", moved)
+	}
+}
+
+// A stepping key moves its knob once a press, however long it is held.
+func TestKnobStepHeld(t *testing.T) {
+	r := newRig(t, knobProfile([]Knob{{Name: "k", X: KnobAxis{Controller: 1}}},
+		key(keyUp, KnobAction{Knob: "k", Role: KnobStep})))
+	r.at(ms(0), keyUp, 1, midi.ControlChange(0, 1, midi.From7(8)).String())
+	if r.e.Moving() {
+		t.Error("a held stepping key moves its knob on")
+	}
+	if got := r.ticks(10, 2000, 10); len(got) != 0 {
+		t.Errorf("moved while held: %v", got)
 	}
 }
 
@@ -310,32 +328,11 @@ func TestKnobGlide(t *testing.T) {
 	r.at(ms(450), keyB, 0, midi.PitchBend(0, midi.ValueCenter).String())
 }
 
-func TestKnobSwell(t *testing.T) {
-	r := newRig(t, knobProfile([]Knob{{Name: "expr", X: KnobAxis{Controller: 11}}},
-		key(keyA, KnobAction{Knob: "expr", Role: KnobSwell})))
-	r.e.SetPace(Pace{Swell: 200 * time.Millisecond})
-	r.at(ms(0), keyA, 1, "")
-	r.tick(ms(100), cc(11, 0.5))
-	r.tick(ms(200), cc(11, 1))
-	r.tick(ms(300), "") // at the top
-	r.at(ms(300), keyA, 0, "")
-	r.tick(ms(350), cc(11, 0.75))
-	// Pressed again on the way down: it rises from there.
-	r.at(ms(350), keyA, 1, "")
-	r.tick(ms(400), cc(11, 1))
-	r.at(ms(400), keyA, 0, "")
-	r.tick(ms(500), cc(11, 0.5))
-	r.tick(ms(600), cc(11, 0))
-	if r.e.Moving() {
-		t.Error("still moving at rest")
-	}
-}
-
 func TestKnobXY(t *testing.T) {
 	r := newRig(t, knobProfile([]Knob{{Name: "pad", XY: true, X: KnobAxis{Controller: 74}, Y: KnobAxis{Controller: 71, Rest: 0.5}}},
 		key(keyA, KnobAction{Knob: "pad", Role: KnobSet, Set: [2]float64{1, 0}}),
-		key(keyUp, KnobAction{Knob: "pad", Role: KnobTurn}),
-		key(keyB, KnobAction{Knob: "pad", Role: KnobTurn, Direction: DirectionRight}),
+		key(keyUp, KnobAction{Knob: "pad", Role: KnobStep}),
+		key(keyB, KnobAction{Knob: "pad", Role: KnobStep, Direction: DirectionRight}),
 	))
 	r.press(keyA, cc(74, 1)+"; "+cc(71, 0))
 	r.release(keyA, "")
@@ -353,8 +350,8 @@ func TestEndlessKnob(t *testing.T) {
 		up, down uint8
 	}{{EncodingOffset, 72, 56}, {EncodingTwos, 8, 120}, {EncodingSigned, 8, 72}} {
 		r := newRig(t, knobProfile([]Knob{{Name: "enc", X: KnobAxis{Controller: 20, Encoding: c.enc}}},
-			key(keyUp, KnobAction{Knob: "enc", Role: KnobTurn}),
-			key(keyDown, KnobAction{Knob: "enc", Role: KnobTurn, Direction: DirectionDown}),
+			key(keyUp, KnobAction{Knob: "enc", Role: KnobStep}),
+			key(keyDown, KnobAction{Knob: "enc", Role: KnobStep, Direction: DirectionDown}),
 		))
 		r.press(keyUp, midi.ControlChange(0, 20, midi.From7(c.up)).String())
 		r.release(keyUp, "")
@@ -371,9 +368,8 @@ func TestEndlessKnob(t *testing.T) {
 func TestEndlessKnobLimits(t *testing.T) {
 	bad := []Binding{
 		key(keyA, KnobAction{Knob: "enc", Role: KnobSet}),
-		key(keyA, KnobAction{Knob: "enc", Role: KnobSwell}),
-		key(keyA, KnobAction{Knob: "enc", Role: KnobTurn, Release: ReleaseRest}),
-		key(keyA, KnobAction{Knob: "enc", Role: KnobTurn, OwnGlide: true, Glide: time.Second}),
+		key(keyA, KnobAction{Knob: "enc", Role: KnobStep, Release: ReleaseRest}),
+		key(keyA, KnobAction{Knob: "enc", Role: KnobStep, OwnGlide: true, Glide: time.Second}),
 	}
 	for _, b := range bad {
 		p := knobProfile([]Knob{{Name: "enc", X: KnobAxis{Controller: 20, Encoding: EncodingTwos}}}, b)
@@ -397,8 +393,8 @@ func TestKnobBindingsChecked(t *testing.T) {
 	knobs := []Knob{{Name: "k", X: KnobAxis{Controller: 1}}, {Name: "xy", XY: true}}
 	for _, b := range []Binding{
 		key(keyA, KnobAction{Knob: "none"}),
-		key(keyA, KnobAction{Knob: "k", Role: KnobTurn, Direction: DirectionLeft}),
-		key(keyA, KnobAction{Knob: "xy", Role: KnobSwell}),
+		key(keyA, KnobAction{Knob: "k", Role: KnobStep, Direction: DirectionLeft}),
+		key(keyA, KnobAction{Knob: "k", Role: KnobTurn, Direction: DirectionRight}),
 	} {
 		if p := knobProfile(knobs, b); p.Validate() == nil {
 			t.Errorf("%+v: no error", b.Action)
@@ -412,8 +408,8 @@ func TestKnobBindingsChecked(t *testing.T) {
 
 func TestKnobKeepsItsPlaceAcrossLayoutsAndSilence(t *testing.T) {
 	p := knobProfile([]Knob{{Name: "k", X: KnobAxis{Controller: 1}}},
-		key(keyUp, KnobAction{Knob: "k", Role: KnobTurn}), key(keyB, CommandLayoutNext))
-	p.Layouts = append(p.Layouts, Layout{Name: "other", Bindings: []Binding{key(keyDown, KnobAction{Knob: "k", Role: KnobTurn})}})
+		key(keyUp, KnobAction{Knob: "k", Role: KnobStep}), key(keyB, CommandLayoutNext))
+	p.Layouts = append(p.Layouts, Layout{Name: "other", Bindings: []Binding{key(keyDown, KnobAction{Knob: "k", Role: KnobStep})}})
 	r := newRig(t, p)
 	r.press(keyUp, midi.ControlChange(0, 1, midi.From7(8)).String())
 	r.release(keyUp, "")
@@ -490,10 +486,10 @@ func TestKnobTurnedByThePointer(t *testing.T) {
 		t.Error("gripped after the keys were let go")
 	}
 	r.expect("let go", r.e.Turn(time.Time{}, 1, 1, nil), "")
-	// Shift turns finely.
+	// Shift is a key like any other: the pointer turns as far.
 	r.press(keyShift, "")
 	r.press(keyC, "")
-	r.expect("fine", r.e.Turn(time.Time{}, 0, 1, nil), cc(2, 0.1))
+	r.expect("with shift", r.e.Turn(time.Time{}, 0, 0.5, nil), cc(2, 0.5))
 	r.release(keyC, cc(2, 0)) // the knob rests when let go
 }
 
@@ -556,10 +552,10 @@ func TestKeyLevels(t *testing.T) {
 	}
 	r.press(keyA, cc(1, 0.75))
 	r.press(keyB, cc(74, 1)+"; "+cc(71, 0.5))
-	if v := level(KnobAction{Knob: "k", Role: KnobTurn}); v != 0.75 {
+	if v := level(KnobAction{Knob: "k", Role: KnobStep}); v != 0.75 {
 		t.Errorf("the knob: %v", v)
 	}
-	if v := level(KnobAction{Knob: "pad", Role: KnobTurn, Direction: DirectionRight}); v != 1 {
+	if v := level(KnobAction{Knob: "pad", Role: KnobStep, Direction: DirectionRight}); v != 1 {
 		t.Errorf("X of the pad: %v", v)
 	}
 	if v := level(KnobAction{Knob: "pad"}); v != 0.75 {
@@ -581,50 +577,13 @@ func TestKeyLevels(t *testing.T) {
 	}
 }
 
-// A swell let go while another key holds the knob falls back once that key
-// is let go too; a key that moves the knob meanwhile takes it from there.
-func TestKnobSwellUnderAnotherKey(t *testing.T) {
-	knobs := []Knob{{Name: "expr", X: KnobAxis{Controller: 11}}}
-	r := newRig(t, knobProfile(knobs,
-		key(keyA, KnobAction{Knob: "expr", Role: KnobSwell}),
-		key(keyB, KnobAction{Knob: "expr"}),
-		key(keyC, KnobAction{Knob: "expr", Role: KnobTurn, Direction: DirectionDown})))
-	r.e.SetPace(Pace{Swell: 200 * time.Millisecond})
-	r.at(ms(0), keyB, 1, "")
-	r.at(ms(0), keyA, 1, "")
-	r.tick(ms(100), cc(11, 0.5)) // a tick covers 100 ms at most
-	r.tick(ms(200), cc(11, 1))
-	r.at(ms(200), keyA, 0, "")
-	r.tick(ms(300), "") // held by B: it stays
-	r.at(ms(300), keyB, 0, "")
-	r.tick(ms(400), cc(11, 0.5))
-	r.tick(ms(500), cc(11, 0))
-
-	// Turned down after the swell: the turn has it, and it stays.
-	r = newRig(t, knobProfile(knobs,
-		key(keyA, KnobAction{Knob: "expr", Role: KnobSwell}),
-		key(keyB, KnobAction{Knob: "expr"}),
-		key(keyC, KnobAction{Knob: "expr", Role: KnobTurn, Direction: DirectionDown})))
-	r.e.SetPace(Pace{Swell: 200 * time.Millisecond})
-	r.at(ms(0), keyB, 1, "")
-	r.at(ms(0), keyA, 1, "")
-	r.tick(ms(100), cc(11, 0.5)) // a tick covers 100 ms at most
-	r.tick(ms(200), cc(11, 1))
-	r.at(ms(200), keyA, 0, "")
-	r.at(ms(210), keyC, 1, cc(11, 1-8.0/127))
-	r.at(ms(220), keyC, 0, "")
-	r.at(ms(230), keyB, 0, "")
-	if r.e.Moving() {
-		t.Error("it falls back after a turn took it")
-	}
-}
-
 // An event that carries a time from before the last tick does not move a
 // held key's knob twice over the same time.
 func TestKnobTimeDoesNotGoBack(t *testing.T) {
 	r := newRig(t, knobProfile([]Knob{{Name: "k", X: KnobAxis{Controller: 1}}},
 		key(keyUp, KnobAction{Knob: "k", Role: KnobTurn})))
-	r.at(ms(0), keyUp, 1, midi.ControlChange(0, 1, midi.From7(8)).String())
+	r.e.SetPace(Pace{Slow: 10 * time.Second, Fast: 5 * time.Second})
+	r.at(ms(0), keyUp, 1, "")
 	r.ticks(10, 1000, 10)
 	before := r.e.Knobs()[0].At[0]
 	// Late news of another key, 50 ms old, then the next tick 10 ms on.
@@ -751,7 +710,7 @@ func TestHandoverKeepsKnobs(t *testing.T) {
 	bindings := []Binding{
 		key(keyA, KnobAction{Knob: "bend", Role: KnobSet, Set: [2]float64{1, 0}}),
 		key(keyB, KnobAction{Knob: "mod", Role: KnobSet, Set: [2]float64{0.5, 0}}),
-		key(keyUp, KnobAction{Knob: "cutoff", Role: KnobTurn}),
+		key(keyUp, KnobAction{Knob: "cutoff", Role: KnobStep}),
 	}
 	r := newRig(t, knobProfile(knobs, bindings...))
 	r.press(keyA, midi.PitchBend(0, midi.Bipolar(1)).String())

@@ -187,9 +187,9 @@ func (r *reader) glide(t *table) time.Duration {
 // knobAction reads a binding of a knob:
 //
 //	{ knob = "cutoff" }                 the pointer turns it while held
-//	{ knob = "cutoff", turn = "up" }    a step when tapped, on while held
+//	{ knob = "cutoff", step = "up" }    a step each press
+//	{ knob = "cutoff", turn = "up" }    on while held, faster the longer
 //	{ knob = "cutoff", set = 0 }        to a value when pressed
-//	{ knob = "expr", swell = true }     up while held, back when let go
 //
 // with release and glide for the key alone. The knobs are read before the
 // bindings: set is 0 to 127 for a controller and -8192 to 8191 for a
@@ -198,30 +198,31 @@ func (r *reader) glide(t *table) time.Duration {
 func (r *reader) knobAction(at string, t *table) engine.KnobAction {
 	a := engine.KnobAction{Knob: t.str("knob", "")}
 	roles := 0
-	for _, key := range []string{"turn", "set", "swell"} {
+	for _, key := range []string{"step", "turn", "set"} {
 		if t.has(key) {
 			roles++
 		}
 	}
 	if roles > 1 {
-		r.failf(at, "a knob's key either turns, sets or swells it")
+		r.failf(at, "a knob's key either steps, turns or sets it")
 	}
-	switch {
-	case t.has("turn"):
-		a.Role = engine.KnobTurn
-		d, err := engine.ParseDirection(t.str("turn", ""))
+	direction := func(key string) {
+		d, err := engine.ParseDirection(t.str(key, ""))
 		if err != nil {
-			r.failf(at, "turn: %v", err)
+			r.failf(at, "%s: %v", key, err)
 		}
 		a.Direction = d
+	}
+	switch {
+	case t.has("step"):
+		a.Role = engine.KnobStep
+		direction("step")
+	case t.has("turn"):
+		a.Role = engine.KnobTurn
+		direction("turn")
 	case t.has("set"):
 		a.Role = engine.KnobSet
 		a.Set = r.knobSet(at, a.Knob, t.values["set"])
-	case t.has("swell"):
-		if !t.boolean("swell", true) {
-			r.failf(at, "swell must be true")
-		}
-		a.Role = engine.KnobSwell
 	}
 	a.Release = r.release(t)
 	if t.has("glide") {
