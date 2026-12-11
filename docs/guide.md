@@ -101,8 +101,7 @@ Tray icon:
   up to three knobs in yellow, and one XY knob with X in red and Y in blue.
   The logo in the window shows the same.
 
-Settings decide whether the window opens at start and whether HIDI starts
-on.
+Settings: **Open window at startup**, **Turn on at startup**.
 
 On Linux the tray icon needs StatusNotifierItem support: KDE, Xfce, Waybar
 and similar bars, or GNOME with the AppIndicator extension. Without it, HIDI
@@ -117,7 +116,7 @@ The default profile has three layouts: **Piano**, **Chromatic** and
 **Control** (every key plays its own note number, from 0 up, for
 triggering clips or pads). F11 and F12 switch between them.
 The function keys and Esc work as listed in the README. F7 and F8 change
-the velocity by 16 by default; the settings change the step.
+the velocity by 16 by default (setting: **Velocity step**).
 
 In Piano and Chromatic, these keys keep working for the system: modifiers,
 Tab, Enter, Backspace, Backslash, Menu, Space, arrows, the navigation block,
@@ -187,25 +186,27 @@ Full reference: [Virtual knobs](configuration.md#virtual-knobs).
 
 While HIDI is on, keyboards do not type. Tap **Caps Lock** (shorter than
 half a second) to turn HIDI off or on. Held longer, Caps Lock works as
-usual; a tap no longer switches capitals. On Linux the pass-through on
-hold needs the udev rule.
+usual; a tap no longer switches capitals (setting: **Toggle on tap
+only**). On Linux the pass-through on hold needs the udev rule.
 
 When HIDI turns off, notes stop and the pitch bend resets. Controllers keep
-their values unless the settings say otherwise. MIDI devices stay in place.
-Game controllers are not taken from other programs by default.
+their values unless **Reset controllers when turned off** is on. MIDI
+devices stay in place. Game controllers are not taken from other programs
+unless **Exclusive game controller access** is on (Linux only).
 
 - **The toggle key belongs to the profile** (`hidi_global_toggle`). Any key
   or key combination can be used, or one toggle for all devices can be set
-  in the settings. A keyboard without any toggle is not grabbed: it plays
+  with **Global toggle key**. A keyboard without any toggle is not grabbed: it plays
   and types, and its card says so.
 - **Per device:** the switch on each card, or a key bound to
   `hidi_device_toggle`, turns one device off. It stays off until turned on
   again, also across restarts. It is remembered by name and port, or by
-  model if the settings say so.
+  model with **Remember keyboards by model** and **Remember game
+  controllers by model**.
 - **Away from the session:** HIDI is off while the screen is locked,
   another user has the screen, or the system is going to sleep. Keys typed
-  then are ignored and not lit. HIDI comes back on afterwards, unless the
-  settings keep it off.
+  then are ignored and not lit. HIDI comes back on afterwards, unless
+  **Stay off after screen lock** is on.
   - Windows reports all of these, plus Ctrl+Alt+Del and UAC prompts.
   - Linux uses systemd-logind (or elogind). GNOME and KDE report screen
     locks; swaylock, i3lock and similar lockers do not. There, turn HIDI off
@@ -230,13 +231,13 @@ Each device has a card:
 - **OpenRGB sign** (keyboards): cycles between enabled, disabled and
   simulated (lights drawn in the window only).
 
-Controller numbers in the window match the profile. The setting "Name the
-controls of game controllers" adds names such as `BTN_SOUTH`. Hardware that
+Controller numbers in the window match the profile. **Show control
+names** adds names such as `BTN_SOUTH`. Hardware that
 is several devices (a flight stick with keys) gets one card per part.
 
 At the top: the on/off switch, and **learning mode**. In learning mode an
-axis sends nothing until it moves half its range, so a DAW's MIDI learn
-picks up only the control you mean.
+axis sends nothing until it moves half its range (setting: **Learning mode
+threshold**), so a DAW's MIDI learn picks up only the control you mean.
 
 The status bar at the bottom shows the last log line; click or drag it up
 for the full log. It also shows warnings: unsaved settings, unsaved
@@ -251,8 +252,8 @@ the disk icon or Ctrl+S; "Revert" undoes them. Settings marked as such
 apply only at the next start. A description that is cut off shows in full
 on hover.
 
-The profile list at the bottom has **Yours** (each can be switched off,
-edited, shown in the folder or deleted) and **Factory** ("View", or
+The profile list at the bottom has **Your profiles** (each can be switched
+off, edited, shown in the folder or deleted) and **Factory profiles** ("View", or
 "Customise" to make your own copy, which then replaces the factory one).
 
 All settings are described in the
@@ -334,8 +335,8 @@ hidi --headless --connect "USB MIDI"
 ```
 
 The port name can be partial. HIDI connects when the port appears and
-reconnects after it is unplugged. `connect` under `[output]` in the
-settings makes it permanent.
+reconnects after it is unplugged. To keep it, pick the port under **Extra
+MIDI outputs** in the settings.
 
 ## Bitwig Studio
 
@@ -350,8 +351,8 @@ sudo modprobe snd-virmidi enable=1,1 midi_devs=4,4
 hidi --raw-midi
 ```
 
-This makes eight ports (four per card). Turn on "Every instrument is a raw
-MIDI device too" in the settings to keep it. Each card shows its port, for
+This makes eight ports (four per card). Turn on **Virtual raw MIDI ports**
+in the settings to keep it. Each card shows its port, for
 example "Virtual Raw MIDI 2-0" (card 2, device 0). HIDI gives each
 instrument the same port every time.
 
@@ -374,7 +375,8 @@ echo snd-virmidi | sudo tee /etc/modules-load.d/snd-virmidi.conf
 ## Key lighting
 
 Requires [OpenRGB](https://openrgb.org) running with its SDK server on.
-Turn it on in the settings or with `--openrgb 127.0.0.1:6742`. HIDI
+Turn on **Key lighting (OpenRGB)** in the settings, or start with
+`--openrgb 127.0.0.1:6742`. HIDI
 connects whenever the server is there.
 
 - Playing keys: C, other white keys and black keys in three colours. Unused
@@ -390,7 +392,7 @@ connects whenever the server is there.
 - On Linux, notes that other programs send to an instrument's MIDI device
   light the keys too.
 
-All colours can be changed in the settings.
+All colours can be changed under **Key colours**.
 
 ## Windows
 
