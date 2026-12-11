@@ -71,3 +71,29 @@ func TestWindowPosition(t *testing.T) {
 		t.Error("on screen with no monitors known")
 	}
 }
+
+func TestWindowSize(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "window.json")
+	if err := (State{Size: &Size{1280, 800}, Maximized: true}).Save(path); err != nil {
+		t.Fatal(err)
+	}
+	if got := LoadState(path); got.Size == nil || *got.Size != (Size{1280, 800}) || !got.Maximized {
+		t.Errorf("read back: %+v", got)
+	}
+	for _, tt := range []struct {
+		name             string
+		want, asked, got Size
+		ask              Size
+	}{
+		{"as asked", Size{1200, 800}, Size{1200, 800}, Size{1200, 800}, Size{1200, 800}},
+		// Reported smaller by a scale of 150 %: asked half again as large.
+		{"reported scaled down", Size{1200, 800}, Size{1200, 800}, Size{800, 533}, Size{1800, 1201}},
+		// Reported larger by a scale of 125 %.
+		{"reported scaled up", Size{1000, 700}, Size{1000, 700}, Size{1250, 875}, Size{800, 560}},
+		{"nothing reported", Size{1000, 700}, Size{1000, 700}, Size{0, 0}, Size{1000, 700}},
+	} {
+		if got := Reask(tt.want, tt.asked, tt.got); got != tt.ask {
+			t.Errorf("%s: asks for %+v, want %+v", tt.name, got, tt.ask)
+		}
+	}
+}

@@ -219,3 +219,18 @@ section of their own, "Virtual knobs": "Step per tap", "Hold turn time",
 The colours of the lights have labels of their own in the window
 (`Colours.Named` gives `Label` beside `Name`); the names in
 `settings.toml`, and every other key and value there, are as they were.
+
+## The window keeps its size (done)
+
+`window.json` also keeps the window's size (`size`, as the window reports
+it, while neither maximized nor minimized) and whether it was maximized.
+The window is given its size while still hidden, then its place, and is
+maximized once shown if it was. With the display scaled, the size a
+window is asked for and the size it reports can be apart by the scale,
+differently on each system and library version; so the hidden window is
+asked once, what it reports read back, and asked once more by that
+ratio (`Reask`) where the two differ. The size kept is always the one
+reported, so it cannot drift from start to start. The size is kept
+within the monitor and above the window's smallest.
+
+Tests: `TestWindowSize`.

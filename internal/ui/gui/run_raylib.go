@@ -172,10 +172,16 @@ func Run(ctx context.Context, hidi Controller, opts Options) error {
 	}
 	defer rl.CloseWindow()
 	shown := LoadState(opts.Paths.Window())
+	if s := shown.Size; s != nil {
+		resize(*s)
+	}
 	if p := shown.Position; p != nil && OnScreen(*p, screens()) {
 		rl.SetWindowPosition(p.X, p.Y)
 	}
 	rl.ClearWindowState(rl.FlagWindowHidden)
+	if shown.Maximized {
+		rl.MaximizeWindow()
+	}
 	rl.SetWindowFocused()
 	rl.SetWindowMinSize(minW, minH)
 	// The icon of the window, for the title bar and the task bar.
@@ -347,15 +353,36 @@ func screens() []Screen {
 	return all
 }
 
-// positionLook is how often the window looks where it is, to note it
-// when it was moved; asking costs the windowing system a little.
+// resize makes the hidden window as large as it was, as far as the
+// monitor it is on has room. What the window then says it is decides
+// whether to ask once more: with the display scaled, the size asked for
+// and the size reported can be apart by the scale.
+func resize(want Size) {
+	m := rl.GetCurrentMonitor()
+	want = Size{max(min(want.W, rl.GetMonitorWidth(m)), minW), max(min(want.H, rl.GetMonitorHeight(m)), minH)}
+	rl.SetWindowSize(want.W, want.H)
+	rl.PollInputEvents()
+	got := Size{rl.GetScreenWidth(), rl.GetScreenHeight()}
+	if abs(got.W-want.W) > 1 || abs(got.H-want.H) > 1 {
+		again := Reask(want, want, got)
+		rl.SetWindowSize(again.W, again.H)
+		rl.PollInputEvents()
+	}
+}
+
+func abs(n int) int { return max(n, -n) }
+
+// positionLook is how often the window looks where it is and how large,
+// to note it when that changed; asking costs the windowing system a
+// little.
 const positionLook = time.Second
 
-// notePosition notes where the window is, if it was moved, for the
-// next time it opens: now, or when it last looked a while ago. A window
-// made small to the task bar stands nowhere, and one the system does
-// not say the place of, as on Wayland, at the corner of the desktop:
-// neither is noted.
+// notePosition notes where the window is and how large, if that
+// changed, for the next time it opens: now, or when it last looked a
+// while ago. A window made small to the task bar stands nowhere, and
+// one the system does not say the place of, as on Wayland, at the
+// corner of the desktop: neither place is noted. A maximized window
+// notes only that it is: the place and size it goes back to stay.
 func (w *window) notePosition(now bool) {
 	if !now && time.Since(w.positionAt) < positionLook {
 		return
@@ -364,14 +391,24 @@ func (w *window) notePosition(now bool) {
 	if rl.IsWindowMinimized() || rl.IsWindowHidden() {
 		return
 	}
-	at := rl.GetWindowPosition()
-	p := Point{int(at.X), int(at.Y)}
-	if p == (Point{}) || w.shown.Position != nil && *w.shown.Position == p {
+	was := w.shown
+	w.shown.Maximized = rl.IsWindowMaximized()
+	if !w.shown.Maximized {
+		if at := rl.GetWindowPosition(); at.X != 0 || at.Y != 0 {
+			w.shown.Position = &Point{int(at.X), int(at.Y)}
+		}
+		if s := (Size{rl.GetScreenWidth(), rl.GetScreenHeight()}); s.W > 0 && s.H > 0 {
+			w.shown.Size = &s
+		}
+	}
+	if was.Maximized == w.shown.Maximized && samePoint(was.Position, w.shown.Position) && sameSize(was.Size, w.shown.Size) {
 		return
 	}
-	w.shown.Position = &p
 	w.saveShown()
 }
+
+func samePoint(a, b *Point) bool { return a == nil && b == nil || a != nil && b != nil && *a == *b }
+func sameSize(a, b *Size) bool   { return a == nil && b == nil || a != nil && b != nil && *a == *b }
 
 // idlePoll is the longest the idle window goes without looking at the
 // pointer.
