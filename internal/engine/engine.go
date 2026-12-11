@@ -83,12 +83,15 @@ type target struct {
 // targetState is the last value sent to a target and the value it rests at.
 type targetState struct {
 	value, rest uint32
-	// A target that glides moves from from to to evenly over dur, which
-	// began at since.
-	gliding  bool
-	from, to uint32
-	since    time.Time
-	dur      time.Duration
+	// A target that glides follows to as a critically damped spring
+	// does, from where it was at since, off by off and moving at speed,
+	// in units of the value per second. It is there at end: see
+	// [glideSettle].
+	gliding    bool
+	to         uint32
+	since, end time.Time
+	off, speed float64
+	omega      float64
 	// latched says that a latching key switched the controller on.
 	latched bool
 	// owner is the source that last moved the target away from rest, nil
@@ -959,32 +962,59 @@ func (e *Engine) aim(t target, value, rest uint32, glide time.Duration, out []mi
 		e.targets[t] = ts
 		e.targetOrder = append(e.targetOrder, t)
 	}
-	from := ts.value
-	if ts.gliding {
-		from = ts.at(e.now)
-	}
 	ts.rest = rest
-	if t.sameOnWire(from, value) {
+	if ts.gliding && t.sameOnWire(ts.to, value) {
+		// On its way there already: a control that went on past its
+		// end, as the pointer does, sends the end again and again, and
+		// the glide keeps its time rather than begin anew each time.
+		return out
+	}
+	from, speed := float64(ts.value), 0.0
+	if ts.gliding {
+		from, speed = ts.at(e.now)
+	}
+	if t.sameOnWire(uint32(from), value) {
 		e.stopGlide(ts)
 		return e.send(t, value, rest, out)
 	}
 	if !ts.gliding {
 		e.gliding++
 	}
-	ts.gliding, ts.from, ts.to, ts.since, ts.dur = true, from, value, e.now, glide
+	omega := glideSettle / glide.Seconds()
+	off := from - float64(value)
+	if off*speed < 0 && math.Abs(speed) > omega*math.Abs(off) {
+		// Faster towards the new place than the spring would go by
+		// itself: as fast as it would, so that it does not go past.
+		speed = -omega * off
+	}
+	ts.gliding, ts.to, ts.since, ts.end = true, value, e.now, e.now.Add(glide)
+	ts.off, ts.speed, ts.omega = off, speed, omega
 	return out
 }
 
-// at is where a gliding target is at a time.
-func (ts *targetState) at(now time.Time) uint32 {
-	f := float64(now.Sub(ts.since)) / float64(ts.dur)
-	switch {
-	case f >= 1:
-		return ts.to
-	case !(f > 0):
-		return ts.from
+// glideSettle is how stiff a glide's spring is for its time: from rest,
+// it covers all but a third of a percent of the way in a glide's time,
+// and is then put there; half of the way is behind it after a fifth of
+// the time. It eases out of and into a move, and follows a control that
+// moves with a lag of a quarter of a glide's time, never past where the
+// control is. A linear glide begins anew at each move of the control and
+// so lags it by the whole time, and never arrives while the control
+// moves on past its end.
+const glideSettle = 8
+
+// at returns where a gliding target is at now, and how fast it moves.
+func (ts *targetState) at(now time.Time) (value, speed float64) {
+	if !now.Before(ts.end) {
+		return float64(ts.to), 0
 	}
-	return uint32(math.Round(float64(ts.from) + (float64(ts.to)-float64(ts.from))*f))
+	dt := max(now.Sub(ts.since).Seconds(), 0)
+	w := ts.omega
+	b := ts.speed + w*ts.off
+	decay := math.Exp(-w * dt)
+	off := (ts.off + b*dt) * decay
+	speed = (b - w*(ts.off+b*dt)) * decay
+	value = min(max(float64(ts.to)+off, 0), float64(midi.ValueMax))
+	return value, speed
 }
 
 // stopGlide ends the glide of a target, where it is.
@@ -1005,8 +1035,10 @@ func (e *Engine) glide(now time.Time, out []midi.Message) []midi.Message {
 		if !ts.gliding {
 			continue
 		}
-		v := ts.at(now)
-		if v == ts.to {
+		at, _ := ts.at(now)
+		v := uint32(math.Round(at))
+		if !now.Before(ts.end) {
+			v = ts.to
 			e.stopGlide(ts)
 		}
 		out = e.send(t, v, ts.rest, out)

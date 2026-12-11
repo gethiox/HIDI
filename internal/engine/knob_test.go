@@ -109,26 +109,83 @@ func TestPitchBendGlide(t *testing.T) {
 	if !r.e.Moving() {
 		t.Fatal("a gliding bend does not move")
 	}
-	r.tick(ms(50), midi.PitchBend(0, midi.Bipolar(0.5)).String())
+	r.tick(ms(50), midi.PitchBend(0, midi.Bipolar(spring(0.5))).String())
 	r.tick(ms(100), midi.PitchBend(0, midi.ValueMax).String())
 	if r.e.Moving() {
 		t.Error("the glide does not end")
 	}
 	r.tick(ms(150), "")
-	// Let go halfway back up: it glides back from where it is, over the
-	// whole time.
+	// Let go, and pressed again halfway back: it turns round where it
+	// is, and is at the top a whole glide's time after.
 	r.at(ms(200), keyA, 0, "")
-	r.tick(ms(250), midi.PitchBend(0, midi.Bipolar(0.5)).String())
+	r.tick(ms(250), midi.PitchBend(0, midi.Bipolar(1-spring(0.5))).String())
 	r.at(ms(250), keyA, 1, "")
-	half := midi.Bipolar(0.5)
-	r.tick(ms(300), midi.PitchBend(0, half+(midi.ValueMax-half)/2+1).String())
+	last := bend(t, r.e.Tick(ms(255), nil))
+	for n := 260; n < 350; n += 5 {
+		now := bend(t, r.e.Tick(ms(n), nil))
+		if now < last && n > 270 || now >= 8191 {
+			t.Errorf("at %dms: %d after %d", n, now, last)
+		}
+		last = now
+	}
 	r.tick(ms(350), midi.PitchBend(0, midi.ValueMax).String())
+}
+
+// spring is how far a glide is from where it began, after the share f of
+// its time.
+func spring(f float64) float64 {
+	return 1 - (1+glideSettle*f)*math.Exp(-glideSettle*f)
+}
+
+// bend returns the last pitch bend among msgs, -1 for none.
+func bend(t *testing.T, msgs []midi.Message) int {
+	t.Helper()
+	for i := len(msgs) - 1; i >= 0; i-- {
+		if msgs[i].Kind == midi.KindPitchBend {
+			return int(midi.To14(msgs[i].Value)) - 8192
+		}
+	}
+	return -1
+}
+
+// A control pushed on past its end, as the pointer turns a knob, sends
+// the end again and again: the glide gets there as soon after the end
+// was first reached as a glide back to rest takes from letting go.
+func TestGlideToTheEndArrives(t *testing.T) {
+	grip := KnobAction{Knob: "bend", Role: KnobGrip}
+	r := newRig(t, knobProfile([]Knob{{Name: "bend", X: KnobAxis{PitchBend: true, Rest: 0.5, Glide: 50 * time.Millisecond, Release: ReleaseRest}}},
+		key(keyA, grip)))
+	r.at(ms(0), keyA, 1, "")
+	top, at := 0, 0 // when the knob, and the bend, were at the top
+	for n := 2; n <= 150; n += 2 {
+		msgs := r.e.Turn(ms(n), 0, 0.05, nil) // on past the end
+		msgs = r.e.Tick(ms(n), msgs)
+		if v, ok := r.e.Level(grip); ok && v >= 1 && top == 0 {
+			top = n
+		}
+		if bend(t, msgs) == 8191 && at == 0 {
+			at = n
+		}
+	}
+	if top == 0 || at == 0 || at-top > 50 {
+		t.Errorf("the knob was at the top at %dms, the bend at %dms", top, at)
+	}
+	// Back to rest takes the glide's time as well.
+	r.at(ms(200), keyA, 0, "")
+	r.e.Tick(ms(249), nil)
+	if !r.e.Moving() {
+		t.Error("back at rest before the glide's time")
+	}
+	r.tick(ms(250), midi.PitchBend(0, midi.ValueCenter).String())
+	if r.e.Moving() {
+		t.Error("still moving after the glide back")
+	}
 }
 
 func TestGlideStopsOnSilence(t *testing.T) {
 	r := newRig(t, baseProfile(key(keyA, ControlChange{Controller: 7, Glide: 100 * time.Millisecond})))
 	r.at(ms(0), keyA, 1, "")
-	r.tick(ms(50), midi.ControlChange(0, 7, midi.Unit(0.5)).String())
+	r.tick(ms(50), midi.ControlChange(0, 7, midi.Unit(spring(0.5))).String())
 	// Kept where it was when HIDI is turned off, and glides no more.
 	r.expect("silence", r.e.Silence(Rest{PitchBend: true}, nil), "")
 	if r.e.Moving() {
@@ -244,7 +301,7 @@ func TestKnobGlide(t *testing.T) {
 		key(keyB, KnobAction{Knob: "bend", Role: KnobSet, Set: [2]float64{0, 0}, OwnGlide: true}),
 	))
 	r.at(ms(0), keyA, 1, "")
-	r.tick(ms(50), midi.PitchBend(0, midi.Bipolar(0.5)).String())
+	r.tick(ms(50), midi.PitchBend(0, midi.Bipolar(spring(0.5))).String())
 	r.tick(ms(100), midi.PitchBend(0, midi.ValueMax).String())
 	r.at(ms(200), keyA, 0, "")
 	r.tick(ms(300), midi.PitchBend(0, midi.ValueCenter).String())

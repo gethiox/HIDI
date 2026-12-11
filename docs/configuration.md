@@ -625,7 +625,7 @@ A controller and a pitch bend have these too:
 
 | Option | Meaning |
 |---|---|
-| `glide` | How long a move to a new value takes, such as `"120ms"` or `"1.5s"`, up to 10 seconds: the value goes there evenly instead of at once. A key that bends the pitch bends over that time, and back over it when let go; on an axis it smooths the movement. |
+| `glide` | How long a move to a new value takes, such as `"120ms"` or `"1.5s"`, up to 10 seconds: the value eases there instead of going at once, most of the way in the first part of the time and arriving at its end, and follows a moving control a little behind without going past it. A key that bends the pitch bends over that time, and back over it when let go; on an axis it smooths the movement. |
 | `latch` | For a key that sends a controller: `true` makes it a switch. A tap sends 127 (or `value`), the next tap 0, and letting go does nothing. A sustain pedal from a key: `KEY_SPACE = { cc = 64, latch = true }`. A change of channel or layout switches a latched controller off. |
 | `value` | For a key that sends a controller: what it sends while held, or latched, 1 to 127, instead of 127. |
 
@@ -690,7 +690,7 @@ A knob has these settings:
 | `start` | Where a controller starts, and where it rests, 0 to 127; 0 unless set. A pitch bend starts and rests in the middle, which is no bend. |
 | `centered` | `true` starts and rests a controller in the middle, at 64. |
 | `release` | What happens when the last key that holds the knob is let go: `"stay"`, the knob stays where it is, or `"rest"`, it goes back to its rest. `"stay"` unless set. |
-| `glide` | How long a move takes, such as `"150ms"`: the value goes there evenly instead of at once. A held key that turns the knob moves the value smoothly, a little behind. |
+| `glide` | How long a move takes, such as `"150ms"`: the value eases there instead of going at once, as a `glide` above does; pushed on past its end, the knob is there that long after it got to the end. A held key that turns the knob moves the value smoothly, a little behind. |
 | `output` | `"absolute"`, the knob sends where it stands, or `"relative"`: it is endless and sends how far it turned, as an encoder does. See below. |
 | `encoding` | For `output = "relative"`: how a turn is written, `"offset"` (64 and the change: 65 is one step up, 63 one down), `"twos"` (two's complement: 1 up, 127 down) or `"signed"` (1 up, 65 down). `"offset"` unless set. |
 
@@ -772,7 +772,8 @@ its keys, and the icon is as before as soon as no key holds a knob. The
 knobs of one value take the white keys from the left, in the order they
 were taken hold of, in yellow; a fourth held at once is not shown. The
 first XY knob held takes the black keys, X in red on the left and Y in
-green on the right; another one is not shown. A knob keeps its bar while
+blue on the right; another one is not shown. The icon at the top of
+HIDI's window shows the same. A knob keeps its bar while
 it is held. A controller fills its bar from the bottom, a pitch bend from
 the middle up or down, and a line marks the value, so that the bottom
 and the middle show too.
@@ -783,10 +784,12 @@ knob" makes one, on the first controller the profile does not send yet,
 and binds the control to that. A control bound to a knob says how it moves
 it: with the pointer (it grips it), turning it one way, setting it to a
 value, which is typed or stepped beside, or swelling it. Below the
-controls, "Knobs" lists every knob with what it sends, where it starts,
-where it stands now, whether it stays or returns to its start when let
-go, its glide, whether it is endless, and the controls that move it,
-layout by layout; clicking one of those chooses it. Where it stands now
+controls, "Virtual Knobs" lists every knob with, for each of its values,
+what it sends, where it starts, whether it is absolute or endless and how
+an endless one writes its turns (the pointer resting on a choice says
+what it does), whether it stays or resets when let go and its glide; then
+where it stands now, and the controls it is controlled by, layout by
+layout; clicking one of those chooses it. Where it stands now
 is what the device the page is for says, or the first that plays with the
 profile, which plays with it as the page shows it, saved or not; with no
 such device, the bar shows where the knob starts. A knob that changes takes its controls along: a
