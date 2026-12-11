@@ -105,3 +105,38 @@ To try by hand on Windows: hold nothing, press Win+L with L left to the
 system, unlock: L is dark. Ctrl+Alt+Del and Esc, and a prompt of the User
 Account Control, with a key held as the screen comes: dark afterwards, and
 HIDI on again.
+
+## The cards' steppers, the editor's colours, the window's place (done)
+
+Each card has a framed group for octave, transpose, channel and velocity
+with a − and a + that repeat while held; velocity steps by the configured
+increment, as its keys do. They act while the device plays, and are faint
+and deaf otherwise. The rest of the line (notes, rates, layout, chord) is
+set closer together, and "show input output" has a frame of its own.
+
+The buttons go to HIDI as the new control request `device_command`
+(`Client.DeviceCommand`, `Host.DeviceCommand`), which
+`Manager.Command` queues for the device's instruments; the instrument's
+goroutine carries the commands out in order with `Engine.Do`, as a key
+pressed and let go of at once, except that nothing is held: a key holding
+the opposite command does not make a click a reset. An instrument that
+does not play drops them, as it would a key's. The window sends them one
+after another from a queue of its own, so that quick clicks are not lost
+the way a second toggle is while one is on its way.
+
+The editor: "Default state:" before the defaults; command chips in the
+colour of command keys (purple); "Leave it to the system" in the grey of
+system keys and "Make it do nothing" in a very dark red, filled like key
+caps (`capButton`).
+
+The window opens hidden, goes where it was last (`position` in
+`window.json` in the state directory, not the settings) if that is still
+on a monitor (`OnScreen`: both ends of the first 120×24 of the title bar
+on some monitor), and is then shown. It notes where it is at most once a
+second while it runs and when it closes; a minimised window, and (0, 0),
+which is what Wayland reports, are not noted. The size is not kept: with
+high-DPI scaling the sizes the library reports and takes differ by
+platform, and a kept size could drift from start to start.
+
+Tests: `TestDo`, `TestDeviceCommand` (instrument and control interface),
+`TestWindowPosition`.

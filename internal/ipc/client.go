@@ -161,6 +161,14 @@ func (c *Client) ToggleDevice(ctx context.Context, id string) (Snapshot, error) 
 	return c.send(ctx, request{Op: "device_toggle", ID: id})
 }
 
+// DeviceCommand makes one device, named by its [Instrument.ID], carry out
+// a command named as in a profile, such as "octave_up", as a key of its
+// own would. A device that does not play ignores it.
+func (c *Client) DeviceCommand(ctx context.Context, id, command string) error {
+	_, err := c.send(ctx, request{Op: "device_command", ID: id, Command: command})
+	return err
+}
+
 // Status returns the current state.
 func (c *Client) Status(ctx context.Context) (Snapshot, error) { return c.ask(ctx, "status") }
 

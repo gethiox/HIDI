@@ -28,6 +28,10 @@ type Controller interface {
 	// ToggleDevice turns one device off or on by itself, named by its
 	// ID in the snapshot.
 	ToggleDevice(ctx context.Context, id string) (ipc.Snapshot, error)
+	// DeviceCommand makes one device, named by its ID in the snapshot,
+	// carry out a command named as in a profile, as a key of its own
+	// would.
+	DeviceCommand(ctx context.Context, id, command string) error
 	// Preview makes HIDI use text in place of a profile file until the
 	// file changes; an empty text ends that.
 	Preview(ctx context.Context, file, text string) error

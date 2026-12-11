@@ -73,6 +73,15 @@ func (h *fakeHost) host() Host {
 			h.simulated = "toggled " + id
 			h.mu.Unlock()
 		},
+		DeviceCommand: func(id, command string) error {
+			if command == "dance" {
+				return errors.New("no such command")
+			}
+			h.mu.Lock()
+			h.simulated = id + "|" + command
+			h.mu.Unlock()
+			return nil
+		},
 		SetLights: func(id, mode string) error {
 			if mode == "bright" {
 				return errors.New("no such mode")
@@ -576,6 +585,24 @@ func TestToggleDevice(t *testing.T) {
 	h.mu.Unlock()
 	if got != "toggled "+id {
 		t.Errorf("the host was told %q", got)
+	}
+}
+
+// A device is told to carry out a command by its ID and the command's
+// name; a name the host does not know comes back as the error.
+func TestDeviceCommand(t *testing.T) {
+	h, client, _ := start(t)
+	if err := client.DeviceCommand(t.Context(), "pad", "octave_up"); err != nil {
+		t.Fatal(err)
+	}
+	h.mu.Lock()
+	got := h.simulated
+	h.mu.Unlock()
+	if got != "pad|octave_up" {
+		t.Errorf("the host was told %q", got)
+	}
+	if err := client.DeviceCommand(t.Context(), "pad", "dance"); err == nil || !strings.Contains(err.Error(), "no such command") {
+		t.Errorf("a command the host does not know: %v", err)
 	}
 }
 
