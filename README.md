@@ -175,7 +175,8 @@ Lock or the switch at the top of the window. Closing the window leaves HIDI
 running as the icon.
 
 - A click on the icon opens the window.
-- A click with the middle button turns HIDI off and on.
+- A click with the middle button turns HIDI off and on, every click, however
+  quick.
 - While learning mode is on, the icon blinks between green and yellow.
 - While keys hold knobs, the icon shows their values in bars over its
   keys: up to three knobs in yellow on the white keys, and one XY knob on
@@ -550,6 +551,11 @@ several controllers play with the same profile. A factory profile that
 gives most controls their parts by its rule says "(generated)" behind its
 name, here and on the card of an instrument that plays with it; a profile
 of your own does not.
+
+On the cards the profile's name is coloured by whose it is: grey for a
+profile as HIDI comes, yellow for one of your own for every device of a
+type, green for one of your own made for the device's model. The foot of
+the page says so.
 
 A keyboard's profile is drawn as a keyboard, coloured by what the keys do,
 and the keys that are down are marked. Keys the drawing has no place for,

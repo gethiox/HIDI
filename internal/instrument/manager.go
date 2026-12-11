@@ -901,6 +901,10 @@ type Status struct {
 	// factory profile or one of the user's.
 	ProfileSource string
 	ProfileKind   string
+	// ProfileForDevice says that the profile is the user's and made for
+	// devices of one model, or one device, rather than for every device
+	// of a type.
+	ProfileForDevice bool
 	// Generated says that the profile is a factory profile with a rule
 	// for what it does not name: most of what the device plays is made
 	// for this device by that rule.

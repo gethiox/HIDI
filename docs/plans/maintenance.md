@@ -180,3 +180,21 @@ profile" or "N unsaved profiles" while profiles are changed in the window
 and not saved. A click opens the settings, or the first such profile.
 
 Tests: `TestAround`, `TestSlideSpec`.
+
+## Profile colours on the cards; every middle click counts (done)
+
+The card writes the profile's name in the colour of whose it is: grey
+(`colProfileFactory`) for a factory profile, generated or not, yellow
+(`colProfileOwn`) for one of the user's for every device of a type, green
+(`colProfileDevice`) for one of the user's for a model or one device. The
+last is told by the snapshot's new `profile_for_device`: a user profile
+whose match names a vendor, product or serial (`Match.Specific`). The key
+to the colours stands at the foot of the main page, above the status bar,
+and the cards scroll above it. The main page no longer gives up its foot
+to the log: the log, pulled up, lies over the page, which keeps its place
+and takes no pointer under it.
+
+The tray's middle button: on Windows every press counts, reported as a
+press or, the second of two quick ones, as a double click, which was
+lost before (the toggle was on the release). Both hosts queue up to 64
+clicks while HIDI answers, where they kept 4.

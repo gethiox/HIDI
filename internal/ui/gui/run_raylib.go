@@ -70,6 +70,11 @@ var (
 	colKeyInk     = RGB{0xb9, 0xc0, 0xcc} // the lettering of a key that does something
 	colWhiteKey   = RGB{0xdd, 0xe1, 0xe7}
 	colBlackKey   = RGB{0x16, 0x19, 0x1e}
+
+	// The name of the profile a device plays with, by whose it is.
+	colProfileFactory = colFaint              // as HIDI comes, or made by its rule
+	colProfileOwn     = RGB{0xe6, 0xc2, 0x3f} // the user's, for every device of a type
+	colProfileDevice  = RGB{0x3d, 0xc9, 0x7b} // the user's, for one model or device
 )
 
 type window struct {
@@ -486,7 +491,10 @@ func (w *window) draw(sw, sh float32) {
 	if w.edit != nil {
 		w.drawEditor(state, body)
 	} else {
-		w.drawInstruments(state, body)
+		// The main page stays where it is when the log is pulled up: the
+		// log lies over its foot, which takes no pointer meanwhile.
+		w.deaf = w.gear.open || w.logHeight > 0 && w.mouse().Y >= logTop
+		w.drawInstruments(state, rl.NewRectangle(0, headerH, sw, sh-barH-headerH))
 	}
 	w.deaf = false
 	if w.gear.open {
@@ -707,6 +715,10 @@ func (w *window) drawInstruments(state *ipc.Snapshot, area rl.Rectangle) {
 		return
 	}
 	w.active = state.Active
+	// What the colours of the profiles' names say stands at the foot of
+	// the page; the cards scroll above it.
+	area.Height -= legendH
+	w.drawProfileLegend(margin, area.Y+area.Height+4)
 	cardW := area.Width - 2*margin
 	heights := make([]float32, len(state.Instruments))
 	total := float32(margin) - cardGap
@@ -732,6 +744,38 @@ func (w *window) drawInstruments(state *ipc.Snapshot, area rl.Rectangle) {
 }
 
 const cardPad = 14
+
+// legendH is the height of the key to the profiles' colours.
+const legendH = 4*lineH + 12
+
+// profileColour is the colour of the name of the profile a device plays
+// with: the user's own for the device's model, the user's own for every
+// device of its type, or one as HIDI comes.
+func profileColour(in ipc.Instrument) RGB {
+	switch {
+	case in.ProfileKind == "user" && in.ProfileForDevice:
+		return colProfileDevice
+	case in.ProfileKind == "user":
+		return colProfileOwn
+	}
+	return colProfileFactory
+}
+
+// drawProfileLegend draws, from x, y down, what the colours of the
+// profiles' names on the cards say.
+func (w *window) drawProfileLegend(x, y float32) {
+	w.text(w.sans, "Profile colour meaning:", x, y, sizeText, col(colFaint))
+	for i, kind := range []struct {
+		label string
+		ink   RGB
+	}{
+		{"factory profile", colProfileFactory},
+		{"customised factory profile", colProfileOwn},
+		{"customised device profile", colProfileDevice},
+	} {
+		w.text(w.sans, kind.label, x+14, y+float32(i+1)*lineH, sizeText, col(kind.ink))
+	}
+}
 
 // cardHeight is the height of an instrument's card: its two lines, and
 // below them what the user asked to see of it.
@@ -812,22 +856,40 @@ func (w *window) drawCard(in ipc.Instrument, r rl.Rectangle) {
 	name := fit(w.bold, in.Name, sizeName, room)
 	w.text(w.bold, name, x, y, sizeName, col(colText))
 	if left := room - width(w.bold, name, sizeName) - 12; left > 40 {
+		// The profile's name in the colour of whose it is.
 		profile := in.Profile
 		if in.Generated {
 			profile += " (generated)"
 		}
-		said := in.Type + " · profile " + profile
+		parts := []struct {
+			text string
+			ink  RGB
+		}{{in.Type + " · profile ", colFaint}, {profile, profileColour(in)}}
 		if in.RawMIDI != "" {
 			// Where programs that read raw MIDI devices find it.
-			said += " · " + in.RawMIDI
+			parts = append(parts, struct {
+				text string
+				ink  RGB
+			}{" · " + in.RawMIDI, colFaint})
 		}
-		about := fit(w.sans, said, sizeText, left)
 		ax := x + width(w.bold, name, sizeName) + 12
-		w.text(w.sans, about, ax, y+3, sizeText, col(colFaint))
-		if left -= width(w.sans, about, sizeText) + 12; in.Typing && left > 60 {
+		at := ax
+		for _, part := range parts {
+			room := ax + left - at
+			if room < 20 {
+				break
+			}
+			shown := fit(w.sans, part.text, sizeText, room)
+			w.text(w.sans, shown, at, y+3, sizeText, col(part.ink))
+			at += width(w.sans, shown, sizeText)
+			if shown != part.text {
+				break
+			}
+		}
+		if left -= at - ax + 12; in.Typing && left > 60 {
 			// A keyboard HIDI does not take from the system, and why.
 			note := fit(w.sans, "types while it plays: its profile has no toggle", sizeText, left)
-			w.text(w.sans, note, ax+width(w.sans, about, sizeText)+12, y+3, sizeText, col(colUnsaved))
+			w.text(w.sans, note, at+12, y+3, sizeText, col(colUnsaved))
 		}
 	}
 

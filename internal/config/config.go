@@ -114,6 +114,12 @@ func (m Match) String() string {
 	return strings.Join(parts, " ")
 }
 
+// Specific reports whether the match picks devices by what they are, a
+// model or one device, rather than by their type alone.
+func (m Match) Specific() bool {
+	return m.Vendor != nil || m.Product != nil || m.Serial != ""
+}
+
 // Score reports whether the device is selected and, if so, how specific the
 // match is: the number of fields that were set. When several profiles select
 // a device, the one with the highest score describes it most closely.

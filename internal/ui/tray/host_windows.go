@@ -43,10 +43,14 @@ const (
 	wmNull      = 0x0000
 	wmLButtonUp = 0x0202
 	wmRButtonUp = 0x0205
-	wmMButtonUp = 0x0208
-	wmApp       = 0x8000
-	wmTray      = wmApp + 1 // what the icon reports with
-	wmShow      = wmApp + 2 // a new view is waiting
+	// A press of the middle button is reported as a press, or, the
+	// second of two quick ones, as a double click: one of the two for
+	// every press.
+	wmMButtonDown   = 0x0207
+	wmMButtonDblClk = 0x0209
+	wmApp           = 0x8000
+	wmTray          = wmApp + 1 // what the icon reports with
+	wmShow          = wmApp + 2 // a new view is waiting
 
 	nimAdd     = 0
 	nimModify  = 1
@@ -140,7 +144,7 @@ var currentMu sync.Mutex
 // NewHost puts an icon into the notification area. Should the area not be
 // there, the icon appears when it is.
 func NewHost() (Host, error) {
-	h := &windowsHost{actions: make(chan Action, 4), done: make(chan struct{}), view: ViewOf(nil)}
+	h := &windowsHost{actions: make(chan Action, actionQueue), done: make(chan struct{}), view: ViewOf(nil)}
 	currentMu.Lock()
 	if current != nil {
 		currentMu.Unlock()
@@ -252,9 +256,9 @@ func trayWindowProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 				h.act(h.shown.click())
 			case wmRButtonUp:
 				h.menu()
-			case wmMButtonUp:
+			case wmMButtonDown, wmMButtonDblClk:
 				// The middle button turns HIDI off and on, whatever a
-				// plain click does.
+				// plain click does, at every press, however quick.
 				h.act(ActionToggle)
 			}
 			return 0

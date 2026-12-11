@@ -557,8 +557,9 @@ func (s *session) reassign() {
 		Device: s.info, Profile: s.profile.Name, ProfileSource: s.profile.Source, ProfileKind: s.profile.Kind,
 		// A factory profile with a rule: what the device plays is made
 		// for it, written nowhere.
-		Generated: s.profile.Kind == config.KindFactory && s.profile.Generate.Any(),
-		State:     s.state,
+		Generated:        s.profile.Kind == config.KindFactory && s.profile.Generate.Any(),
+		ProfileForDevice: s.profile.Kind == config.KindUser && s.profile.Match.Specific(),
+		State:            s.state,
 		// With the rest, so that nobody sees the instrument without them.
 		Controllers: s.eng.Controllers(),
 	}, true)

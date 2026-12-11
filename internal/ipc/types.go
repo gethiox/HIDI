@@ -132,6 +132,10 @@ type Instrument struct {
 	// Generated says that the profile is a factory profile that gives
 	// most controls their parts by a rule, for this device.
 	Generated bool `json:"generated,omitempty"`
+	// ProfileForDevice says that the profile is one of the user's made
+	// for this device's model, or this device, rather than for every
+	// device of its type.
+	ProfileForDevice bool `json:"profile_for_device,omitempty"`
 
 	Octave    int `json:"octave"`
 	Transpose int `json:"transpose"`
