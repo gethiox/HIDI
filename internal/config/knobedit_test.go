@@ -28,11 +28,11 @@ KEY_A = { knob = "cutoff" }
 func TestPutKnob(t *testing.T) {
 	// A knob that is there keeps its lines and their notes; what it no
 	// longer has goes, and what it has anew goes behind the rest.
-	out, err := PutKnob([]byte(knobEditProfile), engine.Knob{Name: "cutoff", X: engine.KnobAxis{Controller: 71, Release: engine.ReleaseRest}})
+	out, err := PutKnob([]byte(knobEditProfile), engine.Knob{Name: "cutoff", X: engine.KnobAxis{Controller: 71, Release: engine.ReleaseReturn}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := strings.Replace(knobEditProfile, "cc = 74 # the filter\nstart = 64\nglide = \"150ms\"\n", "cc = 71 # the filter\nrelease = \"rest\"\n", 1)
+	want := strings.Replace(knobEditProfile, "cc = 74 # the filter\nstart = 64\nglide = \"150ms\"\n", "cc = 71 # the filter\nrelease = \"return\"\n", 1)
 	if string(out) != want {
 		t.Errorf("changed:\n%s\nwant:\n%s", out, want)
 	}
@@ -109,5 +109,32 @@ func TestRemoveKnob(t *testing.T) {
 	}
 	if again, err := RemoveKnob(out, "cutoff"); err != nil || string(again) != string(out) {
 		t.Errorf("a knob that is not there: %v", err)
+	}
+}
+
+// A knob the touchpad places says so last, and loses the line when it
+// goes back to moving as the mouse does.
+func TestPutKnobTouchpad(t *testing.T) {
+	pad := engine.Knob{Name: "pad", XY: true, X: engine.KnobAxis{Controller: 20}, Y: engine.KnobAxis{Controller: 21}, Touchpad: engine.TouchPosition}
+	out, err := PutKnob([]byte(knobEditProfile), pad)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(out), "[knobs.pad]\nx = { cc = 20 }\ny = { cc = 21 }\ntouchpad = \"position\"\n") {
+		t.Errorf("placed by the touchpad:\n%s", out)
+	}
+	p, err := Parse(out)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := p.Engine.Knobs[1]; got != pad {
+		t.Errorf("read back\n got: %+v\nwant: %+v", got, pad)
+	}
+	pad.Touchpad = engine.TouchMovement
+	if out, err = PutKnob(out, pad); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(out), "touchpad") {
+		t.Errorf("moved as the mouse does, still says touchpad:\n%s", out)
 	}
 }

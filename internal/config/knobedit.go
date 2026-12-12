@@ -19,8 +19,17 @@ type knobEntry struct{ key, value string }
 // what is as a knob has it without a word: a start of 0, a release that
 // stays, no glide, an absolute output. How the values of an XY knob move
 // and let go is written for the knob as a whole where both are alike, and
-// with each value where not.
+// with each value where not. A touchpad that places the knob is said last.
 func knobLines(k engine.Knob) []knobEntry {
+	out := knobValueLines(k)
+	if k.Touchpad != engine.TouchMovement {
+		out = append(out, knobEntry{"touchpad", strconv.Quote(k.Touchpad.String())})
+	}
+	return out
+}
+
+// knobValueLines writes what the values of a knob send and how they move.
+func knobValueLines(k engine.Knob) []knobEntry {
 	var out []knobEntry
 	if !k.XY {
 		for _, part := range strings.Split(axisText(k.X, true, "\n"), "\n") {
@@ -73,7 +82,7 @@ func axisText(a engine.KnobAxis, send bool, sep string) string {
 // sendParts writes how a value moves and lets go.
 func sendParts(a engine.KnobAxis) []string {
 	var parts []string
-	if a.Release == engine.ReleaseRest {
+	if a.Release == engine.ReleaseReturn {
 		parts = append(parts, "release = "+strconv.Quote(a.Release.String()))
 	}
 	if a.Glide != 0 {

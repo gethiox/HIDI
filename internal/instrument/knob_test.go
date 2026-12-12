@@ -61,12 +61,14 @@ cc = 74
 [knobs.pad]
 x = { cc = 20 }
 y = { cc = 21 }
+touchpad = "position"
 
 [[layout]]
 name = "L"
 [layout.bindings]
 KEY_A = { knob = "cutoff" }
-KEY_B = { knob = "pad", release = "rest" }
+KEY_B = { knob = "pad", release = "return" }
+KEY_C = { knob = "cutoff", grip = "toggle" }
 `))
 	if err != nil {
 		t.Fatal(err)
@@ -159,7 +161,7 @@ func TestTouchpadTurnsGrippedKnob(t *testing.T) {
 }
 
 // A touchpad places an XY knob where the finger is, and with the release
-// "rest" returns it to rest when the finger lifts. While the finger is on
+// "return" returns it to rest when the finger lifts. While the finger is on
 // it, the pointer's movement is the finger's, which the touchpad told
 // already: the pointer of Windows reports both.
 func TestTouchpadPlacesXYKnob(t *testing.T) {
@@ -167,6 +169,7 @@ func TestTouchpadPlacesXYKnob(t *testing.T) {
 	kbd := newFakeDevice("Knob Keyboard", control.DeviceKeyboard)
 	e := r.plug(kbd)
 	pad := newFakeDevice("Pointer", control.DeviceMouse)
+	pad.has = touchpadControls()
 	r.devices <- pad
 	kbd.set(control.Key(48), 1)
 	eventually(t, "the touchpad to be held", pad.isGrabbed)
@@ -191,6 +194,121 @@ func TestTouchpadPlacesXYKnob(t *testing.T) {
 		sent, _ := e.state()
 		return strings.HasSuffix(sent, placed+"; ControlChange ch=1 controller=20 value=0; ControlChange ch=1 controller=21 value=0")
 	})
+}
+
+// touchpadControls is what a touchpad of the tests says it has.
+func touchpadControls() []control.Input {
+	return []control.Input{{Code: control.Key(0x110)}, {Code: btnTouch}, {Code: control.Axis(0)}, {Code: control.Axis(1)}}
+}
+
+// A knob that a touchpad places takes only the touchpads: a mouse stays
+// the system's, and turns nothing.
+func TestOnlyTouchpadsPlace(t *testing.T) {
+	r := newRigWith(t, Options{}, knobProfile(t))
+	kbd := newFakeDevice("Knob Keyboard", control.DeviceKeyboard)
+	e := r.plug(kbd)
+	mouse := newFakeDevice("Mouse", control.DeviceMouse)
+	pad := newFakeDevice("Touchpad", control.DeviceMouse)
+	pad.has = touchpadControls()
+	r.devices <- mouse
+	r.devices <- pad
+	kbd.set(control.Key(48), 1)
+	eventually(t, "the touchpad to be held", pad.isGrabbed)
+	if !r.manager.Touchpad() {
+		t.Error("the touchpad is not reported")
+	}
+	before, _ := e.state()
+	mouse.set(control.Relative(1), -300)
+	mouse.drain(t)
+	if mouse.isGrabbed() {
+		t.Error("the mouse is held for a knob only a touchpad places")
+	}
+	if after, _ := e.state(); after != before {
+		t.Errorf("the mouse moved a knob only a touchpad places: %s", strings.TrimPrefix(after, before))
+	}
+	// A knob the pointer moves takes the mouse too.
+	kbd.set(control.Key(30), 1)
+	eventually(t, "the mouse to be held", mouse.isGrabbed)
+	kbd.set(control.Key(30), 0)
+	eventually(t, "the mouse to be let go", func() bool { return !mouse.isGrabbed() })
+	if !pad.isGrabbed() {
+		t.Error("the touchpad was let go of while its knob is held")
+	}
+}
+
+// The right button lets go of every knob the pointer holds, and keeps the
+// mouse until it is up: a key that grips grips again at its next press,
+// and a grip that toggles is off.
+func TestRightButtonLetsGo(t *testing.T) {
+	r := newRigWith(t, Options{Playing: Playing{Travel: 1000, RightButtonReleases: true}}, knobProfile(t))
+	kbd := newFakeDevice("Knob Keyboard", control.DeviceKeyboard)
+	e := r.plug(kbd)
+	mouse := newFakeDevice("Mouse", control.DeviceMouse)
+	r.devices <- mouse
+	relY := control.Relative(1)
+	keyA, keyC := control.Key(30), control.Key(46)
+
+	kbd.set(keyA, 1)
+	eventually(t, "the mouse to be held", mouse.isGrabbed)
+	mouse.set(btnRight, 1)
+	mouse.set(relY, -500)
+	mouse.drain(t)
+	time.Sleep(20 * time.Millisecond)
+	if sent, _ := e.state(); sent != "" {
+		t.Errorf("the mouse turned a knob the right button let go of: %s", sent)
+	}
+	if !mouse.isGrabbed() {
+		t.Error("the mouse was let go of while its right button is down")
+	}
+	mouse.set(btnRight, 0)
+	eventually(t, "the mouse to be let go", func() bool { return !mouse.isGrabbed() })
+	kbd.set(keyA, 0) // let go of already: nothing
+	kbd.set(keyA, 1) // grips again
+	eventually(t, "the mouse to be held again", mouse.isGrabbed)
+	mouse.set(relY, -500)
+	eventually(t, "the knob to turn", func() bool {
+		sent, _ := e.state()
+		return strings.HasSuffix(sent, "ControlChange ch=1 controller=74 value=64")
+	})
+	kbd.set(keyA, 0)
+	eventually(t, "the mouse to be let go", func() bool { return !mouse.isGrabbed() })
+
+	// A grip that toggles stays on after its key is up, until the right
+	// button turns it off.
+	kbd.set(keyC, 1)
+	kbd.set(keyC, 0)
+	eventually(t, "the mouse to be held by the toggle", mouse.isGrabbed)
+	mouse.set(btnRight, 1)
+	mouse.set(btnRight, 0)
+	eventually(t, "the mouse to be let go", func() bool { return !mouse.isGrabbed() })
+	kbd.set(keyC, 1)
+	kbd.set(keyC, 0)
+	eventually(t, "the toggle to grip again", mouse.isGrabbed)
+	kbd.set(keyC, 1)
+	kbd.set(keyC, 0)
+	eventually(t, "the toggle to let go", func() bool { return !mouse.isGrabbed() })
+}
+
+// Without the setting the right button is the mouse's own, and lets go of
+// nothing.
+func TestRightButtonWithoutTheSetting(t *testing.T) {
+	r := newRigWith(t, Options{Playing: Playing{Travel: 1000}}, knobProfile(t))
+	kbd := newFakeDevice("Knob Keyboard", control.DeviceKeyboard)
+	r.plug(kbd)
+	mouse := newFakeDevice("Mouse", control.DeviceMouse)
+	r.devices <- mouse
+	kbd.set(control.Key(30), 1)
+	eventually(t, "the mouse to be held", mouse.isGrabbed)
+	mouse.set(btnRight, 1)
+	mouse.set(btnRight, 0)
+	mouse.drain(t)
+	time.Sleep(20 * time.Millisecond)
+	if !mouse.isGrabbed() {
+		t.Error("the right button let go of the knob without the setting")
+	}
+	if r.manager.Touchpad() {
+		t.Error("a mouse is reported as a touchpad")
+	}
 }
 
 // The light of a knob's key follows the knob as the pointer turns it.

@@ -385,6 +385,9 @@ type KnobKey struct {
 	Set [2]int
 	// XY says that the knob has two values.
 	XY bool
+	// Toggle says that a gripping control grips the knob from one press
+	// to the next, rather than while held.
+	Toggle bool
 }
 
 // arrows are the directions of a turning key, as a key cap shows them,
@@ -409,6 +412,9 @@ func (k KnobKey) text() string {
 		}
 		return fmt.Sprintf("%s=%d", k.Name, k.Set[0])
 	}
+	if k.Toggle {
+		return k.Name + "•"
+	}
 	return k.Name
 }
 
@@ -426,6 +432,10 @@ func (k KnobKey) value() string {
 			out += fmt.Sprintf(", set = [%d, %d]", k.Set[0], k.Set[1])
 		} else {
 			out += fmt.Sprintf(", set = %d", k.Set[0])
+		}
+	case engine.KnobGrip:
+		if k.Toggle {
+			out += `, grip = "toggle"`
 		}
 	}
 	return out
@@ -458,7 +468,7 @@ func (r *Role) take(action engine.Action, knobs []engine.Knob) {
 		r.More = glideText(a.Glide)
 	case engine.KnobAction:
 		r.Kind = RoleKnob
-		r.Knob = KnobKey{Name: a.Knob, Role: a.Role, Direction: a.Direction}
+		r.Knob = KnobKey{Name: a.Knob, Role: a.Role, Direction: a.Direction, Toggle: a.Toggle}
 		if i := slices.IndexFunc(knobs, func(k engine.Knob) bool { return k.Name == a.Knob }); i >= 0 {
 			k := knobs[i]
 			r.Knob.XY = k.XY

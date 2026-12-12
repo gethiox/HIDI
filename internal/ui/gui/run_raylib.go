@@ -92,6 +92,9 @@ type window struct {
 	// heldAsOne the keyboards Windows keeps from typing as one.
 	active    bool
 	heldAsOne []string
+	// touchpad says that a touchpad which tells where the finger is is
+	// connected.
+	touchpad bool
 	// dt is the time since the frame before, and drawn when that one
 	// was drawn.
 	dt    time.Duration
@@ -552,11 +555,11 @@ func (w *window) drawHeader(state *ipc.Snapshot, sw float32) {
 // follow keeps the window drawing while a curve has something in it:
 // the curves run on between two steps.
 func (w *window) follow(state *ipc.Snapshot) {
-	w.heldAsOne = nil
+	w.heldAsOne, w.touchpad = nil, false
 	if state == nil {
 		return
 	}
-	w.heldAsOne = state.HeldAsOne
+	w.heldAsOne, w.touchpad = state.HeldAsOne, state.Touchpad
 	for _, in := range state.Instruments {
 		if TrailBusy(in.Trail) {
 			w.moving = true

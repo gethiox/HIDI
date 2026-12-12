@@ -30,7 +30,7 @@ name = "Default"
 KEY_SPACE = { cc = 64, latch = true, value = 100, glide = "150ms" }
 KEY_B = { pitch_bend = true, glide = "1s" }
 KEY_C = { knob = "cutoff", turn = "up" }
-KEY_D = { knob = "cutoff", turn = "down", release = "rest", glide = "0s" }
+KEY_D = { knob = "cutoff", turn = "down", release = "return", glide = "0s" }
 `), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +75,7 @@ KEY_D = { knob = "cutoff", turn = "down", release = "rest", glide = "0s" }
 	if want := (engine.ControlChange{Controller: 1}); got[c] != want {
 		t.Errorf("KEY_C = %+v, want %+v", got[c], want)
 	}
-	if want := (engine.KnobAction{Knob: "cutoff", Role: engine.KnobTurn, Direction: engine.DirectionUp, Release: engine.ReleaseRest, OwnGlide: true}); got[d] != want {
+	if want := (engine.KnobAction{Knob: "cutoff", Role: engine.KnobTurn, Direction: engine.DirectionUp, Release: engine.ReleaseReturn, OwnGlide: true}); got[d] != want {
 		t.Errorf("KEY_D = %+v, want %+v", got[d], want)
 	}
 }
@@ -130,7 +130,7 @@ KEY_A = { cc = 1 }
 	}
 	// The knob becomes an XY knob on the pitch bend and a controller:
 	// a key that sets it by one number sets both values to it.
-	xy := engine.Knob{Name: name, XY: true, X: engine.KnobAxis{PitchBend: true, Rest: 0.5, Release: engine.ReleaseRest}, Y: engine.KnobAxis{Controller: 3, Rest: 0.5, Release: engine.ReleaseRest}}
+	xy := engine.Knob{Name: name, XY: true, X: engine.KnobAxis{PitchBend: true, Rest: 0.5, Release: engine.ReleaseReturn}, Y: engine.KnobAxis{Controller: 3, Rest: 0.5, Release: engine.ReleaseReturn}}
 	if err := doc.PutKnob(xy); err != nil {
 		t.Fatal(err)
 	}
@@ -182,7 +182,7 @@ name = "Default"
 [layout.bindings]
 KEY_A = { knob = "pad", set = [0, 127] } # the corner
 KEY_B = { knob = "pad", turn = "left" }
-KEY_C = { knob = "pad", turn = "up", release = "rest", glide = "0s" }
+KEY_C = { knob = "pad", turn = "up", release = "return", glide = "0s" }
 KEY_D = { knob = "bend", set = -8192 }
 KEY_E = { knob = "bend", step = "down" }
 `), 0o600); err != nil {
@@ -229,6 +229,58 @@ KEY_E = { knob = "bend", step = "down" }
 	// One change, taken back at once.
 	if !doc.Undo() || doc.Role(layout, control.Key(32)).Short() != "bend=-8192" {
 		t.Error("the change is not one step of undo")
+	}
+}
+
+// A control that grips a knob does so while held, or from one press to
+// the next; a knob a touchpad places goes back to moving as a mouse moves
+// it when it can no longer be placed.
+func TestToggledGripAndTouchpad(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "knobs.toml")
+	if err := os.WriteFile(path, []byte(`schema = 1
+name = "Knobs"
+
+[knobs.pad]
+x = { cc = 20 }
+y = { cc = 21 }
+touchpad = "position"
+
+[[layout]]
+name = "Default"
+
+[layout.bindings]
+KEY_A = { knob = "pad", grip = "toggle" }
+`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	doc, err := OpenProfile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	layout := doc.Layouts()[0]
+	keyA := control.Key(30)
+	if r := doc.Role(layout, keyA); !r.Knob.Toggle || r.Short() != "pad•" {
+		t.Errorf("a toggled grip: %+v", r)
+	}
+	// A step does not toggle.
+	if err := doc.SetKnobAt(layout, Whole(keyA), KnobKey{Name: "pad", Role: engine.KnobStep, Toggle: true}); err != nil {
+		t.Fatal(err)
+	}
+	if r := doc.Role(layout, keyA); r.Knob.Toggle {
+		t.Errorf("a step toggles: %+v", r)
+	}
+	if err := doc.SetKnobAt(layout, Whole(keyA), KnobKey{Name: "pad", Toggle: true}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(doc.Text()), `KEY_A = { knob = "pad", grip = "toggle" }`) {
+		t.Errorf("the toggle written:\n%s", doc.Text())
+	}
+	// One value: no touchpad places it.
+	if err := doc.PutKnob(engine.Knob{Name: "pad", X: engine.KnobAxis{Controller: 20}, Touchpad: engine.TouchPosition}); err != nil {
+		t.Fatal(err)
+	}
+	if k, _ := doc.knob("pad"); k.Touchpad != engine.TouchMovement || strings.Contains(string(doc.Text()), "touchpad") {
+		t.Errorf("a knob of one value placed by the touchpad: %+v\n%s", k, doc.Text())
 	}
 }
 

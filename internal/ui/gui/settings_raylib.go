@@ -581,6 +581,7 @@ func (sh *sheet) devices(state *ipc.Snapshot) {
 	sh.switches(
 		toggleItem{"The pointer stays still while it turns a virtual knob", "its movement goes to the knob alone, not the screen", &sh.s.Knobs.HoldPointer, ""},
 		toggleItem{"The pointer is anchored where it gripped a virtual knob", "moved past an end, it comes back as far before the knob turns back", &sh.s.Knobs.AnchorPointer, ""},
+		toggleItem{"Right mouse button releases the pointer", "a right click gives the pointer back to the system while a virtual knob holds it", &sh.s.Knobs.RightButtonReleases, ""},
 	)
 }
 

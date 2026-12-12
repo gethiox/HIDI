@@ -15,7 +15,7 @@ name = "Knobs"
 [knobs.cutoff]
 cc = 74
 start = 64
-release = "rest"
+release = "return"
 glide = "150ms"
 
 [knobs.bend]
@@ -34,6 +34,11 @@ encoding = "twos"
 [knobs.pad]
 x = { cc = 74 }
 y = { cc = 71, start = 32 }
+touchpad = "position"
+
+[knobs.mouse]
+cc = 2
+touchpad = "movement"
 
 [[layout]]
 name = "Piano"
@@ -42,6 +47,8 @@ name = "Piano"
 KEY_F1 = { knob = "cutoff" }
 KEY_F2 = { knob = "cutoff", turn = "up" }
 KEY_F3 = { knob = "cutoff", turn = "down", release = "stay", glide = "0s" }
+KEY_F4 = { knob = "pad", grip = "toggle" }
+KEY_F5 = { knob = "mouse", grip = "hold" }
 KEY_1 = { knob = "cutoff", set = 127 }
 KEY_2 = { knob = "bend", set = -8192 }
 KEY_3 = { knob = "bend", set = 8191 }
@@ -65,11 +72,12 @@ func TestKnobs(t *testing.T) {
 		knobs[k.Name] = k
 	}
 	want := map[string]engine.Knob{
-		"cutoff": {Name: "cutoff", X: engine.KnobAxis{Controller: 74, Rest: 64.0 / 127, Release: engine.ReleaseRest, Glide: 150 * time.Millisecond}},
+		"cutoff": {Name: "cutoff", X: engine.KnobAxis{Controller: 74, Rest: 64.0 / 127, Release: engine.ReleaseReturn, Glide: 150 * time.Millisecond}},
 		"bend":   {Name: "bend", X: engine.KnobAxis{PitchBend: true, ChannelOffset: 1, Rest: 0.5}},
 		"mod":    {Name: "mod", X: engine.KnobAxis{Controller: 1, Rest: 0.5}},
 		"enc":    {Name: "enc", X: engine.KnobAxis{Controller: 20, Encoding: engine.EncodingTwos}},
-		"pad":    {Name: "pad", XY: true, X: engine.KnobAxis{Controller: 74}, Y: engine.KnobAxis{Controller: 71, Rest: 32.0 / 127}},
+		"pad":    {Name: "pad", XY: true, X: engine.KnobAxis{Controller: 74}, Y: engine.KnobAxis{Controller: 71, Rest: 32.0 / 127}, Touchpad: engine.TouchPosition},
+		"mouse":  {Name: "mouse", X: engine.KnobAxis{Controller: 2}},
 	}
 	if len(knobs) != len(want) {
 		t.Errorf("%d knobs, want %d: %+v", len(knobs), len(want), p.Engine.Knobs)
@@ -91,6 +99,8 @@ func TestKnobs(t *testing.T) {
 		"KEY_F1":    engine.KnobAction{Knob: "cutoff"},
 		"KEY_F2":    engine.KnobAction{Knob: "cutoff", Role: engine.KnobTurn},
 		"KEY_F3":    engine.KnobAction{Knob: "cutoff", Role: engine.KnobTurn, Direction: engine.DirectionDown, Release: engine.ReleaseStay, OwnGlide: true},
+		"KEY_F4":    engine.KnobAction{Knob: "pad", Toggle: true},
+		"KEY_F5":    engine.KnobAction{Knob: "mouse"},
 		"KEY_1":     engine.KnobAction{Knob: "cutoff", Role: engine.KnobSet, Set: [2]float64{1, 0}},
 		"KEY_2":     engine.KnobAction{Knob: "bend", Role: engine.KnobSet, Set: [2]float64{0, 0}},
 		"KEY_3":     engine.KnobAction{Knob: "bend", Role: engine.KnobSet, Set: [2]float64{1, 0}},
@@ -132,11 +142,17 @@ func TestKnobMistakes(t *testing.T) {
 		{"[knobs.k]\ncc = 1\nencoding = \"twos\"\n", "for output = \"relative\""},
 		{"[knobs.k]\ncc = 1\noutput = \"relative\"\nencoding = \"gray\"\n", "unknown encoding"},
 		{"[knobs.k]\ncc = 1\ncolour = 3\n", "unknown setting \"colour\""},
+		{"[knobs.k]\ncc = 1\ntouchpad = \"absolute\"\n", "unknown touchpad mode"},
+		{"[knobs.k]\ncc = 1\ntouchpad = \"position\"\n", "neither is endless"},
+		{"[knobs.k]\nx = { cc = 1, output = \"relative\" }\ny = { cc = 2 }\ntouchpad = \"position\"\n", "neither is endless"},
+		{"[knobs.k]\nx = { cc = 1, touchpad = \"position\" }\ny = { cc = 2 }\n", "unknown setting \"touchpad\""},
+		{"[knobs.k]\ncc = 1\n[[layout]]\nname = \"L\"\n[layout.bindings]\nKEY_A = { knob = \"k\", grip = \"latch\" }\n", "use hold or toggle"},
+		{"[knobs.k]\ncc = 1\n[[layout]]\nname = \"L\"\n[layout.bindings]\nKEY_A = { knob = \"k\", step = \"up\", grip = \"toggle\" }\n", "grip is for a key that hands"},
 		{"[knobs.k]\nx = { cc = 1 }\n", "both x and y"},
 		{"[knobs.k]\nx = { cc = 1 }\ny = { cc = 2, swell = true }\n", "unknown setting \"swell\""},
 		{"[knobs.k]\nx = { cc = 1 }\ny = { cc = 2, encoding = \"twos\" }\n", "for output = \"relative\""},
 		{"[knobs.k]\nx = { pitch_bend = true }\ny = { cc = 2 }\noutput = \"relative\"\n", "pitch bend cannot be endless"},
-		{"[knobs.k]\nx = { cc = 1, output = \"relative\", release = \"rest\" }\ny = { cc = 2 }\n", "no place to rest at"},
+		{"[knobs.k]\nx = { cc = 1, output = \"relative\", release = \"return\" }\ny = { cc = 2 }\n", "no place to rest at"},
 		{"[knobs.k]\nx = { cc = 1, output = \"relative\" }\ny = { cc = 2 }\n[[layout]]\nname = \"L\"\n[layout.bindings]\nKEY_A = { knob = \"k\", set = 1 }\n", "no value to be set to"},
 		{"[knobs.\"a b\"]\ncc = 1\n", "letters, digits and _"},
 		{"[knobs.k]\ncc = 1\n[[layout]]\nname = \"L\"\n[layout.bindings]\nKEY_A = { knob = \"other\" }\n", "no knob \"other\""},
@@ -165,7 +181,7 @@ func TestKnobSendsOfTheirOwn(t *testing.T) {
 [knobs.pad]
 x = { pitch_bend = true }
 y = { cc = 1, output = "relative", encoding = "twos", release = "stay", glide = "0s" }
-release = "rest"
+release = "return"
 glide = "50ms"
 
 [knobs.both]
@@ -177,7 +193,7 @@ output = "relative"
 name = "L"
 [layout.bindings]
 KEY_A = { knob = "pad" }
-KEY_B = { knob = "pad", release = "rest" }
+KEY_B = { knob = "pad", release = "return" }
 `))
 	if err != nil {
 		t.Fatal(err)
@@ -185,7 +201,7 @@ KEY_B = { knob = "pad", release = "rest" }
 	want := []engine.Knob{
 		{Name: "both", XY: true, X: engine.KnobAxis{Controller: 2, Encoding: engine.EncodingOffset}, Y: engine.KnobAxis{Controller: 3}},
 		{Name: "pad", XY: true,
-			X: engine.KnobAxis{PitchBend: true, Rest: 0.5, Release: engine.ReleaseRest, Glide: 50 * time.Millisecond},
+			X: engine.KnobAxis{PitchBend: true, Rest: 0.5, Release: engine.ReleaseReturn, Glide: 50 * time.Millisecond},
 			Y: engine.KnobAxis{Controller: 1, Release: engine.ReleaseStay, Encoding: engine.EncodingTwos}},
 	}
 	for i, w := range want {
@@ -207,17 +223,17 @@ KEY_B = { knob = "pad", release = "rest" }
 	}
 	for _, line := range []string{
 		"x = { cc = 2, output = \"relative\" }\ny = { cc = 3 }\n",
-		"x = { pitch_bend = true, release = \"rest\", glide = \"50ms\" }\ny = { cc = 1, output = \"relative\", encoding = \"twos\" }\n",
+		"x = { pitch_bend = true, release = \"return\", glide = \"50ms\" }\ny = { cc = 1, output = \"relative\", encoding = \"twos\" }\n",
 	} {
 		if !strings.Contains(string(text), line) {
 			t.Errorf("written without %q:\n%s", line, text)
 		}
 	}
-	alike := engine.Knob{Name: "alike", XY: true, X: engine.KnobAxis{Controller: 5, Release: engine.ReleaseRest}, Y: engine.KnobAxis{Controller: 6, Release: engine.ReleaseRest}}
+	alike := engine.Knob{Name: "alike", XY: true, X: engine.KnobAxis{Controller: 5, Release: engine.ReleaseReturn}, Y: engine.KnobAxis{Controller: 6, Release: engine.ReleaseReturn}}
 	if text, err = PutKnob(text, alike); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(text), "[knobs.alike]\nx = { cc = 5 }\ny = { cc = 6 }\nrelease = \"rest\"\n") {
+	if !strings.Contains(string(text), "[knobs.alike]\nx = { cc = 5 }\ny = { cc = 6 }\nrelease = \"return\"\n") {
 		t.Errorf("values alike:\n%s", text)
 	}
 	back, err := Parse(text)

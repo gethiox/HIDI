@@ -241,7 +241,7 @@ func (r *reader) actionTable(at string, source *engine.Source, values map[string
 		}
 		action = bend
 	case "knob":
-		allowed = append(allowed, "step", "turn", "set", "release", "glide")
+		allowed = append(allowed, "step", "turn", "set", "grip", "release", "glide")
 		if t.has("channel_offset") {
 			r.failf(at, "channel_offset belongs to the knob, not to its keys")
 		}

@@ -42,6 +42,7 @@ func controlHost(manager *instrument.Manager, rawPort func(midiName string) stri
 		Snapshot: func() ipc.Snapshot {
 			s := withDevices(snapshot(manager, rawPort), manager, seen)
 			s.HeldAsOne = heldAsOne(runtime.GOOS, manager)
+			s.Touchpad = manager.Touchpad()
 			return s
 		},
 		SetActive:      manager.SetActive,
