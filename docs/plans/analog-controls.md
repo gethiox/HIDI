@@ -498,3 +498,51 @@ of a knob (`resolution = 14`, only for controllers below 32), not now.
 - Profile page: "controlled by"; a value that bends the pitch shows no
   controller number ("—"); the pointer resting on absolute, endless and
   the three encodings says what each does.
+
+### The maintainer's third look (done)
+
+Compatibility is with 2.0.1, which had no knobs: nothing of development
+builds is read in any special way.
+
+- Knob keys do one thing each: `step = "up"` moves the knob a step a
+  press, `turn = "up"` moves it while held at one even speed (`turn_time`
+  for the travel, 1000 ms as HIDI comes). Turning keys held together count
+  each way once, and up and down cancel out. Swelling keys
+  (`swell = true`, `knobs.swell_time`) and Shift's fine pointer movement
+  (`knobs.fine`) are gone.
+- The "controlled by" tags are only shown, lit while their key is held.
+- A knob says how a touchpad moves it: `touchpad = "movement"` (as HIDI
+  comes) or `"position"`, for an XY knob whose values are not endless.
+  With position only a touchpad that tells where the finger is places
+  it; a mouse never does, and without such a touchpad nothing moves it.
+  The editor names it the "pointer input type", "relative" or
+  "absolute", and says "no supported devices detected" while no such
+  touchpad is connected (the snapshot says whether one is).
+- A grip is held or toggled: `grip = "toggle"` takes the pointer at a
+  press and gives it back at the next; its key lights at a third while
+  the grip is off. In the editor the control type "with the pointer" is
+  "while held" or "toggle".
+- "On release", `release = "stay"` or `"return"`, applies when a key is
+  let go, a toggle is turned off, the right button gives the pointer
+  back, and with position when the finger is lifted.
+- `knobs.right_button_releases` (on as HIDI comes): while a knob holds the
+  pointer, a right click ends every grip and does not reach the system.
+  On Linux the mouse stays grabbed until the button is up; on Windows a
+  low-level mouse hook drops the press and the release while the pointer
+  is held.
+- Which pointers are taken: on Linux, while only knobs with position are
+  gripped, only touchpads; otherwise every pointer. On Windows every
+  pointer is held either way.
+- On Linux a device is grabbed only once none of its keys is down, so
+  that the system sees every key it saw go down come up again. A
+  touchpad holds BTN_TOUCH down while a finger is on it: a grip that
+  begins while the finger is already moving the system's pointer takes
+  the touchpad only when the finger is lifted, and until then the
+  system's pointer moves too (the knob turns all the same). Grabbing at
+  once would leave the system with a finger that never lifted. There is
+  no way around this with the kernel's interfaces alone, so it stays.
+- The editor: choices that are a detail of another (while held/toggle,
+  relative/absolute, the three encodings, stays/returns) are lit in a
+  quieter green than the main ones. The white line on a knob's bar marks
+  where the page has it start, also once the knob has sent something;
+  the bar and the number stay what it last sent.

@@ -113,6 +113,22 @@ func (k *kit) dimButton(label string, enabled bool, x, y float32) (clickedNow bo
 // chip draws a small switch with a name, lit when it is on, and reports a
 // click on it.
 func (k *kit) chip(label string, on bool, x, y float32) bool {
+	return k.litChip(label, on, colAccent, colBar, x, y)
+}
+
+// subChip is a chip of a choice that follows another, a detail of what
+// is chosen beside it: lit in a quieter green than the chip of the main
+// choice.
+func (k *kit) subChip(label string, on bool, x, y float32) bool {
+	return k.litChip(label, on, colSubAccent, colText, x, y)
+}
+
+// colSubAccent is the green of a chosen detail, quieter than colAccent.
+var colSubAccent = Mix(colAccent, colBackground, 0.55)
+
+// litChip draws a chip that is lit in lit, with its name in ink, while
+// it is on.
+func (k *kit) litChip(label string, on bool, lit, ink RGB, x, y float32) bool {
 	r := rl.NewRectangle(x, y, k.chipWidth(label), chipH)
 	over := k.hovered(r)
 	if over {
@@ -120,11 +136,11 @@ func (k *kit) chip(label string, on bool, x, y float32) bool {
 	}
 	switch {
 	case on && over:
-		rl.DrawRectangleRounded(r, 0.4, 6, col(Mix(colAccent, colText, 0.3)))
-		k.text(k.mono, label, x+7, y+3, sizeMono, col(colBar))
+		rl.DrawRectangleRounded(r, 0.4, 6, col(Mix(lit, colText, 0.3)))
+		k.text(k.mono, label, x+7, y+3, sizeMono, col(ink))
 	case on:
-		rl.DrawRectangleRounded(r, 0.4, 6, col(colAccent))
-		k.text(k.mono, label, x+7, y+3, sizeMono, col(colBar))
+		rl.DrawRectangleRounded(r, 0.4, 6, col(lit))
+		k.text(k.mono, label, x+7, y+3, sizeMono, col(ink))
 	case over:
 		rl.DrawRectangleRounded(r, 0.4, 6, col(colPanelEdge))
 		k.text(k.mono, label, x+7, y+3, sizeMono, col(colText))

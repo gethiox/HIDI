@@ -1075,6 +1075,16 @@ func (w *window) drawSends(in ipc.Instrument, x, y, inner float32) {
 // valueW. A knob's bar has a line at its level too, which shows at 0 and
 // in the middle, and where the knob starts before it sent anything.
 func (w *window) drawLevel(c ipc.Controller, x, y, wide, valueW float32, fill RGB) {
+	mark := -1.0
+	if c.Knob != "" {
+		mark = KnobAt(c)
+	}
+	w.drawLevelMark(c, mark, x, y, wide, valueW, fill)
+}
+
+// drawLevelMark draws a controller's level as drawLevel does, with the
+// white line at mark, from 0 to 1, or none for a mark below 0.
+func (w *window) drawLevelMark(c ipc.Controller, mark float64, x, y, wide, valueW float32, fill RGB) {
 	bar := w.drawBar(rl.NewRectangle(x, y+(axisRowH-axisBarH)/2, wide, axisBarH))
 	from, to := ControllerLevel(c)
 	w.fillBar(bar, from, to, fill)
@@ -1084,9 +1094,8 @@ func (w *window) drawLevel(c ipc.Controller, x, y, wide, valueW float32, fill RG
 		mid := w.span(bar, 0.5, 0.5).X
 		rl.DrawRectangleRec(rl.NewRectangle(mid, bar.Y-2, 1/w.px(), bar.Height+4), col(colOff))
 	}
-	if c.Knob != "" {
-		at := KnobAt(c)
-		line := w.span(bar, at, at)
+	if mark >= 0 {
+		line := w.span(bar, mark, mark)
 		rl.DrawRectangleRec(rl.NewRectangle(min(max(line.X-1/w.px(), bar.X), bar.X+bar.Width-2/w.px()), bar.Y-2, 2/w.px(), bar.Height+4), col(colText))
 	}
 	value := ControllerValue(c)

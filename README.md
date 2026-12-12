@@ -38,7 +38,7 @@ Windows MIDI Services, which Microsoft still has in preview; see
   for each kind of device. HIDI follows changes to it while it runs, and the
   window can change it for you.
 - A keyboard without knobs gets them: controllers and the pitch bend that
-  HIDI keeps and keys turn, set and swell, or that the mouse or the
+  HIDI keeps and keys step, turn and set, or that the mouse or the
   touchpad turns while a key grips them, the touchpad as an XY pad.
 - It runs as an icon in the tray with a window, or in a terminal on a
   machine without a screen.
@@ -257,26 +257,32 @@ glide = "150ms"
 [knobs.pad]              # two values that move together
 x = { cc = 20, centered = true }
 y = { cc = 21 }
+touchpad = "position"     # a touchpad places it where the finger is
 
 [[layout]]
 name = "Knobs"
 
 [layout.bindings]
 KEY_Q = { knob = "cutoff" }                # held: the mouse turns it
-KEY_W = { knob = "cutoff", turn = "up" }   # a step, or on while held
+KEY_W = { knob = "cutoff", turn = "up" }   # on while held
 KEY_S = { knob = "cutoff", turn = "down" }
+KEY_R = { knob = "cutoff", step = "up" }   # one step a press
+KEY_F = { knob = "cutoff", step = "down" }
 KEY_E = { knob = "cutoff", set = 127 }
-KEY_T = { knob = "pad" }                   # held: the touchpad is an XY pad
+KEY_T = { knob = "pad", grip = "toggle" }  # from one press to the next
 ```
 
-A key turns a knob a step when tapped and on while held, faster the longer
-it is held; sets it to a value; or swells it, up while held and back when
-let go. A key that grips a knob hands it to the pointer: while the key is
-down, moving the mouse or a finger up turns the knob up, and an XY knob
-follows every way. On a touchpad an XY knob goes where the finger is, as
-on a pad. With Shift held the pointer turns finely, and the pointer stays
-where it is meanwhile. A knob can glide to where it is sent, return to its
-start when let go, and be endless, sending how far it turned as an
+A key steps a knob once a press, turns it while held at an even speed (up
+and down held together leave it where it is), or sets it to a value. A
+key that grips a knob hands it to the pointer, while the key is held or,
+with `grip = "toggle"`, from one press to the next: moving the mouse or a
+finger up turns the knob up, and an XY knob follows every way; the
+pointer stays where it is meanwhile. With `touchpad = "position"` an XY
+knob goes where the finger is on a touchpad, as on a pad, and a mouse
+leaves it alone. A right click while a knob holds the pointer gives the
+pointer back: every grip ends ("Right mouse button releases the pointer"
+in the settings). A knob can glide to where it is sent, return to its
+start on release, and be endless, sending how far it turned as an
 encoder does; each value of an XY knob does so as it says, so that one
 can bend the pitch and spring back while the other is an endless
 controller. Knobs belong to the profile, not to a layout: they stay
@@ -440,14 +446,14 @@ greyed out.
   the far end and let go at rest.
 - "Velocity increment value": how far F7 and F8 (`velocity_down` and
   `velocity_up`) move the velocity, from 1 to 127; 16 as HIDI comes.
-- The knobs: how far a tap of a turning key moves a knob (8 steps of a
-  controller), how long a held key takes for the whole way (half a second,
-  once held a second) and a swell to the top (a second), how far the
-  pointer moves for the whole way (600 counts of a mouse; a touchpad's
-  width is 600), how much of that counts with Shift held (10 %),
-  whether the pointer stays still while it turns a knob (on), and whether
-  it is anchored where it gripped one (off): moved past an end, it then
-  comes back as far before the knob turns back.
+- The knobs: how far a press of a stepping key moves a knob (8 steps of a
+  controller), how long a held turning key takes for the whole way (a
+  second, at an even speed), how far the pointer moves for the whole way
+  (600 counts of a mouse; a touchpad's width is 600), whether the pointer
+  stays still while it turns a knob (on), whether it is anchored where it
+  gripped one (off): moved past an end, it then comes back as far before
+  the knob turns back, and whether the right mouse button gives the
+  pointer back to the system while a knob holds it (on).
 - "Devices that play" chooses which devices become instruments: with
   "blacklist" every one except those you tick, with "whitelist" only those
   you tick. The list has the devices that are connected and, after them and
@@ -660,15 +666,17 @@ HIDI's alone: turn HIDI off, or use the buttons.
 A chosen control also has a row of the profile's virtual knobs: a click
 on one binds the control to it, and "New virtual knob" makes one on the
 first controller the profile does not send yet. A control bound to a
-virtual knob says how it moves it: with the pointer, turning it one way,
-swelling it, or setting it to a value typed beside. "Virtual Knobs",
-below the controls, lists every virtual knob: a single value or XY, and
-for each value what it sends and where it starts, absolute or endless
-(the pointer resting on a choice says what it does), whether it stays or
-resets when let go and how long it glides; then a bar for where it
-stands now on the device that plays with the profile, and the controls
-it is controlled by, layout by layout; a click on one of them chooses
-it. What does not apply as things are is greyed out where it stands. A knob that changes takes its controls along, and "Remove"
+virtual knob says its control type: with the pointer ("while held" or
+"toggle"), stepping it one way, turning it one way, or setting it to a
+value typed beside. "Virtual Knobs", below the controls, lists every
+virtual knob: a single value or XY, and for each value what it sends and
+where it starts, absolute or endless (the pointer resting on a choice
+says what it does), whether it stays or returns on release and how long
+it glides; for an XY knob its pointer input type, "relative" or
+"absolute" (a touchpad places it, with a warning while none is
+connected); then a bar for where it stands now on the device that plays
+with the profile, and the controls it is controlled by, layout by
+layout, lit while held. What does not apply as things are is greyed out where it stands. A knob that changes takes its controls along, and "Remove"
 takes a knob out with the lines that bind controls to it. Keys of a knob
 are drawn orange. What a chosen control can do takes as much room
 whatever it does, and while nothing is chosen, so that nothing below moves
@@ -891,8 +899,9 @@ also when it starts later.
   blinks together with HIDI's icon; the chord key is bright while a chord
   is remembered; the two velocity keys are cyan, as bright as the velocity
   is high.
-- The keys of a knob are orange, dim with the knob at the bottom and
-  bright at the top. A key that latches a controller is lit while the
+- The keys of a knob light its X in red and its Y in green, dim with the
+  knob at the bottom and bright at the top; a key that toggles a grip is
+  at a third of that while its grip is off. A key that latches a controller is lit while the
   controller is on.
 - Keys that are left to the system have a colour of their own.
 - While HIDI is off the keyboard is lit evenly, and types; a key that is
@@ -980,9 +989,9 @@ gives HIDI a console window of its own, which suits a shortcut:
   while a key grips a knob: their own counts, which Windows' acceleration,
   the scaling of the display and the edges of the screen do not change.
   Held still, the pointer is confined to the pixel it is on. Where the finger is on
-  a touchpad, for an XY knob, Windows tells of precision touchpads, which
-  most laptops of the last years have; another touchpad turns an XY knob
-  as a mouse does.
+  a touchpad, for a knob with `touchpad = "position"`, Windows tells of
+  precision touchpads, which most laptops of the last years have. While
+  such a knob is gripped every pointer is held, not only the touchpad.
 - Sending to existing MIDI ports (`--connect`, `hidi ports`) and receiving
   notes for the lights are not there yet.
 

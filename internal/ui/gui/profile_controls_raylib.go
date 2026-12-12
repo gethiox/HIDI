@@ -397,7 +397,7 @@ func (w *window) editCombos(e *editor, device *ipc.Instrument, pad bool, now liv
 		shown = w.spotLabel(device, Whole(e.parts[0])) + "+ …"
 	}
 	w.text(w.sans, "new", x, y+5, sizeText, col(colFaint))
-	bx := x + 70
+	bx := x + w.chosenIndent()
 	tag := rl.NewRectangle(bx, y+2, max(w.chipWidth(shown), 90), chipH)
 	rl.DrawRectangleRounded(tag, 0.4, 6, col(colPanel))
 	rl.DrawRectangleRoundedLinesEx(tag, 0.4, 6, 2, col(colText))
@@ -789,7 +789,7 @@ func (w *window) editChosen(e *editor, device *ipc.Instrument, x, y, inner float
 
 	// A note, moved by semitones and octaves.
 	w.text(w.sans, "note", x, y+5, sizeText, col(colFaint))
-	bx := x + 70
+	bx := x + w.chosenIndent()
 	note := int(role.Note)
 	for _, step := range []struct {
 		label string
@@ -827,7 +827,7 @@ func (w *window) editChosen(e *editor, device *ipc.Instrument, x, y, inner float
 
 	// A controller: an axis sends its position, a key 127 while held.
 	w.text(w.sans, "controller", x, y+5, sizeText, col(colFaint))
-	bx = x + 70
+	bx = x + w.chosenIndent()
 	for _, step := range []struct {
 		label string
 		delta int
@@ -872,7 +872,7 @@ func (w *window) editChosen(e *editor, device *ipc.Instrument, x, y, inner float
 
 	// A command.
 	w.text(w.sans, "command", x, y+3, sizeText, col(colFaint))
-	row := newFlow(x+70, x+inner, y, chipH+6, 6)
+	row := newFlow(x+w.chosenIndent(), x+inner, y, chipH+6, 6)
 	for _, command := range engine.Commands() {
 		label := command.String()
 		cx, cy := row.put(w.chipWidth(label))
@@ -976,7 +976,7 @@ func (r chosenRows) total() float32 {
 // none.
 func (w *window) chosenSlots(e *editor, inner float32) chosenRows {
 	flowHeight := func(widths []float32) float32 {
-		row := newFlow(70, inner, 0, chipH+6, 6)
+		row := newFlow(w.chosenIndent(), inner, 0, chipH+6, 6)
 		for _, wide := range widths {
 			row.put(wide)
 		}
@@ -995,7 +995,7 @@ func (w *window) chosenSlots(e *editor, inner float32) chosenRows {
 		knobs = append(knobs, w.chipWidth(k.Name))
 	}
 	knobs = append(knobs, w.buttonWidth(newKnobLabel))
-	moves := []float32{w.chipWidth("with the pointer"), w.chipWidth("while held"), w.chipWidth("on/off")}
+	moves := []float32{w.chipWidth("with the pointer"), w.chipWidth("while held"), w.chipWidth("toggle")}
 	for _, d := range []engine.Direction{engine.DirectionUp, engine.DirectionDown, engine.DirectionLeft, engine.DirectionRight} {
 		moves = append(moves, w.chipWidth("step "+steps[d]), w.chipWidth("turn "+arrows[d]))
 	}

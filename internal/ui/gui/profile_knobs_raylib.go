@@ -39,13 +39,23 @@ func knobDoes(k KnobKey) string {
 // newKnobLabel is the button that adds a knob to the profile.
 const newKnobLabel = "New virtual knob"
 
+// controlType names the row of what a control does with its knob.
+const controlType = "control type"
+
+// chosenIndent is where the rows of the chosen control begin, right of
+// their names, the longest of which is controlType.
+func (w *window) chosenIndent() float32 {
+	return max(70, width(w.sans, controlType, sizeText)+12)
+}
+
 // editKnobKey draws the rows that bind the chosen control to a knob: the
 // knobs of the profile and a new one, and for a control bound to one what
 // it does with it. What the knob does not allow is greyed out, and a value
 // to set it to is shown also while the control does not set it.
 func (w *window) editKnobKey(e *editor, at Spot, role Role, x, y, inner float32) float32 {
+	indent := w.chosenIndent()
 	w.text(w.sans, "vknob", x, y+3, sizeText, col(colFaint))
-	row := newFlow(x+70, x+inner, y, chipH+6, 6)
+	row := newFlow(x+indent, x+inner, y, chipH+6, 6)
 	knobs := e.doc.Knobs()
 	for _, k := range knobs {
 		cx, cy := row.put(w.chipWidth(k.Name))
@@ -76,8 +86,8 @@ func (w *window) editKnobKey(e *editor, at Spot, role Role, x, y, inner float32)
 		return y
 	}
 	// What the control does with it.
-	w.text(w.sans, "moves it", x, y+3, sizeText, col(colFaint))
-	row = newFlow(x+70, x+inner, y, chipH+6, 6)
+	w.text(w.sans, controlType, x, y+3, sizeText, col(colFaint))
+	row = newFlow(x+indent, x+inner, y, chipH+6, 6)
 	type choice struct {
 		label string
 		key   KnobKey
@@ -123,10 +133,10 @@ func (w *window) editKnobKey(e *editor, at Spot, role Role, x, y, inner float32)
 		for _, g := range []struct {
 			label  string
 			toggle bool
-		}{{"while held", false}, {"on/off", true}} {
+		}{{"while held", false}, {"toggle", true}} {
 			cx, cy := row.put(w.chipWidth(g.label))
 			done := w.grey(!gripping)
-			if w.chip(g.label, gripping && k.Toggle == g.toggle, cx, cy) && gripping && k.Toggle != g.toggle {
+			if w.subChip(g.label, gripping && k.Toggle == g.toggle, cx, cy) && gripping && k.Toggle != g.toggle {
 				next := k
 				next.Toggle = g.toggle
 				e.try(e.doc.SetKnobAt(e.layout, at, next))
@@ -250,22 +260,24 @@ func (w *window) editKnob(e *editor, k engine.Knob, device *ipc.Instrument, x, y
 			put(next)
 		}
 	}
-	// How the pointer moves it while a control grips it: as a mouse
-	// moves it, or where the finger is on a touchpad, for a knob of two
-	// values that are not endless. A touchpad that tells where the
-	// finger is is needed for that: without one nothing moves the knob.
+	// How the pointer moves it while a control grips it: relative, by
+	// how far it moves, or absolute, where the finger is on a touchpad,
+	// for a knob of two values that are not endless. A touchpad that
+	// tells where the finger is is needed for that: without one nothing
+	// moves the knob.
 	can := CanPlace(k)
-	lx, ly := row.put(width(w.sans, "pointer", sizeText) + 10)
-	w.text(w.sans, "pointer", lx+10, ly+3, sizeText, col(colFaint))
+	const pointerType = "pointer input type"
+	lx, ly := row.put(width(w.sans, pointerType, sizeText) + 10)
+	w.text(w.sans, pointerType, lx+10, ly+3, sizeText, col(colFaint))
 	for _, m := range []struct {
 		label string
 		mode  engine.TouchMode
-	}{{"moves like a mouse", engine.TouchMovement}, {"touchpad sets position", engine.TouchPosition}} {
+	}{{"relative", engine.TouchMovement}, {"absolute", engine.TouchPosition}} {
 		cx, cy := row.put(w.chipWidth(m.label))
 		r := rl.NewRectangle(cx, cy, w.chipWidth(m.label), chipH)
 		w.hint(r, touchHints[m.mode])
 		done := w.grey(!can && m.mode == engine.TouchPosition)
-		if w.chip(m.label, k.Touchpad == m.mode, cx, cy) && k.Touchpad != m.mode && (can || m.mode == engine.TouchMovement) {
+		if w.subChip(m.label, k.Touchpad == m.mode, cx, cy) && k.Touchpad != m.mode && (can || m.mode == engine.TouchMovement) {
 			next := k
 			next.Touchpad = m.mode
 			put(next)
@@ -273,7 +285,7 @@ func (w *window) editKnob(e *editor, k engine.Knob, device *ipc.Instrument, x, y
 		done(r)
 	}
 	if k.Touchpad == engine.TouchPosition && !w.touchpad {
-		const missing = "no touchpad that tells where the finger is: nothing moves it"
+		const missing = "no supported devices detected"
 		room := row.right - row.x
 		if room < 120 {
 			row.put(room + 1) // on a line of its own
@@ -282,7 +294,6 @@ func (w *window) editKnob(e *editor, k engine.Knob, device *ipc.Instrument, x, y
 		wx, wy := row.put(room)
 		text := fit(w.sans, missing, sizeText-1, room)
 		w.text(w.sans, text, wx, wy+4, sizeText-1, col(colInvalid))
-		w.hint(rl.NewRectangle(wx, wy, width(w.sans, text, sizeText-1), chipH), "No touchpad that tells where the finger is was found. A virtual knob a touchpad places is moved by nothing else: not by a mouse, nor by a touchpad that only moves the pointer.")
 	}
 	if hit, _ := w.button(remove, x+inner-w.buttonWidth(remove), y-2); hit {
 		e.try(e.doc.RemoveKnob(k.Name))
@@ -327,7 +338,13 @@ func (w *window) editKnob(e *editor, k engine.Knob, device *ipc.Instrument, x, y
 			w.text(w.sans, fit(w.sans, about, sizeText-1, cell-labelW), cx+labelW, y+3, sizeText-1, col(colFaint))
 			continue
 		}
-		w.drawLevel(c, cx+labelW, y, cell-labelW-8-valueW, valueW, colKnob)
+		// The white line is where the value starts and rests, as the
+		// page has it now; the bar and the number are what was sent.
+		start := axisOf(&k, i).Rest
+		if axisOf(&k, i).PitchBend {
+			start = 0.5
+		}
+		w.drawLevelMark(c, start, cx+labelW, y, cell-labelW-8-valueW, valueW, colKnob)
 	}
 	if !live {
 		about := "where it starts: no device plays with this profile"
@@ -360,8 +377,8 @@ func (w *window) editKnob(e *editor, k engine.Knob, device *ipc.Instrument, x, y
 // touchHints say what the ways the pointer moves a knob do, for the
 // pointer resting on them.
 var touchHints = map[engine.TouchMode]string{
-	engine.TouchMovement: "The mouse, and a finger moving on a touchpad, turn the virtual knob while a control grips it: where the finger is put down counts for nothing.",
-	engine.TouchPosition: "Where the finger is on a touchpad places the virtual knob, its left and right as x, its top and bottom as y; a mouse does not move it. Only for an XY knob whose values are not endless, and only with a touchpad that tells where the finger is: a precision touchpad on Windows.",
+	engine.TouchMovement: "Relative: moving the mouse or a finger turns the knob.",
+	engine.TouchPosition: "Absolute: the finger's place on a touchpad sets the knob. Touchpads only.",
 }
 
 // sendHints say what the choices of a knob's value do, for the pointer
@@ -493,7 +510,7 @@ func (w *window) editSend(e *editor, k engine.Knob, i int, x, y float32, put fun
 	from = bx
 	for _, enc := range encodings {
 		w.hint(rl.NewRectangle(bx, y+2, w.chipWidth(enc.String()), chipH), sendHints[enc.String()])
-		if w.chip(enc.String(), a.Encoding == enc, bx, y+2) && endless && a.Encoding != enc {
+		if w.subChip(enc.String(), a.Encoding == enc, bx, y+2) && endless && a.Encoding != enc {
 			change(func(a *engine.KnobAxis) { a.Encoding = enc })
 		}
 		bx += w.chipWidth(enc.String()) + 6
@@ -510,7 +527,7 @@ func (w *window) editSend(e *editor, k engine.Knob, i int, x, y float32, put fun
 		label string
 		rest  bool
 	}{{"stays", false}, {"returns", true}} {
-		if w.chip(r.label, rest == r.rest && !endless, bx, y+2) && rest != r.rest && !endless {
+		if w.subChip(r.label, rest == r.rest && !endless, bx, y+2) && rest != r.rest && !endless {
 			change(func(a *engine.KnobAxis) {
 				a.Release = engine.ReleaseUnset
 				if r.rest {
@@ -548,7 +565,7 @@ func knobRoleWord(k KnobKey) string {
 		return fmt.Sprintf("set %d", k.Set[0])
 	}
 	if k.Toggle {
-		return "grip on/off"
+		return "grip toggle"
 	}
 	return "grip"
 }
