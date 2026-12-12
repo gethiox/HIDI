@@ -154,10 +154,10 @@ A key bound to a knob can:
 - **set** it to a value.
 
 A knob can glide, return to its start on release, or be endless (it sends
-relative steps like an encoder). XY knobs move two values together; with
-`touchpad = "position"` (pointer input type "absolute" in the editor) a
-touchpad places an XY knob where the finger is, like an XY pad, and a
-mouse leaves it alone. Knobs belong to the profile,
+how far it turned, like an endless encoder). XY knobs move two values
+together; with pointer input type "absolute" (`pointer_input =
+"absolute"`) a touchpad places an XY knob where the finger is, like an XY
+pad, and a mouse leaves it alone. Knobs belong to the profile,
 so they keep their values when the layout changes.
 
 A right click while a knob holds the pointer gives the pointer back: every
@@ -168,27 +168,27 @@ Keys that send a controller can also latch (tap on, tap off), send a value
 of their own, and glide.
 
 ```toml
-[knobs.cutoff]
+[vknobs.cutoff]
 cc = 74
 starts_at = 64
 glide = "150ms"
 
-[knobs.pad]
+[vknobs.pad]
 x = { cc = 20, centered = true }
 y = { cc = 21 }
-touchpad = "position"
+pointer_input = "absolute"
 
 [[layout]]
 name = "Knobs"
 
 [layout.bindings]
-KEY_Q = { knob = "cutoff" }                # grip: the mouse turns it
-KEY_W = { knob = "cutoff", turn = "up" }   # while held
-KEY_S = { knob = "cutoff", turn = "down" }
-KEY_R = { knob = "cutoff", step = "up" }   # one step a press
-KEY_F = { knob = "cutoff", step = "down" }
-KEY_E = { knob = "cutoff", set = 127 }
-KEY_T = { knob = "pad", grip = "toggle" }  # toggle: the touchpad is an XY pad
+KEY_Q = { vknob = "cutoff" }                # grip: the mouse turns it
+KEY_W = { vknob = "cutoff", turn = "up" }   # while held
+KEY_S = { vknob = "cutoff", turn = "down" }
+KEY_R = { vknob = "cutoff", step = "up" }   # one step a press
+KEY_F = { vknob = "cutoff", step = "down" }
+KEY_E = { vknob = "cutoff", set = 127 }
+KEY_T = { vknob = "pad", grip = "toggle" }  # toggle: the touchpad is an XY pad
 ```
 
 Full reference: [Virtual knobs](configuration.md#virtual-knobs).
@@ -296,9 +296,9 @@ profiles are read-only; "Customise" makes your own copy.
 - **Combinations:** "+ Combination", then click or press the keys or
   buttons. The last one is the trigger, the others must be held. Ctrl+right
   click removes one.
-- **Axes:** controller or pitch bend (centred for sticks, reversible, with a
+- **Axes:** controller or pitch bend (centered for sticks, reversible, with a
   dead zone), a note or command triggered at a point, or split into two
-  halves. "Detect axes rest position" sets sticks to centred and can
+  halves. "Detect axes rest position" sets sticks to centered and can
   reverse levers; leave the controller alone while pressing it.
 - **Game controllers:** generated mappings are drawn hollow, your own
   filled. "Back to the rule" restores one; "Reset" rebuilds the whole
