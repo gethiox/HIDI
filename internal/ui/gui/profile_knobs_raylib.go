@@ -383,12 +383,12 @@ var sendHints = map[string]string{
 // not apply as things are is greyed out where it stands: a controller's
 // settings while it bends the pitch, a start while it starts in the
 // middle, letting go and gliding while it is endless.
-func (w *window) editSend(e *editor, k engine.Knob, i int, x, y float32, put func(engine.Knob)) {
-	key := fmt.Sprintf("knob %s %d ", k.Name, i)
-	a := *k.Axis(i)
+func (w *window) editSend(e *editor, k engine.Knob, axis int, x, y float32, put func(engine.Knob)) {
+	key := fmt.Sprintf("knob %s %d ", k.Name, axis)
+	a := *k.Axis(axis)
 	change := func(f func(a *engine.KnobAxis)) {
 		next := k
-		f(next.Axis(i))
+		f(next.Axis(axis))
 		put(next)
 	}
 	bend := a.PitchBend

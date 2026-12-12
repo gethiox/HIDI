@@ -406,7 +406,9 @@ func (w *window) drawEditor(state *ipc.Snapshot, area rl.Rectangle) {
 	const autoLabel = "Auto select on activity"
 	autoW := w.chipWidth(autoLabel)
 	autoX := right - autoW
-	if w.chip(autoLabel, !w.shown.NoPressChoice, autoX, y-2) {
+	// A way of working rather than a setting of the profile: lit in the
+	// quieter green.
+	if w.litChip(autoLabel, !w.shown.NoPressChoice, colSubAccent, colText, autoX, y-2) {
 		w.shown.NoPressChoice = !w.shown.NoPressChoice
 		w.saveShown()
 	}

@@ -1006,8 +1006,9 @@ func (d *ProfileDoc) silence(text []byte, layout string, section config.Section,
 	if at.With == "" && len(d.generated(at.Code)) == 0 {
 		return config.Remove(text, section, at.Key())
 	}
-	text, section, err := d.ownLine(text, layout, section, at)
-	if err != nil {
+	// The text and the section are those of the spot's own line now.
+	var err error
+	if text, section, err = d.ownLine(text, layout, section, at); err != nil {
 		return nil, err
 	}
 	if text, err = d.keepOther(text, layout, at); err != nil {

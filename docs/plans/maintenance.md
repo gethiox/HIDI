@@ -300,4 +300,14 @@ whose length has no bound and that wrap, such as the commands, the
 knobs, the layouts and the MIDI outputs, stay chips of their own.
 
 The note of "Auto select on activity" says that pressing a control on the
-device selects it for configuration.
+device selects it for configuration; while it is on it is lit in the
+quieter green, as a way of working rather than a setting of the profile.
+
+A knob value's choices once changed the other value: in `editSend`,
+`i, bx := w.segments(…)` took the parameter `i`, which value the rows
+are for, as one of its new variables, and Go gives an old name on the
+left of `:=` the value instead. "endless" and "returns", the second of
+their rows, changed Y; a Y row's steppers changed X. The parameter is
+`axis` now, and `TestNoParameterReusedByDefine` fails on a `:=` that
+gives any parameter in the package a new value (a context narrowed by
+`context.WithCancel(ctx)` aside).
