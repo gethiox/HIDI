@@ -251,9 +251,6 @@ type file struct {
 		Travel        *int  `toml:"travel"`
 		HoldPointer   *bool `toml:"hold_pointer"`
 		AnchorPointer *bool `toml:"anchor_pointer"`
-		// Read and not used: test builds wrote them.
-		SwellTime *int `toml:"swell_time"`
-		Fine      *int `toml:"fine"`
 	} `toml:"knobs"`
 	Devices struct {
 		Mode    *string   `toml:"mode"`

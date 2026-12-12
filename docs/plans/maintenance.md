@@ -245,9 +245,10 @@ both, a step at once and on after 300 ms. The editor offers "step ▲▼◀▶"
 and "turn ↑↓←→"; key caps show the triangle or the arrow. Swelling keys
 (`swell = true`, `knobs.swell_time`) are gone, and so is the fine share
 of the pointer's movement while Shift is held (`knobs.fine`): Shift is a
-key like any other. A settings file that still has `swell_time` or `fine`
-loads, and they are ignored; a profile with `swell` is refused as any
-unknown setting is.
+key like any other. Nothing of development builds is read in any special
+way: compatibility is with the last release, 2.0.1, which had no knobs, so
+`swell`, `knobs.swell_time` and `knobs.fine` are unknown settings like any
+other.
 
 `window.remember_place`, on as HIDI comes ("Remember window position and
 size"): off, the window opens at its usual size in the middle and notes
