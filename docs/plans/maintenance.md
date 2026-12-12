@@ -279,3 +279,25 @@ on the left and none moves.
   before the first such key has come.
 
 Tests: `TestViewOf`.
+
+## Choices drawn as one object (done)
+
+A row of choices is one widget, `segments`: a frame of the shape of a
+chip around all of them, a thin line between one and the next, the
+chosen ones lit, a note for the pointer resting on each where it has
+one, and a choice that cannot be made as things are faint and deaf. The
+caller says which are on, so the same widget draws a choice of one and a
+choice of many. `detailChoice` lights in the quieter green of a choice
+that is a detail of another beside it (while held/toggle, relative/
+absolute, the encodings, stays/returns); `mainChoice` in the usual one.
+
+It draws: on the profile page the control type of a knob's control and
+how it grips, a knob's single value/XY and pointer input type, and of
+each value pitch bend/controller, absolute/endless, the encodings and
+on release; in the settings the interface scale, both frame rate limits
+and the active devices; on a card what is shown, input and output. Lists
+whose length has no bound and that wrap, such as the commands, the
+knobs, the layouts and the MIDI outputs, stay chips of their own.
+
+The note of "Auto select on activity" says that pressing a control on the
+device selects it for configuration.

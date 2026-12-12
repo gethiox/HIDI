@@ -905,22 +905,20 @@ func (w *window) drawCard(in ipc.Instrument, r rl.Rectangle) {
 		right -= 14
 	}
 	showInput, showOutput := w.isShown(w.shown.ShowInput, EntryKey(in)), w.isShown(w.shown.ShowOutput, EntryKey(in))
-	right -= 6
-	showEnd := right
-	right -= w.chipWidth("output")
-	if w.chip("output", showOutput, right, r.Y+11) {
-		w.shown.ShowOutput = flip(w.shown.ShowOutput, EntryKey(in))
-		w.saveShown()
-	}
-	right -= w.chipWidth("input") + 6
-	if w.chip("input", showInput, right, r.Y+11) {
+	// What is shown of it: either, both or neither.
+	shows := []segment{{label: "input", on: showInput}, {label: "output", on: showOutput}}
+	right -= w.segmentsWidth("input", "output")
+	switch i, _ := w.segments(shows, mainChoice, right, r.Y+11); i {
+	case 0:
 		w.shown.ShowInput = flip(w.shown.ShowInput, EntryKey(in))
+		w.saveShown()
+	case 1:
+		w.shown.ShowOutput = flip(w.shown.ShowOutput, EntryKey(in))
 		w.saveShown()
 	}
 	right -= width(w.sans, "show", sizeText) + 8
 	w.text(w.sans, "show", right, r.Y+13, sizeText, col(colFaint))
 	right -= 8
-	rl.DrawRectangleRoundedLinesEx(rl.NewRectangle(right, r.Y+7, showEnd-right, stepHigh), 0.35, 6, w.hair(), col(colPanelEdge))
 	if isKeyboard(in) {
 		w.drawSign(in, right-12, r.Y+10)
 		right -= 12 + 18

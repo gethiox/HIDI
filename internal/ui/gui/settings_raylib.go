@@ -335,20 +335,23 @@ func (sh *sheet) choices(vx float32, chosen int, values []int, label func(int) s
 	return picked, hit
 }
 
-// choicesTo is choices that also says where the row ends.
+// choicesTo is choices that also says where the row ends. The row holds
+// as many of the values as there is room for.
 func (sh *sheet) choicesTo(vx float32, chosen int, values []int, label func(int) string) (int, bool, float32) {
-	picked, hit := 0, false
+	var items []segment
+	room := sh.right - vx
 	for _, value := range values {
 		text := label(value)
-		if vx+sh.chipWidth(text) > sh.right {
+		if room -= sh.chipWidth(text); room < 0 {
 			break
 		}
-		if sh.chip(text, chosen == value, vx, sh.y) && sh.editable && chosen != value {
-			picked, hit = value, true
-		}
-		vx += sh.chipWidth(text) + 6
+		items = append(items, segment{label: text, on: chosen == value})
 	}
-	return picked, hit, vx
+	i, end := sh.segments(items, mainChoice, vx, sh.y)
+	if i < 0 || !sh.editable || items[i].on {
+		return 0, false, end + 6
+	}
+	return values[i], true, end + 6
 }
 
 // choicesOrTyped is a row of choices with a field behind it, "custom",
@@ -910,16 +913,14 @@ func (w *window) customise(factoryFile, device string) {
 // those HIDI has met before, and those the settings name.
 func (w *window) drawDeviceList(state *ipc.Snapshot, s *settings.Settings, editable bool, x, y, right float32) float32 {
 	w.text(w.sans, "Active devices", x, y+2, sizeText, col(colText))
-	vx := x + w.valueX
-	for _, mode := range []struct{ value, label string }{
-		{settings.Blacklist, "all except ticked"},
-		{settings.Whitelist, "only ticked"},
-	} {
-		if w.chip(mode.label, s.Devices.Mode == mode.value, vx, y) && editable && s.Devices.Mode != mode.value {
-			s.Devices.Mode = mode.value
-			w.set(*s)
-		}
-		vx += w.chipWidth(mode.label) + 6
+	modes := []string{settings.Blacklist, settings.Whitelist}
+	items := []segment{
+		{label: "all except ticked", on: s.Devices.Mode == settings.Blacklist},
+		{label: "only ticked", on: s.Devices.Mode == settings.Whitelist},
+	}
+	if i, _ := w.segments(items, mainChoice, x+w.valueX, y); i >= 0 && editable && !items[i].on {
+		s.Devices.Mode = modes[i]
+		w.set(*s)
 	}
 	y += 30
 
@@ -933,7 +934,7 @@ func (w *window) drawDeviceList(state *ipc.Snapshot, s *settings.Settings, edita
 		}
 	}
 	entries := deviceRows(seen, s.Devices.List)
-	vx = x + w.valueX
+	vx := x + w.valueX
 	if len(entries) == 0 {
 		hint := "no devices yet"
 		if state == nil {

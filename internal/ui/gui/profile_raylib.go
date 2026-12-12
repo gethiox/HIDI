@@ -410,7 +410,7 @@ func (w *window) drawEditor(state *ipc.Snapshot, area rl.Rectangle) {
 		w.shown.NoPressChoice = !w.shown.NoPressChoice
 		w.saveShown()
 	}
-	w.hint(rl.NewRectangle(autoX, y-2, autoW, chipH), "Pressing a control on the device selects it here")
+	w.hint(rl.NewRectangle(autoX, y-2, autoW, chipH), "Pressing a control on the device selects it for configuration")
 	said := autoX - 12 // where what is said ends
 	line := float32(statusH)
 	switch {

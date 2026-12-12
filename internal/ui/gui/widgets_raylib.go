@@ -127,13 +127,6 @@ func (k *kit) chip(label string, on bool, x, y float32) bool {
 	return k.litChip(label, on, colAccent, colBar, x, y)
 }
 
-// subChip is a chip of a choice that follows another, a detail of what
-// is chosen beside it: lit in a quieter green than the chip of the main
-// choice.
-func (k *kit) subChip(label string, on bool, x, y float32) bool {
-	return k.litChip(label, on, colSubAccent, colText, x, y)
-}
-
 // colSubAccent is the green of a chosen detail, quieter than colAccent.
 var colSubAccent = Mix(colAccent, colBackground, 0.55)
 

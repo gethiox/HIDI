@@ -114,36 +114,30 @@ func (w *window) editKnobKey(e *editor, at Spot, role Role, x, y, inner float32)
 		set.Set = rests
 	}
 	choices = append(choices, choice{"set", set, !knob.AnyEndless()})
-	for n, c := range choices {
-		moves := k.Role == engine.KnobStep || k.Role == engine.KnobTurn
+	moves := k.Role == engine.KnobStep || k.Role == engine.KnobTurn
+	items := make([]segment, len(choices))
+	for i, c := range choices {
 		on := k.Role == c.key.Role && (!moves || k.Direction == c.key.Direction)
-		cx, cy := row.put(w.chipWidth(c.label))
-		done := w.grey(!c.can)
-		if w.chip(c.label, on, cx, cy) && !on {
-			e.try(e.doc.SetKnobAt(e.layout, at, c.key))
-		}
-		done(rl.NewRectangle(cx, cy, w.chipWidth(c.label), chipH))
-		if n > 0 {
-			continue
-		}
-		// How the pointer grips it: while the control is held, or from
-		// one press to the next; shown while the control does
-		// something else as well, greyed out.
-		gripping := k.Role == engine.KnobGrip
-		for _, g := range []struct {
-			label  string
-			toggle bool
-		}{{"while held", false}, {"toggle", true}} {
-			cx, cy := row.put(w.chipWidth(g.label))
-			done := w.grey(!gripping)
-			if w.subChip(g.label, gripping && k.Toggle == g.toggle, cx, cy) && gripping && k.Toggle != g.toggle {
-				next := k
-				next.Toggle = g.toggle
-				e.try(e.doc.SetKnobAt(e.layout, at, next))
-			}
-			done(rl.NewRectangle(cx, cy, w.chipWidth(g.label), chipH))
-		}
+		items[i] = segment{label: c.label, on: on, off: !c.can}
 	}
+	mx, my := row.put(w.segmentsWidth(segmentLabels(items)...))
+	if i, _ := w.segments(items, mainChoice, mx, my); i >= 0 && !items[i].on {
+		e.try(e.doc.SetKnobAt(e.layout, at, choices[i].key))
+	}
+	// How the pointer grips it: while the control is held, or from one
+	// press to the next; shown while the control does something else as
+	// well, greyed out.
+	gripping := k.Role == engine.KnobGrip
+	grips := []segment{{label: "while held", on: gripping && !k.Toggle}, {label: "toggle", on: gripping && k.Toggle}}
+	gw := w.segmentsWidth(segmentLabels(grips)...)
+	gx, gy := row.put(gw)
+	done := w.grey(!gripping)
+	if i, _ := w.segments(grips, detailChoice, gx, gy); i >= 0 && gripping && !grips[i].on {
+		next := k
+		next.Toggle = i == 1
+		e.try(e.doc.SetKnobAt(e.layout, at, next))
+	}
+	done(rl.NewRectangle(gx, gy, gw, chipH))
 	// Where a setting control puts it, as a profile writes it; shown
 	// while the control does something else as well, greyed out.
 	setting := k.Role == engine.KnobSet
@@ -238,27 +232,23 @@ func (w *window) editKnob(e *editor, k engine.Knob, device *ipc.Instrument, x, y
 	w.text(w.bold, k.Name, x+knobLabelX, y+1, sizeName, col(colText))
 	remove := "Remove"
 	row := newFlow(x+knobLabelX+max(width(w.bold, k.Name, sizeName)+14, 90), x+inner-w.buttonWidth(remove)-12, y, chipH+6, 6)
-	for _, kind := range []struct {
-		label string
-		xy    bool
-	}{{"single value", false}, {"XY", true}} {
-		cx, cy := row.put(w.chipWidth(kind.label))
-		if w.chip(kind.label, k.XY == kind.xy, cx, cy) && k.XY != kind.xy {
-			next := k
-			next.XY = kind.xy
-			if kind.xy {
-				// The Y on the controller after the X's, or the
-				// first one where X bends the pitch; it moves
-				// and lets go as X does, as far as it can.
-				next.Y = k.X
-				next.Y.ChannelOffset = 0
-				next.Y.Controller = nextController(k.X.Controller)
-				if k.X.PitchBend {
-					next.Y = engine.KnobAxis{Controller: e.doc.FreeController(false), Release: k.X.Release, Glide: k.X.Glide}
-				}
+	kinds := []segment{{label: "single value", on: !k.XY}, {label: "XY", on: k.XY}}
+	kx, ky := row.put(w.segmentsWidth(segmentLabels(kinds)...))
+	if i, _ := w.segments(kinds, mainChoice, kx, ky); i >= 0 && !kinds[i].on {
+		next := k
+		next.XY = i == 1
+		if next.XY {
+			// The Y on the controller after the X's, or the first
+			// one where X bends the pitch; it moves and lets go as
+			// X does, as far as it can.
+			next.Y = k.X
+			next.Y.ChannelOffset = 0
+			next.Y.Controller = nextController(k.X.Controller)
+			if k.X.PitchBend {
+				next.Y = engine.KnobAxis{Controller: e.doc.FreeController(false), Release: k.X.Release, Glide: k.X.Glide}
 			}
-			put(next)
 		}
+		put(next)
 	}
 	// How the pointer moves it while a control grips it: relative, by
 	// how far it moves, or absolute, where the finger is on a touchpad,
@@ -269,20 +259,16 @@ func (w *window) editKnob(e *editor, k engine.Knob, device *ipc.Instrument, x, y
 	const pointerType = "pointer input type"
 	lx, ly := row.put(width(w.sans, pointerType, sizeText) + 10)
 	w.text(w.sans, pointerType, lx+10, ly+3, sizeText, col(colFaint))
-	for _, m := range []struct {
-		label string
-		mode  engine.PointerInput
-	}{{"relative", engine.PointerRelative}, {"absolute", engine.PointerAbsolute}} {
-		cx, cy := row.put(w.chipWidth(m.label))
-		r := rl.NewRectangle(cx, cy, w.chipWidth(m.label), chipH)
-		w.hint(r, touchHints[m.mode])
-		done := w.grey(!can && m.mode == engine.PointerAbsolute)
-		if w.subChip(m.label, k.PointerInput == m.mode, cx, cy) && k.PointerInput != m.mode && (can || m.mode == engine.PointerRelative) {
-			next := k
-			next.PointerInput = m.mode
-			put(next)
-		}
-		done(r)
+	modes := []engine.PointerInput{engine.PointerRelative, engine.PointerAbsolute}
+	pointers := []segment{
+		{label: "relative", on: k.PointerInput == engine.PointerRelative, hint: touchHints[engine.PointerRelative]},
+		{label: "absolute", on: k.PointerInput == engine.PointerAbsolute, off: !can, hint: touchHints[engine.PointerAbsolute]},
+	}
+	px, py := row.put(w.segmentsWidth(segmentLabels(pointers)...))
+	if i, _ := w.segments(pointers, detailChoice, px, py); i >= 0 && !pointers[i].on {
+		next := k
+		next.PointerInput = modes[i]
+		put(next)
 	}
 	if k.PointerInput == engine.PointerAbsolute && !w.touchpad {
 		const missing = "no supported devices detected"
@@ -411,25 +397,20 @@ func (w *window) editSend(e *editor, k engine.Knob, i int, x, y float32, put fun
 	spec := numberSpec{lo: 0, hi: 127, whole: true}
 
 	// The first row: the pitch bend or a controller, one or the other.
-	bx := x
-	for _, c := range []struct {
-		label string
-		bend  bool
-	}{{"pitch bend", true}, {"controller", false}} {
-		if w.chip(c.label, bend == c.bend, bx, y+2) && bend != c.bend {
-			change(func(a *engine.KnobAxis) {
-				// How it lets go and glides stays; a pitch bend is
-				// not endless and starts in the middle.
-				was := *a
-				*a = engine.KnobAxis{PitchBend: true, Rest: 0.5, Release: was.Release, Glide: was.Glide, ChannelOffset: was.ChannelOffset}
-				if !c.bend {
-					*a = engine.KnobAxis{Controller: e.doc.FreeController(false), Release: was.Release, Glide: was.Glide, ChannelOffset: was.ChannelOffset}
-				}
-			})
-		}
-		bx += w.chipWidth(c.label) + 6
+	sends := []segment{{label: "pitch bend", on: bend}, {label: "controller", on: !bend}}
+	i, bx := w.segments(sends, mainChoice, x, y+2)
+	if i >= 0 && !sends[i].on {
+		change(func(a *engine.KnobAxis) {
+			// How it lets go and glides stays; a pitch bend is not
+			// endless and starts in the middle.
+			was := *a
+			*a = engine.KnobAxis{PitchBend: true, Rest: 0.5, Release: was.Release, Glide: was.Glide, ChannelOffset: was.ChannelOffset}
+			if i == 1 {
+				*a = engine.KnobAxis{Controller: e.doc.FreeController(false), Release: was.Release, Glide: was.Glide, ChannelOffset: was.ChannelOffset}
+			}
+		})
 	}
-	bx += 14
+	bx += 20
 	// The controller's settings, greyed out while it bends the pitch:
 	// no controller, as a control's own shows none, and the middle it
 	// would start in.
@@ -485,59 +466,52 @@ func (w *window) editSend(e *editor, k engine.Knob, i int, x, y float32, put fun
 	// The second row: absolute or endless, and how an endless one
 	// writes its turns; how it lets go, and how it glides.
 	y += knobRowH
-	bx = x
-	for _, c := range []struct {
-		label   string
-		endless bool
-	}{{"absolute", false}, {"endless", true}} {
-		w.hint(rl.NewRectangle(bx, y+2, w.chipWidth(c.label), chipH), sendHints[c.label])
-		done := w.grey(c.endless && bend) // a pitch bend has an end on both sides
-		if w.chip(c.label, endless == c.endless, bx, y+2) && endless != c.endless && !(c.endless && bend) {
-			change(func(a *engine.KnobAxis) {
-				a.Encoding = engine.EncodingNone
-				if c.endless {
-					// It turns without a glide, and has no
-					// place to rest at.
-					a.Encoding, a.Release, a.Glide = engine.EncodingOffset, engine.ReleaseUnset, 0
-				}
-			})
-		}
-		done(rl.NewRectangle(bx, y+2, w.chipWidth(c.label), chipH))
-		bx += w.chipWidth(c.label) + 6
+	kinds := []segment{
+		{label: "absolute", on: !endless, hint: sendHints["absolute"]},
+		// A pitch bend has an end on both sides.
+		{label: "endless", on: endless, off: bend, hint: sendHints["endless"]},
+	}
+	i, bx = w.segments(kinds, mainChoice, x, y+2)
+	if i >= 0 && !kinds[i].on {
+		change(func(a *engine.KnobAxis) {
+			a.Encoding = engine.EncodingNone
+			if i == 1 {
+				// It turns without a glide, and has no place to
+				// rest at.
+				a.Encoding, a.Release, a.Glide = engine.EncodingOffset, engine.ReleaseUnset, 0
+			}
+		})
 	}
 	bx += 8
 	done = w.grey(!endless)
-	from = bx
-	for _, enc := range encodings {
-		w.hint(rl.NewRectangle(bx, y+2, w.chipWidth(enc.String()), chipH), sendHints[enc.String()])
-		if w.subChip(enc.String(), a.Encoding == enc, bx, y+2) && endless && a.Encoding != enc {
-			change(func(a *engine.KnobAxis) { a.Encoding = enc })
-		}
-		bx += w.chipWidth(enc.String()) + 6
+	ways := make([]segment, len(encodings))
+	for n, enc := range encodings {
+		ways[n] = segment{label: enc.String(), on: a.Encoding == enc, hint: sendHints[enc.String()]}
 	}
-	done(rl.NewRectangle(from, y+2, bx-6-from, chipH))
-	bx += 18
+	from = bx
+	i, bx = w.segments(ways, detailChoice, bx, y+2)
+	if i >= 0 && endless && !ways[i].on {
+		change(func(a *engine.KnobAxis) { a.Encoding = encodings[i] })
+	}
+	done(rl.NewRectangle(from, y+2, bx-from, chipH))
+	bx += 24
 
 	done = w.grey(endless)
 	from = bx
 	w.text(w.sans, "on release", bx, y+3, sizeText, col(colFaint))
 	bx += width(w.sans, "on release", sizeText) + 8
 	rest := a.Release == engine.ReleaseReturn
-	for _, r := range []struct {
-		label string
-		rest  bool
-	}{{"stays", false}, {"returns", true}} {
-		if w.subChip(r.label, rest == r.rest && !endless, bx, y+2) && rest != r.rest && !endless {
-			change(func(a *engine.KnobAxis) {
-				a.Release = engine.ReleaseUnset
-				if r.rest {
-					a.Release = engine.ReleaseReturn
-				}
-			})
-		}
-		bx += w.chipWidth(r.label) + 6
+	releases := []segment{{label: "stays", on: !rest && !endless}, {label: "returns", on: rest && !endless}}
+	i, bx = w.segments(releases, detailChoice, bx, y+2)
+	if i >= 0 && !endless && !releases[i].on {
+		change(func(a *engine.KnobAxis) {
+			a.Release = engine.ReleaseUnset
+			if i == 1 {
+				a.Release = engine.ReleaseReturn
+			}
+		})
 	}
-	bx += 12
+	bx += 18
 	ms := float64(a.Glide / time.Millisecond)
 	glideSpec := numberSpec{lo: 0, hi: float64(engine.MaxGlide / time.Millisecond), whole: true, unit: "ms"}
 	delta, typed, ok, end = w.stepper(key+"glide", "glides", ms, glideSpec, bx, y)
