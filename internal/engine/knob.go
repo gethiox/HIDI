@@ -28,43 +28,44 @@ type Knob struct {
 	X, Y KnobAxis
 	// XY says that the knob has two values, X and Y.
 	XY bool
-	// Touchpad is how a touchpad moves the knob while a key grips it.
-	Touchpad TouchMode
+	// PointerInput is how the pointer moves the knob while a key grips
+	// it: by how far it moves, or where a finger is on a touchpad.
+	PointerInput PointerInput
 }
 
-// TouchMode is how a touchpad moves a knob that a key grips for the
-// pointer.
-type TouchMode uint8
+// PointerInput is how the pointer moves a knob that a key grips for it:
+// "relative" or "absolute" in a profile, as the window names them.
+type PointerInput uint8
 
 const (
-	// TouchMovement moves the knob by how far the finger moves, as a
+	// PointerRelative moves the knob by how far the finger moves, as a
 	// mouse moves it by how far it moves.
-	TouchMovement TouchMode = iota
-	// TouchPosition puts the values of an XY knob where the finger is on
+	PointerRelative PointerInput = iota
+	// PointerAbsolute puts the values of an XY knob where the finger is on
 	// a touchpad that tells where; a mouse does not move the knob, nor
 	// does a touchpad that tells only how far the finger moves.
-	TouchPosition
-	touchModeCount
+	PointerAbsolute
+	pointerInputCount
 )
 
-var touchModeNames = [touchModeCount]string{TouchMovement: "movement", TouchPosition: "position"}
+var pointerInputNames = [pointerInputCount]string{PointerRelative: "relative", PointerAbsolute: "absolute"}
 
-// String returns the name of the mode in profiles.
-func (m TouchMode) String() string {
-	if m < touchModeCount {
-		return touchModeNames[m]
+// String returns the name of the pointer input in profiles.
+func (m PointerInput) String() string {
+	if m < pointerInputCount {
+		return pointerInputNames[m]
 	}
-	return fmt.Sprintf("TouchMode(%d)", uint8(m))
+	return fmt.Sprintf("PointerInput(%d)", uint8(m))
 }
 
-// ParseTouchMode reads the name of a touch mode.
-func ParseTouchMode(name string) (TouchMode, error) {
-	for m := range touchModeCount {
-		if touchModeNames[m] == name {
+// ParsePointerInput reads the name of a pointer input.
+func ParsePointerInput(name string) (PointerInput, error) {
+	for m := range pointerInputCount {
+		if pointerInputNames[m] == name {
 			return m, nil
 		}
 	}
-	return 0, fmt.Errorf("unknown touchpad mode %q; use movement or position", name)
+	return 0, fmt.Errorf("unknown pointer input %q; use relative or absolute", name)
 }
 
 // KnobAxis is one value of a knob.
@@ -116,9 +117,9 @@ func (r Release) String() string {
 	case ReleaseUnset:
 		return ""
 	case ReleaseStay:
-		return "stay"
+		return "stays"
 	case ReleaseReturn:
-		return "return"
+		return "returns"
 	}
 	return fmt.Sprintf("Release(%d)", uint8(r))
 }
@@ -300,10 +301,10 @@ func (k *Knob) validate() error {
 		axes = append(axes, k.Y)
 	}
 	switch {
-	case k.Touchpad >= touchModeCount:
-		errs = append(errs, fmt.Errorf("invalid touchpad mode %d", k.Touchpad))
-	case k.Touchpad == TouchPosition && (!k.XY || k.anyEndless()):
-		errs = append(errs, errors.New("a knob the touchpad places has two values, and neither is endless"))
+	case k.PointerInput >= pointerInputCount:
+		errs = append(errs, fmt.Errorf("invalid pointer input %d", k.PointerInput))
+	case k.PointerInput == PointerAbsolute && (!k.XY || k.anyEndless()):
+		errs = append(errs, errors.New("a knob of absolute pointer input has two values, and neither is endless"))
 	}
 	for _, a := range axes {
 		switch {
@@ -421,7 +422,7 @@ func (e *Engine) GripNeeds() (movement, position bool) {
 	for _, k := range e.knobOrder {
 		switch {
 		case k.grips == 0:
-		case k.def.Touchpad == TouchPosition:
+		case k.def.PointerInput == PointerAbsolute:
 			position = true
 		default:
 			movement = true
@@ -484,7 +485,7 @@ func (e *Engine) Turn(now time.Time, dx, dy float64, out []midi.Message) []midi.
 	}
 	out = e.advance(e.now, out)
 	for _, k := range e.knobOrder {
-		if k.grips == 0 || k.def.Touchpad == TouchPosition {
+		if k.grips == 0 || k.def.PointerInput == PointerAbsolute {
 			continue
 		}
 		k.turnBy(dx, dy, e.pace.Anchored)
@@ -514,7 +515,7 @@ func (k *knobState) turnBy(dx, dy float64, anchored bool) {
 
 // Touch is what a finger did on a touchpad while keys hold knobs for the
 // pointer: it places the knobs that the touchpad places
-// ([TouchPosition]) where the finger is, as a Kaoss pad does, and turns
+// ([PointerAbsolute]) where the finger is, as a Kaoss pad does, and turns
 // the others by how far it moved.
 type Touch struct {
 	// Move is how far the finger moved, as [Engine.Turn] has it.
@@ -544,7 +545,7 @@ func (e *Engine) Touch(now time.Time, t Touch, out []midi.Message) []midi.Messag
 		if k.grips == 0 {
 			continue
 		}
-		if k.def.Touchpad != TouchPosition {
+		if k.def.PointerInput != PointerAbsolute {
 			if dx == 0 && dy == 0 {
 				continue
 			}

@@ -14,8 +14,8 @@ name = "Knobs"
 
 [knobs.cutoff]
 cc = 74
-start = 64
-release = "return"
+starts_at = 64
+on_release = "returns"
 glide = "150ms"
 
 [knobs.bend]
@@ -28,17 +28,17 @@ centered = true
 
 [knobs.enc]
 cc = 20
-output = "relative"
+output = "endless"
 encoding = "twos"
 
 [knobs.pad]
 x = { cc = 74 }
-y = { cc = 71, start = 32 }
-touchpad = "position"
+y = { cc = 71, starts_at = 32 }
+pointer_input = "absolute"
 
 [knobs.mouse]
 cc = 2
-touchpad = "movement"
+pointer_input = "relative"
 
 [[layout]]
 name = "Piano"
@@ -46,9 +46,9 @@ name = "Piano"
 [layout.bindings]
 KEY_F1 = { knob = "cutoff" }
 KEY_F2 = { knob = "cutoff", turn = "up" }
-KEY_F3 = { knob = "cutoff", turn = "down", release = "stay", glide = "0s" }
+KEY_F3 = { knob = "cutoff", turn = "down", on_release = "stays", glide = "0s" }
 KEY_F4 = { knob = "pad", grip = "toggle" }
-KEY_F5 = { knob = "mouse", grip = "hold" }
+KEY_F5 = { knob = "mouse", grip = "while_held" }
 KEY_1 = { knob = "cutoff", set = 127 }
 KEY_2 = { knob = "bend", set = -8192 }
 KEY_3 = { knob = "bend", set = 8191 }
@@ -76,7 +76,7 @@ func TestKnobs(t *testing.T) {
 		"bend":   {Name: "bend", X: engine.KnobAxis{PitchBend: true, ChannelOffset: 1, Rest: 0.5}},
 		"mod":    {Name: "mod", X: engine.KnobAxis{Controller: 1, Rest: 0.5}},
 		"enc":    {Name: "enc", X: engine.KnobAxis{Controller: 20, Encoding: engine.EncodingTwos}},
-		"pad":    {Name: "pad", XY: true, X: engine.KnobAxis{Controller: 74}, Y: engine.KnobAxis{Controller: 71, Rest: 32.0 / 127}, Touchpad: engine.TouchPosition},
+		"pad":    {Name: "pad", XY: true, X: engine.KnobAxis{Controller: 74}, Y: engine.KnobAxis{Controller: 71, Rest: 32.0 / 127}, PointerInput: engine.PointerAbsolute},
 		"mouse":  {Name: "mouse", X: engine.KnobAxis{Controller: 2}},
 	}
 	if len(knobs) != len(want) {
@@ -132,28 +132,28 @@ func TestKnobs(t *testing.T) {
 func TestKnobMistakes(t *testing.T) {
 	for _, c := range []struct{ body, want string }{
 		{"[knobs.k]\ncc = 1\npitch_bend = true\n", "either cc or pitch_bend"},
-		{"[knobs.k]\nstart = 3\n", "either cc or pitch_bend"},
-		{"[knobs.k]\npitch_bend = true\nstart = 3\n", "rests in the middle"},
-		{"[knobs.k]\ncc = 1\nstart = 3\ncentered = true\n", "not both"},
-		{"[knobs.k]\ncc = 1\nrelease = \"back\"\n", "unknown release"},
+		{"[knobs.k]\nstarts_at = 3\n", "either cc or pitch_bend"},
+		{"[knobs.k]\npitch_bend = true\nstarts_at = 3\n", "rests in the middle"},
+		{"[knobs.k]\ncc = 1\nstarts_at = 3\ncentered = true\n", "not both"},
+		{"[knobs.k]\ncc = 1\non_release = \"back\"\n", "on_release: unknown"},
 		{"[knobs.k]\ncc = 1\nglide = \"soon\"\n", "glide \"soon\""},
 		{"[knobs.k]\ncc = 1\nglide = \"11s\"\n", "glide \"11s\""},
 		{"[knobs.k]\ncc = 1\noutput = \"sideways\"\n", "unknown output"},
-		{"[knobs.k]\ncc = 1\nencoding = \"twos\"\n", "for output = \"relative\""},
-		{"[knobs.k]\ncc = 1\noutput = \"relative\"\nencoding = \"gray\"\n", "unknown encoding"},
+		{"[knobs.k]\ncc = 1\nencoding = \"twos\"\n", "for output = \"endless\""},
+		{"[knobs.k]\ncc = 1\noutput = \"endless\"\nencoding = \"gray\"\n", "unknown encoding"},
 		{"[knobs.k]\ncc = 1\ncolour = 3\n", "unknown setting \"colour\""},
-		{"[knobs.k]\ncc = 1\ntouchpad = \"absolute\"\n", "unknown touchpad mode"},
-		{"[knobs.k]\ncc = 1\ntouchpad = \"position\"\n", "neither is endless"},
-		{"[knobs.k]\nx = { cc = 1, output = \"relative\" }\ny = { cc = 2 }\ntouchpad = \"position\"\n", "neither is endless"},
-		{"[knobs.k]\nx = { cc = 1, touchpad = \"position\" }\ny = { cc = 2 }\n", "unknown setting \"touchpad\""},
-		{"[knobs.k]\ncc = 1\n[[layout]]\nname = \"L\"\n[layout.bindings]\nKEY_A = { knob = \"k\", grip = \"latch\" }\n", "use hold or toggle"},
+		{"[knobs.k]\ncc = 1\npointer_input = \"sideways\"\n", "unknown pointer input"},
+		{"[knobs.k]\ncc = 1\npointer_input = \"absolute\"\n", "neither is endless"},
+		{"[knobs.k]\nx = { cc = 1, output = \"endless\" }\ny = { cc = 2 }\npointer_input = \"absolute\"\n", "neither is endless"},
+		{"[knobs.k]\nx = { cc = 1, pointer_input = \"absolute\" }\ny = { cc = 2 }\n", "unknown setting \"pointer_input\""},
+		{"[knobs.k]\ncc = 1\n[[layout]]\nname = \"L\"\n[layout.bindings]\nKEY_A = { knob = \"k\", grip = \"latch\" }\n", "use while_held or toggle"},
 		{"[knobs.k]\ncc = 1\n[[layout]]\nname = \"L\"\n[layout.bindings]\nKEY_A = { knob = \"k\", step = \"up\", grip = \"toggle\" }\n", "grip is for a key that hands"},
 		{"[knobs.k]\nx = { cc = 1 }\n", "both x and y"},
 		{"[knobs.k]\nx = { cc = 1 }\ny = { cc = 2, swell = true }\n", "unknown setting \"swell\""},
-		{"[knobs.k]\nx = { cc = 1 }\ny = { cc = 2, encoding = \"twos\" }\n", "for output = \"relative\""},
-		{"[knobs.k]\nx = { pitch_bend = true }\ny = { cc = 2 }\noutput = \"relative\"\n", "pitch bend cannot be endless"},
-		{"[knobs.k]\nx = { cc = 1, output = \"relative\", release = \"return\" }\ny = { cc = 2 }\n", "no place to rest at"},
-		{"[knobs.k]\nx = { cc = 1, output = \"relative\" }\ny = { cc = 2 }\n[[layout]]\nname = \"L\"\n[layout.bindings]\nKEY_A = { knob = \"k\", set = 1 }\n", "no value to be set to"},
+		{"[knobs.k]\nx = { cc = 1 }\ny = { cc = 2, encoding = \"twos\" }\n", "for output = \"endless\""},
+		{"[knobs.k]\nx = { pitch_bend = true }\ny = { cc = 2 }\noutput = \"endless\"\n", "pitch bend cannot be endless"},
+		{"[knobs.k]\nx = { cc = 1, output = \"endless\", on_release = \"returns\" }\ny = { cc = 2 }\n", "no place to rest at"},
+		{"[knobs.k]\nx = { cc = 1, output = \"endless\" }\ny = { cc = 2 }\n[[layout]]\nname = \"L\"\n[layout.bindings]\nKEY_A = { knob = \"k\", set = 1 }\n", "no value to be set to"},
 		{"[knobs.\"a b\"]\ncc = 1\n", "letters, digits and _"},
 		{"[knobs.k]\ncc = 1\n[[layout]]\nname = \"L\"\n[layout.bindings]\nKEY_A = { knob = \"other\" }\n", "no knob \"other\""},
 		{"[knobs.k]\ncc = 1\n[[layout]]\nname = \"L\"\n[layout.bindings]\nKEY_A = { knob = \"k\", set = 1, step = \"up\" }\n", "either steps, turns or sets"},
@@ -180,20 +180,20 @@ func TestKnobSendsOfTheirOwn(t *testing.T) {
 	p, err := Parse([]byte(`schema = 1
 [knobs.pad]
 x = { pitch_bend = true }
-y = { cc = 1, output = "relative", encoding = "twos", release = "stay", glide = "0s" }
-release = "return"
+y = { cc = 1, output = "endless", encoding = "twos", on_release = "stays", glide = "0s" }
+on_release = "returns"
 glide = "50ms"
 
 [knobs.both]
 x = { cc = 2 }
 y = { cc = 3, output = "absolute" }
-output = "relative"
+output = "endless"
 
 [[layout]]
 name = "L"
 [layout.bindings]
 KEY_A = { knob = "pad" }
-KEY_B = { knob = "pad", release = "return" }
+KEY_B = { knob = "pad", on_release = "returns" }
 `))
 	if err != nil {
 		t.Fatal(err)
@@ -222,8 +222,8 @@ KEY_B = { knob = "pad", release = "return" }
 		}
 	}
 	for _, line := range []string{
-		"x = { cc = 2, output = \"relative\" }\ny = { cc = 3 }\n",
-		"x = { pitch_bend = true, release = \"return\", glide = \"50ms\" }\ny = { cc = 1, output = \"relative\", encoding = \"twos\" }\n",
+		"x = { cc = 2, output = \"endless\" }\ny = { cc = 3 }\n",
+		"x = { pitch_bend = true, on_release = \"returns\", glide = \"50ms\" }\ny = { cc = 1, output = \"endless\", encoding = \"twos\" }\n",
 	} {
 		if !strings.Contains(string(text), line) {
 			t.Errorf("written without %q:\n%s", line, text)
@@ -233,7 +233,7 @@ KEY_B = { knob = "pad", release = "return" }
 	if text, err = PutKnob(text, alike); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(text), "[knobs.alike]\nx = { cc = 5 }\ny = { cc = 6 }\nrelease = \"return\"\n") {
+	if !strings.Contains(string(text), "[knobs.alike]\nx = { cc = 5 }\ny = { cc = 6 }\non_release = \"returns\"\n") {
 		t.Errorf("values alike:\n%s", text)
 	}
 	back, err := Parse(text)

@@ -656,21 +656,21 @@ under `[knobs]`, and its keys name it.
 ```toml
 [knobs.cutoff]
 cc = 74                  # or pitch_bend = true
-start = 64               # where it starts and rests, 0 to 127
-release = "return"       # back to rest when the last key is released
+starts_at = 64           # where it starts and rests, 0 to 127
+on_release = "returns"   # back to rest when the last key is released
 glide = "150ms"          # how long a move takes
 
 [knobs.expression]
 cc = 11
 
 [knobs.pad]              # an XY knob: two values that move together
-x = { pitch_bend = true, release = "return", glide = "50ms" }
-y = { cc = 1, output = "relative" }
+x = { pitch_bend = true, on_release = "returns", glide = "50ms" }
+y = { cc = 1, output = "endless" }
 
 [knobs.xy]               # an XY pad: a touchpad places it where the finger is
 x = { cc = 20 }
 y = { cc = 21 }
-touchpad = "position"
+pointer_input = "absolute"
 
 [[layout]]
 name = "Piano"
@@ -687,23 +687,24 @@ KEY_F7 = { knob = "cutoff" }                    # the pointer turns it while hel
 KEY_F8 = { knob = "xy", grip = "toggle" }       # from one press to the next
 ```
 
-A knob has these settings:
+A knob has these settings, named as the profile page of the window names
+them:
 
 | Setting | Meaning |
 |---|---|
 | `cc`, `pitch_bend` | What it sends: a controller, 0 to 127, or the pitch bend (`pitch_bend = true`). |
 | `channel_offset` | Added to the current channel, as for a binding. |
-| `start` | Where a controller starts, and where it rests, 0 to 127; 0 unless set. A pitch bend starts and rests in the middle, which is no bend. |
+| `starts_at` | Where a controller starts, and where it rests, 0 to 127; 0 unless set. A pitch bend starts and rests in the middle, which is no bend. |
 | `centered` | `true` starts and rests a controller in the middle, at 64. |
-| `release` | What happens on release, when the last key that holds the knob is let go or its grip ends (a toggled grip turned off, the right button, a finger lifted from a touchpad that places the knob): `"stay"`, the knob stays where it is, or `"return"`, it goes back to its rest. `"stay"` unless set. |
+| `on_release` | What happens on release, when the last key that holds the knob is let go or its grip ends (a toggled grip turned off, the right button, a finger lifted from a touchpad that places the knob): `"stays"`, the knob stays where it is, or `"returns"`, it goes back to its rest. `"stays"` unless set. |
 | `glide` | How long a move takes, such as `"150ms"`: the value eases there instead of going at once, as a `glide` above does; pushed on past its end, the knob is there that long after it got to the end. A held key that turns the knob moves the value smoothly, a little behind. |
-| `output` | `"absolute"`, the knob sends where it stands, or `"relative"`: it is endless and sends how far it turned, as an encoder does. See below. |
-| `touchpad` | How the pointer moves the knob while a key grips it: `"movement"`, as HIDI comes, the mouse and a finger moving on a touchpad turn it; or `"position"`, a touchpad places it where the finger is, and a mouse does not move it. `"position"` is for an XY knob whose values are not endless, and needs a touchpad that tells where the finger is; see below. Written for the knob as a whole. |
-| `encoding` | For `output = "relative"`: how a turn is written, `"offset"` (64 and the change: 65 is one step up, 63 one down), `"twos"` (two's complement: 1 up, 127 down) or `"signed"` (1 up, 65 down). `"offset"` unless set. |
+| `output` | `"absolute"`, the knob sends where it stands, or `"endless"`: it sends how far it turned, as an endless encoder does. See below. |
+| `pointer_input` | How the pointer moves the knob while a key grips it ("pointer input type" in the window): `"relative"`, as HIDI comes, the mouse and a finger moving on a touchpad turn it; or `"absolute"`, a touchpad places it where the finger is, and a mouse does not move it. `"absolute"` is for an XY knob whose values are not endless, and needs a touchpad that tells where the finger is; see below. Written for the knob as a whole. |
+| `encoding` | For `output = "endless"`: how a turn is written, `"offset"` (64 and the change: 65 is one step up, 63 one down), `"twos"` (two's complement: 1 up, 127 down) or `"signed"` (1 up, 65 down). `"offset"` unless set. |
 
 An XY knob writes `x` and `y` as tables with these settings each: each
 value sends, starts, lets go and glides as it says, and one may be endless
-beside one that is not. `release`, `glide`, `output` and `encoding` written
+beside one that is not. `on_release`, `glide`, `output` and `encoding` written
 for the knob as a whole are those of both values, unless a value says
 otherwise. A knob with an endless value is not set to a value by a key.
 
@@ -714,11 +715,11 @@ A key of a knob does one of these:
 | `{ knob = "cutoff", step = "up" }` | Each press moves the knob a step: 8 steps of a controller unless the settings say otherwise (`knobs.step`). Holding the key does nothing more. `"down"` moves it the other way; an XY knob has `"up"` and `"down"` for Y and `"left"` and `"right"` for X. A knob stops at its ends. |
 | `{ knob = "cutoff", turn = "up" }` | The knob moves while the key is held, at the same speed all the way (`knobs.turn_time`). A short tap barely moves it; `step` is for that. A key that turns the knob the other way, held at the same time, cancels it out. The directions are those of `step`. |
 | `{ knob = "cutoff", set = 0 }` | The knob goes to a value when the key is pressed: 0 to 127 for a controller, -8192 to 8191 for a pitch bend, one number for both values of an XY knob or `[x, y]`. |
-| `{ knob = "cutoff" }` | Grips the knob for the pointer: while the key is down, moving the mouse or a finger on the touchpad up raises it, and down lowers it; an XY knob follows every way, right and up raising X and Y. A knob with `touchpad = "position"` goes where the finger is on a touchpad instead, as on a pad. See below. |
-| `{ knob = "cutoff", grip = "toggle" }` | Grips the knob from one press to the next: the first press grips it, the next lets go of it. `grip = "hold"` is the same as no `grip`: while held. |
+| `{ knob = "cutoff" }` | Grips the knob for the pointer: while the key is down, moving the mouse or a finger on the touchpad up raises it, and down lowers it; an XY knob follows every way, right and up raising X and Y. A knob with `pointer_input = "absolute"` goes where the finger is on a touchpad instead, as on a pad. See below. |
+| `{ knob = "cutoff", grip = "toggle" }` | Grips the knob from one press to the next: the first press grips it, the next lets go of it. `grip = "while_held"` is the same as no `grip`: while held. |
 
-A key may say `release` and `glide` for itself, in place of the knob's:
-one key can set a knob and spring it back (`release = "return"`), another
+A key may say `on_release` and `glide` for itself, in place of the knob's:
+one key can set a knob and spring it back (`on_release = "returns"`), another
 leave it. `glide = "0s"` makes a key's moves immediate on a knob that
 glides.
 
@@ -751,13 +752,13 @@ acceleration of the pointer, nor the scaling of the display, nor the
 edges of the screen change it. On Windows a held pointer is confined to
 the pixel it is on.
 
-**A touchpad is an XY pad** for a knob with `touchpad = "position"` that a
+**A touchpad is an XY pad** for a knob with `pointer_input = "absolute"` that a
 key grips: the finger puts the knob where it is on the touchpad, X from 0
 at the left edge to 127 at the right and Y from 0 at the bottom to 127 at
 the top (a thin strip along each edge counts as the edge, which a finger
 hardly reaches otherwise). Lifting the finger is a release: the knob stays
 there, or returns to rest where the knob or the gripping key says
-`release = "return"`. A mouse does not move such a knob, nor does a
+`on_release = "returns"`. A mouse does not move such a knob, nor does a
 touchpad that only moves the pointer: without a touchpad that tells where
 the finger is, nothing moves it, and the page of the profile says "no
 supported devices detected".
@@ -813,8 +814,8 @@ controls, "Virtual Knobs" lists every knob with, for each of its values,
 what it sends, where it starts, whether it is absolute or endless and how
 an endless one writes its turns (the pointer resting on a choice says
 what it does), whether it stays or returns on release and its glide; and
-for the knob its "pointer input type": "relative" (`touchpad =
-"movement"`) or "absolute" (`touchpad = "position"`), with "no supported
+for the knob its "pointer input type": "relative" or "absolute"
+(`pointer_input`), with "no supported
 devices detected" while no touchpad that tells where the finger is is
 connected; then where it stands now, and the controls it is controlled
 by, layout by layout, lit while held. Where it stands now is what the
@@ -825,15 +826,15 @@ page has it start. With no such device, the bar is empty and the number
 is where the knob starts. A knob that changes takes its controls along: a
 value they set stays where it was on the knob's travel, a way of stepping
 or turning the knob no longer has becomes one it has, and the controls of
-an endless knob lose their own `release` and `glide`. "Remove" takes a
+an endless knob lose their own `on_release` and `glide`. "Remove" takes a
 knob out together with the lines that bind controls to it. A knob is
-renamed, and `release` and `glide` of a key of its own are changed, in the
+renamed, and `on_release` and `glide` of a key of its own are changed, in the
 file; the page keeps them as they are when the key is changed otherwise.
 A knob whose `x` and `y` are written as tables of their own
 (`[knobs.pad.x]`), or that a control of another part of the device moves,
 is changed in the file too.
 
-**An endless knob** (`output = "relative"`) sends how far it turned rather
+**An endless knob** (`output = "endless"`) sends how far it turned rather
 than where it stands, as the "relative" controller modes of many programs
 expect: a parameter changed in the program with the mouse then never jumps
 when the knob turns. Such a knob has no ends and nothing to rest at, so its

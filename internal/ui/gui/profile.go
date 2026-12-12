@@ -479,7 +479,7 @@ func (r *Role) take(action engine.Action, knobs []engine.Knob) {
 		}
 		r.Text = r.Knob.text()
 		if a.Release != engine.ReleaseUnset {
-			r.More += ", release = " + strconv.Quote(a.Release.String())
+			r.More += ", on_release = " + strconv.Quote(a.Release.String())
 		}
 		if a.OwnGlide {
 			r.More += ", glide = " + strconv.Quote(a.Glide.String())

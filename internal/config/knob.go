@@ -13,19 +13,20 @@ import (
 //
 //	[knobs.cutoff]
 //	cc = 74
-//	start = 64
-//	release = "return"
+//	starts_at = 64
+//	on_release = "returns"
 //	glide = "150ms"
 //
 //	[knobs.pad]
-//	x = { cc = 74, output = "relative" }
-//	y = { cc = 71, start = 64, release = "return" }
-//	touchpad = "position"
+//	x = { cc = 74, output = "endless" }
+//	y = { cc = 71, starts_at = 64, on_release = "returns" }
+//	pointer_input = "absolute"
 //
-// release, glide, output and encoding belong to each value; written for
-// an XY knob as a whole they are those of both, unless a value says
-// otherwise. touchpad belongs to the knob: "movement", the default, has
-// the pointer move it as a mouse would, and "position" has a touchpad
+// The names are those of the profile page of the window. on_release,
+// glide, output and encoding belong to each value; written for an XY knob
+// as a whole they are those of both, unless a value says otherwise.
+// pointer_input belongs to the knob: "relative", the default, has the
+// pointer turn it by how far it moves, and "absolute" has a touchpad
 // place an XY knob where the finger is.
 func (r *reader) knobs(t *table) []engine.Knob {
 	names := make([]string, 0, len(t.values))
@@ -45,7 +46,7 @@ func (r *reader) knobs(t *table) []engine.Knob {
 
 // sendKeys are how a value of a knob moves and lets go, which an XY knob
 // may say for both its values at once.
-var sendKeys = []string{"release", "glide", "output", "encoding"}
+var sendKeys = []string{"on_release", "glide", "output", "encoding"}
 
 func (r *reader) knob(t *table, name string) (engine.Knob, bool) {
 	before := len(r.errs)
@@ -66,24 +67,24 @@ func (r *reader) knob(t *table, name string) (engine.Knob, bool) {
 		r.knobSend(y, both).put(&k.Y)
 		x.done(knobAxisKeys...)
 		y.done(knobAxisKeys...)
-		t.done(append([]string{"x", "y", "touchpad"}, sendKeys...)...)
+		t.done(append([]string{"x", "y", "pointer_input"}, sendKeys...)...)
 	} else {
 		k.X = r.knobAxis(t)
 		r.knobSend(t, knobSend{}).put(&k.X)
-		t.done(append([]string{"touchpad"}, knobAxisKeys...)...)
+		t.done(append([]string{"pointer_input"}, knobAxisKeys...)...)
 	}
-	if t.has("touchpad") {
-		mode, err := engine.ParseTouchMode(t.str("touchpad", ""))
+	if t.has("pointer_input") {
+		mode, err := engine.ParsePointerInput(t.str("pointer_input", ""))
 		if err != nil {
 			r.failf(t.where, "%v", err)
 		}
-		k.Touchpad = mode
+		k.PointerInput = mode
 	}
 	return k, len(r.errs) == before
 }
 
 // knobAxisKeys are the settings of one value of a knob.
-var knobAxisKeys = []string{"cc", "pitch_bend", "channel_offset", "start", "centered", "release", "glide", "output", "encoding"}
+var knobAxisKeys = []string{"cc", "pitch_bend", "channel_offset", "starts_at", "centered", "on_release", "glide", "output", "encoding"}
 
 // knobSend is how a value of a knob moves and lets go.
 type knobSend struct {
@@ -103,7 +104,7 @@ func (r *reader) knobSend(t *table, of knobSend) knobSend {
 	if t.values == nil {
 		return s
 	}
-	if t.has("release") {
+	if t.has("on_release") {
 		s.release = r.release(t)
 	}
 	if t.has("glide") {
@@ -113,15 +114,15 @@ func (r *reader) knobSend(t *table, of knobSend) knobSend {
 		switch output := t.str("output", ""); output {
 		case "absolute":
 			s.encoding = engine.EncodingNone
-		case "relative":
+		case "endless":
 			s.encoding = engine.EncodingOffset
 		default:
-			r.failf(t.where, "output: unknown output %q; use absolute or relative", output)
+			r.failf(t.where, "output: unknown output %q; use absolute or endless", output)
 		}
 	}
 	if t.has("encoding") {
 		if s.encoding == engine.EncodingNone {
-			r.failf(t.where, "encoding is for output = \"relative\"")
+			r.failf(t.where, "encoding is for output = \"endless\"")
 			return s
 		}
 		enc, err := engine.ParseEncoding(t.str("encoding", ""))
@@ -147,7 +148,7 @@ func (r *reader) knobAxis(t *table) engine.KnobAxis {
 		if !t.boolean("pitch_bend", true) {
 			r.failf(t.where, "pitch_bend must be true")
 		}
-		if t.has("start") || t.has("centered") {
+		if t.has("starts_at") || t.has("centered") {
 			r.failf(t.where, "a pitch bend starts and rests in the middle, which is no bend")
 		}
 		a.PitchBend, a.Rest = true, 0.5
@@ -155,27 +156,27 @@ func (r *reader) knobAxis(t *table) engine.KnobAxis {
 	}
 	a.Controller = uint8(t.integer("cc", 0, 0, 127))
 	if t.boolean("centered", false) {
-		if t.has("start") {
-			r.failf(t.where, "a centered knob starts in the middle; set start or centered, not both")
+		if t.has("starts_at") {
+			r.failf(t.where, "a centered knob starts in the middle; set starts_at or centered, not both")
 		}
 		a.Rest = 0.5
 		return a
 	}
-	a.Rest = float64(t.integer("start", 0, 0, 127)) / 127
+	a.Rest = float64(t.integer("starts_at", 0, 0, 127)) / 127
 	return a
 }
 
-// release reads how a knob, or a key of one, lets go.
+// release reads how a knob, or a key of one, lets go: on_release.
 func (r *reader) release(t *table) engine.Release {
-	switch release := t.str("release", ""); release {
+	switch release := t.str("on_release", ""); release {
 	case "":
 		return engine.ReleaseUnset
-	case "stay":
+	case "stays":
 		return engine.ReleaseStay
-	case "return":
+	case "returns":
 		return engine.ReleaseReturn
 	default:
-		r.failf(t.where, "release: unknown release %q; use stay or return", release)
+		r.failf(t.where, "on_release: unknown %q; use stays or returns", release)
 	}
 	return engine.ReleaseUnset
 }
@@ -202,7 +203,7 @@ func (r *reader) glide(t *table) time.Duration {
 //	{ knob = "cutoff", turn = "up" }    on while held, at an even speed
 //	{ knob = "cutoff", set = 0 }        to a value when pressed
 //
-// with release and glide for the key alone. The knobs are read before the
+// with on_release and glide for the key alone. The knobs are read before the
 // bindings: set is 0 to 127 for a controller and -8192 to 8191 for a
 // pitch bend, one number for every value of the knob or [x, y] for an XY
 // knob.
@@ -241,8 +242,8 @@ func (r *reader) knobAction(at string, t *table) engine.KnobAction {
 			r.failf(at, "grip is for a key that hands the knob to the pointer, not one that steps, turns or sets it")
 		case grip == "toggle":
 			a.Toggle = true
-		case grip != "hold":
-			r.failf(at, "grip: unknown grip %q; use hold or toggle", grip)
+		case grip != "while_held":
+			r.failf(at, "grip: unknown grip %q; use while_held or toggle", grip)
 		}
 	}
 	a.Release = r.release(t)

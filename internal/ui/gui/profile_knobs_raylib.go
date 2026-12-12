@@ -271,20 +271,20 @@ func (w *window) editKnob(e *editor, k engine.Knob, device *ipc.Instrument, x, y
 	w.text(w.sans, pointerType, lx+10, ly+3, sizeText, col(colFaint))
 	for _, m := range []struct {
 		label string
-		mode  engine.TouchMode
-	}{{"relative", engine.TouchMovement}, {"absolute", engine.TouchPosition}} {
+		mode  engine.PointerInput
+	}{{"relative", engine.PointerRelative}, {"absolute", engine.PointerAbsolute}} {
 		cx, cy := row.put(w.chipWidth(m.label))
 		r := rl.NewRectangle(cx, cy, w.chipWidth(m.label), chipH)
 		w.hint(r, touchHints[m.mode])
-		done := w.grey(!can && m.mode == engine.TouchPosition)
-		if w.subChip(m.label, k.Touchpad == m.mode, cx, cy) && k.Touchpad != m.mode && (can || m.mode == engine.TouchMovement) {
+		done := w.grey(!can && m.mode == engine.PointerAbsolute)
+		if w.subChip(m.label, k.PointerInput == m.mode, cx, cy) && k.PointerInput != m.mode && (can || m.mode == engine.PointerRelative) {
 			next := k
-			next.Touchpad = m.mode
+			next.PointerInput = m.mode
 			put(next)
 		}
 		done(r)
 	}
-	if k.Touchpad == engine.TouchPosition && !w.touchpad {
+	if k.PointerInput == engine.PointerAbsolute && !w.touchpad {
 		const missing = "no supported devices detected"
 		room := row.right - row.x
 		if room < 120 {
@@ -376,9 +376,9 @@ func (w *window) editKnob(e *editor, k engine.Knob, device *ipc.Instrument, x, y
 
 // touchHints say what the ways the pointer moves a knob do, for the
 // pointer resting on them.
-var touchHints = map[engine.TouchMode]string{
-	engine.TouchMovement: "Relative: moving the mouse or a finger turns the knob.",
-	engine.TouchPosition: "Absolute: the finger's place on a touchpad sets the knob. Touchpads only.",
+var touchHints = map[engine.PointerInput]string{
+	engine.PointerRelative: "Relative: moving the mouse or a finger turns the knob.",
+	engine.PointerAbsolute: "Absolute: the finger's place on a touchpad sets the knob. Touchpads only.",
 }
 
 // sendHints say what the choices of a knob's value do, for the pointer

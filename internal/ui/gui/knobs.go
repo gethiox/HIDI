@@ -149,7 +149,7 @@ func usesSection(u KnobUse) config.Section {
 // neither of them endless, is moved by the pointer as a mouse moves it.
 func (d *ProfileDoc) PutKnob(k engine.Knob) error {
 	if !CanPlace(k) {
-		k.Touchpad = engine.TouchMovement
+		k.PointerInput = engine.PointerRelative
 	}
 	old, ok := d.knob(k.Name)
 	if !ok {

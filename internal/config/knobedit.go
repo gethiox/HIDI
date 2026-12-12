@@ -19,11 +19,11 @@ type knobEntry struct{ key, value string }
 // what is as a knob has it without a word: a start of 0, a release that
 // stays, no glide, an absolute output. How the values of an XY knob move
 // and let go is written for the knob as a whole where both are alike, and
-// with each value where not. A touchpad that places the knob is said last.
+// with each value where not. An absolute pointer input is said last.
 func knobLines(k engine.Knob) []knobEntry {
 	out := knobValueLines(k)
-	if k.Touchpad != engine.TouchMovement {
-		out = append(out, knobEntry{"touchpad", strconv.Quote(k.Touchpad.String())})
+	if k.PointerInput != engine.PointerRelative {
+		out = append(out, knobEntry{"pointer_input", strconv.Quote(k.PointerInput.String())})
 	}
 	return out
 }
@@ -71,7 +71,7 @@ func axisText(a engine.KnobAxis, send bool, sep string) string {
 	case a.Rest == 0.5:
 		parts = append(parts, "centered = true")
 	case start != 0:
-		parts = append(parts, fmt.Sprintf("start = %d", start))
+		parts = append(parts, fmt.Sprintf("starts_at = %d", start))
 	}
 	if send {
 		parts = append(parts, sendParts(a)...)
@@ -83,13 +83,13 @@ func axisText(a engine.KnobAxis, send bool, sep string) string {
 func sendParts(a engine.KnobAxis) []string {
 	var parts []string
 	if a.Release == engine.ReleaseReturn {
-		parts = append(parts, "release = "+strconv.Quote(a.Release.String()))
+		parts = append(parts, "on_release = "+strconv.Quote(a.Release.String()))
 	}
 	if a.Glide != 0 {
 		parts = append(parts, "glide = "+strconv.Quote(a.Glide.String()))
 	}
 	if a.Encoding != engine.EncodingNone {
-		parts = append(parts, `output = "relative"`)
+		parts = append(parts, `output = "endless"`)
 		if a.Encoding != engine.EncodingOffset {
 			parts = append(parts, "encoding = "+strconv.Quote(a.Encoding.String()))
 		}

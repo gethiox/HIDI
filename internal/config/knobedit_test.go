@@ -14,7 +14,7 @@ name = "Knobs"
 
 [knobs.cutoff]
 cc = 74 # the filter
-start = 64
+starts_at = 64
 glide = "150ms"
 
 # The first layout.
@@ -32,7 +32,7 @@ func TestPutKnob(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := strings.Replace(knobEditProfile, "cc = 74 # the filter\nstart = 64\nglide = \"150ms\"\n", "cc = 71 # the filter\nrelease = \"return\"\n", 1)
+	want := strings.Replace(knobEditProfile, "cc = 74 # the filter\nstarts_at = 64\nglide = \"150ms\"\n", "cc = 71 # the filter\non_release = \"returns\"\n", 1)
 	if string(out) != want {
 		t.Errorf("changed:\n%s\nwant:\n%s", out, want)
 	}
@@ -54,7 +54,7 @@ func TestPutKnob(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(out), "glide = \"150ms\"\n\n[knobs.pad]\nx = { cc = 20, centered = true }\ny = { cc = 21, start = 127 }\nglide = \"1s\"\n\n# The first layout.") {
+	if !strings.Contains(string(out), "glide = \"150ms\"\n\n[knobs.pad]\nx = { cc = 20, centered = true }\ny = { cc = 21, starts_at = 127 }\nglide = \"1s\"\n\n# The first layout.") {
 		t.Errorf("a new XY knob:\n%s", out)
 	}
 	p, err := Parse(out)
@@ -67,13 +67,13 @@ func TestPutKnob(t *testing.T) {
 
 	// The first knob of a profile goes before its first layout, above
 	// the note that stands over it.
-	plain := strings.Replace(knobEditProfile, "[knobs.cutoff]\ncc = 74 # the filter\nstart = 64\nglide = \"150ms\"\n\n", "", 1)
+	plain := strings.Replace(knobEditProfile, "[knobs.cutoff]\ncc = 74 # the filter\nstarts_at = 64\nglide = \"150ms\"\n\n", "", 1)
 	plain = strings.Replace(plain, "KEY_A = { knob = \"cutoff\" }\n", "", 1)
 	out, err = PutKnob([]byte(plain), engine.Knob{Name: "enc", X: engine.KnobAxis{Controller: 16, Encoding: engine.EncodingTwos}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(out), "name = \"Knobs\"\n\n[knobs.enc]\ncc = 16\noutput = \"relative\"\nencoding = \"twos\"\n\n# The first layout.\n[[layout]]") {
+	if !strings.Contains(string(out), "name = \"Knobs\"\n\n[knobs.enc]\ncc = 16\noutput = \"endless\"\nencoding = \"twos\"\n\n# The first layout.\n[[layout]]") {
 		t.Errorf("the first knob:\n%s", out)
 	}
 
@@ -86,7 +86,7 @@ func TestPutKnob(t *testing.T) {
 	}
 
 	// Values written as tables of their own are changed by hand.
-	sub := strings.Replace(knobEditProfile, "[knobs.cutoff]\ncc = 74 # the filter\nstart = 64\nglide = \"150ms\"\n", "[knobs.cutoff]\n[knobs.cutoff.x]\ncc = 1\n[knobs.cutoff.y]\ncc = 2\n", 1)
+	sub := strings.Replace(knobEditProfile, "[knobs.cutoff]\ncc = 74 # the filter\nstarts_at = 64\nglide = \"150ms\"\n", "[knobs.cutoff]\n[knobs.cutoff.x]\ncc = 1\n[knobs.cutoff.y]\ncc = 2\n", 1)
 	if _, err := Parse([]byte(sub)); err != nil {
 		t.Fatal(err)
 	}
@@ -115,12 +115,12 @@ func TestRemoveKnob(t *testing.T) {
 // A knob the touchpad places says so last, and loses the line when it
 // goes back to moving as the mouse does.
 func TestPutKnobTouchpad(t *testing.T) {
-	pad := engine.Knob{Name: "pad", XY: true, X: engine.KnobAxis{Controller: 20}, Y: engine.KnobAxis{Controller: 21}, Touchpad: engine.TouchPosition}
+	pad := engine.Knob{Name: "pad", XY: true, X: engine.KnobAxis{Controller: 20}, Y: engine.KnobAxis{Controller: 21}, PointerInput: engine.PointerAbsolute}
 	out, err := PutKnob([]byte(knobEditProfile), pad)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(out), "[knobs.pad]\nx = { cc = 20 }\ny = { cc = 21 }\ntouchpad = \"position\"\n") {
+	if !strings.Contains(string(out), "[knobs.pad]\nx = { cc = 20 }\ny = { cc = 21 }\npointer_input = \"absolute\"\n") {
 		t.Errorf("placed by the touchpad:\n%s", out)
 	}
 	p, err := Parse(out)
@@ -130,11 +130,11 @@ func TestPutKnobTouchpad(t *testing.T) {
 	if got := p.Engine.Knobs[1]; got != pad {
 		t.Errorf("read back\n got: %+v\nwant: %+v", got, pad)
 	}
-	pad.Touchpad = engine.TouchMovement
+	pad.PointerInput = engine.PointerRelative
 	if out, err = PutKnob(out, pad); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(string(out), "touchpad") {
+	if strings.Contains(string(out), "pointer_input") {
 		t.Errorf("moved as the mouse does, still says touchpad:\n%s", out)
 	}
 }

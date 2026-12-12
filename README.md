@@ -251,13 +251,13 @@ own names them under `[knobs]`, and the window makes them too (see
 ```toml
 [knobs.cutoff]
 cc = 74
-start = 64
+starts_at = 64
 glide = "150ms"
 
 [knobs.pad]              # two values that move together
 x = { cc = 20, centered = true }
 y = { cc = 21 }
-touchpad = "position"     # a touchpad places it where the finger is
+pointer_input = "absolute"   # a touchpad places it where the finger is
 
 [[layout]]
 name = "Knobs"
@@ -277,7 +277,7 @@ and down held together leave it where it is), or sets it to a value. A
 key that grips a knob hands it to the pointer, while the key is held or,
 with `grip = "toggle"`, from one press to the next: moving the mouse or a
 finger up turns the knob up, and an XY knob follows every way; the
-pointer stays where it is meanwhile. With `touchpad = "position"` an XY
+pointer stays where it is meanwhile. With `pointer_input = "absolute"` an XY
 knob goes where the finger is on a touchpad, as on a pad, and a mouse
 leaves it alone. A right click while a knob holds the pointer gives the
 pointer back: every grip ends ("Right mouse button releases the pointer"
@@ -989,7 +989,7 @@ gives HIDI a console window of its own, which suits a shortcut:
   while a key grips a knob: their own counts, which Windows' acceleration,
   the scaling of the display and the edges of the screen do not change.
   Held still, the pointer is confined to the pixel it is on. Where the finger is on
-  a touchpad, for a knob with `touchpad = "position"`, Windows tells of
+  a touchpad, for a knob with `pointer_input = "absolute"`, Windows tells of
   precision touchpads, which most laptops of the last years have. While
   such a knob is gripped every pointer is held, not only the touchpad.
 - Sending to existing MIDI ports (`--connect`, `hidi ports`) and receiving

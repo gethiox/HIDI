@@ -152,7 +152,7 @@ Emulated analog controls for keyboards; the plan and its status are in
   (offset, two's complement or signed bit).
 - Keys step a knob, turn it while held, set it, or grip it for the
   pointer, while held or toggled: the mouse turns it, and a touchpad
-  places an XY knob with `touchpad = "position"` where the finger is (Linux: evdev; Windows: Raw Input while gripped,
+  places an XY knob with `pointer_input = "absolute"` where the finger is (Linux: evdev; Windows: Raw Input while gripped,
   for mice and precision touchpads, the pointer confined to its pixel). The pointer
   stays still unless the settings say otherwise.
 - Controller keys latch and send a value of their own; controller and

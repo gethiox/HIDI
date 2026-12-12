@@ -61,13 +61,13 @@ cc = 74
 [knobs.pad]
 x = { cc = 20 }
 y = { cc = 21 }
-touchpad = "position"
+pointer_input = "absolute"
 
 [[layout]]
 name = "L"
 [layout.bindings]
 KEY_A = { knob = "cutoff" }
-KEY_B = { knob = "pad", release = "return" }
+KEY_B = { knob = "pad", on_release = "returns" }
 KEY_C = { knob = "cutoff", grip = "toggle" }
 `))
 	if err != nil {
@@ -160,8 +160,8 @@ func TestTouchpadTurnsGrippedKnob(t *testing.T) {
 	})
 }
 
-// A touchpad places an XY knob where the finger is, and with the release
-// "return" returns it to rest when the finger lifts. While the finger is on
+// A touchpad places an XY knob where the finger is, and with on_release
+// "returns" returns it to rest when the finger lifts. While the finger is on
 // it, the pointer's movement is the finger's, which the touchpad told
 // already: the pointer of Windows reports both.
 func TestTouchpadPlacesXYKnob(t *testing.T) {

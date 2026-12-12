@@ -523,7 +523,7 @@ func TestKnobTurnedByThePointer(t *testing.T) {
 func TestKnobPlacedByTheTouchpad(t *testing.T) {
 	r := newRig(t, knobProfile([]Knob{
 		{Name: "k", X: KnobAxis{Controller: 1}},
-		{Name: "pad", XY: true, Touchpad: TouchPosition, X: KnobAxis{Controller: 74}, Y: KnobAxis{Controller: 71, Rest: 0.5}},
+		{Name: "pad", XY: true, PointerInput: PointerAbsolute, X: KnobAxis{Controller: 74}, Y: KnobAxis{Controller: 71, Rest: 0.5}},
 		{Name: "enc", XY: true, X: KnobAxis{Controller: 20, Encoding: EncodingOffset}, Y: KnobAxis{Controller: 21, Encoding: EncodingOffset}},
 	},
 		key(keyA, KnobAction{Knob: "k"}),
@@ -891,7 +891,7 @@ func TestKnobToggledGrip(t *testing.T) {
 func TestLetGoOfPointer(t *testing.T) {
 	r := newRig(t, knobProfile([]Knob{
 		{Name: "k", X: KnobAxis{Controller: 1, Release: ReleaseReturn}},
-		{Name: "pad", XY: true, Touchpad: TouchPosition, X: KnobAxis{Controller: 74}, Y: KnobAxis{Controller: 71}},
+		{Name: "pad", XY: true, PointerInput: PointerAbsolute, X: KnobAxis{Controller: 74}, Y: KnobAxis{Controller: 71}},
 	},
 		key(keyA, KnobAction{Knob: "k"}),
 		key(keyB, KnobAction{Knob: "pad", Toggle: true}),
@@ -921,8 +921,8 @@ func TestLetGoOfPointer(t *testing.T) {
 // A knob that the touchpad places has two values, neither endless.
 func TestKnobPlacedNeedsTwoValues(t *testing.T) {
 	for _, k := range []Knob{
-		{Name: "one", Touchpad: TouchPosition, X: KnobAxis{Controller: 1}},
-		{Name: "enc", XY: true, Touchpad: TouchPosition, X: KnobAxis{Controller: 1}, Y: KnobAxis{Controller: 2, Encoding: EncodingOffset}},
+		{Name: "one", PointerInput: PointerAbsolute, X: KnobAxis{Controller: 1}},
+		{Name: "enc", XY: true, PointerInput: PointerAbsolute, X: KnobAxis{Controller: 1}, Y: KnobAxis{Controller: 2, Encoding: EncodingOffset}},
 	} {
 		if _, err := New(knobProfile([]Knob{k})); err == nil {
 			t.Errorf("%s: no error", k.Name)

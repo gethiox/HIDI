@@ -546,3 +546,23 @@ builds is read in any special way.
   quieter green than the main ones. The white line on a knob's bar marks
   where the page has it start, also once the knob has sent something;
   the bar and the number stay what it last sent.
+
+### The file says what the window says (done)
+
+The settings of a knob in a profile are named as the profile page names
+them, so that what is read in one is found in the other; what came
+before is written above as it was decided, and no file of a development
+build is read any longer (v2.0.1 has no knobs):
+
+| Before | Now | In the window |
+|---|---|---|
+| `touchpad = "movement"` / `"position"` | `pointer_input = "relative"` / `"absolute"` | pointer input type: relative / absolute |
+| `output = "relative"` | `output = "endless"` | absolute / endless |
+| `release = "stay"` / `"return"` | `on_release = "stays"` / `"returns"` | on release: stays / returns |
+| `start = 64` | `starts_at = 64` | starts at |
+| `grip = "hold"` | `grip = "while_held"` | while held / toggle |
+
+`cc`, `pitch_bend`, `channel_offset` and `centered` are those of v2.0.1
+and stay; `glide` and `encoding` (`"offset"`, `"twos"`, `"signed"`) were
+already the window's words. In the code `engine.TouchMode` is
+`engine.PointerInput`, with `PointerRelative` and `PointerAbsolute`.

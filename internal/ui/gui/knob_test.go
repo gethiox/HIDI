@@ -30,7 +30,7 @@ name = "Default"
 KEY_SPACE = { cc = 64, latch = true, value = 100, glide = "150ms" }
 KEY_B = { pitch_bend = true, glide = "1s" }
 KEY_C = { knob = "cutoff", turn = "up" }
-KEY_D = { knob = "cutoff", turn = "down", release = "return", glide = "0s" }
+KEY_D = { knob = "cutoff", turn = "down", on_release = "returns", glide = "0s" }
 `), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -182,7 +182,7 @@ name = "Default"
 [layout.bindings]
 KEY_A = { knob = "pad", set = [0, 127] } # the corner
 KEY_B = { knob = "pad", turn = "left" }
-KEY_C = { knob = "pad", turn = "up", release = "return", glide = "0s" }
+KEY_C = { knob = "pad", turn = "up", on_release = "returns", glide = "0s" }
 KEY_D = { knob = "bend", set = -8192 }
 KEY_E = { knob = "bend", step = "down" }
 `), 0o600); err != nil {
@@ -243,7 +243,7 @@ name = "Knobs"
 [knobs.pad]
 x = { cc = 20 }
 y = { cc = 21 }
-touchpad = "position"
+pointer_input = "absolute"
 
 [[layout]]
 name = "Default"
@@ -276,10 +276,10 @@ KEY_A = { knob = "pad", grip = "toggle" }
 		t.Errorf("the toggle written:\n%s", doc.Text())
 	}
 	// One value: no touchpad places it.
-	if err := doc.PutKnob(engine.Knob{Name: "pad", X: engine.KnobAxis{Controller: 20}, Touchpad: engine.TouchPosition}); err != nil {
+	if err := doc.PutKnob(engine.Knob{Name: "pad", X: engine.KnobAxis{Controller: 20}, PointerInput: engine.PointerAbsolute}); err != nil {
 		t.Fatal(err)
 	}
-	if k, _ := doc.knob("pad"); k.Touchpad != engine.TouchMovement || strings.Contains(string(doc.Text()), "touchpad") {
+	if k, _ := doc.knob("pad"); k.PointerInput != engine.PointerRelative || strings.Contains(string(doc.Text()), "pointer_input") {
 		t.Errorf("a knob of one value placed by the touchpad: %+v\n%s", k, doc.Text())
 	}
 }
