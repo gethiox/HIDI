@@ -29,7 +29,7 @@ type View struct {
 	// Title is the text shown when the pointer rests on the icon.
 	Title string
 	// Lines are shown at the top of the menu and cannot be chosen: the
-	// state in words, and the instruments.
+	// state in words, with how many instruments there are.
 	Lines []string
 	// Toggle is the label of the menu entry that turns HIDI on or off. It
 	// is empty while HIDI is not running.
@@ -51,9 +51,6 @@ type View struct {
 	Meter    icon.Meter
 }
 
-// maxInstruments is how many instruments the menu lists by name.
-const maxInstruments = 8
-
 // ViewOf describes the state of HIDI; nil stands for a HIDI that is not
 // running.
 func ViewOf(s *ipc.Snapshot) View {
@@ -70,34 +67,21 @@ func ViewOf(s *ipc.Snapshot) View {
 	}
 	switch n := len(s.Instruments); n {
 	case 0:
-		v.Lines = []string{v.Title, "No instruments"}
+		v.Title += ", no instruments"
 	case 1:
 		v.Title += ", 1 instrument"
-		v.Lines = []string{v.Title}
 	default:
 		v.Title += fmt.Sprintf(", %d instruments", n)
-		v.Lines = []string{v.Title}
 	}
-	for i, in := range s.Instruments {
-		if i == maxInstruments {
-			v.Lines = append(v.Lines, fmt.Sprintf("and %d more", len(s.Instruments)-i))
-			break
-		}
-		v.Lines = append(v.Lines, fmt.Sprintf("%s (channel %d)", in.Name, in.Channel))
-	}
+	v.Lines = []string{v.Title}
 	return v
 }
-
-// actionQueue is how many clicks wait while HIDI answers one: enough
-// that quick clicks are not lost.
-const actionQueue = 64
 
 // Action is something the user did with the icon.
 type Action uint8
 
 const (
 	// ActionToggle: turn HIDI on if it is off, and off if it is on.
-	// Every one counts: a quick second click turns HIDI back.
 	ActionToggle Action = iota + 1
 	// ActionQuit: the last menu entry. For an icon that runs beside HIDI
 	// it removes the icon; for the icon of the application it ends HIDI.

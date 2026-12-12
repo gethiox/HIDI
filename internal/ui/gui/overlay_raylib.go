@@ -103,21 +103,38 @@ func (k *kit) drawHint(now time.Time) {
 		k.drawWhole(want)
 		return
 	}
-	const pad, room, lineH = 8, 300, 18
-	lines := Wrap(want.text, room, func(s string) float32 { return width(k.sans, s, sizeText-1) })
+	// As much room around the letters on every side: above the tops of
+	// the capitals of the first line, below where the last line stands,
+	// and beside the lines.
+	const pad, room, lineH, size = 8, 300, 18, sizeText - 1
+	lines := Wrap(want.text, room, func(s string) float32 { return width(k.sans, s, size) })
 	wide := float32(0)
 	for _, line := range lines {
-		wide = max(wide, width(k.sans, line, sizeText-1))
+		wide = max(wide, width(k.sans, line, size))
 	}
-	wide, high := wide+2*pad, float32(len(lines))*lineH+2*pad-4
+	capTop, baseline := inkLines(k.sans, size)
+	wide, high := wide+2*pad, float32(len(lines)-1)*lineH+baseline-capTop+2*pad
 	r := want.r
 	x, y := Around(r.X, r.Y, r.Width, r.Height, wide, high, k.wide, k.high)
 	box := rl.NewRectangle(x, y, wide, high)
 	rl.DrawRectangleRounded(box, 0.25, 6, col(colBar))
 	rl.DrawRectangleRoundedLinesEx(box, 0.25, 6, k.hair(), col(colFaint))
 	for i, line := range lines {
-		k.text(k.sans, line, x+pad, y+pad-2+float32(i)*lineH, sizeText-1, col(colText))
+		k.text(k.sans, line, x+pad, y+pad-capTop+float32(i)*lineH, size, col(colText))
 	}
+}
+
+// inkLines returns where, below the top of a line of text drawn in font
+// at size, the capitals begin and where the line stands: the top and the
+// foot of an H.
+func inkLines(font rl.Font, size float32) (capTop, baseline float32) {
+	if font.BaseSize == 0 {
+		return 0, size
+	}
+	scale := size / float32(font.BaseSize)
+	g := rl.GetGlyphInfo(font, 'H')
+	rec := rl.GetGlyphAtlasRec(font, 'H')
+	return float32(g.OffsetY) * scale, (float32(g.OffsetY) + rec.Height) * scale
 }
 
 // drawWhole lays the whole of a text cut short over where it was cut: on

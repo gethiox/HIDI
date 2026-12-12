@@ -23,7 +23,7 @@ func knobDoes(k KnobKey) string {
 	case engine.KnobStep:
 		return fmt.Sprintf("steps virtual knob %s %s: one step a press", k.Name, k.Direction)
 	case engine.KnobTurn:
-		return fmt.Sprintf("turns virtual knob %s %s while held, faster the longer", k.Name, k.Direction)
+		return fmt.Sprintf("turns virtual knob %s %s while held", k.Name, k.Direction)
 	case engine.KnobSet:
 		if k.XY {
 			return fmt.Sprintf("sets virtual knob %s to %d, %d", k.Name, k.Set[0], k.Set[1])
@@ -164,7 +164,7 @@ var encodings = []engine.Encoding{engine.EncodingOffset, engine.EncodingTwos, en
 
 // editKnobs draws the knobs of the profile: what each value sends and
 // where it starts, whether it is endless, how it lets go and glides, and
-// the controls that move the knob, which choose themselves when clicked.
+// the controls that move the knob, lit while held.
 func (w *window) editKnobs(e *editor, device *ipc.Instrument, x, y, inner float32) float32 {
 	knobs := e.doc.Knobs()
 	y += 8
@@ -279,8 +279,8 @@ func (w *window) editKnob(e *editor, k engine.Knob, device *ipc.Instrument, x, y
 	}
 	y += 30
 
-	// The controls it is controlled by, each with its layout; a click
-	// chooses one, in its layout.
+	// The controls it is controlled by, each with its layout, lit while
+	// held: there to be seen, not chosen.
 	uses := e.doc.KnobUses(k.Name)
 	held := liveOf(device)
 	w.text(w.sans, "controlled by", x+knobLabelX, y+3, sizeText, col(colFaint))
@@ -295,13 +295,7 @@ func (w *window) editKnob(e *editor, k engine.Knob, device *ipc.Instrument, x, y
 		}
 		label := where + ": " + u.At.Key() + " " + knobRoleWord(u.Role.Knob)
 		cx, cy := row.put(w.chipWidth(label))
-		chosen := e.chosen && e.at == u.At && (u.Layout == e.layout || u.Layout == "")
-		if w.useChip(label, chosen, spotDown(held, u.At), cx, cy) {
-			if u.Layout != "" {
-				e.layout = u.Layout
-			}
-			e.at, e.chosen = u.At, true
-		}
+		w.drawUse(label, spotDown(held, u.At), cx, cy)
 	}
 	return row.y + chipH + 22
 }
@@ -492,28 +486,18 @@ func knobRoleWord(k KnobKey) string {
 	return "grip"
 }
 
-// useChip draws a chip that stands for a control of the device, as the
-// controls themselves show: a white edge while it is the control chosen,
-// lit as pressed while it is held down. It reports a click on it.
-func (w *window) useChip(label string, chosen, down bool, x, y float32) bool {
+// drawUse draws a tag that stands for a control of the device, lit as
+// pressed while it is held down. It is only to be seen: nothing happens
+// on a click.
+func (w *window) drawUse(label string, down bool, x, y float32) {
 	r := rl.NewRectangle(x, y, w.chipWidth(label), chipH)
-	over := w.hovered(r)
-	if over {
-		w.setCursor(rl.MouseCursorPointingHand)
-		rl.DrawRectangleRounded(r, 0.4, 6, col(colPanelEdge))
-	} else {
-		rl.DrawRectangleRounded(r, 0.4, 6, col(colPanel))
-		rl.DrawRectangleRoundedLinesEx(r, 0.4, 6, w.hair(), col(colPanelEdge))
-	}
-	switch {
-	case down:
+	rl.DrawRectangleRounded(r, 0.4, 6, col(colPanel))
+	rl.DrawRectangleRoundedLinesEx(r, 0.4, 6, w.hair(), col(colPanelEdge))
+	if down {
 		rl.DrawRectangleRounded(r, 0.4, 6, rl.NewColor(255, 255, 255, 70))
 		rl.DrawRectangleRoundedLinesEx(r, 0.4, 6, 2, col(w.pressed()))
-	case chosen:
-		rl.DrawRectangleRoundedLinesEx(r, 0.4, 6, 2, col(colText))
 	}
 	w.text(w.mono, label, x+7, y+3, sizeMono, col(colText))
-	return w.clicked(r)
 }
 
 // spotDown reports whether a spot's key is held down, with the keys of

@@ -16,28 +16,20 @@ import (
 
 func TestViewOf(t *testing.T) {
 	two := []ipc.Instrument{{Name: "Keyboard", Channel: 1}, {Name: "Gamepad", Channel: 2}}
-	var many []ipc.Instrument
-	for range maxInstruments + 3 {
-		many = append(many, ipc.Instrument{Name: "K", Channel: 1})
-	}
 	for _, tt := range []struct {
 		name string
 		in   *ipc.Snapshot
 		want View
 	}{
 		{"not running", nil, View{Look: LookStopped, Title: "HIDI is not running", Lines: []string{"HIDI is not running"}}},
-		{"off, nothing connected", &ipc.Snapshot{}, View{Look: LookOff, Title: "HIDI is off", Toggle: "Turn HIDI on", Lines: []string{"HIDI is off", "No instruments"}}},
-		{"on, one", &ipc.Snapshot{Active: true, Instruments: two[:1]}, View{Look: LookOn, Title: "HIDI is on, 1 instrument", Toggle: "Turn HIDI off", Lines: []string{"HIDI is on, 1 instrument", "Keyboard (channel 1)"}}},
-		{"on, two", &ipc.Snapshot{Active: true, Instruments: two}, View{Look: LookOn, Title: "HIDI is on, 2 instruments", Toggle: "Turn HIDI off", Lines: []string{"HIDI is on, 2 instruments", "Keyboard (channel 1)", "Gamepad (channel 2)"}}},
+		{"off, nothing connected", &ipc.Snapshot{}, View{Look: LookOff, Title: "HIDI is off, no instruments", Toggle: "Turn HIDI on", Lines: []string{"HIDI is off, no instruments"}}},
+		{"on, one", &ipc.Snapshot{Active: true, Instruments: two[:1]}, View{Look: LookOn, Title: "HIDI is on, 1 instrument", Toggle: "Turn HIDI off", Lines: []string{"HIDI is on, 1 instrument"}}},
+		{"on, two", &ipc.Snapshot{Active: true, Instruments: two}, View{Look: LookOn, Title: "HIDI is on, 2 instruments", Toggle: "Turn HIDI off", Lines: []string{"HIDI is on, 2 instruments"}}},
 	} {
 		got := ViewOf(tt.in)
 		if got.Look != tt.want.Look || got.Title != tt.want.Title || got.Toggle != tt.want.Toggle || !slices.Equal(got.Lines, tt.want.Lines) {
 			t.Errorf("%s:\n got %+v\nwant %+v", tt.name, got, tt.want)
 		}
-	}
-	got := ViewOf(&ipc.Snapshot{Instruments: many})
-	if n := len(got.Lines); n != 1+maxInstruments+1 || got.Lines[n-1] != "and 3 more" {
-		t.Errorf("many instruments: %d lines, the last %q", n, got.Lines[n-1])
 	}
 }
 

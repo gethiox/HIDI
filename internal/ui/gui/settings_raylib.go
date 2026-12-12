@@ -435,7 +435,7 @@ func (w *window) drawSettings(state *ipc.Snapshot, area rl.Rectangle) {
 	w.fitText(w.sans, message, sh.x, sh.y, sizeText, sh.right-sh.x-130, col(AnsiColour(93)))
 	sh.y += 28
 
-	sh.onOff(state)
+	sh.general(state)
 	sh.windowSettings()
 	sh.devices(state)
 	sh.midi()
@@ -443,10 +443,10 @@ func (w *window) drawSettings(state *ipc.Snapshot, area rl.Rectangle) {
 	sh.profiles()
 }
 
-// onOff draws what turns HIDI on and off.
-func (sh *sheet) onOff(state *ipc.Snapshot) {
+// general draws what turns HIDI on and off, and when.
+func (sh *sheet) general(state *ipc.Snapshot) {
 	w, v := sh.window, &sh.window.settings
-	sh.section("On / Off")
+	sh.section("General")
 	toggleNames := make([]string, len(sh.s.Input.Toggle))
 	for i, c := range sh.s.Input.Toggle {
 		toggleNames[i] = strings.TrimPrefix(c.String(), "KEY_")
@@ -512,7 +512,7 @@ func (sh *sheet) onOff(state *ipc.Snapshot) {
 	}
 	sh.y += 48
 	sh.switches(
-		toggleItem{"Toggle on tap only", "holding the key uses it normally", &sh.s.Input.ToggleTap, ""},
+		toggleItem{"Toggle on tap only", "holding the key passes it to the system", &sh.s.Input.ToggleTap, ""},
 		toggleItem{"Turn on at startup", "", &sh.s.Input.StartOn, ""},
 		toggleItem{"Stay off after screen lock", "", &sh.s.Input.StayOffAfterLock, ""},
 		toggleItem{"Reset pitch bend when turned off", "", &sh.s.Output.ResetPitchBend, ""},
@@ -570,7 +570,7 @@ func (sh *sheet) devices(state *ipc.Snapshot) {
 			&sh.s.Input.VelocityStep, numberSpec{lo: 1, hi: 127, whole: true}, slideSpec{lo: 1, hi: 64}},
 		{"knob step", "Step size", "",
 			&sh.s.Knobs.Step, numberSpec{lo: 1, hi: settings.MaxKnobStep, whole: true}, slideSpec{lo: 1, hi: 32}},
-		{"knob turn time", "Turn time", "end to end; starts 4× slower",
+		{"knob turn time", "Turn time", "end to end duration",
 			&sh.s.Knobs.TurnTime, numberSpec{lo: settings.MinKnobTime, hi: settings.MaxKnobTime, whole: true, unit: "ms"}, slideSpec{lo: 100, hi: 3000, log: true}},
 		{"knob travel", "Pointer travel per turn", "in mouse counts; a touchpad's width is 600",
 			&sh.s.Knobs.Travel, numberSpec{lo: settings.MinTravel, hi: settings.MaxTravel, whole: true}, slideSpec{lo: 100, hi: 3000, log: true}},

@@ -776,10 +776,11 @@ func (w *window) drawInstruments(state *ipc.Snapshot, area rl.Rectangle) {
 		heights[i] = w.cardHeight(in, cardW-2*cardPad)
 		total += heights[i] + cardGap
 	}
-	// What the colours of the profiles' names say comes after the last
-	// card: at the foot of the page where the cards leave room, and else
-	// only once the list is scrolled to its end.
-	total += legendH
+	// The foot of the page, what the colours of the profiles' names say,
+	// stays at the bottom edge and never moves: the cards pass over it,
+	// and the list scrolls far enough for the last of them to leave all
+	// of it in sight.
+	total += footH
 	w.cards.Target -= w.wheel(area) * 60
 	w.cards.Clamp(total - area.Height)
 	if w.cards.Step(w.dt) {
@@ -795,13 +796,28 @@ func (w *window) drawInstruments(state *ipc.Snapshot, area rl.Rectangle) {
 		}
 		y += heights[i] + cardGap
 	}
-	w.drawProfileLegend(margin, max(y+4, area.Y+area.Height-legendH+4))
+	w.drawFoot(area, y-cardGap)
 }
 
 const cardPad = 14
 
-// legendH is the height of the key to the profiles' colours.
-const legendH = 4*lineH + 12
+// footH is the height of the foot of the page of cards.
+const footH = 4*lineH + 12
+
+// drawFoot draws the foot of the page of cards, at the bottom of area,
+// where it always is: only the part below where the cards end, at
+// cardsEnd, shows. What is added to the foot later goes here, and keeps
+// within footH.
+func (w *window) drawFoot(area rl.Rectangle, cardsEnd float32) {
+	bottom := area.Y + area.Height
+	top := max(cardsEnd, area.Y)
+	if top >= bottom {
+		return // the cards cover all of it
+	}
+	w.clip(rl.NewRectangle(area.X, top, area.Width, bottom-top))
+	defer w.unclip()
+	w.drawProfileLegend(margin, bottom-footH+4)
+}
 
 // profileColour is the colour of the name of the profile a device plays
 // with: the user's own for the device's model, the user's own for every
@@ -1577,15 +1593,13 @@ func (w *window) drawKeyboard(in ipc.Instrument, x, y, inner float32) {
 	}
 	// The keys the device sent that have no place on the drawing, in
 	// the order they first came: they stay, lit while they are down, so
-	// that nothing comes and goes and nothing moves.
+	// that nothing comes and goes and nothing moves. The line is there,
+	// named, before the first of them comes.
 	var others []string
 	for _, b := range in.Buttons {
 		if name := controlName(b.Part, b.Name); !drawn[name] {
 			others = append(others, name)
 		}
-	}
-	if len(others) == 0 {
-		return
 	}
 	oy := y + unit*KeyboardUnitsH + 5
 	w.text(w.sans, "other keys", x, oy, sizeText, col(colFaint))

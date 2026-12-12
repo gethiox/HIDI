@@ -188,7 +188,7 @@ func (r *reader) glide(t *table) time.Duration {
 //
 //	{ knob = "cutoff" }                 the pointer turns it while held
 //	{ knob = "cutoff", step = "up" }    a step each press
-//	{ knob = "cutoff", turn = "up" }    on while held, faster the longer
+//	{ knob = "cutoff", turn = "up" }    on while held, at an even speed
 //	{ knob = "cutoff", set = 0 }        to a value when pressed
 //
 // with release and glide for the key alone. The knobs are read before the

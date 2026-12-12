@@ -141,8 +141,7 @@ type Knobs struct {
 	// a controller, from 1 to 64.
 	Step int
 	// TurnTime is how long a held turning key takes to move a knob all
-	// the way, in milliseconds, once it has been held a second; it starts
-	// four times slower.
+	// the way, in milliseconds, at the same speed all the way.
 	TurnTime int
 	// Travel is how far the pointer moves to turn a knob all the way
 	// while a key grips it, in the counts of a mouse;
@@ -165,7 +164,7 @@ const (
 	MaxTravel   = 10000
 	knobStepOf  = 8
 	travelOf    = 600
-	turnTimeOf  = 500
+	turnTimeOf  = 1000
 )
 
 // Output says where the instruments send, besides their own MIDI devices.
@@ -550,8 +549,8 @@ velocity_step = %d
 step = %d
 
 # How long a turning key that is held moves a knob all the way, in
-# milliseconds, once it has been held for a second. It starts four times
-# slower and speeds up to this.
+# milliseconds, at the same speed all the way. Two keys that turn a knob
+# opposite ways, held together, leave it where it is.
 turn_time = %d
 
 # While a key grips a knob, the mouse or the touchpad turns it: up and

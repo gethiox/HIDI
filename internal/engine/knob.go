@@ -325,10 +325,9 @@ type Pace struct {
 	// Step is how far a press of a stepping key moves a knob, as a part
 	// of its travel.
 	Step float64
-	// Slow is how long a turning key takes for the whole travel when it
-	// begins to move the knob, and Fast how long once it has been held a
-	// while: it speeds up from the one to the other.
-	Slow, Fast time.Duration
+	// Turn is how long a held turning key takes for the whole travel,
+	// at the same speed all the way.
+	Turn time.Duration
 	// Anchored keeps what the pointer moves a knob past an end, while it
 	// grips it: moving back, the pointer takes that back first, and the
 	// knob turns again only from where it reached the end. Otherwise a
@@ -338,13 +337,8 @@ type Pace struct {
 
 // DefaultPace is how fast keys move knobs unless [Engine.SetPace] says
 // otherwise: a step is 8 steps of a controller, a sixteenth of the
-// travel; a turning key takes 2 seconds for the travel and half a second
-// after a second.
-var DefaultPace = Pace{Step: 8.0 / 127, Slow: 2 * time.Second, Fast: 500 * time.Millisecond}
-
-// A turning key moves its knob at the slow pace when it is pressed, and
-// reaches the fast pace turnRamp later.
-const turnRamp = time.Second
+// travel; a turning key takes a second for the travel.
+var DefaultPace = Pace{Step: 8.0 / 127, Turn: time.Second}
 
 // maxTick is the longest time one step of the movement covers: a session
 // that was held up does not jump a knob a long way at once.
@@ -357,11 +351,8 @@ func (e *Engine) SetPace(p Pace) {
 	if p.Step > 0 && p.Step <= 1 {
 		d.Step = p.Step
 	}
-	if p.Slow > 0 {
-		d.Slow = p.Slow
-	}
-	if p.Fast > 0 {
-		d.Fast = p.Fast
+	if p.Turn > 0 {
+		d.Turn = p.Turn
 	}
 	d.Anchored = p.Anchored
 	e.pace = d
@@ -642,7 +633,6 @@ func (e *Engine) knobPress(st *sourceState, a KnobAction, out []midi.Message) []
 	if k == nil {
 		return out
 	}
-	st.since = e.now
 	out = e.advance(e.now, out) // what moved until now
 	k.holders++
 	e.holds++
@@ -705,14 +695,6 @@ func (e *Engine) knobRelease(st *sourceState, a KnobAction, out []midi.Message) 
 	return e.knobOut(k, false, out)
 }
 
-// turnSpeed is how fast a turning key that was pressed held ago moves its
-// knob, in travels a second.
-func (e *Engine) turnSpeed(held time.Duration) float64 {
-	slow, fast := 1/e.pace.Slow.Seconds(), 1/e.pace.Fast.Seconds()
-	f := min(max(float64(held)/float64(turnRamp), 0), 1)
-	return slow + (fast-slow)*f
-}
-
 // advance moves the knobs that keys move on with time, from when they were
 // last moved on to now, and sends what that changes.
 func (e *Engine) advance(now time.Time, out []midi.Message) []midi.Message {
@@ -732,7 +714,11 @@ func (e *Engine) advance(now time.Time, out []midi.Message) []midi.Message {
 	if dt == 0 {
 		return out
 	}
-	moved := map[*knobState]bool{}
+	// Which ways each value of a knob is turned: a way counts once,
+	// however many keys turn it so, and the two ways of a value undo
+	// each other.
+	type ways struct{ up, down [2]bool }
+	turned := map[*knobState]*ways{}
 	for _, st := range e.stateOrder {
 		if !st.pressed {
 			continue
@@ -745,16 +731,37 @@ func (e *Engine) advance(now time.Time, out []midi.Message) []midi.Message {
 		if k == nil {
 			continue
 		}
-		v := e.turnSpeed(now.Sub(st.since)) * dt.Seconds()
-		if v == 0 {
-			continue
+		w := turned[k]
+		if w == nil {
+			w = &ways{}
+			turned[k] = w
 		}
 		i, sign := knobAxisOf(k, a)
-		k.move(i, k.pos[i]+sign*v)
-		moved[k] = true
+		if sign > 0 {
+			w.up[i] = true
+		} else {
+			w.down[i] = true
+		}
 	}
+	v := dt.Seconds() / e.pace.Turn.Seconds()
 	for _, k := range e.knobOrder {
-		if moved[k] {
+		w := turned[k]
+		if w == nil {
+			continue
+		}
+		moved := false
+		for i := range k.axes() {
+			if w.up[i] == w.down[i] {
+				continue
+			}
+			sign := 1.0
+			if w.down[i] {
+				sign = -1
+			}
+			k.move(i, k.pos[i]+sign*v)
+			moved = true
+		}
+		if moved {
 			out = e.knobOut(k, false, out)
 		}
 	}

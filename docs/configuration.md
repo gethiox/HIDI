@@ -100,7 +100,7 @@ velocity_step = 16
 
 [knobs]
 step = 8
-turn_time = 500
+turn_time = 1000
 travel = 600
 hold_pointer = true
 anchor_pointer = false
@@ -162,7 +162,7 @@ remember_place = true
 | `input.hysteresis` | The hysteresis of an axis that acts as a button, in hundredths of its travel, 0 to 100; 2 as HIDI comes. An axis that plays a note or runs a command has to pass its trigger point by half of this to count as pressed, and to come back behind the point by half of this to count as let go, so that an axis resting near the point does not trigger over and over. Neither goes past the ends of the travel: with the point at 50 % and a hysteresis of 100, the axis is pressed at its far end and let go at rest. 0 turns it off. | |
 | `input.velocity_step` | How far `velocity_up` and `velocity_down` move the velocity, 1 to 127 ("Velocity step" in the window). The velocity goes along the values this far apart from the velocity the profile starts with, and stops at 127 and 1; the step back from either end goes to the value before, so the velocity of the profile is always reached again. With 16, as HIDI comes, and a profile at 64: 80, 96, 112, 127 up, and 48, 32, 16, 1 down. | |
 | `knobs.step` | How far a press of a stepping key moves a knob, in steps of a controller, 1 to 64; 8 as HIDI comes, a sixteenth of the way ("Step size" in the window). See "Knobs". | |
-| `knobs.turn_time` | How long a turning key that is held takes to move a knob all the way, in milliseconds, 50 to 10000, once it has been held for a second; 500 as HIDI comes ("Turn time"). The knob starts moving at once, four times slower, and speeds up to this. | |
+| `knobs.turn_time` | How long a turning key that is held takes to move a knob all the way, in milliseconds, 50 to 10000, at the same speed all the way; 1000 as HIDI comes ("Turn time"). Two keys that turn a knob opposite ways, held together, leave it where it is. | |
 | `knobs.travel` | How far the pointer moves to turn a knob all the way while a key grips it, in the counts of the mouse, 50 to 10000; 600 as HIDI comes. A finger across the whole of a touchpad counts as 600: at 1200 it turns a knob half the way. | |
 | `knobs.hold_pointer` | `true`, as HIDI comes, keeps the pointer where it is while it turns a knob: its movement goes to the knob alone. `false` lets it move on the screen as well. | |
 | `knobs.anchor_pointer` | `true` keeps what the pointer moves a knob past an end while a key grips it: having gone 100 counts past the top, the pointer comes back those 100 before the knob turns down, as a slider stuck at its end would. `false`, as HIDI comes, turns the knob back at once, however far the pointer went past. A new grip starts afresh. | |
@@ -706,7 +706,7 @@ A key of a knob does one of these:
 | Binding | What the key does |
 |---|---|
 | `{ knob = "cutoff", step = "up" }` | Each press moves the knob a step: 8 steps of a controller unless the settings say otherwise (`knobs.step`). Holding the key does nothing more. `"down"` moves it the other way; an XY knob has `"up"` and `"down"` for Y and `"left"` and `"right"` for X. A knob stops at its ends. |
-| `{ knob = "cutoff", turn = "up" }` | The knob moves while the key is held: slowly at first, and faster the longer the key is held (`knobs.turn_time`). A short tap barely moves it; `step` is for that. The directions are those of `step`. |
+| `{ knob = "cutoff", turn = "up" }` | The knob moves while the key is held, at the same speed all the way (`knobs.turn_time`). A short tap barely moves it; `step` is for that. A key that turns the knob the other way, held at the same time, cancels it out. The directions are those of `step`. |
 | `{ knob = "cutoff", set = 0 }` | The knob goes to a value when the key is pressed: 0 to 127 for a controller, -8192 to 8191 for a pitch bend, one number for both values of an XY knob or `[x, y]`. |
 | `{ knob = "cutoff" }` | Grips the knob for the pointer: while the key is down, moving the mouse or a finger on the touchpad up raises it, and down lowers it; an XY knob follows every way, right and up raising X and Y. On a touchpad an XY knob goes where the finger is instead, as on a pad. See below. |
 
@@ -789,7 +789,7 @@ what it sends, where it starts, whether it is absolute or endless and how
 an endless one writes its turns (the pointer resting on a choice says
 what it does), whether it stays or resets when let go and its glide; then
 where it stands now, and the controls it is controlled by, layout by
-layout; clicking one of those chooses it. Where it stands now
+layout, lit while held. Where it stands now
 is what the device the page is for says, or the first that plays with the
 profile, which plays with it as the page shows it, saved or not; with no
 such device, the bar shows where the knob starts. A knob that changes takes its controls along: a
