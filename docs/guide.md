@@ -94,8 +94,9 @@ one.
 Tray icon:
 
 - Click: open the window.
-- Middle click: turn HIDI on or off. Every click counts.
-- Menu: the instruments, on/off, learning mode, "Quit HIDI".
+- Middle click: turn HIDI on or off.
+- Menu: whether HIDI is on and how many instruments it has, then on/off,
+  learning mode and "Quit HIDI".
 - Green keys: on. Grey keys: off. Blinking green and yellow: learning mode.
 - While keys hold virtual knobs, bars over the icon show their values:
   up to three knobs in yellow, and one XY knob with X in red and Y in blue.
@@ -148,8 +149,8 @@ A key bound to a knob can:
 - **grip** it: while the key is held, the mouse turns it, or the touchpad
   moves an XY knob.
 - **step** it up or down: one step for each press.
-- **turn** it up or down: it moves while the key is held, faster the
-  longer it is held.
+- **turn** it up or down: it moves while the key is held, at an even
+  speed. Turning both ways at once leaves it where it is.
 - **set** it to a value.
 
 A knob can glide, return to its start on release, or be endless (it sends
@@ -223,7 +224,8 @@ Each device has a card:
 - **Name, type and profile.** The profile's colour shows its kind: grey
   for a factory profile, yellow for a customised factory profile (all
   devices of a type), green for a customised device profile (one model).
-  A key to the colours follows the last card.
+  A key to the colours sits at the bottom of the page; with many cards, it
+  shows once the list is scrolled to its end.
 - **State:** octave, transpose, channel and velocity with −/+ buttons, the
   number of notes playing, and input and output rates. A graph behind the
   card shows the last 12 seconds of input (green) and MIDI output (yellow).
@@ -275,7 +277,8 @@ profiles are read-only; "Customise" makes your own copy.
 - **Choose a control** by clicking it or pressing it on the device. Then
   make it play a note, send a controller or pitch bend, run a command, move
   a virtual knob, or do nothing. Pressing chooses nothing while a field is
-  being typed in, and **Select on press** in the header turns it off.
+  being typed in, and **Auto select on activity** (below Save) turns it
+  off. Messages and warnings show in the header, in sight while scrolling.
 - **Mouse:** drag to swap two controls, Ctrl+drag to copy. Right click
   empties a control, Ctrl+right click leaves a key to the system, Alt+right
   click restores the generated mapping. The page footer lists these.

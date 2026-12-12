@@ -380,14 +380,6 @@ func (w *window) drawEditor(state *ipc.Snapshot, area rl.Rectangle) {
 			}
 		}
 	}
-	// Whether pressing a control on the device chooses it here.
-	const pressLabel = "Select on press"
-	tools -= w.chipWidth(pressLabel) + 14
-	if w.chip(pressLabel, !w.shown.NoPressChoice, tools, y+2) {
-		w.shown.NoPressChoice = !w.shown.NoPressChoice
-		w.saveShown()
-	}
-	w.hint(rl.NewRectangle(tools, y+2, w.chipWidth(pressLabel), chipH), "Pressing a control on the device selects it here")
 	w.text(w.bold, doc.Profile.Name, end+14, y+2, sizeName, col(colText))
 	hx := end + 14 + width(w.bold, doc.Profile.Name, sizeName) + 12
 	if doc.ReadOnly && doc.Profile.Generate.Any() {
@@ -404,24 +396,23 @@ func (w *window) drawEditor(state *ipc.Snapshot, area rl.Rectangle) {
 		hx += width(w.sans, shown, sizeText) + 12
 	}
 	w.drawPath(doc.Path, hx, y+6, tools-hx-14)
-	body := area
-	body.Y += headerHeight
-	body.Height -= headerHeight
-	e.scroll.Target -= w.wheel(body) * 60
-	e.scroll.Clamp(e.content - body.Height)
-	if e.scroll.Step(w.dt) {
-		w.moving = true
+
+	// The second line of the header, under the buttons: what is to be
+	// said, what went wrong or how things stand with saving, in sight
+	// wherever the page is scrolled to; and at the right, below the
+	// button that saves, whether activity on the device chooses its
+	// control here.
+	y = area.Y + headerHeight
+	const autoLabel = "Auto select on activity"
+	autoW := w.chipWidth(autoLabel)
+	autoX := right - autoW
+	if w.chip(autoLabel, !w.shown.NoPressChoice, autoX, y-2) {
+		w.shown.NoPressChoice = !w.shown.NoPressChoice
+		w.saveShown()
 	}
-	scrolled := float32(int(e.scroll.At))
-	if scrolled > 0 {
-		// What scrolled away goes under the line.
-		rl.DrawRectangle(0, int32(body.Y)-1, int32(area.Width), 1, col(colPanelEdge))
-	}
-	w.clip(body)
-	defer w.unclip()
-	y = body.Y - scrolled
-	// One line for what is to be said: what went wrong, or else how
-	// things stand with saving.
+	w.hint(rl.NewRectangle(autoX, y-2, autoW, chipH), "Pressing a control on the device selects it here")
+	said := autoX - 12 // where what is said ends
+	line := float32(statusH)
 	switch {
 	case doc.ReadOnly:
 		// A factory profile is looked at; a copy of the user's own is
@@ -444,8 +435,8 @@ func (w *window) drawEditor(state *ipc.Snapshot, area rl.Rectangle) {
 		if status == "" {
 			status = "A factory profile: HIDI keeps it as it is. A copy of your own is used in its place, and can be changed."
 		}
-		w.text(w.sans, fit(w.sans, status, sizeText, right-end-12), end+12, y, sizeText, col(colUnsaved))
-		y += 30 + below
+		w.fitText(w.sans, status, end+12, y, sizeText, said-end-12, col(colUnsaved))
+		line += below
 	case !OwnProfile(doc.Profile) && len(devices) > 0:
 		// A profile for a kind of device, with a device of that kind
 		// playing: the device can have one for itself alone.
@@ -453,14 +444,28 @@ func (w *window) drawEditor(state *ipc.Snapshot, area rl.Rectangle) {
 		if gone {
 			return
 		}
-		status := e.status()
-		w.text(w.sans, fit(w.sans, status, sizeText, right-end-12), end+12, y, sizeText, col(colUnsaved))
-		y += 30 + below
+		w.fitText(w.sans, e.status(), end+12, y, sizeText, said-end-12, col(colUnsaved))
+		line += below
 	default:
-		status := e.status()
-		w.text(w.sans, status, x, y, sizeText, col(colUnsaved))
-		y += 26
+		w.fitText(w.sans, e.status(), x, y, sizeText, said-x, col(colUnsaved))
 	}
+
+	body := area
+	body.Y = y + line
+	body.Height = area.Y + area.Height - body.Y
+	e.scroll.Target -= w.wheel(body) * 60
+	e.scroll.Clamp(e.content - body.Height)
+	if e.scroll.Step(w.dt) {
+		w.moving = true
+	}
+	scrolled := float32(int(e.scroll.At))
+	if scrolled > 0 {
+		// What scrolled away goes under the header.
+		rl.DrawRectangle(0, int32(body.Y)-1, int32(area.Width), 1, col(colPanelEdge))
+	}
+	w.clip(body)
+	defer w.unclip()
+	y = body.Y - scrolled + 6
 
 	// What an instrument starts with.
 	d := doc.Profile.Engine.Defaults
@@ -529,8 +534,12 @@ func (w *window) drawEditor(state *ipc.Snapshot, area rl.Rectangle) {
 }
 
 // headerHeight is the height of the line of buttons at the top of a
-// profile's page, which does not scroll.
-const headerHeight = 38
+// profile's page, and statusH of the line below it, which say what is to
+// be said: neither scrolls.
+const (
+	headerHeight = 38
+	statusH      = 28
+)
 
 // status is what the line below the buttons says of a profile that can
 // be changed: the message, or else how things stand with saving.

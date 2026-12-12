@@ -193,10 +193,9 @@ to the colours follows the last card (see below). The main page no longer gives 
 to the log: the log, pulled up, lies over the page, which keeps its place
 and takes no pointer under it.
 
-The tray's middle button: on Windows every press counts, reported as a
-press or, the second of two quick ones, as a double click, which was
-lost before (the toggle was on the release). Both hosts queue up to 64
-clicks while HIDI answers, where they kept 4.
+The tray's middle button: an attempt to count every quick press on
+Windows (presses and double clicks instead of releases, a longer queue)
+did not help and was taken out again; see below.
 
 ## Settings named as other programs name them (done)
 
@@ -239,8 +238,9 @@ Tests: `TestWindowSize`.
 
 Knob keys do one thing each. `step = "up"` moves the knob a step on every
 press and nothing more while held; `turn = "up"` moves it while held,
-from the slow pace at once (four times `turn_time` for the travel) to the
-fast one a second later, and a tap barely moves it. The old `turn` did
+at one even speed (`turn_time` for the travel, 1000 ms as HIDI comes),
+and a tap barely moves it. Turning keys held together count each way
+once: up and down at once leave the value where it is. The old `turn` did
 both, a step at once and on after 300 ms. The editor offers "step ▲▼◀▶"
 and "turn ↑↓←→"; key caps show the triangle or the arrow. Swelling keys
 (`swell = true`, `knobs.swell_time`) are gone, and so is the fine share
@@ -273,3 +273,30 @@ on the left and none moves.
 
 Tests: `TestKnobTurnHeld`, `TestKnobStepHeld`, `TestKnobMovesWithTime`,
 `TestKnobs`, `TestKnobMistakes`.
+
+## A fixed foot, a header that says, linear turning (done)
+
+- The key to the profiles' colours (`drawFoot`) stays at the bottom edge
+  of the page of cards and never moves: the cards pass over it, and the
+  list scrolls far enough for the last card to leave all of it in sight.
+  Whatever the foot gets later goes in `drawFoot`, within `footH`.
+- The profile page's message line, with "Customise Default", "Edit yours"
+  and "Customise for specific device", is the header's second line and
+  stays in sight while the page scrolls. "Select on press" is now "Auto
+  select on activity", at the right of that line, below the save button.
+- The "controlled by" tags of a virtual knob are only to be seen: lit
+  while their key is held, never chosen by a click or a press.
+- Hover notes have the same room above the capitals of the first line as
+  below the last line's baseline, taken from the font (`inkLines`).
+- Settings: the first section is "General"; "Toggle on tap only" says
+  "holding the key passes it to the system".
+- A turning key moves its knob at one speed, `turn_time` for the travel
+  (1000 ms as HIDI comes): it no longer starts slow and speeds up. Keys
+  held together count each way once, and up and down cancel out.
+- Tray: the middle button is back to the release of a click, the queue to
+  4; the menu shows only the line with the state and how many
+  instruments there are, not one line per instrument.
+- The main page always shows "other keys" under a keyboard's drawing,
+  before the first such key has come.
+
+Tests: `TestKnobTurnHeld`, `TestKnobTurnWaysTogether`, `TestViewOf`.
