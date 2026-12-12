@@ -240,24 +240,23 @@ func TestKnobTurnTaps(t *testing.T) {
 func TestKnobTurnHeld(t *testing.T) {
 	r := newRig(t, knobProfile([]Knob{{Name: "k", X: KnobAxis{Controller: 1}}},
 		key(keyUp, KnobAction{Knob: "k", Role: KnobTurn})))
-	r.e.SetPace(Pace{Slow: 4 * time.Second, Fast: time.Second})
+	r.e.SetPace(Pace{Turn: 2 * time.Second})
 	// A press alone moves nothing: the knob moves with time.
 	r.at(ms(0), keyUp, 1, "")
 	if !r.e.Moving() {
 		t.Fatal("a held turning key moves nothing")
 	}
-	// On at once at the slow pace, faster later.
+	// At one speed all the way: a tenth of the travel each 0.2 s.
 	r.ticks(10, 200, 10)
 	early := r.e.Knobs()[0].At[0]
 	r.ticks(210, 1000, 10)
 	before := r.e.Knobs()[0].At[0]
 	r.ticks(1010, 1200, 10)
 	late := r.e.Knobs()[0].At[0] - before
-	if !(early > 0.05 && early < 0.08) {
-		t.Errorf("0.2 s from the press moved %v; want about 0.065", early)
-	}
-	if !(late > 0.19 && late < 0.21) {
-		t.Errorf("0.2 s at the fast pace moved %v; want 0.2", late)
+	for _, got := range []float64{early, late} {
+		if !(got > 0.095 && got < 0.105) {
+			t.Errorf("0.2 s moved %v; want 0.1", got)
+		}
 	}
 	r.at(ms(1200), keyUp, 0, "")
 	if r.e.Moving() {
@@ -270,6 +269,34 @@ func TestKnobTurnHeld(t *testing.T) {
 	r.at(ms(2010), keyUp, 0, "")
 	if moved := r.e.Knobs()[0].At[0] - at; moved > 0.01 {
 		t.Errorf("a tap of a turning key moved %v", moved)
+	}
+}
+
+// Turning keys held together count each way once: two up keys turn no
+// faster than one, and up and down leave the knob where it is.
+func TestKnobTurnWaysTogether(t *testing.T) {
+	r := newRig(t, knobProfile([]Knob{{Name: "k", X: KnobAxis{Controller: 1, Rest: 0.5}}},
+		key(keyUp, KnobAction{Knob: "k", Role: KnobTurn}),
+		key(keyA, KnobAction{Knob: "k", Role: KnobTurn}),
+		key(keyDown, KnobAction{Knob: "k", Role: KnobTurn, Direction: DirectionDown}),
+	))
+	r.e.SetPace(Pace{Turn: time.Second})
+	r.at(ms(0), keyUp, 1, "")
+	r.at(ms(0), keyA, 1, "")
+	r.ticks(10, 100, 10)
+	if got := r.e.Knobs()[0].At[0]; got < 0.595 || got > 0.605 {
+		t.Errorf("two up keys for 0.1 s: at %v; want 0.6", got)
+	}
+	r.at(ms(100), keyDown, 1, "")
+	r.ticks(110, 500, 10)
+	if got := r.e.Knobs()[0].At[0]; got < 0.595 || got > 0.605 {
+		t.Errorf("up and down held: at %v; want it to stay at 0.6", got)
+	}
+	r.at(ms(500), keyUp, 0, "")
+	r.at(ms(500), keyA, 0, "")
+	r.ticks(510, 600, 10)
+	if got := r.e.Knobs()[0].At[0]; got < 0.495 || got > 0.505 {
+		t.Errorf("down alone for 0.1 s: at %v; want 0.5", got)
 	}
 }
 
@@ -582,7 +609,7 @@ func TestKeyLevels(t *testing.T) {
 func TestKnobTimeDoesNotGoBack(t *testing.T) {
 	r := newRig(t, knobProfile([]Knob{{Name: "k", X: KnobAxis{Controller: 1}}},
 		key(keyUp, KnobAction{Knob: "k", Role: KnobTurn})))
-	r.e.SetPace(Pace{Slow: 10 * time.Second, Fast: 5 * time.Second})
+	r.e.SetPace(Pace{Turn: 5 * time.Second})
 	r.at(ms(0), keyUp, 1, "")
 	r.ticks(10, 1000, 10)
 	before := r.e.Knobs()[0].At[0]
@@ -590,7 +617,7 @@ func TestKnobTimeDoesNotGoBack(t *testing.T) {
 	r.e.Handle(control.Event{Code: keyA, Value: 1, Time: ms(950)}, nil)
 	r.e.Tick(ms(1010), nil)
 	got := r.e.Knobs()[0].At[0] - before
-	want := r.e.turnSpeed(time.Second) * 0.01
+	want := 0.01 / 5.0
 	if got > want*1.5 {
 		t.Errorf("10 ms moved the knob %v; want about %v", got, want)
 	}

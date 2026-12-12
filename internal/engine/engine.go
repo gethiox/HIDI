@@ -122,8 +122,6 @@ type sourceState struct {
 	// travel is how long the press took from there to the trigger point,
 	// zero if that was not seen.
 	travel time.Duration
-	// since is when the press began, for a key that turns a knob.
-	since time.Time
 
 	// driving reports that the source last drove target with a
 	// position-following action. centering records whether the source

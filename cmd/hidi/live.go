@@ -96,8 +96,7 @@ func playingOf(s settings.Settings) instrument.Playing {
 		Rest:         engine.Rest{PitchBend: s.Output.ResetPitchBend, Controllers: s.Output.ResetControllers},
 		Pace: engine.Pace{
 			Step:     float64(s.Knobs.Step) / 127,
-			Fast:     time.Duration(s.Knobs.TurnTime) * time.Millisecond,
-			Slow:     4 * time.Duration(s.Knobs.TurnTime) * time.Millisecond,
+			Turn:     time.Duration(s.Knobs.TurnTime) * time.Millisecond,
 			Anchored: s.Knobs.AnchorPointer,
 		},
 		Travel:      float64(s.Knobs.Travel),

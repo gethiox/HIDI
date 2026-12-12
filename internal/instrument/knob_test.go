@@ -31,7 +31,7 @@ KEY_A = { knob = "expr", turn = "up" }
 	if err != nil {
 		t.Fatal(err)
 	}
-	r := newRigWith(t, Options{Playing: Playing{Pace: engine.Pace{Slow: 100 * time.Millisecond, Fast: 100 * time.Millisecond}}}, p)
+	r := newRigWith(t, Options{Playing: Playing{Pace: engine.Pace{Turn: 100 * time.Millisecond}}}, p)
 	kbd := newFakeDevice("Knob Keyboard", control.DeviceKeyboard)
 	e := r.plug(kbd)
 	keyA := control.Key(30)

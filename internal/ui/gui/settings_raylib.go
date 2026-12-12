@@ -566,7 +566,7 @@ func (sh *sheet) devices(state *ipc.Snapshot) {
 			&sh.s.Input.VelocityStep, numberSpec{lo: 1, hi: 127, whole: true}},
 		{"knob step", "Virtual knob step of a stepping key", "steps of a controller a stepping key moves a knob; 1 to 64",
 			&sh.s.Knobs.Step, numberSpec{lo: 1, hi: settings.MaxKnobStep, whole: true}},
-		{"knob turn time", "Virtual knob turned all the way by a held key in", "once held a second; it starts four times slower",
+		{"knob turn time", "Virtual knob turned all the way by a held key in", "at the same speed all the way",
 			&sh.s.Knobs.TurnTime, numberSpec{lo: settings.MinKnobTime, hi: settings.MaxKnobTime, whole: true, unit: "ms"}},
 		{"knob travel", "Virtual knob turned all the way by the pointer moved", "while a key grips it; in mouse counts; a touchpad's width is 600",
 			&sh.s.Knobs.Travel, numberSpec{lo: settings.MinTravel, hi: settings.MaxTravel, whole: true}},
