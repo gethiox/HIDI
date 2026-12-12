@@ -169,9 +169,7 @@ may go, is typed, and the slider then stands at its end:
 | velocity increment | 1–64 | 1–127 |
 | knob step | 1–32 | 1–64 |
 | knob turn time | 100–3000 ms, log | its limits |
-| knob swell time | 100–5000 ms, log | its limits |
 | knob travel | 100–3000, log | its limits |
-| fine | 1–100 % | 1–100 |
 
 The status bar has warnings that cannot be dismissed beside the one about
 keyboards held as one on Windows (which a right click hides): "unsaved
@@ -212,8 +210,7 @@ rate limit", "Your profiles", "Factory profiles", "Configuration
 folder". "State control" is "On / Off", and the knob settings have a
 section of their own, "Virtual knobs": "Step size", "Turn time",
 "Pointer travel per turn", "Lock pointer while turning", "Anchor pointer
-at knob ends" (the section's swell time and Shift's fine share went later;
-see below).
+at knob ends", "Right mouse button releases the pointer".
 
 The colours of the lights have labels of their own in the window
 (`Colours.Named` gives `Label` beside `Name`); the names in
@@ -234,20 +231,10 @@ within the monitor and above the window's smallest.
 
 Tests: `TestWindowSize`.
 
-## Simpler knobs, quieter choosing, a calmer status bar (done)
+## Quieter choosing, a calmer status bar, the window's place (done)
 
-Knob keys do one thing each. `step = "up"` moves the knob a step on every
-press and nothing more while held; `turn = "up"` moves it while held,
-at one even speed (`turn_time` for the travel, 1000 ms as HIDI comes),
-and a tap barely moves it. Turning keys held together count each way
-once: up and down at once leave the value where it is. The old `turn` did
-both, a step at once and on after 300 ms. The editor offers "step ▲▼◀▶"
-and "turn ↑↓←→"; key caps show the triangle or the arrow. Swelling keys
-(`swell = true`, `knobs.swell_time`) are gone, and so is the fine share
-of the pointer's movement while Shift is held (`knobs.fine`): Shift is a
-key like any other. A settings file that still has `swell_time` or `fine`
-loads, and they are ignored; a profile with `swell` is refused as any
-unknown setting is.
+The knob changes made at the same time (`step` and `turn`, no swell, no
+Shift) are on the knob branch, in `analog-controls.md`.
 
 `window.remember_place`, on as HIDI comes ("Remember window position and
 size"): off, the window opens at its usual size in the middle and notes
@@ -271,10 +258,7 @@ The status bar's right end is what is known of new releases; the
 warnings stand left of it in the order they came up, so a new one joins
 on the left and none moves.
 
-Tests: `TestKnobTurnHeld`, `TestKnobStepHeld`, `TestKnobMovesWithTime`,
-`TestKnobs`, `TestKnobMistakes`.
-
-## A fixed foot, a header that says, linear turning (done)
+## A fixed foot, a header that says (done)
 
 - The key to the profiles' colours (`drawFoot`) stays at the bottom edge
   of the page of cards and never moves: the cards pass over it, and the
@@ -284,19 +268,14 @@ Tests: `TestKnobTurnHeld`, `TestKnobStepHeld`, `TestKnobMovesWithTime`,
   and "Customise for specific device", is the header's second line and
   stays in sight while the page scrolls. "Select on press" is now "Auto
   select on activity", at the right of that line, below the save button.
-- The "controlled by" tags of a virtual knob are only to be seen: lit
-  while their key is held, never chosen by a click or a press.
 - Hover notes have the same room above the capitals of the first line as
   below the last line's baseline, taken from the font (`inkLines`).
 - Settings: the first section is "General"; "Toggle on tap only" says
   "holding the key passes it to the system".
-- A turning key moves its knob at one speed, `turn_time` for the travel
-  (1000 ms as HIDI comes): it no longer starts slow and speeds up. Keys
-  held together count each way once, and up and down cancel out.
 - Tray: the middle button is back to the release of a click, the queue to
   4; the menu shows only the line with the state and how many
   instruments there are, not one line per instrument.
 - The main page always shows "other keys" under a keyboard's drawing,
   before the first such key has come.
 
-Tests: `TestKnobTurnHeld`, `TestKnobTurnWaysTogether`, `TestViewOf`.
+Tests: `TestViewOf`.
