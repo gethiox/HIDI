@@ -301,3 +301,39 @@ Tests: `TestKnobTurnHeld`, `TestKnobStepHeld`, `TestKnobMovesWithTime`,
   before the first such key has come.
 
 Tests: `TestKnobTurnHeld`, `TestKnobTurnWaysTogether`, `TestViewOf`.
+
+## Touchpad position or movement, toggled grips, the right button (plan)
+
+Agreed with the user; compatibility is with 2.0.1, which has no knobs.
+
+- **A knob says how a touchpad moves it**: `touchpad = "movement"` (as HIDI
+  comes) or `"position"`, for an XY knob whose values are not endless.
+  Movement: every mouse and touchpad moves it by how far they move, the
+  finger's place counts for nothing. Position: only a touchpad that tells
+  where the finger is moves it, to that place; a mouse never does, and with
+  no such touchpad the knob is not moved by the pointer at all. The editor
+  shows the choice on XY knobs ("moves like a mouse", "sets position"),
+  greyed out while a value is endless, and warns when no touchpad that
+  reports position is connected (the snapshot lists them).
+- **A grip is held or toggled**: `{ knob = "pad" }` grips while the key is
+  held, `{ knob = "pad", grip = "toggle" }` takes the pointer at a press
+  and gives it back at the next. The editor: "with the pointer", then
+  "while held" or "on/off".
+- **On release** (was "let go"): "stays" or "returns", in the file
+  `release = "stay"` or `"return"`. It applies when a grip ends: the key is
+  let go, a toggle is turned off, the right button gives the pointer back;
+  with `position` also when the finger is lifted. With movement, lifting a
+  finger is nothing.
+- **Right mouse button releases the pointer** (`knobs.right_button_releases`,
+  on as HIDI comes): while a knob holds the pointer, a right click ends
+  every grip: a toggle is off, a held key grips again only at its next
+  press. The press and its release do not reach the system: on Linux the
+  mouse stays grabbed until the button is up, on Windows a low-level mouse
+  hook drops both while the pointer is held. Only the right button: on
+  Windows a tap on a touchpad is a left click. Turning HIDI off also ends
+  every grip; nothing else needs to.
+- **Which pointers are taken**: on Linux, while only knobs with `position`
+  are gripped, only touchpads are taken and other mice stay the system's;
+  otherwise every pointer. On Windows every pointer is held either way.
+- **Lights**: a toggling key lights X in red and Y in green as now while
+  the grip is on, at a third of that while it is off.
