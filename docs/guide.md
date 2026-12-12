@@ -146,16 +146,22 @@ keys move. The default keyboard profile has two: `vknob1` (pitch bend) and
 
 A key bound to a knob can:
 
-- **grip** it: while the key is held, the mouse turns it, or the touchpad
-  moves an XY knob.
+- **grip** it: while the key is held, the mouse or the touchpad turns it.
+  With `grip = "toggle"` one press grips it and the next lets go.
 - **step** it up or down: one step for each press.
 - **turn** it up or down: it moves while the key is held, at an even
   speed. Turning both ways at once leaves it where it is.
 - **set** it to a value.
 
 A knob can glide, return to its start on release, or be endless (it sends
-relative steps like an encoder). XY knobs move two values together. Knobs
-belong to the profile, so they keep their values when the layout changes.
+relative steps like an encoder). XY knobs move two values together; with
+`touchpad = "position"` a touchpad places an XY knob where the finger is,
+like an XY pad, and a mouse leaves it alone. Knobs belong to the profile,
+so they keep their values when the layout changes.
+
+A right click while a knob holds the pointer gives the pointer back: every
+grip ends, and a held key grips again at its next press (setting: **Right
+mouse button releases the pointer**).
 
 Keys that send a controller can also latch (tap on, tap off), send a value
 of their own, and glide.
@@ -169,6 +175,7 @@ glide = "150ms"
 [knobs.pad]
 x = { cc = 20, centered = true }
 y = { cc = 21 }
+touchpad = "position"
 
 [[layout]]
 name = "Knobs"
@@ -180,7 +187,7 @@ KEY_S = { knob = "cutoff", turn = "down" }
 KEY_R = { knob = "cutoff", step = "up" }   # one step a press
 KEY_F = { knob = "cutoff", step = "down" }
 KEY_E = { knob = "cutoff", set = 127 }
-KEY_T = { knob = "pad" }                   # grip: the touchpad is an XY pad
+KEY_T = { knob = "pad", grip = "toggle" }  # on/off: the touchpad is an XY pad
 ```
 
 Full reference: [Virtual knobs](configuration.md#virtual-knobs).
@@ -398,7 +405,8 @@ connects whenever the server is there.
   went, channel keys in the channel's colour, learning mode yellow
   (blinking while on), velocity keys cyan by velocity, chord key lit while a
   chord is held.
-- Knob keys are orange, brighter with the knob's value. Latched controller
+- Knob keys light X red and Y green, brighter with the knob's value; a key
+  that toggles a grip is dimmer while its grip is off. Latched controller
   keys are lit while on.
 - While HIDI is off, the keyboard is lit evenly.
 - On Linux, notes that other programs send to an instrument's MIDI device
@@ -425,7 +433,8 @@ Differences from Linux:
   with all their buttons (up to 128).
 - **Virtual knobs** read raw mouse movement, unaffected by acceleration or
   screen edges. The touchpad works as an XY pad only on precision
-  touchpads.
+  touchpads, and while one is gripped every pointer is held, not only the
+  touchpad.
 - Sending to existing MIDI ports and lighting keys from incoming notes are
   not available yet.
 

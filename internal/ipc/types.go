@@ -25,6 +25,9 @@ type Snapshot struct {
 	// so none of them types and every key goes to one instrument. Empty
 	// otherwise.
 	HeldAsOne []string `json:"held_as_one,omitempty"`
+	// Touchpad says that a touchpad which tells where the finger is is
+	// connected: a virtual knob that a touchpad places needs one.
+	Touchpad bool `json:"touchpad,omitempty"`
 	// OpenRGB is how HIDI stands with the OpenRGB server: "" while the
 	// lights are off, "waiting" until a keyboard is to be lit,
 	// "connected", or "failed", with OpenRGBProblem saying why.

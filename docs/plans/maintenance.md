@@ -302,9 +302,10 @@ Tests: `TestKnobTurnHeld`, `TestKnobStepHeld`, `TestKnobMovesWithTime`,
 
 Tests: `TestKnobTurnHeld`, `TestKnobTurnWaysTogether`, `TestViewOf`.
 
-## Touchpad position or movement, toggled grips, the right button (plan)
+## Touchpad position or movement, toggled grips, the right button
 
 Agreed with the user; compatibility is with 2.0.1, which has no knobs.
+Implemented as planned below; the setting is `knobs.right_button_releases`.
 
 - **A knob says how a touchpad moves it**: `touchpad = "movement"` (as HIDI
   comes) or `"position"`, for an XY knob whose values are not endless.

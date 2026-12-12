@@ -153,6 +153,9 @@ type Knobs struct {
 	// a key grips it: the pointer comes back that far before the knob
 	// turns back.
 	AnchorPointer bool
+	// RightButtonReleases has a right click let go of every knob the
+	// pointer turns, and give the pointer back to the system.
+	RightButtonReleases bool
 }
 
 // Limits of the knob settings.
@@ -222,7 +225,7 @@ func Default() Settings {
 			Hysteresis:     2,
 			VelocityStep:   16,
 		},
-		Knobs:   Knobs{Step: knobStepOf, TurnTime: turnTimeOf, Travel: travelOf, HoldPointer: true},
+		Knobs:   Knobs{Step: knobStepOf, TurnTime: turnTimeOf, Travel: travelOf, HoldPointer: true, RightButtonReleases: true},
 		Output:  Output{ResetPitchBend: true},
 		Devices: Devices{Mode: Blacklist},
 		Lights:  Lights{Colours: light.DefaultColours()},
@@ -251,6 +254,8 @@ type file struct {
 		Travel        *int  `toml:"travel"`
 		HoldPointer   *bool `toml:"hold_pointer"`
 		AnchorPointer *bool `toml:"anchor_pointer"`
+		// RightButtonReleases is right_button_releases.
+		RightButtonReleases *bool `toml:"right_button_releases"`
 	} `toml:"knobs"`
 	Devices struct {
 		Mode    *string   `toml:"mode"`
@@ -363,6 +368,7 @@ func Parse(data []byte) (Settings, error) {
 	}
 	set(&s.Knobs.HoldPointer, f.Knobs.HoldPointer)
 	set(&s.Knobs.AnchorPointer, f.Knobs.AnchorPointer)
+	set(&s.Knobs.RightButtonReleases, f.Knobs.RightButtonReleases)
 	set(&s.Lights.OpenRGB, f.Lights.OpenRGB)
 	set(&s.Lights.Address, f.Lights.Address)
 	named := map[string]*light.RGB{}
@@ -566,6 +572,12 @@ hold_pointer = %t
 # Otherwise the knob turns back at once, however far the pointer went.
 anchor_pointer = %t
 
+# A right click gives the pointer back to the system while a virtual knob
+# holds it: every knob the pointer turns is let go of, a key that grips
+# grips again at its next press, and a grip that toggles is off. The
+# click itself goes nowhere.
+right_button_releases = %t
+
 [devices]
 # Which devices become instruments, by their names as HIDI shows them.
 # With "blacklist" every keyboard and game controller plays except the
@@ -648,7 +660,7 @@ control_names = %t
 # the middle of the screen at its usual size.
 remember_place = %t
 `, Schema, list(toggle), s.Input.GrabKeyboards, s.Input.GrabGamepads, s.Input.StartOn, s.Input.StayOffAfterLock, s.Input.ToggleTap, s.Input.LearnThreshold, s.Input.Hysteresis, s.Input.VelocityStep,
-		s.Knobs.Step, s.Knobs.TurnTime, s.Knobs.Travel, s.Knobs.HoldPointer, s.Knobs.AnchorPointer,
+		s.Knobs.Step, s.Knobs.TurnTime, s.Knobs.Travel, s.Knobs.HoldPointer, s.Knobs.AnchorPointer, s.Knobs.RightButtonReleases,
 		tomlString(s.Devices.Mode), list(s.Devices.List), list(s.Devices.ByModel),
 		list(s.Output.Connect), s.Output.RawMIDI, s.Output.ResetPitchBend, s.Output.ResetControllers, s.Lights.OpenRGB, tomlString(s.Lights.Address), colours.String(),
 		s.Window.ShowAtStart, s.Window.FPS, s.Window.BackgroundFPS, s.Window.Scale,

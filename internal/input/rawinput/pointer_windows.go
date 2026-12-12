@@ -36,6 +36,7 @@ const (
 	wmUnfollow  = wmApp + 2
 	wmHold      = wmApp + 3
 	wmLetGo     = wmApp + 4
+	wmRightUp   = wmApp + 5  // the right button that was kept is up
 	ridevRemove = 0x00000001 // no more raw input of the kind
 	// GetSystemMetrics: the first screen, and every screen together.
 	smCXScreen        = 0
@@ -47,7 +48,26 @@ const (
 	// DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2: places in the pixels of
 	// each screen, as they are.
 	dpiPerMonitorAwareV2 = ^uintptr(3)
+	// The low-level mouse hook, and the messages of the right button it
+	// sees.
+	whMouseLL      = 14
+	wmRButtonDown  = 0x0204
+	wmRButtonUp    = 0x0205
+	llmhfInjected  = 0x01
+	llmhfInjected2 = 0x02 // LLMHF_LOWER_IL_INJECTED
 )
+
+// btnRight is the Linux code of a mouse's right button.
+var btnRight = control.Key(0x111)
+
+// msLLHook is MSLLHOOKSTRUCT.
+type msLLHook struct {
+	pt        [2]int32
+	mouseData uint32
+	flags     uint32
+	time      uint32
+	extraInfo uintptr
+}
 
 // rect is RECT.
 type rect struct{ left, top, right, bottom int32 }
@@ -77,7 +97,11 @@ type rawHID struct {
 // the edges of the screen change nothing.
 //
 // While it follows, Grab keeps the pointer where it is: it is confined to
-// the pixel it is on, which keeps the mice's reports coming.
+// the pixel it is on, which keeps the mice's reports coming. Clicks still
+// reach the system, except for the right button where CatchRight asks:
+// a low-level mouse hook keeps it from the system while the pointer is
+// held, and it is reported as BTN_RIGHT. Its release is kept and reported
+// too, even after the pointer was let go of.
 //
 // While it follows, it also reads precision touchpads through Raw Input,
 // and reports a finger on one as a touchpad does on Linux: BTN_TOUCH, and
@@ -103,6 +127,16 @@ type Pointer struct {
 	held   bool
 	clip   rect
 	before rect
+	// instance is the program's module, for the hook; hook is the
+	// low-level mouse hook while there is one, and rightDown says that
+	// it kept the right button's press from the system.
+	instance  windows.Handle
+	hook      uintptr
+	rightDown bool
+
+	// catchRight says that the right button is to be kept from the
+	// system while the pointer is held.
+	catchRight atomic.Bool
 }
 
 // the pointer whose window receives Raw Input; there is only ever one.
@@ -158,9 +192,11 @@ func (p *Pointer) run(ready chan<- error) {
 		ready <- errors.New("no window for Raw Input could be made")
 		return
 	}
+	p.instance = instance
 	ready <- nil
 
 	defer procDestroyWindow.Call(p.hwnd)
+	defer p.hookRight(false)
 	defer p.follow(false)
 	for {
 		r, _, _ := procGetMessage.Call(uintptr(unsafe.Pointer(&msg)), 0, 0, 0)
@@ -176,6 +212,8 @@ func (p *Pointer) run(ready chan<- error) {
 			p.hold(true)
 		case wmLetGo:
 			p.hold(false)
+		case wmRightUp:
+			p.hookRight(p.held && p.catchRight.Load())
 		default:
 			procDispatchMessage.Call(uintptr(unsafe.Pointer(&msg)))
 		}
@@ -213,6 +251,7 @@ func (p *Pointer) hold(on bool) {
 		p.clip = rect{pt[0], pt[1], pt[0] + 1, pt[1] + 1}
 		procClipCursor.Call(uintptr(unsafe.Pointer(&p.clip)))
 		p.held = true
+		p.hookRight(p.catchRight.Load())
 	case !on && p.held:
 		p.held = false
 		if p.before == p.screens() {
@@ -220,7 +259,57 @@ func (p *Pointer) hold(on bool) {
 		} else {
 			procClipCursor.Call(uintptr(unsafe.Pointer(&p.before)))
 		}
+		// A right button that is down keeps the hook until it is up,
+		// for the system not to see a release without its press.
+		p.hookRight(p.rightDown)
 	}
+}
+
+// hookRight installs the low-level mouse hook that keeps the right button
+// from the system, or removes it. Windows calls the hook on this thread,
+// while it waits for messages.
+func (p *Pointer) hookRight(on bool) {
+	switch {
+	case on && p.hook == 0:
+		p.hook, _, _ = procSetWindowsHookEx.Call(whMouseLL, mouseHookCallback, uintptr(p.instance), 0)
+	case !on && p.hook != 0:
+		procUnhookWindowsHookEx.Call(p.hook)
+		p.hook, p.rightDown = 0, false
+	}
+}
+
+// mouseHookCallback is mouseHook as Windows calls it, made once.
+var mouseHookCallback = windows.NewCallback(mouseHook)
+
+// mouseHook sees every click before other programs do. Returning 1
+// swallows it: the right button's press while the pointer is held, and
+// the release of a press it swallowed. What programs click is let through.
+func mouseHook(code int32, wParam, lParam uintptr) uintptr {
+	if p := currentPointer.Load(); p != nil && code >= 0 {
+		// lParam is the address of a structure owned by Windows.
+		info := *(*msLLHook)(*(*unsafe.Pointer)(unsafe.Pointer(&lParam)))
+		if info.flags&(llmhfInjected|llmhfInjected2) == 0 {
+			switch wParam {
+			case wmRButtonDown:
+				if p.held && p.catchRight.Load() {
+					p.rightDown = true
+					p.queue.put(control.Event{Code: btnRight, Value: 1, Time: time.Now()})
+					return 1
+				}
+			case wmRButtonUp:
+				if p.rightDown {
+					p.rightDown = false
+					p.queue.put(control.Event{Code: btnRight, Value: 0, Time: time.Now()})
+					// The hook goes, unless the pointer is still held;
+					// not from within the hook itself.
+					procPostThreadMessage.Call(uintptr(p.thread), wmRightUp, 0, 0)
+					return 1
+				}
+			}
+		}
+	}
+	r, _, _ := procCallNextHookEx.Call(0, uintptr(code), wParam, lParam)
+	return r
 }
 
 // keepHeld confines the pointer again where something else let it go:
@@ -377,6 +466,25 @@ func (p *Pointer) post(msg uintptr) error {
 		return err
 	}
 	return nil
+}
+
+// CatchRight asks that the right button be kept from the system while the
+// pointer is held, and reported as BTN_RIGHT; see [Pointer].
+func (p *Pointer) CatchRight(on bool) { p.catchRight.Store(on) }
+
+// Touchpad reports whether a precision touchpad is present, which tells
+// where the finger is while the pointer follows.
+func (p *Pointer) Touchpad() bool { return precisionTouchpad() }
+
+// precisionTouchpad reports whether Windows lists a precision touchpad.
+func precisionTouchpad() bool {
+	handles, _ := deviceHandles()
+	for _, h := range handles {
+		if info, ok := deviceInfo(h); ok && info.typ == rimTypeHID && info.usagePage == pageDigitizer && info.usage == usageTouchpad {
+			return true
+		}
+	}
+	return false
 }
 
 // Info describes the pointer.

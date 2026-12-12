@@ -126,6 +126,11 @@ type Playing struct {
 	// knob. Otherwise it stays where it is: its movement goes to the knob
 	// alone.
 	FreePointer bool
+	// RightButtonReleases has the right mouse button let go of every knob
+	// the pointer holds, and give the pointer back to the system: a key
+	// that grips grips again at its next press, and a grip that toggles
+	// is off.
+	RightButtonReleases bool
 }
 
 // DefaultTravel is how far the pointer moves to turn a knob all the way,
@@ -615,6 +620,23 @@ func (m *Manager) Devices() []Device {
 	return out
 }
 
+// Touchpad reports whether a touchpad that tells where the finger is is
+// connected: a knob a touchpad places needs one.
+func (m *Manager) Touchpad() bool {
+	m.mu.Lock()
+	runners := make([]*runner, 0, len(m.running))
+	for r := range m.running {
+		runners = append(runners, r)
+	}
+	m.mu.Unlock()
+	for _, r := range runners {
+		if r.touchpad() {
+			return true
+		}
+	}
+	return false
+}
+
 // choose decides what a device with these controls is to be with the
 // current profiles. The caller holds m.mu.
 func (m *Manager) choose(info control.DeviceInfo, has []control.Input, log *slog.Logger) assignment {
@@ -704,7 +726,7 @@ func (m *Manager) add(dev input.Device) {
 		defer m.done.Done()
 		r.run()
 		m.pointer.point(r, false)
-		m.pointer.grip(r, false)
+		m.pointer.grip(r, gripNeeds{})
 		m.mu.Lock()
 		delete(m.running, r)
 		delete(m.names, r.endpointName)

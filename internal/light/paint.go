@@ -37,6 +37,10 @@ type Scene struct {
 	// the Y of the XY knobs the keys move, by the same index, and for a
 	// knob of one value its level again.
 	Levels, LevelsY []float64
+	// GripOff says, for the keys of Keys by their index, that a key which
+	// toggles a grip on a knob has it off: its light is at a third. No
+	// entry is a grip that is on, or no such key.
+	GripOff []bool
 	// Blink says that the blinking of learning mode is in its lit half
 	// (package blink). Whoever paints the scene sets it: the hub when it
 	// sends the lights.
@@ -242,6 +246,9 @@ func Paint(s Scene, c Colours) map[control.Code]RGB {
 				y = s.LevelsY[i]
 			}
 			out[key.Code] = RGB{R: uint8(knobBright(level)), G: uint8(knobBright(y))}
+			if i < len(s.GripOff) && s.GripOff[i] {
+				out[key.Code] = third(out[key.Code])
+			}
 		case engine.ControlChange:
 			// A latching key is lit while its controller is on; any
 			// other as below.

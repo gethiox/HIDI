@@ -62,6 +62,10 @@ func allEndless(k engine.Knob) bool {
 	return k.X.Encoding != engine.EncodingNone && (!k.XY || k.Y.Encoding != engine.EncodingNone)
 }
 
+// CanPlace reports whether a touchpad can place a knob where the finger
+// is: it has two values, and neither is endless.
+func CanPlace(k engine.Knob) bool { return k.XY && !anyEndless(k) }
+
 // fit makes what a control does with a knob one the knob allows: a knob
 // of one value steps and turns up and down only; a knob with an endless
 // value is not set; a value to set it to is one of the knob's.
@@ -72,6 +76,9 @@ func (k KnobKey) fit(knob engine.Knob) KnobKey {
 		k.Role = engine.KnobGrip
 	case !knob.XY && (k.Role == engine.KnobStep || k.Role == engine.KnobTurn) && (k.Direction == engine.DirectionLeft || k.Direction == engine.DirectionRight):
 		k.Direction = engine.DirectionUp
+	}
+	if k.Role != engine.KnobGrip {
+		k.Toggle = false
 	}
 	axes := []engine.KnobAxis{knob.X, knob.Y}
 	for i, a := range axes {
@@ -138,8 +145,12 @@ func usesSection(u KnobUse) config.Section {
 // set stays where it was on the knob's travel, a way to step or turn
 // the knob no longer has becomes one it has, and the keys of a knob whose
 // every value is endless lose how they let go and glide, which it has none
-// of.
+// of. A knob that is no longer one a touchpad can place, of two values
+// neither of them endless, is moved by the pointer as a mouse moves it.
 func (d *ProfileDoc) PutKnob(k engine.Knob) error {
+	if !CanPlace(k) {
+		k.Touchpad = engine.TouchMovement
+	}
 	old, ok := d.knob(k.Name)
 	if !ok {
 		return fmt.Errorf("there is no knob %q", k.Name)

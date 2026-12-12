@@ -225,6 +225,11 @@ func TestPaintKnobsAndLatches(t *testing.T) {
 	if got = Paint(s, c); got[knob] != (RGB{dim, dim, 0}) {
 		t.Errorf("both at their starts: %v", got[knob])
 	}
+	// A key that toggles a grip that is off shows at a third.
+	s.Levels, s.LevelsY, s.GripOff = []float64{1, 0}, []float64{1, 0}, []bool{true, false}
+	if got = Paint(s, c); got[knob] != (RGB{bright / 3, bright / 3, 0}) {
+		t.Errorf("a grip toggled off: %v", got[knob])
+	}
 }
 
 func TestChannelColours(t *testing.T) {

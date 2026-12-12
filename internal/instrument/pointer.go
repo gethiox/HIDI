@@ -9,44 +9,76 @@ import (
 
 // pointerHub joins the pointing devices to the instruments that have a
 // knob gripped: while a key holds a knob, the movement of every mouse and
-// touchpad turns it. The pointing devices are usually parked; they read
-// their input as it comes only while something is gripped, and are poked
-// when that changes.
+// touchpad turns it, or a touchpad places it where the finger is. The
+// pointing devices are usually parked; they read their input as it comes
+// only while something is gripped that they move, and are poked when that
+// changes.
 type pointerHub struct {
 	mu       sync.Mutex
-	grips    map[*runner]bool // the instruments with a knob gripped
-	pointers map[*runner]bool // the pointing devices
-	on       atomic.Bool      // some instrument grips a knob
+	grips    map[*runner]gripNeeds // the instruments with a knob gripped
+	pointers map[*runner]bool      // the pointing devices
+	// moving says that some instrument grips a knob the pointer moves,
+	// and placing one that a touchpad places.
+	moving, placing atomic.Bool
 }
+
+// gripNeeds is what moves the knobs an instrument grips: the movement of
+// the pointer, the place of a finger on a touchpad, or both.
+type gripNeeds struct{ movement, position bool }
+
+func (g gripNeeds) any() bool { return g.movement || g.position }
 
 func newPointerHub() *pointerHub {
-	return &pointerHub{grips: map[*runner]bool{}, pointers: map[*runner]bool{}}
+	return &pointerHub{grips: map[*runner]gripNeeds{}, pointers: map[*runner]bool{}}
 }
 
-// gripping reports whether some instrument grips a knob.
-func (h *pointerHub) gripping() bool { return h != nil && h.on.Load() }
+// wanted reports whether some instrument grips a knob that a pointing
+// device moves: every one moves a knob the pointer moves, and a touchpad
+// that tells where the finger is also places one.
+func (h *pointerHub) wanted(touchpad bool) bool {
+	return h != nil && (h.moving.Load() || touchpad && h.placing.Load())
+}
 
-// grip records whether an instrument grips a knob. The pointing devices
-// are told when that changes whether any does.
-func (h *pointerHub) grip(r *runner, on bool) {
+// grip records what moves the knobs an instrument grips. The pointing
+// devices are told when that changes for all of them together.
+func (h *pointerHub) grip(r *runner, needs gripNeeds) {
 	if h == nil {
 		return
 	}
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if h.grips[r] == on {
+	if h.grips[r] == needs {
 		return
 	}
-	if on {
-		h.grips[r] = true
+	if needs.any() {
+		h.grips[r] = needs
 	} else {
 		delete(h.grips, r)
 	}
-	any := len(h.grips) > 0
-	if h.on.Swap(any) != any {
+	var all gripNeeds
+	for _, g := range h.grips {
+		all.movement = all.movement || g.movement
+		all.position = all.position || g.position
+	}
+	moved := h.moving.Swap(all.movement) != all.movement
+	placed := h.placing.Swap(all.position) != all.position
+	if moved || placed {
 		for p := range h.pointers {
 			p.poke()
 		}
+	}
+}
+
+// letGo has every instrument let go of the knobs the pointer holds: the
+// right button gives the pointer back to the system.
+func (h *pointerHub) letGo() {
+	if h == nil {
+		return
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	for r := range h.grips {
+		r.addLetGo()
 	}
 }
 
@@ -67,7 +99,7 @@ func (h *pointerHub) point(r *runner, on bool) {
 // move hands the movement of a pointing device to every instrument that
 // grips a knob, as parts of the knobs' travel, right and up positive.
 func (h *pointerHub) move(dx, dy float64) {
-	if h == nil || !h.on.Load() || dx == 0 && dy == 0 {
+	if h == nil || !h.moving.Load() || dx == 0 && dy == 0 {
 		return
 	}
 	h.mu.Lock()
@@ -80,7 +112,7 @@ func (h *pointerHub) move(dx, dy float64) {
 // touch hands what a finger does on a touchpad to every instrument that
 // grips a knob: change is applied to what gathered for each.
 func (h *pointerHub) touch(change func(*engine.Touch)) {
-	if h == nil || !h.on.Load() {
+	if h == nil || !h.moving.Load() && !h.placing.Load() {
 		return
 	}
 	h.mu.Lock()
@@ -99,7 +131,9 @@ type turns struct {
 	// touch is what a finger did on a touchpad, if touched says so.
 	touch   engine.Touch
 	touched bool
-	ready   chan struct{} // holds a value while some movement waits
+	// letGo says that the right button let go of the knobs.
+	letGo bool
+	ready chan struct{} // holds a value while some movement waits
 }
 
 // addTurn adds movement for the instrument to take.
@@ -123,6 +157,15 @@ func (r *runner) addTouch(change func(*engine.Touch)) {
 	t.wake()
 }
 
+// addLetGo asks the instrument to let go of the knobs the pointer holds.
+func (r *runner) addLetGo() {
+	t := &r.turns
+	t.mu.Lock()
+	t.letGo = true
+	t.mu.Unlock()
+	t.wake()
+}
+
 func (t *turns) wake() {
 	select {
 	case t.ready <- struct{}{}:
@@ -130,13 +173,14 @@ func (t *turns) wake() {
 	}
 }
 
-// takeTurn takes the movement that gathered: that of mice, and what a
-// finger did on a touchpad if touched says so.
-func (r *runner) takeTurn() (dx, dy float64, touch engine.Touch, touched bool) {
+// takeTurn takes the movement that gathered: that of mice, what a finger
+// did on a touchpad if touched says so, and whether the knobs are to be
+// let go of.
+func (r *runner) takeTurn() (dx, dy float64, touch engine.Touch, touched, letGo bool) {
 	t := &r.turns
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	dx, dy, touch, touched = t.dx, t.dy, t.touch, t.touched
-	t.dx, t.dy, t.touch, t.touched = 0, 0, engine.Touch{}, false
-	return dx, dy, touch, touched
+	dx, dy, touch, touched, letGo = t.dx, t.dy, t.touch, t.touched, t.letGo
+	t.dx, t.dy, t.touch, t.touched, t.letGo = 0, 0, engine.Touch{}, false, false
+	return dx, dy, touch, touched, letGo
 }

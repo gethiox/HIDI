@@ -28,7 +28,7 @@ KEY_CAPSLOCK = "hidi_global_toggle"
 
 [knobs.vknob1]            # a pitch bend wheel that springs back
 pitch_bend = true
-release = "rest"
+release = "return"
 glide = "50ms"
 
 [knobs.vknob2]            # the modulation wheel: it stays where it is put

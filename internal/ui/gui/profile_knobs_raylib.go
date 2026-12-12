@@ -30,6 +30,9 @@ func knobDoes(k KnobKey) string {
 		}
 		return fmt.Sprintf("sets virtual knob %s to %d", k.Name, k.Set[0])
 	}
+	if k.Toggle {
+		return fmt.Sprintf("grips virtual knob %s: the pointer turns it from one press to the next", k.Name)
+	}
 	return fmt.Sprintf("grips virtual knob %s: the pointer turns it while held", k.Name)
 }
 
@@ -101,7 +104,7 @@ func (w *window) editKnobKey(e *editor, at Spot, role Role, x, y, inner float32)
 		set.Set = rests
 	}
 	choices = append(choices, choice{"set", set, !anyEndless(knob)})
-	for _, c := range choices {
+	for n, c := range choices {
 		moves := k.Role == engine.KnobStep || k.Role == engine.KnobTurn
 		on := k.Role == c.key.Role && (!moves || k.Direction == c.key.Direction)
 		cx, cy := row.put(w.chipWidth(c.label))
@@ -110,6 +113,26 @@ func (w *window) editKnobKey(e *editor, at Spot, role Role, x, y, inner float32)
 			e.try(e.doc.SetKnobAt(e.layout, at, c.key))
 		}
 		done(rl.NewRectangle(cx, cy, w.chipWidth(c.label), chipH))
+		if n > 0 {
+			continue
+		}
+		// How the pointer grips it: while the control is held, or from
+		// one press to the next; shown while the control does
+		// something else as well, greyed out.
+		gripping := k.Role == engine.KnobGrip
+		for _, g := range []struct {
+			label  string
+			toggle bool
+		}{{"while held", false}, {"on/off", true}} {
+			cx, cy := row.put(w.chipWidth(g.label))
+			done := w.grey(!gripping)
+			if w.chip(g.label, gripping && k.Toggle == g.toggle, cx, cy) && gripping && k.Toggle != g.toggle {
+				next := k
+				next.Toggle = g.toggle
+				e.try(e.doc.SetKnobAt(e.layout, at, next))
+			}
+			done(rl.NewRectangle(cx, cy, w.chipWidth(g.label), chipH))
+		}
 	}
 	// Where a setting control puts it, as a profile writes it; shown
 	// while the control does something else as well, greyed out.
@@ -203,7 +226,8 @@ func (w *window) editKnob(e *editor, k engine.Knob, device *ipc.Instrument, x, y
 	// Its name, how many values it has, and taking it out.
 	rl.DrawRectangleRec(rl.NewRectangle(x, y+2, 4, 20), col(colKnob))
 	w.text(w.bold, k.Name, x+knobLabelX, y+1, sizeName, col(colText))
-	row := newFlow(x+knobLabelX+max(width(w.bold, k.Name, sizeName)+14, 90), x+inner, y, chipH+6, 6)
+	remove := "Remove"
+	row := newFlow(x+knobLabelX+max(width(w.bold, k.Name, sizeName)+14, 90), x+inner-w.buttonWidth(remove)-12, y, chipH+6, 6)
 	for _, kind := range []struct {
 		label string
 		xy    bool
@@ -226,7 +250,40 @@ func (w *window) editKnob(e *editor, k engine.Knob, device *ipc.Instrument, x, y
 			put(next)
 		}
 	}
-	remove := "Remove"
+	// How the pointer moves it while a control grips it: as a mouse
+	// moves it, or where the finger is on a touchpad, for a knob of two
+	// values that are not endless. A touchpad that tells where the
+	// finger is is needed for that: without one nothing moves the knob.
+	can := CanPlace(k)
+	lx, ly := row.put(width(w.sans, "pointer", sizeText) + 10)
+	w.text(w.sans, "pointer", lx+10, ly+3, sizeText, col(colFaint))
+	for _, m := range []struct {
+		label string
+		mode  engine.TouchMode
+	}{{"moves like a mouse", engine.TouchMovement}, {"touchpad sets position", engine.TouchPosition}} {
+		cx, cy := row.put(w.chipWidth(m.label))
+		r := rl.NewRectangle(cx, cy, w.chipWidth(m.label), chipH)
+		w.hint(r, touchHints[m.mode])
+		done := w.grey(!can && m.mode == engine.TouchPosition)
+		if w.chip(m.label, k.Touchpad == m.mode, cx, cy) && k.Touchpad != m.mode && (can || m.mode == engine.TouchMovement) {
+			next := k
+			next.Touchpad = m.mode
+			put(next)
+		}
+		done(r)
+	}
+	if k.Touchpad == engine.TouchPosition && !w.touchpad {
+		const missing = "no touchpad that tells where the finger is: nothing moves it"
+		room := row.right - row.x
+		if room < 120 {
+			row.put(room + 1) // on a line of its own
+			room = row.right - row.x
+		}
+		wx, wy := row.put(room)
+		text := fit(w.sans, missing, sizeText-1, room)
+		w.text(w.sans, text, wx, wy+4, sizeText-1, col(colInvalid))
+		w.hint(rl.NewRectangle(wx, wy, width(w.sans, text, sizeText-1), chipH), "No touchpad that tells where the finger is was found. A virtual knob a touchpad places is moved by nothing else: not by a mouse, nor by a touchpad that only moves the pointer.")
+	}
 	if hit, _ := w.button(remove, x+inner-w.buttonWidth(remove), y-2); hit {
 		e.try(e.doc.RemoveKnob(k.Name))
 	}
@@ -298,6 +355,13 @@ func (w *window) editKnob(e *editor, k engine.Knob, device *ipc.Instrument, x, y
 		w.drawUse(label, spotDown(held, u.At), cx, cy)
 	}
 	return row.y + chipH + 22
+}
+
+// touchHints say what the ways the pointer moves a knob do, for the
+// pointer resting on them.
+var touchHints = map[engine.TouchMode]string{
+	engine.TouchMovement: "The mouse, and a finger moving on a touchpad, turn the virtual knob while a control grips it: where the finger is put down counts for nothing.",
+	engine.TouchPosition: "Where the finger is on a touchpad places the virtual knob, its left and right as x, its top and bottom as y; a mouse does not move it. Only for an XY knob whose values are not endless, and only with a touchpad that tells where the finger is: a precision touchpad on Windows.",
 }
 
 // sendHints say what the choices of a knob's value do, for the pointer
@@ -439,18 +503,18 @@ func (w *window) editSend(e *editor, k engine.Knob, i int, x, y float32, put fun
 
 	done = w.grey(endless)
 	from = bx
-	w.text(w.sans, "let go", bx, y+3, sizeText, col(colFaint))
-	bx += width(w.sans, "let go", sizeText) + 8
-	rest := a.Release == engine.ReleaseRest
+	w.text(w.sans, "on release", bx, y+3, sizeText, col(colFaint))
+	bx += width(w.sans, "on release", sizeText) + 8
+	rest := a.Release == engine.ReleaseReturn
 	for _, r := range []struct {
 		label string
 		rest  bool
-	}{{"stays", false}, {"resets", true}} {
+	}{{"stays", false}, {"returns", true}} {
 		if w.chip(r.label, rest == r.rest && !endless, bx, y+2) && rest != r.rest && !endless {
 			change(func(a *engine.KnobAxis) {
 				a.Release = engine.ReleaseUnset
 				if r.rest {
-					a.Release = engine.ReleaseRest
+					a.Release = engine.ReleaseReturn
 				}
 			})
 		}
@@ -482,6 +546,9 @@ func knobRoleWord(k KnobKey) string {
 			return fmt.Sprintf("set %d, %d", k.Set[0], k.Set[1])
 		}
 		return fmt.Sprintf("set %d", k.Set[0])
+	}
+	if k.Toggle {
+		return "grip on/off"
 	}
 	return "grip"
 }

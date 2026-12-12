@@ -124,8 +124,13 @@ type session struct {
 	touchAt    [2]float64
 	touchKnown [2]bool
 	touchSeen  time.Time
-	// gripped says that the instrument grips a knob, as the hub has it.
-	gripped bool
+	// hushing says that the right button let go of the knobs and is still
+	// down: the device stays held until it is up, for the system not to
+	// see half a click.
+	hushing bool
+	// gripped is what moves the knobs the instrument grips, as the hub
+	// has it.
+	gripped gripNeeds
 }
 
 // newSession begins with a device that nothing is done with yet.
@@ -143,6 +148,38 @@ func newSession(r *runner) *session {
 		s.follower, _ = r.device.(input.Follower)
 	}
 	return s
+}
+
+// touchpad reports whether the device is a pointing device that tells
+// where a finger is on a touchpad, or has such a touchpad behind it now.
+func (r *runner) touchpad() bool {
+	if !r.pointing {
+		return false
+	}
+	if t, ok := r.device.(input.Toucher); ok {
+		return t.Touchpad()
+	}
+	return tellsTouch(r.has)
+}
+
+// tellsTouch reports whether a device's own controls tell where a finger
+// is on it: a touchpad, and not one that is a part of a game controller.
+func tellsTouch(controls []control.Input) bool {
+	var touch, x, y bool
+	for _, c := range controls {
+		if c.Part != "" {
+			continue
+		}
+		switch c.Code {
+		case btnTouch:
+			touch = true
+		case control.Axis(0):
+			x = true
+		case control.Axis(1):
+			y = true
+		}
+	}
+	return touch && x && y
 }
 
 // fail takes the instrument off a MIDI device that broke, and arranges for
@@ -373,6 +410,12 @@ func (s *session) show() {
 		scene.Levels[i], scene.LevelsY[i] = level, level
 		if a, isKnob := k.Action.(engine.KnobAction); isKnob {
 			scene.Levels[i], scene.LevelsY[i], _ = s.eng.LevelXY(a)
+			if a.Toggle && !s.eng.GripOn(a) {
+				if scene.GripOff == nil {
+					scene.GripOff = make([]bool, len(s.keys))
+				}
+				scene.GripOff[i] = true
+			}
 		}
 	}
 	// The keys that are down show while HIDI is off, and those left to
@@ -745,30 +788,37 @@ func (s *session) moveOn() {
 	s.grip()
 }
 
-// grip tells the hub whether the instrument grips a knob, for the pointer
-// to turn. Movement from before a grip is not for it.
+// grip tells the hub what moves the knobs the instrument grips, for the
+// pointer to turn them. Movement from before a grip is not for it.
 func (s *session) grip() {
-	g := s.eng != nil && s.active && !s.failed && s.eng.Gripped()
+	var g gripNeeds
+	if s.eng != nil && s.active && !s.failed {
+		g.movement, g.position = s.eng.GripNeeds()
+	}
 	if g == s.gripped {
 		return
 	}
-	s.gripped = g
-	if g {
+	if !s.gripped.any() {
 		s.takeTurn()
 	}
+	s.gripped = g
 	s.hub.grip(s.runner, g)
 }
 
 // turn turns the knobs the instrument grips by the movement of the pointer
-// that gathered.
+// that gathered, or lets go of them where the right button asked.
 func (s *session) turn() {
 	defer s.begin()() // the window sees all of it at once
-	dx, dy, touch, touched := s.takeTurn()
-	if s.eng == nil || !s.active || s.failed || !s.gripped {
+	dx, dy, touch, touched, letGo := s.takeTurn()
+	if s.eng == nil || !s.active || s.failed || !s.gripped.any() {
 		return
 	}
 	now := time.Now()
 	s.out = s.out[:0]
+	if letGo {
+		s.out = s.eng.LetGoOfPointer(now, s.out)
+		dx, dy, touched = 0, 0, false
+	}
 	if dx != 0 || dy != 0 {
 		s.out = s.eng.Turn(now, dx, dy, s.out)
 	}
@@ -779,22 +829,31 @@ func (s *session) turn() {
 		s.fail()
 		return
 	}
-	if len(s.out) > 0 {
+	if len(s.out) > 0 || letGo {
 		s.publish(s.eng, &s.state)
 		s.sends(false, s.out)
 		s.show()
 	}
 	s.schedule()
+	if letGo {
+		s.grip()
+	}
 }
 
 // follow asks a pointing device to report its movement while some
-// instrument grips a knob, and to stop when none does.
+// instrument grips a knob it moves, and to stop when none does: a mouse
+// moves knobs the pointer moves, and a touchpad that tells where the
+// finger is also those it places. A right button that let go of the knobs
+// keeps the device followed, and held, until it is up.
 func (s *session) follow() {
-	want := s.pointing && s.hub.gripping()
+	want := s.pointing && (s.hushing || s.hub.wanted(s.hasTouchpad()))
 	if want == s.following {
 		return
 	}
 	s.following = want
+	if c, ok := s.device.(input.RightCatcher); ok && want {
+		c.CatchRight(s.rule.playing.RightButtonReleases)
+	}
 	s.touchKnown, s.touchSeen = [2]bool{}, time.Time{} // the finger may be anywhere now
 	if want && s.eng == nil {
 		// What a parked device reported before is no movement of now.
@@ -809,8 +868,19 @@ func (s *session) follow() {
 	}
 }
 
-// Codes of a touchpad: the finger touching it.
-var btnTouch = control.Key(0x14a)
+// hasTouchpad reports whether the pointing device is a touchpad that
+// tells where the finger is, or has one behind it now, as far as it
+// matters: while some knob is gripped that a touchpad places.
+func (s *session) hasTouchpad() bool {
+	return s.hub.placing.Load() && s.runner.touchpad()
+}
+
+// Codes of a touchpad, the finger touching it, and of a mouse, its right
+// button.
+var (
+	btnTouch = control.Key(0x14a)
+	btnRight = control.Key(0x111)
+)
 
 // padEdge is the share of a touchpad along each edge that counts as the
 // edge itself, for placing knobs: a finger hardly reaches the very edge of
@@ -833,6 +903,20 @@ func (s *session) pointed(ev control.Event) bool {
 	}
 	travel := s.rule.playing.travel()
 	switch {
+	case ev.Code == btnRight && ev.Part == "" && (s.hushing || s.hold == holdGrabbed && s.rule.playing.RightButtonReleases):
+		// The right button gives the pointer back to the system: every
+		// knob is let go of, and the device stays held until the button
+		// is up, which the system does not see either.
+		if ev.Value != 0 {
+			if !s.hushing {
+				s.hushing = true
+				s.hub.letGo()
+			}
+		} else if s.hushing {
+			s.hushing = false
+			s.regrab()
+		}
+		return true
 	case ev.Code.Kind == control.KindRelative:
 		if !s.touchSeen.IsZero() && ev.Time.Sub(s.touchSeen) < touchWhile {
 			return true // the finger's movement, which the touchpad told

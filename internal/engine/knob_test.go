@@ -153,7 +153,7 @@ func bend(t *testing.T, msgs []midi.Message) int {
 // was first reached as a glide back to rest takes from letting go.
 func TestGlideToTheEndArrives(t *testing.T) {
 	grip := KnobAction{Knob: "bend", Role: KnobGrip}
-	r := newRig(t, knobProfile([]Knob{{Name: "bend", X: KnobAxis{PitchBend: true, Rest: 0.5, Glide: 50 * time.Millisecond, Release: ReleaseRest}}},
+	r := newRig(t, knobProfile([]Knob{{Name: "bend", X: KnobAxis{PitchBend: true, Rest: 0.5, Glide: 50 * time.Millisecond, Release: ReleaseReturn}}},
 		key(keyA, grip)))
 	r.at(ms(0), keyA, 1, "")
 	top, at := 0, 0 // when the knob, and the bend, were at the top
@@ -317,14 +317,14 @@ func TestKnobSetAndRelease(t *testing.T) {
 	knobs := []Knob{{Name: "k", X: KnobAxis{Controller: 1}}}
 	r := newRig(t, knobProfile(knobs,
 		key(keyA, KnobAction{Knob: "k", Role: KnobSet, Set: [2]float64{1, 0}}),
-		key(keyB, KnobAction{Knob: "k", Role: KnobSet, Set: [2]float64{0.5, 0}, Release: ReleaseRest}),
+		key(keyB, KnobAction{Knob: "k", Role: KnobSet, Set: [2]float64{0.5, 0}, Release: ReleaseReturn}),
 	))
 	r.press(keyA, cc(1, 1))
 	r.release(keyA, "") // stays
 	r.press(keyB, cc(1, 0.5))
 	r.release(keyB, cc(1, 0)) // back to rest
 	// A knob that rests by itself, set by a key that says to stay.
-	knobs[0].X.Release = ReleaseRest
+	knobs[0].X.Release = ReleaseReturn
 	r = newRig(t, knobProfile(knobs,
 		key(keyA, KnobAction{Knob: "k", Role: KnobSet, Set: [2]float64{1, 0}}),
 		key(keyB, KnobAction{Knob: "k", Role: KnobSet, Set: [2]float64{0.5, 0}, Release: ReleaseStay}),
@@ -341,7 +341,7 @@ func TestKnobSetAndRelease(t *testing.T) {
 }
 
 func TestKnobGlide(t *testing.T) {
-	r := newRig(t, knobProfile([]Knob{{Name: "bend", X: KnobAxis{PitchBend: true, Rest: 0.5, Glide: 100 * time.Millisecond, Release: ReleaseRest}}},
+	r := newRig(t, knobProfile([]Knob{{Name: "bend", X: KnobAxis{PitchBend: true, Rest: 0.5, Glide: 100 * time.Millisecond, Release: ReleaseReturn}}},
 		key(keyA, KnobAction{Knob: "bend", Role: KnobSet, Set: [2]float64{1, 0}}),
 		key(keyB, KnobAction{Knob: "bend", Role: KnobSet, Set: [2]float64{0, 0}, OwnGlide: true}),
 	))
@@ -395,7 +395,7 @@ func TestEndlessKnob(t *testing.T) {
 func TestEndlessKnobLimits(t *testing.T) {
 	bad := []Binding{
 		key(keyA, KnobAction{Knob: "enc", Role: KnobSet}),
-		key(keyA, KnobAction{Knob: "enc", Role: KnobStep, Release: ReleaseRest}),
+		key(keyA, KnobAction{Knob: "enc", Role: KnobStep, Release: ReleaseReturn}),
 		key(keyA, KnobAction{Knob: "enc", Role: KnobStep, OwnGlide: true, Glide: time.Second}),
 	}
 	for _, b := range bad {
@@ -406,7 +406,7 @@ func TestEndlessKnobLimits(t *testing.T) {
 	}
 	for _, k := range []Knob{
 		{Name: "pb", X: KnobAxis{PitchBend: true, Encoding: EncodingOffset}},
-		{Name: "rest", X: KnobAxis{Controller: 1, Encoding: EncodingOffset, Release: ReleaseRest}},
+		{Name: "rest", X: KnobAxis{Controller: 1, Encoding: EncodingOffset, Release: ReleaseReturn}},
 		{Name: "bad name", X: KnobAxis{Controller: 1}},
 		{Name: "far", X: KnobAxis{Controller: 1, Rest: 2}},
 	} {
@@ -474,7 +474,7 @@ func TestKnobFollowsTheChannel(t *testing.T) {
 }
 
 func TestKnobGrip(t *testing.T) {
-	r := newRig(t, knobProfile([]Knob{{Name: "k", X: KnobAxis{Controller: 1, Release: ReleaseRest}}},
+	r := newRig(t, knobProfile([]Knob{{Name: "k", X: KnobAxis{Controller: 1, Release: ReleaseReturn}}},
 		key(keyA, KnobAction{Knob: "k"})))
 	r.press(keyA, "")
 	if k := r.e.Knobs()[0]; !k.Held {
@@ -491,7 +491,7 @@ func TestKnobTurnedByThePointer(t *testing.T) {
 	},
 		key(keyA, KnobAction{Knob: "k"}),
 		key(keyB, KnobAction{Knob: "pad"}),
-		key(keyC, KnobAction{Knob: "other", Release: ReleaseRest}),
+		key(keyC, KnobAction{Knob: "other", Release: ReleaseReturn}),
 	))
 	if r.e.Gripped() {
 		t.Error("gripped with no key down")
@@ -523,19 +523,21 @@ func TestKnobTurnedByThePointer(t *testing.T) {
 func TestKnobPlacedByTheTouchpad(t *testing.T) {
 	r := newRig(t, knobProfile([]Knob{
 		{Name: "k", X: KnobAxis{Controller: 1}},
-		{Name: "pad", XY: true, X: KnobAxis{Controller: 74}, Y: KnobAxis{Controller: 71, Rest: 0.5}},
+		{Name: "pad", XY: true, Touchpad: TouchPosition, X: KnobAxis{Controller: 74}, Y: KnobAxis{Controller: 71, Rest: 0.5}},
 		{Name: "enc", XY: true, X: KnobAxis{Controller: 20, Encoding: EncodingOffset}, Y: KnobAxis{Controller: 21, Encoding: EncodingOffset}},
 	},
 		key(keyA, KnobAction{Knob: "k"}),
 		key(keyB, KnobAction{Knob: "pad"}),
-		key(keyC, KnobAction{Knob: "pad", Release: ReleaseRest}),
+		key(keyC, KnobAction{Knob: "pad", Release: ReleaseReturn}),
 		key(keyUp, KnobAction{Knob: "enc"}),
 	))
 	r.expect("touch with nothing held", r.e.Touch(time.Time{}, Touch{At: [2]float64{1, 1}, Known: [2]bool{true, true}}, nil), "")
-	// The finger places an XY knob; a knob of one value turns by its
-	// movement, as with a mouse.
+	// The finger places the knob the touchpad places; a knob of one
+	// value turns by its movement, as with a mouse.
 	r.press(keyA, "")
 	r.press(keyB, "")
+	// A mouse does not move the knob the touchpad places.
+	r.expect("mouse", r.e.Turn(time.Time{}, 0.25, 0, nil), "")
 	r.expect("touch", r.e.Touch(time.Time{}, Touch{Move: [2]float64{0.1, 0.25}, At: [2]float64{0.25, 1}, Known: [2]bool{true, true}}, nil),
 		cc(1, 0.25)+"; "+cc(74, 0.25)+"; "+cc(71, 1))
 	// What is not known yet stays.
@@ -778,7 +780,7 @@ func TestHandoverKeepsKnobs(t *testing.T) {
 }
 
 func TestHandoverLetsGo(t *testing.T) {
-	knobs := []Knob{{Name: "bend", X: KnobAxis{PitchBend: true, Rest: 0.5, Release: ReleaseRest, Glide: 50 * time.Millisecond}}}
+	knobs := []Knob{{Name: "bend", X: KnobAxis{PitchBend: true, Rest: 0.5, Release: ReleaseReturn, Glide: 50 * time.Millisecond}}}
 	bindings := []Binding{
 		key(keyA, KnobAction{Knob: "bend", Role: KnobSet, Set: [2]float64{1, 0}}),
 		key(keyB, Note{Note: 60}),
@@ -818,7 +820,7 @@ func TestHandoverRestsWhatAnAxisNoLongerDrives(t *testing.T) {
 // glides back to the middle beside an endless controller.
 func TestKnobValuesOfTheirOwn(t *testing.T) {
 	knobs := []Knob{{Name: "pad", XY: true,
-		X: KnobAxis{PitchBend: true, Rest: 0.5, Release: ReleaseRest, Glide: 100 * time.Millisecond},
+		X: KnobAxis{PitchBend: true, Rest: 0.5, Release: ReleaseReturn, Glide: 100 * time.Millisecond},
 		Y: KnobAxis{Controller: 1, Encoding: EncodingOffset},
 	}}
 	r := newRig(t, knobProfile(knobs, key(keyA, KnobAction{Knob: "pad"})))
@@ -834,14 +836,14 @@ func TestKnobValuesOfTheirOwn(t *testing.T) {
 	if last := r.ticks(110, 200, 10); len(last) == 0 || last[len(last)-1] != midi.PitchBend(0, midi.ValueCenter).String() {
 		t.Errorf("the bend glides back: %v", last)
 	}
-	// On a touchpad the bend is placed by the finger, and the endless
-	// value turns by its movement.
+	// A touchpad turns both by the finger's movement, as the mouse
+	// does: where the finger is counts for nothing.
 	r.at(ms(300), keyA, 1, "")
-	got := render(r.e.Touch(ms(300), Touch{Move: [2]float64{0.5, 2.0 / 127}, At: [2]float64{0.5, 0.9}, Known: [2]bool{true, true}}, nil))
+	got := render(r.e.Touch(ms(300), Touch{Move: [2]float64{0.25, 2.0 / 127}, At: [2]float64{0.1, 0.9}, Known: [2]bool{true, true}}, nil))
 	if got != midi.ControlChange(0, 1, midi.From7(66)).String() {
 		t.Errorf("touch: %s", got)
 	}
-	if v := r.e.Knobs()[0]; v.Endless != [2]bool{false, true} || v.At[0] != 0.5 {
+	if v := r.e.Knobs()[0]; v.Endless != [2]bool{false, true} || v.At[0] != 0.75 {
 		t.Errorf("knob: %+v", v)
 	}
 	// A key that sets the knob is no key of it: an endless value has no
@@ -849,5 +851,84 @@ func TestKnobValuesOfTheirOwn(t *testing.T) {
 	bad := knobProfile(knobs, key(keyB, KnobAction{Knob: "pad", Role: KnobSet}))
 	if _, err := New(bad); err == nil || !strings.Contains(err.Error(), "no value to be set to") {
 		t.Errorf("set: %v", err)
+	}
+}
+
+// A knob the touchpad does not place turns by the finger's movement, XY
+// or not, and lifting the finger is nothing to it.
+func TestKnobMovedByTheTouchpad(t *testing.T) {
+	r := newRig(t, knobProfile([]Knob{
+		{Name: "pad", XY: true, X: KnobAxis{Controller: 74, Release: ReleaseReturn}, Y: KnobAxis{Controller: 71, Release: ReleaseReturn}},
+	}, key(keyA, KnobAction{Knob: "pad"})))
+	r.press(keyA, "")
+	r.expect("touch", r.e.Touch(time.Time{}, Touch{Move: [2]float64{0.25, 0.5}, At: [2]float64{1, 1}, Known: [2]bool{true, true}}, nil),
+		cc(74, 0.25)+"; "+cc(71, 0.5))
+	r.expect("lifted", r.e.Touch(time.Time{}, Touch{Lifted: true}, nil), "")
+	r.release(keyA, cc(74, 0)+"; "+cc(71, 0))
+}
+
+// A key that toggles a grip takes the pointer at one press and gives it
+// back at the next; what the knob does then is what it does when let go.
+func TestKnobToggledGrip(t *testing.T) {
+	r := newRig(t, knobProfile([]Knob{{Name: "k", X: KnobAxis{Controller: 1, Release: ReleaseReturn}}},
+		key(keyA, KnobAction{Knob: "k", Toggle: true})))
+	r.press(keyA, "")
+	r.release(keyA, "")
+	if !r.e.Gripped() || !r.e.GripOn(KnobAction{Knob: "k", Toggle: true}) {
+		t.Fatal("a toggled grip is not on after its key was let go")
+	}
+	r.expect("turn", r.e.Turn(time.Time{}, 0, 0.5, nil), cc(1, 0.5))
+	r.press(keyA, cc(1, 0)) // off: back to rest
+	r.release(keyA, "")
+	if r.e.Gripped() || r.e.GripOn(KnobAction{Knob: "k", Toggle: true}) {
+		t.Error("the grip is still on after the second press")
+	}
+	r.expect("turn after", r.e.Turn(time.Time{}, 0, 0.5, nil), "")
+}
+
+// The right mouse button gives the pointer back: a toggled grip is off,
+// and a held key grips again only once pressed again.
+func TestLetGoOfPointer(t *testing.T) {
+	r := newRig(t, knobProfile([]Knob{
+		{Name: "k", X: KnobAxis{Controller: 1, Release: ReleaseReturn}},
+		{Name: "pad", XY: true, Touchpad: TouchPosition, X: KnobAxis{Controller: 74}, Y: KnobAxis{Controller: 71}},
+	},
+		key(keyA, KnobAction{Knob: "k"}),
+		key(keyB, KnobAction{Knob: "pad", Toggle: true}),
+	))
+	r.press(keyA, "")
+	r.press(keyB, "")
+	if movement, position := r.e.GripNeeds(); !movement || !position {
+		t.Fatalf("needs: movement %v, position %v", movement, position)
+	}
+	r.expect("turn", r.e.Turn(time.Time{}, 0, 0.5, nil), cc(1, 0.5))
+	r.expect("let go", r.e.LetGoOfPointer(time.Time{}, nil), cc(1, 0))
+	if r.e.Gripped() {
+		t.Fatal("still gripped")
+	}
+	r.expect("turn after", r.e.Turn(time.Time{}, 0, 0.5, nil), "")
+	// The held key, let go and pressed again, grips again; the toggle's
+	// next press turns its grip on.
+	r.release(keyA, "")
+	r.release(keyB, "")
+	r.press(keyA, "")
+	r.press(keyB, "")
+	if movement, position := r.e.GripNeeds(); !movement || !position {
+		t.Errorf("pressed again: movement %v, position %v", movement, position)
+	}
+}
+
+// A knob that the touchpad places has two values, neither endless.
+func TestKnobPlacedNeedsTwoValues(t *testing.T) {
+	for _, k := range []Knob{
+		{Name: "one", Touchpad: TouchPosition, X: KnobAxis{Controller: 1}},
+		{Name: "enc", XY: true, Touchpad: TouchPosition, X: KnobAxis{Controller: 1}, Y: KnobAxis{Controller: 2, Encoding: EncodingOffset}},
+	} {
+		if _, err := New(knobProfile([]Knob{k})); err == nil {
+			t.Errorf("%s: no error", k.Name)
+		}
+	}
+	if _, err := New(knobProfile([]Knob{{Name: "k", X: KnobAxis{Controller: 1}}}, key(keyA, KnobAction{Knob: "k", Role: KnobStep, Toggle: true}))); err == nil {
+		t.Error("a stepping key toggles")
 	}
 }

@@ -597,6 +597,7 @@ func (sh *sheet) devices(state *ipc.Snapshot) {
 	sh.switches(
 		toggleItem{"Lock pointer while turning", "", &sh.s.Knobs.HoldPointer, ""},
 		toggleItem{"Anchor pointer at knob ends", "overshoot must be undone first", &sh.s.Knobs.AnchorPointer, ""},
+		toggleItem{"Right mouse button releases the pointer", "a right click gives the pointer back to the system while a virtual knob holds it", &sh.s.Knobs.RightButtonReleases, ""},
 	)
 }
 

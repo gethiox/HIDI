@@ -122,6 +122,10 @@ type sourceState struct {
 	// travel is how long the press took from there to the trigger point,
 	// zero if that was not seen.
 	travel time.Duration
+	// dropped says, of a key that grips a knob for the pointer, that the
+	// pointer was given back while the key stayed down: it holds nothing
+	// until it is pressed again.
+	dropped bool
 
 	// driving reports that the source last drove target with a
 	// position-following action. centering records whether the source

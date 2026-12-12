@@ -28,6 +28,43 @@ type Knob struct {
 	X, Y KnobAxis
 	// XY says that the knob has two values, X and Y.
 	XY bool
+	// Touchpad is how a touchpad moves the knob while a key grips it.
+	Touchpad TouchMode
+}
+
+// TouchMode is how a touchpad moves a knob that a key grips for the
+// pointer.
+type TouchMode uint8
+
+const (
+	// TouchMovement moves the knob by how far the finger moves, as a
+	// mouse moves it by how far it moves.
+	TouchMovement TouchMode = iota
+	// TouchPosition puts the values of an XY knob where the finger is on
+	// a touchpad that tells where; a mouse does not move the knob, nor
+	// does a touchpad that tells only how far the finger moves.
+	TouchPosition
+	touchModeCount
+)
+
+var touchModeNames = [touchModeCount]string{TouchMovement: "movement", TouchPosition: "position"}
+
+// String returns the name of the mode in profiles.
+func (m TouchMode) String() string {
+	if m < touchModeCount {
+		return touchModeNames[m]
+	}
+	return fmt.Sprintf("TouchMode(%d)", uint8(m))
+}
+
+// ParseTouchMode reads the name of a touch mode.
+func ParseTouchMode(name string) (TouchMode, error) {
+	for m := range touchModeCount {
+		if touchModeNames[m] == name {
+			return m, nil
+		}
+	}
+	return 0, fmt.Errorf("unknown touchpad mode %q; use movement or position", name)
 }
 
 // KnobAxis is one value of a knob.
@@ -42,9 +79,11 @@ type KnobAxis struct {
 	// Rest is where the value starts and where it returns to, from 0 to
 	// 1: a pitch bend rests in the middle, which is no bend.
 	Rest float64
-	// Release says what the value does when the last key holding the
-	// knob is let go: [ReleaseStay] (also for the zero value) or
-	// [ReleaseRest].
+	// Release says what the value does when nothing holds the knob any
+	// longer: the last key that held it is let go, a toggled grip is
+	// turned off, the pointer is given back, or, for a knob a touchpad
+	// places, the finger is lifted. [ReleaseStay] (also for the zero
+	// value) or [ReleaseReturn].
 	Release Release
 	// Glide is how long a move of the value takes: it goes there evenly
 	// instead of at once. Zero moves at once.
@@ -58,7 +97,7 @@ type KnobAxis struct {
 // endless reports whether the value sends its turns rather than its place.
 func (a *KnobAxis) endless() bool { return a.Encoding != EncodingNone }
 
-// Release says what a knob does when the last key holding it is let go.
+// Release says what a knob does when nothing holds it any longer.
 type Release uint8
 
 const (
@@ -67,8 +106,8 @@ const (
 	ReleaseUnset Release = iota
 	// ReleaseStay keeps the knob where it was let go.
 	ReleaseStay
-	// ReleaseRest returns it to its rest, gliding there if it glides.
-	ReleaseRest
+	// ReleaseReturn returns it to its rest, gliding there if it glides.
+	ReleaseReturn
 )
 
 // String returns the name of the release in profiles.
@@ -78,8 +117,8 @@ func (r Release) String() string {
 		return ""
 	case ReleaseStay:
 		return "stay"
-	case ReleaseRest:
-		return "rest"
+	case ReleaseReturn:
+		return "return"
 	}
 	return fmt.Sprintf("Release(%d)", uint8(r))
 }
@@ -229,6 +268,9 @@ type KnobAction struct {
 	// Release says what letting go of the key does where it is the last
 	// that holds the knob; ReleaseUnset leaves it to the knob.
 	Release Release
+	// Toggle, for a gripping key, takes the pointer at one press and
+	// gives it back at the next, instead of while the key is held.
+	Toggle bool
 	// Glide, where OwnGlide says so, is the glide of the moves this key
 	// makes, instead of the knob's.
 	Glide    time.Duration
@@ -257,6 +299,12 @@ func (k *Knob) validate() error {
 	if k.XY {
 		axes = append(axes, k.Y)
 	}
+	switch {
+	case k.Touchpad >= touchModeCount:
+		errs = append(errs, fmt.Errorf("invalid touchpad mode %d", k.Touchpad))
+	case k.Touchpad == TouchPosition && (!k.XY || k.anyEndless()):
+		errs = append(errs, errors.New("a knob the touchpad places has two values, and neither is endless"))
+	}
 	for _, a := range axes {
 		switch {
 		case a.Controller > 127 || a.ChannelOffset > 15:
@@ -265,13 +313,13 @@ func (k *Knob) validate() error {
 			errs = append(errs, fmt.Errorf("rest %v is outside 0 to 1", a.Rest))
 		case a.PitchBend && a.endless():
 			errs = append(errs, errors.New("a pitch bend cannot be endless"))
-		case a.Release > ReleaseRest:
+		case a.Release > ReleaseReturn:
 			errs = append(errs, fmt.Errorf("invalid release %d", a.Release))
 		case a.Glide < 0 || a.Glide > MaxGlide:
 			errs = append(errs, fmt.Errorf("glide %v is outside 0 to %v", a.Glide, MaxGlide))
 		case a.Encoding >= encodingCount:
 			errs = append(errs, fmt.Errorf("invalid encoding %d", a.Encoding))
-		case a.endless() && (a.Release == ReleaseRest || a.Glide != 0):
+		case a.endless() && (a.Release == ReleaseReturn || a.Glide != 0):
 			errs = append(errs, errors.New("an endless value has no place to rest at, and turns without a glide"))
 		}
 	}
@@ -289,8 +337,10 @@ func (a KnobAction) validate() error {
 		return fmt.Errorf("invalid knob role %d", a.Role)
 	case a.Direction >= directionCount:
 		return fmt.Errorf("invalid direction %d", a.Direction)
-	case a.Release > ReleaseRest:
+	case a.Release > ReleaseReturn:
 		return fmt.Errorf("invalid release %d", a.Release)
+	case a.Toggle && a.Role != KnobGrip:
+		return errors.New("only a key that grips a knob toggles")
 	case a.Glide < 0 || a.Glide > MaxGlide:
 		return fmt.Errorf("glide %v is outside 0 to %v", a.Glide, MaxGlide)
 	case !(a.Set[0] >= 0 && a.Set[0] <= 1 && a.Set[1] >= 0 && a.Set[1] <= 1):
@@ -314,7 +364,7 @@ func (b *Binding) validateKnob(knobs map[string]*Knob) error {
 		return fmt.Errorf("%v: knob %q turns up and down; left and right are for an XY knob", b.Source.Code, a.Knob)
 	case k.anyEndless() && a.Role == KnobSet:
 		return fmt.Errorf("%v: knob %q has an endless value, which turns and has no value to be set to", b.Source.Code, a.Knob)
-	case k.allEndless() && (a.Release == ReleaseRest || a.Glide != 0):
+	case k.allEndless() && (a.Release == ReleaseReturn || a.Glide != 0):
 		return fmt.Errorf("%v: knob %q is endless: it turns, without a glide, and has no value to rest at", b.Source.Code, a.Knob)
 	}
 	return nil
@@ -361,12 +411,63 @@ func (e *Engine) SetPace(p Pace) {
 // Gripped reports whether a key holds a knob for the pointer: the pointer's
 // movement is then for [Engine.Turn].
 func (e *Engine) Gripped() bool {
+	movement, position := e.GripNeeds()
+	return movement || position
+}
+
+// GripNeeds says what the knobs held for the pointer take: movement, of a
+// mouse or a touchpad, and the place of a finger on a touchpad.
+func (e *Engine) GripNeeds() (movement, position bool) {
 	for _, k := range e.knobOrder {
-		if k.grips > 0 {
-			return true
+		switch {
+		case k.grips == 0:
+		case k.def.Touchpad == TouchPosition:
+			position = true
+		default:
+			movement = true
 		}
 	}
-	return false
+	return movement, position
+}
+
+// GripOn reports, of a key that toggles a grip on a knob, whether the grip
+// is on.
+func (e *Engine) GripOn(a KnobAction) bool {
+	k := e.knobs[a.Knob]
+	return k != nil && k.toggled
+}
+
+// LetGoOfPointer ends every grip of a knob for the pointer, as the right
+// mouse button does: a toggled grip is off, and a key that grips does not
+// grip again until it is pressed again. A knob nothing holds any longer
+// does what it does then ([KnobAxis.Release]).
+func (e *Engine) LetGoOfPointer(now time.Time, out []midi.Message) []midi.Message {
+	if !now.IsZero() {
+		e.now = now
+	}
+	out = e.advance(e.now, out)
+	for _, st := range e.stateOrder {
+		if !st.pressed || st.dropped || st.latched == nil {
+			continue
+		}
+		a, ok := st.latched.Action.(KnobAction)
+		if !ok || a.Role != KnobGrip || a.Toggle {
+			continue
+		}
+		if k := e.knobs[a.Knob]; k != nil && k.grips > 0 {
+			st.dropped = true
+			e.holds++
+			out = e.letGo(k, a, true, out)
+		}
+	}
+	for _, k := range e.knobOrder {
+		if k.toggled {
+			k.toggled = false
+			e.holds++
+			out = e.letGo(k, k.toggledBy, true, out)
+		}
+	}
+	return out
 }
 
 // KnobHolds counts the presses and releases of the keys that hold knobs
@@ -383,7 +484,7 @@ func (e *Engine) Turn(now time.Time, dx, dy float64, out []midi.Message) []midi.
 	}
 	out = e.advance(e.now, out)
 	for _, k := range e.knobOrder {
-		if k.grips == 0 {
+		if k.grips == 0 || k.def.Touchpad == TouchPosition {
 			continue
 		}
 		k.turnBy(dx, dy, e.pace.Anchored)
@@ -412,8 +513,9 @@ func (k *knobState) turnBy(dx, dy float64, anchored bool) {
 }
 
 // Touch is what a finger did on a touchpad while keys hold knobs for the
-// pointer: the pad places an XY knob where the finger is, as a Kaoss pad
-// does, and turns the other knobs by how far it moved.
+// pointer: it places the knobs that the touchpad places
+// ([TouchPosition]) where the finger is, as a Kaoss pad does, and turns
+// the others by how far it moved.
 type Touch struct {
 	// Move is how far the finger moved, as [Engine.Turn] has it.
 	Move [2]float64
@@ -423,19 +525,15 @@ type Touch struct {
 	At    [2]float64
 	Known [2]bool
 	// Lifted says that the finger was lifted after it was last at At,
-	// where a knob that stays when let go stays: one that rests rests
-	// then.
+	// where a knob that stays when let go stays: one that returns
+	// returns then.
 	Lifted bool
 }
 
-// padded reports whether a touchpad places a value of the knob rather than
-// turning it: a value of an XY knob that is not endless.
-func (k *knobState) padded(i int) bool { return k.def.XY && !k.endless(i) }
-
-// Touch places the XY knobs that keys hold for the pointer where a finger
-// is on a touchpad, and turns the other knobs held so by the finger's
-// movement, as well as an endless value of an XY knob. Lifting the finger
-// returns a placed value to rest where it rests when let go.
+// Touch places the knobs held for the pointer that the touchpad places
+// where a finger is on it, and turns the others by the finger's movement,
+// as a mouse turns them. Lifting the finger returns a placed knob to rest
+// where it returns when nothing holds it; for the others it is nothing.
 func (e *Engine) Touch(now time.Time, t Touch, out []midi.Message) []midi.Message {
 	if !now.IsZero() {
 		e.now = now
@@ -446,7 +544,7 @@ func (e *Engine) Touch(now time.Time, t Touch, out []midi.Message) []midi.Messag
 		if k.grips == 0 {
 			continue
 		}
-		if !k.def.XY {
+		if k.def.Touchpad != TouchPosition {
 			if dx == 0 && dy == 0 {
 				continue
 			}
@@ -455,19 +553,11 @@ func (e *Engine) Touch(now time.Time, t Touch, out []midi.Message) []midi.Messag
 			continue
 		}
 		moved := false
-		by := [2]float64{dx, dy}
 		for i := range 2 {
-			if !k.padded(i) {
-				if by[i] != 0 {
-					k.move(i, k.pos[i]+by[i])
-					moved = true
-				}
-				continue
-			}
 			// Where the finger was last, also where it was lifted there
 			// since: a value that stays, stays there.
 			switch {
-			case t.Lifted && k.gripRelease(i) == ReleaseRest:
+			case t.Lifted && k.gripRelease(i) == ReleaseReturn:
 				k.move(i, k.axis(i).Rest)
 			case t.Known[i]:
 				k.move(i, t.At[i])
@@ -547,8 +637,12 @@ type knobState struct {
 	// knob has said it turned to.
 	pos, counted [2]float64
 	// holders counts the keys that hold the knob, and grips those of them
-	// that hold it for the pointer.
+	// that hold it for the pointer; a grip that a key toggled on counts
+	// until it is turned off.
 	holders, grips int
+	// toggled says that a key toggled a grip on, toggledBy's.
+	toggled   bool
+	toggledBy KnobAction
 	// gripsRelease is the release of the key that gripped the knob last.
 	gripsRelease Release
 	// keyGlide, where ownGlide says so, is the glide of the key that
@@ -633,9 +727,17 @@ func (e *Engine) knobPress(st *sourceState, a KnobAction, out []midi.Message) []
 	if k == nil {
 		return out
 	}
+	st.dropped = false
 	out = e.advance(e.now, out) // what moved until now
-	k.holders++
 	e.holds++
+	if a.Role == KnobGrip && a.Toggle {
+		if k.toggled {
+			k.toggled = false
+			return e.letGo(k, a, true, out)
+		}
+		k.toggled, k.toggledBy = true, a
+	}
+	k.holders++
 	k.past = [2]float64{} // a press moves it from where it is
 	k.glideBy(a)
 	switch a.Role {
@@ -656,17 +758,29 @@ func (e *Engine) knobPress(st *sourceState, a KnobAction, out []midi.Message) []
 	return e.knobOut(k, false, out)
 }
 
-// knobRelease ends what a key does with its knob.
+// knobRelease ends what a key does with its knob: a key that toggles its
+// grip did at the press, and one whose grip the pointer was given back
+// from holds nothing any longer.
 func (e *Engine) knobRelease(st *sourceState, a KnobAction, out []midi.Message) []midi.Message {
 	k := e.knobs[a.Knob]
-	if k == nil || k.holders == 0 {
+	switch {
+	case st.dropped:
+		st.dropped = false
+		return out
+	case k == nil || k.holders == 0 || a.Role == KnobGrip && a.Toggle:
 		return out
 	}
 	out = e.advance(e.now, out) // a held key moved it until now
-	k.holders--
 	e.holds++
-	switch a.Role {
-	case KnobGrip:
+	return e.letGo(k, a, a.Role == KnobGrip, out)
+}
+
+// letGo ends one hold of a knob, by the key whose binding is a, a grip if
+// grip says so. Where nothing holds the knob any longer, each value stays
+// or returns as the key says, or else as the value does.
+func (e *Engine) letGo(k *knobState, a KnobAction, grip bool, out []midi.Message) []midi.Message {
+	k.holders--
+	if grip {
 		k.grips--
 		if k.grips == 0 {
 			k.past = [2]float64{}
@@ -681,7 +795,7 @@ func (e *Engine) knobRelease(st *sourceState, a KnobAction, out []midi.Message) 
 		if release == ReleaseUnset {
 			release = k.axis(i).Release
 		}
-		if release == ReleaseRest && !k.endless(i) {
+		if release == ReleaseReturn && !k.endless(i) {
 			if !rests {
 				k.glideBy(a)
 			}
@@ -892,7 +1006,7 @@ func (e *Engine) Knobs() []KnobValue {
 // otherwise.
 func (e *Engine) silenceKnobs() {
 	for _, k := range e.knobOrder {
-		k.holders, k.grips = 0, 0
+		k.holders, k.grips, k.toggled = 0, 0, false
 		k.past = [2]float64{}
 		for i := range k.axes() {
 			if k.endless(i) {

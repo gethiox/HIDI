@@ -99,8 +99,9 @@ func playingOf(s settings.Settings) instrument.Playing {
 			Turn:     time.Duration(s.Knobs.TurnTime) * time.Millisecond,
 			Anchored: s.Knobs.AnchorPointer,
 		},
-		Travel:      float64(s.Knobs.Travel),
-		FreePointer: !s.Knobs.HoldPointer,
+		Travel:              float64(s.Knobs.Travel),
+		FreePointer:         !s.Knobs.HoldPointer,
+		RightButtonReleases: s.Knobs.RightButtonReleases,
 	}
 }
 
@@ -175,7 +176,8 @@ func (l *liveSettings) apply(s settings.Settings) {
 		l.log.Info("settings changed", "hysteresis", s.Input.Hysteresis, "velocity_step", s.Input.VelocityStep,
 			"reset_pitch_bend", s.Output.ResetPitchBend, "reset_controllers", s.Output.ResetControllers,
 			"knob_step", s.Knobs.Step, "knob_turn_time", s.Knobs.TurnTime,
-			"knob_travel", s.Knobs.Travel, "hold_pointer", s.Knobs.HoldPointer, "anchor_pointer", s.Knobs.AnchorPointer)
+			"knob_travel", s.Knobs.Travel, "hold_pointer", s.Knobs.HoldPointer, "anchor_pointer", s.Knobs.AnchorPointer,
+			"right_button_releases", s.Knobs.RightButtonReleases)
 	}
 	// The lights follow at once, unless the command line said where the
 	// server is.

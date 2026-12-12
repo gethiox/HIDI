@@ -621,6 +621,17 @@ func TestPlayingSettings(t *testing.T) {
 			t.Errorf("velocity_step = %s: %v", bad, err)
 		}
 	}
+	// The right button gives the pointer back, unless told otherwise.
+	if d := Default(); !d.Knobs.RightButtonReleases {
+		t.Error("the right button releases nothing as HIDI comes")
+	}
+	d.Knobs.RightButtonReleases = false
+	if got, err := Parse(d.Text()); err != nil || got.Knobs.RightButtonReleases {
+		t.Errorf("right_button_releases written and read again: %+v, %v", got.Knobs, err)
+	}
+	if got, err := Parse([]byte("schema = 1\n[knobs]\nhold_pointer = false\n")); err != nil || !got.Knobs.RightButtonReleases {
+		t.Errorf("right_button_releases left out: %+v, %v", got.Knobs, err)
+	}
 }
 
 // HIDI's usual directories that hold what HIDI 2 does not make there, of

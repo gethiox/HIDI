@@ -14,16 +14,19 @@ import (
 //	[knobs.cutoff]
 //	cc = 74
 //	start = 64
-//	release = "rest"
+//	release = "return"
 //	glide = "150ms"
 //
 //	[knobs.pad]
 //	x = { cc = 74, output = "relative" }
-//	y = { cc = 71, start = 64, release = "rest" }
+//	y = { cc = 71, start = 64, release = "return" }
+//	touchpad = "position"
 //
 // release, glide, output and encoding belong to each value; written for
 // an XY knob as a whole they are those of both, unless a value says
-// otherwise.
+// otherwise. touchpad belongs to the knob: "movement", the default, has
+// the pointer move it as a mouse would, and "position" has a touchpad
+// place an XY knob where the finger is.
 func (r *reader) knobs(t *table) []engine.Knob {
 	names := make([]string, 0, len(t.values))
 	for name := range t.values {
@@ -63,11 +66,18 @@ func (r *reader) knob(t *table, name string) (engine.Knob, bool) {
 		r.knobSend(y, both).put(&k.Y)
 		x.done(knobAxisKeys...)
 		y.done(knobAxisKeys...)
-		t.done(append([]string{"x", "y"}, sendKeys...)...)
+		t.done(append([]string{"x", "y", "touchpad"}, sendKeys...)...)
 	} else {
 		k.X = r.knobAxis(t)
 		r.knobSend(t, knobSend{}).put(&k.X)
-		t.done(knobAxisKeys...)
+		t.done(append([]string{"touchpad"}, knobAxisKeys...)...)
+	}
+	if t.has("touchpad") {
+		mode, err := engine.ParseTouchMode(t.str("touchpad", ""))
+		if err != nil {
+			r.failf(t.where, "%v", err)
+		}
+		k.Touchpad = mode
 	}
 	return k, len(r.errs) == before
 }
@@ -162,10 +172,10 @@ func (r *reader) release(t *table) engine.Release {
 		return engine.ReleaseUnset
 	case "stay":
 		return engine.ReleaseStay
-	case "rest":
-		return engine.ReleaseRest
+	case "return":
+		return engine.ReleaseReturn
 	default:
-		r.failf(t.where, "release: unknown release %q; use stay or rest", release)
+		r.failf(t.where, "release: unknown release %q; use stay or return", release)
 	}
 	return engine.ReleaseUnset
 }
@@ -187,6 +197,7 @@ func (r *reader) glide(t *table) time.Duration {
 // knobAction reads a binding of a knob:
 //
 //	{ knob = "cutoff" }                 the pointer turns it while held
+//	{ knob = "cutoff", grip = "toggle" } the pointer turns it from one press to the next
 //	{ knob = "cutoff", step = "up" }    a step each press
 //	{ knob = "cutoff", turn = "up" }    on while held, at an even speed
 //	{ knob = "cutoff", set = 0 }        to a value when pressed
@@ -223,6 +234,16 @@ func (r *reader) knobAction(at string, t *table) engine.KnobAction {
 	case t.has("set"):
 		a.Role = engine.KnobSet
 		a.Set = r.knobSet(at, a.Knob, t.values["set"])
+	}
+	if t.has("grip") {
+		switch grip := t.str("grip", ""); {
+		case roles > 0:
+			r.failf(at, "grip is for a key that hands the knob to the pointer, not one that steps, turns or sets it")
+		case grip == "toggle":
+			a.Toggle = true
+		case grip != "hold":
+			r.failf(at, "grip: unknown grip %q; use hold or toggle", grip)
+		}
 	}
 	a.Release = r.release(t)
 	if t.has("glide") {
