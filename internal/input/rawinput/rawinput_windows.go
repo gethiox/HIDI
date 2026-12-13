@@ -306,6 +306,7 @@ func Watch(opts Options) (*Watcher, error) {
 		rejected:  map[uintptr]bool{},
 		hookDone:  make(chan struct{}),
 	}
+	w.gate.owner = w.nextOwner
 	if !current.CompareAndSwap(nil, w) {
 		return nil, errors.New("input devices are already being watched")
 	}
@@ -1104,14 +1105,28 @@ func (w *Watcher) key(d *Device, raw *rawKeyboard) {
 func (w *Watcher) swallowed(code uint16, pressed bool) {
 	w.keys.Lock()
 	defer w.keys.Unlock()
-	d, ok := w.claims.owner(code, pressed, func(d *Device) bool {
-		d.mu.Lock()
-		defer d.mu.Unlock()
-		return d.grabbed || d.passing
-	})
-	if ok {
+	if d, ok := w.claims.owner(code, pressed, takesKeys); ok {
 		w.put(d, code, pressed)
 	}
+}
+
+// nextOwner returns the keyboard a press of the key would be given, were
+// the hook to swallow it, or nil for none: whether that keyboard opens the
+// key decides whether it is let through instead.
+func (w *Watcher) nextOwner(code uint16) any {
+	w.keys.Lock()
+	defer w.keys.Unlock()
+	if d, ok := w.claims.next(code, takesKeys); ok {
+		return d
+	}
+	return nil
+}
+
+// takesKeys tells whether a keyboard keeps keys from other programs.
+func takesKeys(d *Device) bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.grabbed || d.passing
 }
 
 // put delivers a key event of a keyboard. The caller holds w.keys.
@@ -1340,7 +1355,7 @@ var (
 )
 
 // Device is one keyboard or game controller. It implements [input.Device],
-// [input.Passer] and [input.Describer].
+// [input.Passer], [input.Describer] and [input.Resyncer].
 type Device struct {
 	watcher *Watcher
 	info    control.DeviceInfo
@@ -1421,8 +1436,8 @@ func (d *Device) Pass(hidden []control.Code) error {
 
 // Share keeps the keys from other programs like [Device.Grab], except for
 // the open ones. As with a grab, Windows cannot tell keyboards apart here:
-// the open keys are let through whichever keyboard they are pressed on,
-// and the keys every sharing keyboard opens are open together.
+// a key is let through when the keyboard it would be given opens it (see
+// [claims]), whichever keyboard it is pressed on.
 func (d *Device) Share(open []control.Code) error {
 	// The grab and the open keys are one step: a Release or an end that
 	// came in between would not find the keys to take them back.
@@ -1494,6 +1509,29 @@ func (d *Device) Err() error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	return d.err
+}
+
+// Resync releases every key the keyboard reported down, for when Windows
+// may have kept releases from HIDI: while another desktop has the input,
+// the lock screen, the screen of Ctrl+Alt+Del or a prompt of the User
+// Account Control, neither Raw Input nor the hook hears of the keys.
+// Windows cannot tell what is down on one keyboard, so everything is
+// released; a key that is really held is then not seen again until it is
+// pressed again. The hook also forgets which presses it let through or
+// swallowed, lest the next press of such a key be taken for a repeat.
+//
+// The media keys and game controllers are read from the devices
+// themselves, which goes on whatever desktop has the input; their state
+// is right as it is.
+func (d *Device) Resync() {
+	w := d.watcher
+	w.keys.Lock()
+	for code := range d.down {
+		w.put(d, code, false)
+	}
+	w.claims.release(d)
+	w.keys.Unlock()
+	w.gate.forget.Store(true)
 }
 
 // Grab keeps the keys from other programs. Windows cannot do that for one

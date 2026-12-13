@@ -642,3 +642,41 @@ func TestHubConnection(t *testing.T) {
 		return c == ConnectionOff && why == ""
 	})
 }
+
+// Settle returns once what the lamps show was sent, without waiting for
+// the hub's own pace.
+func TestHubSettle(t *testing.T) {
+	server := &fakeServer{}
+	hub := NewHub(Options{
+		Connect: func() (Server, error) { return server, nil },
+		Matches: func(location string, info control.DeviceInfo) bool { return location == "keyboard" },
+		// The ticker would not come in time: the settling pokes the hub.
+		Interval: time.Hour, Retry: time.Millisecond, Repeats: []time.Duration{},
+	})
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { hub.Run(ctx); close(done) }()
+	lamp := hub.Attach(control.DeviceInfo{Name: "Kbd"})
+	keyA := control.Key(30)
+	lamp.Show(Scene{Active: true, Layouts: 1, Keys: []engine.KeyRole{{Code: keyA, Action: engine.Note{Note: 60}}}})
+	wait, stop := context.WithTimeout(t.Context(), 5*time.Second)
+	hub.Settle(wait)
+	stop()
+	on, _ := server.lights()
+	if len(on) == 0 {
+		t.Fatal("settled before the lights were sent")
+	}
+	lamp.Show(Scene{Active: false, Layouts: 1})
+	wait, stop = context.WithTimeout(t.Context(), 5*time.Second)
+	hub.Settle(wait)
+	stop()
+	if off, _ := server.lights(); slices.Equal(off, on) {
+		t.Errorf("settled before the lights of HIDI off were sent: %v", off)
+	}
+	cancel()
+	<-done
+	// A hub that does not run lets the caller go when ctx ends.
+	wait, stop = context.WithTimeout(t.Context(), 20*time.Millisecond)
+	defer stop()
+	hub.Settle(wait)
+}

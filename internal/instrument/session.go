@@ -600,8 +600,9 @@ func (s *session) reassign() {
 		Device: s.info, Profile: s.profile.Name, ProfileSource: s.profile.Source, ProfileKind: s.profile.Kind,
 		// A factory profile with a rule: what the device plays is made
 		// for it, written nowhere.
-		Generated: s.profile.Kind == config.KindFactory && s.profile.Generate.Any(),
-		State:     s.state,
+		Generated:        s.profile.Kind == config.KindFactory && s.profile.Generate.Any(),
+		ProfileForDevice: s.profile.Kind == config.KindUser && s.profile.Match.Specific(),
+		State:            s.state,
 		// With the rest, so that nobody sees the instrument without them.
 		Controllers: s.eng.Controllers(),
 	}, true)
@@ -611,10 +612,13 @@ func (s *session) reassign() {
 
 // apply brings the device to the state the manager wants.
 func (s *session) apply() {
-	defer s.begin()() // the window sees all of it at once
-	defer s.show()    // whatever changed, the lights follow
+	asked := s.asked.Load()
+	defer s.answered.Store(asked) // last: when all of it is done
+	defer s.begin()()             // the window sees all of it at once
+	defer s.show()                // whatever changed, the lights follow
 	defer s.sends(true, nil)
 	defer s.grip()
+	defer s.commanded() // after the rest: on what the instrument now is
 	s.reassign()
 	s.mu.Lock()
 	mode := s.lightMode
@@ -683,6 +687,39 @@ func (s *session) apply() {
 		s.fail()
 	}
 	s.publish(s.eng, &s.state)
+}
+
+// commanded carries out the commands the manager was asked for, where the
+// instrument plays; elsewhere they are dropped, as a key's would be.
+func (s *session) commanded() {
+	s.mu.Lock()
+	commands := s.commands
+	s.commands = nil
+	s.mu.Unlock()
+	if len(commands) == 0 {
+		return
+	}
+	if s.eng == nil || !s.active || s.failed {
+		s.log.Debug("commands for an instrument that does not play are dropped", "count", len(commands))
+		return
+	}
+	for _, c := range commands {
+		s.out = s.eng.Do(c, s.out[:0])
+		if !s.send(s.endpoint, s.out) {
+			s.fail()
+			return
+		}
+	}
+	s.publish(s.eng, &s.state)
+	s.sentLayout, s.sentChannel, s.sentHolds = s.state.Layout, s.state.Channel, s.eng.KnobHolds()
+	if s.state.Layout != s.passedLayout {
+		s.regrab()
+	}
+	s.roles()
+	if s.eng.LearnRequested() {
+		s.onLearn()
+	}
+	s.schedule()
 }
 
 // play passes one event through the engine to the endpoint.
@@ -1027,6 +1064,13 @@ loop:
 			}
 			if s.failed || s.eng == nil {
 				continue // draining, or parked a moment ago
+			}
+			if s.away.Load() && ev.Code.Kind == control.KindKey && ev.Pressed() {
+				// What is typed while the user is away goes to a lock
+				// screen, a password perhaps: it is not shown on the
+				// lights or anywhere, and toggles nothing. Releases go
+				// on, so that what was down before comes up.
+				continue
 			}
 			s.saw(ev)
 			if s.toggled(ev) {

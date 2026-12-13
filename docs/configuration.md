@@ -18,8 +18,9 @@ HIDI/
 What HIDI notes for itself is not in this directory: which files it wrote
 there (`written.json`), which devices are turned off and what HIDI does
 with their lights (`devices.json`), which Virtual Raw MIDI port each
-instrument had (`rawmidi.json`), and how the window was left, such as
-which instruments show their input and output (`window.json`). That is
+instrument had (`rawmidi.json`), and how the window was left: its place,
+size and whether it was maximized, and which instruments show their input
+and output (`window.json`). That is
 state, not something you set, and it stays on the machine:
 
 | System | Directory |
@@ -91,6 +92,7 @@ toggle = []
 grab_keyboards = true
 grab_gamepads = false
 start_on = false
+stay_off_after_lock = false
 toggle_tap = true
 learn_threshold = 50
 hysteresis = 2
@@ -143,6 +145,7 @@ background_fps = 60
 scale = 100
 check_updates = false
 control_names = false
+remember_place = true
 ```
 
 | Setting | Meaning | Option |
@@ -151,15 +154,16 @@ control_names = false
 | `input.grab_keyboards` | Keep keyboards from typing while HIDI is on. A keyboard that has no toggle, by its profile or by the setting above, is left typing all the same: nothing on it could turn HIDI off again. HIDI says so in its log and on the instrument's card. | `--no-grab` |
 | `input.grab_gamepads` | Also keep game controllers from other programs. | `--grab-gamepads` |
 | `input.start_on` | Whether HIDI is on when it starts. | `--on`, `--off` |
+| `input.stay_off_after_lock` | HIDI is off while you are away from your session: its screen is locked, another user has the screen, or the system sleeps. Coming back, it is on again if it was on, unless this keeps it off; a prompt of the User Account Control alone does not. See "Turning HIDI off and on" in the [guide](guide.md#turning-hidi-off-and-on). | |
 | `input.toggle_tap` | Pass a toggle of one key through to the system when it is held: a tap toggles and is hidden, held longer the key does what it normally does. Off, the key toggles as it is pressed and is HIDI's alone. See below. | `--toggle-tap` |
 | `input.learn_threshold` | How far an axis has to move to get through in learning mode, in hundredths of the longest way it can go from where it stood, 1 to 75; 50 as HIDI comes. See the `learn` command. | |
-| `devices.mode` | How `devices.list` is read: with `"blacklist"` every keyboard and game controller plays except the listed ones, with `"whitelist"` only the listed ones do. | |
+| `devices.mode` | How `devices.list` is read: with `"blacklist"` (shown as "all except ticked") every keyboard and game controller plays except the listed ones, with `"whitelist"` ("only ticked") only the listed ones do. | |
 | `devices.list` | Names of devices, as HIDI shows them. Two devices of one name are treated alike. | |
 | `devices.by_model` | The kinds of device, `"keyboard"` and `"gamepad"`, that HIDI remembers by their model rather than by the port they are plugged into: whether one is turned off by itself, and what is done with its lights. Such a device keeps that in any port, and every device of one model shares it: two keyboards of one model are turned off and on together. Empty as HIDI comes. | |
 | `input.hysteresis` | The hysteresis of an axis that acts as a button, in hundredths of its travel, 0 to 100; 2 as HIDI comes. An axis that plays a note or runs a command has to pass its trigger point by half of this to count as pressed, and to come back behind the point by half of this to count as let go, so that an axis resting near the point does not trigger over and over. Neither goes past the ends of the travel: with the point at 50 % and a hysteresis of 100, the axis is pressed at its far end and let go at rest. 0 turns it off. | |
-| `input.velocity_step` | How far `velocity_up` and `velocity_down` move the velocity, 1 to 127 ("Velocity increment value" in the window). The velocity goes along the values this far apart from the velocity the profile starts with, and stops at 127 and 1; the step back from either end goes to the value before, so the velocity of the profile is always reached again. With 16, as HIDI comes, and a profile at 64: 80, 96, 112, 127 up, and 48, 32, 16, 1 down. | |
-| `vknobs.step_size` | How far a press of a stepping key moves a knob, in steps of a controller, 1 to 64; 8 as HIDI comes, a sixteenth of the way. See "Virtual knobs". | |
-| `vknobs.turn_time` | How long a turning key that is held takes to move a knob all the way, in milliseconds, 50 to 10000, at the same speed all the way; 1000 as HIDI comes. Two keys that turn a knob opposite ways, held together, leave it where it is. | |
+| `input.velocity_step` | How far `velocity_up` and `velocity_down` move the velocity, 1 to 127 ("Velocity step" in the window). The velocity goes along the values this far apart from the velocity the profile starts with, and stops at 127 and 1; the step back from either end goes to the value before, so the velocity of the profile is always reached again. With 16, as HIDI comes, and a profile at 64: 80, 96, 112, 127 up, and 48, 32, 16, 1 down. | |
+| `vknobs.step_size` | How far a press of a stepping key moves a knob, in steps of a controller, 1 to 64; 8 as HIDI comes, a sixteenth of the way ("Step size" in the window). See "Virtual knobs". | |
+| `vknobs.turn_time` | How long a turning key that is held takes to move a knob all the way, in milliseconds, 50 to 10000, at the same speed all the way; 1000 as HIDI comes ("Turn time"). Two keys that turn a knob opposite ways, held together, leave it where it is. | |
 | `vknobs.pointer_travel` | How far the pointer moves to turn a knob all the way while a key grips it, in the counts of the mouse, 50 to 10000; 600 as HIDI comes. A finger across the whole of a touchpad counts as 600: at 1200 it turns a knob half the way. | |
 | `vknobs.lock_pointer` | `true`, as HIDI comes, keeps the pointer where it is while it turns a knob: its movement goes to the knob alone. `false` lets it move on the screen as well. | |
 | `vknobs.right_button_releases` | `true`, as HIDI comes, has a right click give the pointer back to the system while a virtual knob holds it: every knob the pointer moves is let go of, a key that grips grips again only at its next press, and a grip that toggles is off. The click itself goes neither to the system nor to an instrument. `false` leaves the right button to the mouse. See "Virtual knobs". | |
@@ -173,6 +177,7 @@ control_names = false
 | `lights.colours` | The colours of the keys, each as `"#rrggbb"`. See below. | |
 | `window.show_at_start` | Open the window when HIDI starts; without it HIDI starts as an icon in the tray. | |
 | `window.check_updates` | Let the window ask GitHub, once when it opens and once a day after, whether a newer HIDI has been released. The answer is shown in the lower right corner; a click opens the release. Nothing is installed, and the request says nothing but the version of HIDI that asks. Off unless turned on. | |
+| `window.remember_place` | Open the window where it was last, at the size it had, and maximized if it was ("Remember window position and size"). On as HIDI comes; off, the window opens in the middle of the screen at its usual size, and its place is not noted. | |
 | `window.control_names` | The window numbers the buttons and axes of game controllers from 0, in an order that is the same whenever a controller of that kind is plugged in. With this the names profiles use, such as `BTN_SOUTH`, stand beside the numbers. | |
 | `window.fps` | The most the window is drawn per second; 0 sets no limit, and the window keeps to the monitor's refresh rate. The window offers none, 30, 60, 120, 144 and 240, and takes any number from 0 to 1000 typed beside "custom". | `hidi gui --fps` |
 | `window.background_fps` | The same limit for while another window has the focus: 60 as HIDI comes; 0 sets none of its own. The window offers 10, 15, 30 and 60, and takes any number from 0 to 1000 typed beside "custom". | `hidi gui --background-fps` |
@@ -232,8 +237,7 @@ on. The key plays nothing, and the tap is hidden from the rest of the
 system: Caps Lock does not switch capitals. Hold it longer and it does not
 toggle; it is passed through to the system and does what it normally does.
 
-With `toggle_tap = false` ("Pass the toggle key through to the system when
-held" off in the window) the key turns HIDI off and on as it is pressed,
+With `toggle_tap = false` ("Toggle on tap only" off in the window) the key turns HIDI off and on as it is pressed,
 and is HIDI's alone: the system never sees it, tapped or held, with HIDI on
 or off.
 
@@ -572,8 +576,9 @@ needs: the space bar that starts and stops a recording, for one. Only a key
 of the main part of a device, pressed alone, can be passed through, and
 which keys are follows the layout that is selected.
 
-On Windows a passed key gets through whichever keyboard it is pressed on,
-since Windows cannot tell keyboards apart there. On Linux HIDI types the key
+On Windows, which cannot tell keyboards apart while HIDI holds them, every
+key plays on the keyboard typed on last, and a key gets through when the
+layout of that keyboard passes it. On Linux HIDI types the key
 again on a keyboard of its own, which needs access to `/dev/uinput` (the
 udev rule that comes with HIDI gives it); without that access the key does
 nothing while HIDI is on, and HIDI says so in its log.

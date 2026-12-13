@@ -876,7 +876,7 @@ func (w *window) editChosen(e *editor, device *ipc.Instrument, x, y, inner float
 	for _, command := range engine.Commands() {
 		label := command.String()
 		cx, cy := row.put(w.chipWidth(label))
-		if w.chip(label, role.Kind == RoleCommand && role.Command == command, cx, cy) {
+		if w.capChip(label, role.Kind == RoleCommand && role.Command == command, w.caps().command, cx, cy) {
 			e.try(e.doc.SetCommandAt(e.layout, at, command))
 		}
 	}
@@ -895,7 +895,7 @@ func (w *window) editChosen(e *editor, device *ipc.Instrument, x, y, inner float
 	// Only a key alone can be left to the system: a combination is HIDI's
 	// or does nothing.
 	if !axis && role.Kind != RolePass && at.With == "" {
-		hit, end := w.button("Leave it to the system", bx, y)
+		hit, end := w.capButton("Leave it to the system", w.caps().pass, bx, y)
 		if hit {
 			e.try(e.doc.SetPassthrough(e.layout, at.Code))
 		}
@@ -922,7 +922,7 @@ func (w *window) editChosen(e *editor, device *ipc.Instrument, x, y, inner float
 		bx = end + 8
 	}
 	if role.Kind != RoleNone {
-		hit, end := w.button("Make it do nothing", bx, y)
+		hit, end := w.capButton("Make it do nothing", w.caps().nothing, bx, y)
 		if hit {
 			e.try(e.doc.ClearAt(e.layout, at))
 		}
@@ -995,11 +995,14 @@ func (w *window) chosenSlots(e *editor, inner float32) chosenRows {
 		knobs = append(knobs, w.chipWidth(k.Name))
 	}
 	knobs = append(knobs, w.buttonWidth(newKnobLabel))
-	moves := []float32{w.chipWidth("with the pointer"), w.chipWidth("while held"), w.chipWidth("toggle")}
+	// The control types as one row, then how it grips, then the values
+	// to set to.
+	types := []string{"with the pointer"}
 	for _, d := range []engine.Direction{engine.DirectionUp, engine.DirectionDown, engine.DirectionLeft, engine.DirectionRight} {
-		moves = append(moves, w.chipWidth("step "+steps[d]), w.chipWidth("turn "+arrows[d]))
+		types = append(types, "step "+steps[d], "turn "+arrows[d])
 	}
-	moves = append(moves, w.chipWidth("set"))
+	types = append(types, "set")
+	moves := []float32{w.segmentsWidth(types...), w.segmentsWidth("while held", "toggle")}
 	for range 2 {
 		moves = append(moves, w.stepperWidth("to", "")+8)
 	}

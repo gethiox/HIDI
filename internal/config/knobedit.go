@@ -32,7 +32,7 @@ func knobLines(k engine.Knob) []knobEntry {
 func knobValueLines(k engine.Knob) []knobEntry {
 	var out []knobEntry
 	if !k.XY {
-		for _, part := range strings.Split(axisText(k.X, true, "\n"), "\n") {
+		for part := range strings.SplitSeq(axisText(k.X, true, "\n"), "\n") {
 			key, value, _ := strings.Cut(part, " = ")
 			out = append(out, knobEntry{key, value})
 		}

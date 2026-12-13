@@ -249,8 +249,8 @@ func ComboOf(picked []control.Code) (Spot, bool) {
 		return Spot{}, false
 	}
 	main := len(picked) - 1
-	for i := len(picked) - 1; i >= 0; i-- {
-		if !IsModifier(picked[i]) {
+	for i, p := range slices.Backward(picked) {
+		if !IsModifier(p) {
 			main = i
 			break
 		}
@@ -266,7 +266,7 @@ func (s Spot) Modifiers() []control.Code {
 		return nil
 	}
 	var out []control.Code
-	for _, name := range strings.Split(s.With, "+") {
+	for name := range strings.SplitSeq(s.With, "+") {
 		if code, err := control.ParseCode(name); err == nil {
 			out = append(out, code)
 		}
@@ -1006,8 +1006,9 @@ func (d *ProfileDoc) silence(text []byte, layout string, section config.Section,
 	if at.With == "" && len(d.generated(at.Code)) == 0 {
 		return config.Remove(text, section, at.Key())
 	}
-	text, section, err := d.ownLine(text, layout, section, at)
-	if err != nil {
+	// The text and the section are those of the spot's own line now.
+	var err error
+	if text, section, err = d.ownLine(text, layout, section, at); err != nil {
 		return nil, err
 	}
 	if text, err = d.keepOther(text, layout, at); err != nil {

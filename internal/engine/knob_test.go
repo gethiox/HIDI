@@ -140,9 +140,9 @@ func spring(f float64) float64 {
 // bend returns the last pitch bend among msgs, -1 for none.
 func bend(t *testing.T, msgs []midi.Message) int {
 	t.Helper()
-	for i := len(msgs) - 1; i >= 0; i-- {
-		if msgs[i].Kind == midi.KindPitchBend {
-			return int(midi.To14(msgs[i].Value)) - 8192
+	for _, msg := range slices.Backward(msgs) {
+		if msg.Kind == midi.KindPitchBend {
+			return int(midi.To14(msg.Value)) - 8192
 		}
 	}
 	return -1

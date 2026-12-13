@@ -32,7 +32,7 @@ func parsePath(path string) identity {
 		return id
 	}
 	var kept []string
-	for _, field := range strings.Split(strings.ToUpper(parts[1]), "&") {
+	for field := range strings.SplitSeq(strings.ToUpper(parts[1]), "&") {
 		switch {
 		case strings.HasPrefix(field, "VID_"):
 			id.vendor = hex16(field[4:])

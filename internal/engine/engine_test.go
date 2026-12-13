@@ -652,7 +652,7 @@ func TestHandleAppends(t *testing.T) {
 func TestDeterministic(t *testing.T) {
 	run := func() string {
 		p := baseProfile(key(keyUp, CommandChannelUp))
-		for i := uint16(0); i < 20; i++ {
+		for i := range uint16(20) {
 			p.Layouts[0].Bindings = append(p.Layouts[0].Bindings, Binding{
 				Source: Source{Code: control.Axis(i), Centered: true},
 				Action: ControlChange{Controller: uint8(i)},
@@ -663,14 +663,14 @@ func TestDeterministic(t *testing.T) {
 			t.Fatal(err)
 		}
 		var out []midi.Message
-		for i := uint16(0); i < 20; i++ {
+		for i := range uint16(20) {
 			out = e.Handle(control.Event{Code: control.Axis(19 - i), Value: 1}, out)
 		}
 		out = e.Handle(control.Event{Code: keyUp, Value: 1}, out)
 		return render(e.Reset(out))
 	}
 	first := run()
-	for i := 0; i < 20; i++ {
+	for i := range 20 {
 		if got := run(); got != first {
 			t.Fatalf("run %d differs from the first run", i+2)
 		}
@@ -1676,5 +1676,35 @@ func TestCarry(t *testing.T) {
 	next.Carry(r.e)
 	if now := next.State(); now.Layout != "c" || now.Octave != was.Octave {
 		t.Errorf("without the layout: %+v", now)
+	}
+}
+
+// A command the window asks for counts once and holds nothing: with the
+// opposite key held it moves the value on, where another key would
+// restore the default.
+func TestDo(t *testing.T) {
+	p := baseProfile(key(keyDown, CommandOctaveDown))
+	p.Defaults = Defaults{Octave: 1, Channel: 0, Velocity: 100, Layout: "main"}
+	r := newRig(t, p)
+	r.e.Do(CommandOctaveUp, nil)
+	r.e.Do(CommandOctaveUp, nil)
+	if got := r.e.State().Octave; got != 3 {
+		t.Fatalf("octave after two: got %d, want 3", got)
+	}
+	r.press(keyDown, "")
+	if got := r.e.State().Octave; got != 2 {
+		t.Fatalf("octave after the key: got %d, want 2", got)
+	}
+	r.e.Do(CommandOctaveUp, nil)
+	if got := r.e.State().Octave; got != 3 {
+		t.Fatalf("octave with the opposite key held: got %d, want 3", got)
+	}
+	r.release(keyDown, "")
+	r.press(keyDown, "")
+	if got := r.e.State().Octave; got != 2 {
+		t.Fatalf("octave after another press: got %d, want 2 (nothing held from Do)", got)
+	}
+	if msgs := r.e.Do(CommandChannelUp, nil); r.e.State().Channel != 1 {
+		t.Fatalf("channel: got %d (%v), want 1", r.e.State().Channel, msgs)
 	}
 }

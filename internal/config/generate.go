@@ -123,8 +123,8 @@ func (p *Profile) Generated(controls []control.Input) []Generated {
 		pitch := g.FirstNote + midi.Note(n)
 		source := engine.Source{Code: code, Range: half, Deadzone: deadzone(code)}
 		out = append(out, Generated{
-			Binding: engine.Binding{Source: source, Action: engine.Note{Note: pitch}},
-			Key:     SourceKey(source), Value: strconv.Quote(pitch.String()),
+			Source: source, Action: engine.Note{Note: pitch},
+			Key: SourceKey(source), Value: strconv.Quote(pitch.String()),
 		})
 	}
 	for n, b := range buttons {
@@ -145,8 +145,8 @@ func (p *Profile) Generated(controls []control.Input) []Generated {
 		}
 		if cc, ok := controller(g.FirstController, n); ok {
 			out = append(out, Generated{
-				Binding: engine.Binding{Source: engine.Source{Code: a.Code, Deadzone: p.Deadzone}, Action: engine.ControlChange{Controller: cc}},
-				Key:     a.Code.String(), Value: fmt.Sprintf("{ cc = %d }", cc),
+				Source: engine.Source{Code: a.Code, Deadzone: p.Deadzone}, Action: engine.ControlChange{Controller: cc},
+				Key: a.Code.String(), Value: fmt.Sprintf("{ cc = %d }", cc),
 			})
 		}
 	}

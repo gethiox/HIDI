@@ -34,7 +34,7 @@ func TestStress(t *testing.T) {
 			return &fakeLight{}
 		}}, profile(t, "Pedal", "vendor = 0x1234\nproduct = 1", "C3"))
 	var devs []*passingDevice
-	for i := 0; i < 4; i++ {
+	for i := range 4 {
 		d := &passingDevice{fakeDevice: newFakeDevice("Kbd", control.DeviceKeyboard)}
 		if i == 3 {
 			d.info.Type = control.DeviceUnknown
@@ -46,9 +46,7 @@ func TestStress(t *testing.T) {
 	stop := make(chan struct{})
 	var wg sync.WaitGroup
 	run := func(f func(rng *rand.Rand)) {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			rng := rand.New(rand.NewSource(time.Now().UnixNano()))
 			for {
 				select {
@@ -58,10 +56,9 @@ func TestStress(t *testing.T) {
 				}
 				f(rng)
 			}
-		}()
+		})
 	}
 	for _, d := range devs {
-		d := d
 		run(func(rng *rand.Rand) {
 			code := control.Key(uint16(40 + rng.Intn(10)))
 			if rng.Intn(5) == 0 {

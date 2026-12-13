@@ -82,7 +82,7 @@ func ClaimState(dir string) (moved string, err error) {
 // behind it, or "-old_1", "-old_2" and so on where that is taken.
 func MoveAside(dir string) (string, error) {
 	dir = filepath.Clean(dir)
-	for n := 0; n < 1000; n++ {
+	for n := range 1000 {
 		to := dir + "-old"
 		if n > 0 {
 			to += "_" + strconv.Itoa(n)

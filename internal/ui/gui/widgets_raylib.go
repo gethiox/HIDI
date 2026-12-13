@@ -5,6 +5,7 @@ package gui
 import (
 	"math"
 	"runtime"
+	"slices"
 	"time"
 
 	rl "github.com/gen2brain/raylib-go/raylib"
@@ -29,25 +30,31 @@ var colPushed = Mix(colPanelEdge, colAccent, 0.4)
 // button draws a button and reports a click on it. It shows as pressed
 // while the mouse button is held down on it.
 func (k *kit) button(label string, x, y float32) (clickedNow bool, right float32) {
-	return k.drawButton(label, x, y, false, nil)
+	return k.drawButton(label, x, y, false, nil, false)
 }
 
 // repeatButton is a button that goes on clicking while it is held down,
 // for one that steps a number: see [repeatDelay].
 func (k *kit) repeatButton(label string, x, y float32) (clickedNow bool, right float32) {
-	return k.drawButton(label, x, y, true, nil)
+	return k.drawButton(label, x, y, true, nil, false)
 }
 
 // tintedButton is a button with a faint tint of its own, which says
 // something about what a click would do without asking for attention.
 func (k *kit) tintedButton(label string, x, y float32, tint RGB) (clickedNow bool, right float32) {
-	return k.drawButton(label, x, y, false, &tint)
+	return k.drawButton(label, x, y, false, &tint, false)
+}
+
+// capButton is a button in the colour of the key caps that do what it
+// makes a control do.
+func (k *kit) capButton(label string, cap RGB, x, y float32) (clickedNow bool, right float32) {
+	return k.drawButton(label, x, y, false, &cap, true)
 }
 
 // buttonWidth is how wide a button is with its label.
 func (k *kit) buttonWidth(label string) float32 { return width(k.sans, label, sizeText) + 20 }
 
-func (k *kit) drawButton(label string, x, y float32, repeat bool, tint *RGB) (clickedNow bool, right float32) {
+func (k *kit) drawButton(label string, x, y float32, repeat bool, tint *RGB, filled bool) (clickedNow bool, right float32) {
 	bw := k.buttonWidth(label)
 	r := rl.NewRectangle(x, y, bw, 24)
 	fire, lit := k.pushed(pressID{label, x, y}, r, repeat)
@@ -58,6 +65,11 @@ func (k *kit) drawButton(label string, x, y float32, repeat bool, tint *RGB) (cl
 	switch {
 	case lit:
 		rl.DrawRectangleRounded(r, 0.35, 6, col(colPushed))
+	case filled && over:
+		rl.DrawRectangleRounded(r, 0.35, 6, col(Mix(*tint, colText, 0.18)))
+	case filled:
+		rl.DrawRectangleRounded(r, 0.35, 6, col(*tint))
+		rl.DrawRectangleRoundedLinesEx(r, 0.35, 6, k.hair(), col(Mix(*tint, colText, 0.22)))
 	case over:
 		rl.DrawRectangleRounded(r, 0.35, 6, col(colPanelEdge))
 	case tint != nil:
@@ -114,13 +126,6 @@ func (k *kit) dimButton(label string, enabled bool, x, y float32) (clickedNow bo
 // click on it.
 func (k *kit) chip(label string, on bool, x, y float32) bool {
 	return k.litChip(label, on, colAccent, colBar, x, y)
-}
-
-// subChip is a chip of a choice that follows another, a detail of what
-// is chosen beside it: lit in a quieter green than the chip of the main
-// choice.
-func (k *kit) subChip(label string, on bool, x, y float32) bool {
-	return k.litChip(label, on, colSubAccent, colText, x, y)
 }
 
 // colSubAccent is the green of a chosen detail, quieter than colAccent.
@@ -293,6 +298,8 @@ func (k *kit) field(state *typing, r rl.Rectangle, value *string, look fieldLook
 	if look.locked && state.on {
 		state.on = false
 	}
+	// Every field says so while it is typed in: the keys are its own.
+	defer func() { k.typingNow = k.typingNow || state.on }()
 	over := !look.locked && k.hovered(r)
 	if over {
 		k.setCursor(rl.MouseCursorIBeam)
@@ -461,12 +468,7 @@ func (k *kit) typeInto(state *typing, look fieldLook) (edited bool) {
 
 // onAny reports whether the pointer is on one of the places.
 func (k *kit) onAny(places []rl.Rectangle) bool {
-	for _, r := range places {
-		if k.hovered(r) {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(places, k.hovered)
 }
 
 // caretAt returns the place in text nearest to x points from its start.
@@ -509,6 +511,39 @@ func (k *kit) checkbox(ticked bool, x, y, room float32) bool {
 
 // hot lays a light over something that can be clicked while the pointer
 // is on it, and asks for the hand.
+// slider draws a slider for a number across r, which follows the pointer
+// while the slider is held where on says so, and reports the number it
+// was moved to. name says which slider it is, as for a field.
+func (k *kit) slider(name string, value float64, spec slideSpec, r rl.Rectangle, on bool) (moved float64, ok bool) {
+	track := rl.NewRectangle(r.X, r.Y+r.Height/2-3, r.Width, 6)
+	grip := rl.NewRectangle(r.X-8, r.Y, r.Width+16, r.Height)
+	if on && k.hovered(grip) {
+		k.setCursor(rl.MouseCursorPointingHand)
+	}
+	if on && k.clicked(grip) {
+		k.sliding = name
+	}
+	if k.sliding == name {
+		if rl.IsMouseButtonDown(rl.MouseButtonLeft) && on {
+			k.moving = true
+			if v := spec.value(float64((k.mouse().X - track.X) / track.Width)); v != value {
+				moved, ok, value = v, true, v
+			}
+		} else {
+			k.sliding = ""
+		}
+	}
+	at := track.X + track.Width*float32(spec.at(value))
+	ink, knob := Mix(colPanelEdge, colAccent, 0.55), colText
+	if !on {
+		ink, knob = colPanelEdge, colOff
+	}
+	rl.DrawRectangleRounded(track, 1, 4, col(colPanelEdge))
+	rl.DrawRectangleRounded(rl.NewRectangle(track.X, track.Y, at-track.X, track.Height), 1, 4, col(ink))
+	rl.DrawCircleV(rl.NewVector2(at, track.Y+3), 7, col(knob))
+	return moved, ok
+}
+
 func (k *kit) hot(r rl.Rectangle, roundness float32) bool {
 	if !k.hovered(r) {
 		return false
@@ -547,9 +582,14 @@ func (k *kit) forgetTypings() {
 	}
 }
 
-// typingAny reports whether one of the fields of typingOf is being typed
-// in: the keys are then the field's, and the page's own wait.
+// typingAny reports whether a field is being typed in: one of typingOf,
+// or any other drawn in the last frame. The keys are then the field's,
+// and what the page does with keys, and with presses on the devices,
+// waits.
 func (k *kit) typingAny() bool {
+	if k.typed || k.typingNow {
+		return true
+	}
 	for _, t := range k.typings {
 		if t.on {
 			return true

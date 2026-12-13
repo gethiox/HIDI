@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/spf13/pflag"
 	"io"
 	"log/slog"
 	"os"
@@ -14,6 +13,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/spf13/pflag"
 
 	"github.com/gethiox/HIDI/internal/buildinfo"
 	"github.com/gethiox/HIDI/internal/config"
@@ -58,7 +59,17 @@ func controlHost(manager *instrument.Manager, rawPort func(midiName string) stri
 			return nil
 		},
 		ToggleDevice: manager.ToggleDevice,
-		Changes:      changes,
+		DeviceCommand: func(id, command string) error {
+			c, err := engine.ParseCommand(command)
+			if err != nil {
+				return err
+			}
+			if !manager.Command(id, c) {
+				return fmt.Errorf("no device %q is connected", id)
+			}
+			return nil
+		},
+		Changes: changes,
 		LogLines: func(from, to int) []ipc.LogLine {
 			lines, first := logs.Lines(from, to)
 			out := make([]ipc.LogLine, len(lines))
@@ -202,42 +213,43 @@ func snapshot(manager *instrument.Manager, rawPort func(midiName string) string)
 				Seq: st.Trail.Seq, StepMS: int(st.Trail.Step / time.Millisecond), AgeMS: float64(st.Trail.Age) / float64(time.Millisecond),
 				Input: st.Trail.Input, MIDI: st.Trail.MIDI,
 			},
-			Keys:         keys,
-			Lit:          st.Lit,
-			Lights:       lights,
-			LightRest:    rest,
-			Simulated:    st.Simulated,
-			LightMode:    string(st.LightMode),
-			LightNote:    st.LightNote,
-			Complete:     st.Input.Complete,
-			Buttons:      buttons,
-			Axes:         axes,
-			ID:           st.Key,
-			Name:         logging.Printable(st.Device.Name),
-			RawMIDI:      raw,
-			Type:         st.Device.Type.String(),
-			Hardware:     st.Device.Hardware.String(),
-			Location:     logging.Printable(st.Device.Location),
-			Profile:      st.Profile,
-			ProfileFile:  profileFile(st.ProfileSource),
-			ProfileKind:  st.ProfileKind,
-			Generated:    st.Generated,
-			Octave:       st.State.Octave,
-			Transpose:    st.State.Transpose,
-			Channel:      int(st.State.Channel) + 1,
-			Velocity:     int(st.State.Velocity),
-			Layout:       st.State.Layout,
-			Chord:        st.State.Chord,
-			Learning:     st.State.Learning,
-			Sounding:     st.State.Sounding,
-			Notes:        st.State.NoteNumbers(),
-			Controllers:  sends,
-			Toggle:       codeNames(st.Toggle),
-			DeviceToggle: codeNames(st.DeviceToggle),
-			Off:          st.Off,
-			Typing:       st.Left,
-			InputRate:    st.InputRate,
-			MIDIRate:     st.MIDIRate,
+			Keys:             keys,
+			Lit:              st.Lit,
+			Lights:           lights,
+			LightRest:        rest,
+			Simulated:        st.Simulated,
+			LightMode:        string(st.LightMode),
+			LightNote:        st.LightNote,
+			Complete:         st.Input.Complete,
+			Buttons:          buttons,
+			Axes:             axes,
+			ID:               st.Key,
+			Name:             logging.Printable(st.Device.Name),
+			RawMIDI:          raw,
+			Type:             st.Device.Type.String(),
+			Hardware:         st.Device.Hardware.String(),
+			Location:         logging.Printable(st.Device.Location),
+			Profile:          st.Profile,
+			ProfileFile:      profileFile(st.ProfileSource),
+			ProfileKind:      st.ProfileKind,
+			Generated:        st.Generated,
+			ProfileForDevice: st.ProfileForDevice,
+			Octave:           st.State.Octave,
+			Transpose:        st.State.Transpose,
+			Channel:          int(st.State.Channel) + 1,
+			Velocity:         int(st.State.Velocity),
+			Layout:           st.State.Layout,
+			Chord:            st.State.Chord,
+			Learning:         st.State.Learning,
+			Sounding:         st.State.Sounding,
+			Notes:            st.State.NoteNumbers(),
+			Controllers:      sends,
+			Toggle:           codeNames(st.Toggle),
+			DeviceToggle:     codeNames(st.DeviceToggle),
+			Off:              st.Off,
+			Typing:           st.Left,
+			InputRate:        st.InputRate,
+			MIDIRate:         st.MIDIRate,
 		})
 	}
 	// Two devices of the same model have the same name; where they are

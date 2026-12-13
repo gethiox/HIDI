@@ -20,9 +20,6 @@ import (
 	"time"
 )
 
-// DefaultAddress is where an OpenRGB server listens unless told otherwise.
-const DefaultAddress = "127.0.0.1:6742"
-
 // TypeKeyboard is the type of a controller that is a keyboard.
 const TypeKeyboard = 5
 

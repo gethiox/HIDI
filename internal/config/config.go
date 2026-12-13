@@ -114,6 +114,12 @@ func (m Match) String() string {
 	return strings.Join(parts, " ")
 }
 
+// Specific reports whether the match picks devices by what they are, a
+// model or one device, rather than by their type alone.
+func (m Match) Specific() bool {
+	return m.Vendor != nil || m.Product != nil || m.Serial != ""
+}
+
 // Score reports whether the device is selected and, if so, how specific the
 // match is: the number of fields that were set. When several profiles select
 // a device, the one with the highest score describes it most closely.
@@ -153,8 +159,7 @@ func (m Match) Score(d control.DeviceInfo) (score int, ok bool) {
 func Parse(data []byte) (*Profile, error) {
 	var doc map[string]any
 	if err := toml.Unmarshal(data, &doc); err != nil {
-		var derr *toml.DecodeError
-		if errors.As(err, &derr) {
+		if derr, ok := errors.AsType[*toml.DecodeError](err); ok {
 			line, column := derr.Position()
 			return nil, fmt.Errorf("line %d, column %d: %s", line, column, derr.Error())
 		}

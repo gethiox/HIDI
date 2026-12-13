@@ -1,6 +1,7 @@
 package gui
 
 import (
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -15,8 +16,8 @@ var Levels = []string{"DEBUG", "INFO", "WARN", "ERROR"}
 // levelRank orders the levels. A level with an offset, such as "DEBUG-4"
 // or "INFO+2", ranks with its base.
 func levelRank(level string) int {
-	for i := len(Levels) - 1; i >= 0; i-- {
-		if strings.HasPrefix(level, Levels[i]) {
+	for i, Level := range slices.Backward(Levels) {
+		if strings.HasPrefix(level, Level) {
 			return i
 		}
 	}

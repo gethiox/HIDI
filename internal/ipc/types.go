@@ -135,6 +135,10 @@ type Instrument struct {
 	// Generated says that the profile is a factory profile that gives
 	// most controls their parts by a rule, for this device.
 	Generated bool `json:"generated,omitempty"`
+	// ProfileForDevice says that the profile is one of the user's made
+	// for this device's model, or this device, rather than for every
+	// device of its type.
+	ProfileForDevice bool `json:"profile_for_device,omitempty"`
 
 	Octave    int `json:"octave"`
 	Transpose int `json:"transpose"`
@@ -275,6 +279,9 @@ type request struct {
 	// is to be done with its lights: "on", "off" or "simulated".
 	ID   string `json:"id,omitempty"`
 	Mode string `json:"mode,omitempty"`
+	// Command, for "device_command", is what the device named by ID is
+	// to do, named as in a profile: "octave_up" and so on.
+	Command string `json:"command,omitempty"`
 }
 
 // previewHead is how a preview request begins, byte for byte: such a
@@ -316,6 +323,10 @@ type Host struct {
 	// [Instrument.ID], in one step like Toggle. Nil for a host that
 	// cannot.
 	ToggleDevice func(id string)
+	// DeviceCommand makes one device, named by its [Instrument.ID], carry
+	// out a command named as in a profile, as a key of its own would. A
+	// device that does not play ignores it. Nil for a host that cannot.
+	DeviceCommand func(id, command string) error
 	// Reload makes HIDI look at its profile files now, where it would
 	// otherwise notice a change within a second or two. Whoever wrote
 	// one asks for it. Nil for a host that does not follow its files.

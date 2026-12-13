@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
@@ -69,6 +70,11 @@ var (
 	colKeyInk     = RGB{0xb9, 0xc0, 0xcc} // the lettering of a key that does something
 	colWhiteKey   = RGB{0xdd, 0xe1, 0xe7}
 	colBlackKey   = RGB{0x16, 0x19, 0x1e}
+
+	// The name of the profile a device plays with, by whose it is.
+	colProfileFactory = colFaint              // as HIDI comes, or made by its rule
+	colProfileOwn     = RGB{0xe6, 0xc2, 0x3f} // the user's, for every device of a type
+	colProfileDevice  = RGB{0x3d, 0xc9, 0x7b} // the user's, for one model or device
 )
 
 type window struct {
@@ -87,6 +93,11 @@ type window struct {
 	cards       glide   // how far the instruments are scrolled
 	logo        logoMeter
 	toggling    chan struct{}
+	// positionAt is when the window last looked where it is.
+	positionAt time.Time
+	// commands are what the buttons of the cards ask devices to do, in
+	// order; see [window.command].
+	commands chan deviceCommand
 
 	// active says whether HIDI is on, as of the frame being drawn, and
 	// heldAsOne the keyboards Windows keeps from typing as one.
@@ -95,6 +106,9 @@ type window struct {
 	// touchpad says that a touchpad which tells where the finger is is
 	// connected.
 	touchpad bool
+	// warned are the kinds of the warnings on the status bar, in the
+	// order they came up.
+	warned []string
 	// dt is the time since the frame before, and drawn when that one
 	// was drawn.
 	dt    time.Duration
@@ -155,12 +169,27 @@ func Run(ctx context.Context, hidi Controller, opts Options) error {
 	// Drawing waits for the monitor, whatever its refresh rate is. The
 	// library that opens the window does not keep the system or the
 	// display awake.
-	rl.SetConfigFlags(rl.FlagVsyncHint | rl.FlagWindowResizable | rl.FlagWindowHighdpi | rl.FlagMsaa4xHint)
+	// The window opens hidden, to be shown where it was left, if that is
+	// still on a monitor.
+	rl.SetConfigFlags(rl.FlagVsyncHint | rl.FlagWindowResizable | rl.FlagWindowHighdpi | rl.FlagMsaa4xHint | rl.FlagWindowHidden)
 	rl.InitWindow(windowW, windowH, "HIDI")
 	if !rl.IsWindowReady() {
 		return fmt.Errorf("the window could not be opened; HIDI needs a display with OpenGL 3.3")
 	}
 	defer rl.CloseWindow()
+	shown := LoadState(opts.Paths.Window())
+	remember := remembersPlace(opts.Paths)
+	if s := shown.Size; s != nil && remember {
+		resize(*s)
+	}
+	if p := shown.Position; p != nil && remember && OnScreen(*p, screens()) {
+		rl.SetWindowPosition(p.X, p.Y)
+	}
+	rl.ClearWindowState(rl.FlagWindowHidden)
+	if shown.Maximized && remember {
+		rl.MaximizeWindow()
+	}
+	rl.SetWindowFocused()
 	rl.SetWindowMinSize(minW, minH)
 	// The icon of the window, for the title bar and the task bar.
 	drawn := icon.Render(64, icon.Program)
@@ -189,7 +218,8 @@ func Run(ctx context.Context, hidi Controller, opts Options) error {
 	}
 	go Follow(ctx, hidi, model)
 
-	w := &window{hidi: hidi, model: model, opts: opts, ctx: ctx, toggling: make(chan struct{}, 1)}
+	w := &window{hidi: hidi, model: model, opts: opts, ctx: ctx, toggling: make(chan struct{}, 1), commands: make(chan deviceCommand, 32)}
+	go w.sendCommands()
 	w.scale = 1
 	w.profiles.hand = func(file, text string) {
 		ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
@@ -242,7 +272,8 @@ func Run(ctx context.Context, hidi Controller, opts Options) error {
 	// running HIDI is what the settings are about; the file is only where
 	// they are kept.
 	w.settings.refresh(opts.Paths, opts.Ports, time.Now(), true)
-	w.shown = LoadState(opts.Paths.Window())
+	w.shown = shown
+	defer w.notePosition(true) // before the window closes
 	if w.settings.exists {
 		ask, cancel := context.WithTimeout(ctx, 500*time.Millisecond)
 		if text, err := hidi.Settings(ask); err == nil && text != "" {
@@ -278,6 +309,7 @@ func Run(ctx context.Context, hidi Controller, opts Options) error {
 	focused := true
 	for !rl.WindowShouldClose() && ctx.Err() == nil {
 		pace.frame()
+		w.notePosition(false)
 		// The window is drawn anew only when something it shows may have
 		// changed: HIDI's state or log, or something the user did. A
 		// window that just sits there costs next to nothing. A few more
@@ -317,6 +349,86 @@ func Run(ctx context.Context, hidi Controller, opts Options) error {
 	}
 	return nil
 }
+
+// screens returns the room each monitor takes on the desktop.
+func screens() []Screen {
+	var all []Screen
+	for i := range rl.GetMonitorCount() {
+		at := rl.GetMonitorPosition(i)
+		all = append(all, Screen{int(at.X), int(at.Y), rl.GetMonitorWidth(i), rl.GetMonitorHeight(i)})
+	}
+	return all
+}
+
+// resize makes the hidden window as large as it was, as far as the
+// monitor it is on has room. What the window then says it is decides
+// whether to ask once more: with the display scaled, the size asked for
+// and the size reported can be apart by the scale.
+func resize(want Size) {
+	m := rl.GetCurrentMonitor()
+	want = Size{max(min(want.W, rl.GetMonitorWidth(m)), minW), max(min(want.H, rl.GetMonitorHeight(m)), minH)}
+	rl.SetWindowSize(want.W, want.H)
+	rl.PollInputEvents()
+	got := Size{rl.GetScreenWidth(), rl.GetScreenHeight()}
+	if abs(got.W-want.W) > 1 || abs(got.H-want.H) > 1 {
+		again := Reask(want, want, got)
+		rl.SetWindowSize(again.W, again.H)
+		rl.PollInputEvents()
+	}
+}
+
+func abs(n int) int { return max(n, -n) }
+
+// positionLook is how often the window looks where it is and how large,
+// to note it when that changed; asking costs the windowing system a
+// little.
+const positionLook = time.Second
+
+// notePosition notes where the window is and how large, if that
+// changed, for the next time it opens: now, or when it last looked a
+// while ago. A window made small to the task bar stands nowhere, and
+// one the system does not say the place of, as on Wayland, at the
+// corner of the desktop: neither place is noted. A maximized window
+// notes only that it is: the place and size it goes back to stay.
+func (w *window) notePosition(now bool) {
+	if !w.settings.edit.shown.Window.RememberPlace {
+		return
+	}
+	if !now && time.Since(w.positionAt) < positionLook {
+		return
+	}
+	w.positionAt = time.Now()
+	if rl.IsWindowMinimized() || rl.IsWindowHidden() {
+		return
+	}
+	was := w.shown
+	w.shown.Maximized = rl.IsWindowMaximized()
+	if !w.shown.Maximized {
+		if at := rl.GetWindowPosition(); at.X != 0 || at.Y != 0 {
+			w.shown.Position = &Point{int(at.X), int(at.Y)}
+		}
+		if s := (Size{rl.GetScreenWidth(), rl.GetScreenHeight()}); s.W > 0 && s.H > 0 {
+			w.shown.Size = &s
+		}
+	}
+	if was.Maximized == w.shown.Maximized && samePoint(was.Position, w.shown.Position) && sameSize(was.Size, w.shown.Size) {
+		return
+	}
+	w.saveShown()
+}
+
+// remembersPlace reports whether the window opens where it was left, as
+// the settings file says; without a file it does.
+func remembersPlace(p settings.Paths) bool {
+	if p.Root == "" || !settings.Managed(p) {
+		return settings.Default().Window.RememberPlace
+	}
+	s, _ := settings.Load(p.Settings) // the defaults where it is broken
+	return s.Window.RememberPlace
+}
+
+func samePoint(a, b *Point) bool { return a == nil && b == nil || a != nil && b != nil && *a == *b }
+func sameSize(a, b *Size) bool   { return a == nil && b == nil || a != nil && b != nil && *a == *b }
 
 // idlePoll is the longest the idle window goes without looking at the
 // pointer.
@@ -436,7 +548,10 @@ func (w *window) draw(sw, sh float32) {
 	if w.edit != nil {
 		w.drawEditor(state, body)
 	} else {
-		w.drawInstruments(state, body)
+		// The main page stays where it is when the log is pulled up: the
+		// log lies over its foot, which takes no pointer meanwhile.
+		w.deaf = w.gear.open || w.logHeight > 0 && w.mouse().Y >= logTop
+		w.drawInstruments(state, rl.NewRectangle(0, headerH, sw, sh-barH-headerH))
 	}
 	w.deaf = false
 	if w.gear.open {
@@ -664,6 +779,11 @@ func (w *window) drawInstruments(state *ipc.Snapshot, area rl.Rectangle) {
 		heights[i] = w.cardHeight(in, cardW-2*cardPad)
 		total += heights[i] + cardGap
 	}
+	// The foot of the page, what the colours of the profiles' names say,
+	// stays at the bottom edge and never moves: the cards pass over it,
+	// and the list scrolls far enough for the last of them to leave all
+	// of it in sight.
+	total += footH
 	w.cards.Target -= w.wheel(area) * 60
 	w.cards.Clamp(total - area.Height)
 	if w.cards.Step(w.dt) {
@@ -679,9 +799,57 @@ func (w *window) drawInstruments(state *ipc.Snapshot, area rl.Rectangle) {
 		}
 		y += heights[i] + cardGap
 	}
+	w.drawFoot(area, y-cardGap)
 }
 
 const cardPad = 14
+
+// footH is the height of the foot of the page of cards.
+const footH = 4*lineH + 12
+
+// drawFoot draws the foot of the page of cards, at the bottom of area,
+// where it always is: only the part below where the cards end, at
+// cardsEnd, shows. What is added to the foot later goes here, and keeps
+// within footH.
+func (w *window) drawFoot(area rl.Rectangle, cardsEnd float32) {
+	bottom := area.Y + area.Height
+	top := max(cardsEnd, area.Y)
+	if top >= bottom {
+		return // the cards cover all of it
+	}
+	w.clip(rl.NewRectangle(area.X, top, area.Width, bottom-top))
+	defer w.unclip()
+	w.drawProfileLegend(margin, bottom-footH+4)
+}
+
+// profileColour is the colour of the name of the profile a device plays
+// with: the user's own for the device's model, the user's own for every
+// device of its type, or one as HIDI comes.
+func profileColour(in ipc.Instrument) RGB {
+	switch {
+	case in.ProfileKind == "user" && in.ProfileForDevice:
+		return colProfileDevice
+	case in.ProfileKind == "user":
+		return colProfileOwn
+	}
+	return colProfileFactory
+}
+
+// drawProfileLegend draws, from x, y down, what the colours of the
+// profiles' names on the cards say.
+func (w *window) drawProfileLegend(x, y float32) {
+	w.text(w.sans, "Profile colour meaning:", x, y, sizeText, col(colFaint))
+	for i, kind := range []struct {
+		label string
+		ink   RGB
+	}{
+		{"factory profile", colProfileFactory},
+		{"customised factory profile", colProfileOwn},
+		{"customised device profile", colProfileDevice},
+	} {
+		w.text(w.sans, kind.label, x+14, y+float32(i+1)*lineH, sizeText, col(kind.ink))
+	}
+}
 
 // cardHeight is the height of an instrument's card: its two lines, and
 // below them what the user asked to see of it.
@@ -737,18 +905,20 @@ func (w *window) drawCard(in ipc.Instrument, r rl.Rectangle) {
 		right -= 14
 	}
 	showInput, showOutput := w.isShown(w.shown.ShowInput, EntryKey(in)), w.isShown(w.shown.ShowOutput, EntryKey(in))
-	right -= w.chipWidth("output")
-	if w.chip("output", showOutput, right, r.Y+11) {
-		w.shown.ShowOutput = flip(w.shown.ShowOutput, EntryKey(in))
-		w.saveShown()
-	}
-	right -= w.chipWidth("input") + 6
-	if w.chip("input", showInput, right, r.Y+11) {
+	// What is shown of it: either, both or neither.
+	shows := []segment{{label: "input", on: showInput}, {label: "output", on: showOutput}}
+	right -= w.segmentsWidth("input", "output")
+	switch i, _ := w.segments(shows, mainChoice, right, r.Y+11); i {
+	case 0:
 		w.shown.ShowInput = flip(w.shown.ShowInput, EntryKey(in))
+		w.saveShown()
+	case 1:
+		w.shown.ShowOutput = flip(w.shown.ShowOutput, EntryKey(in))
 		w.saveShown()
 	}
 	right -= width(w.sans, "show", sizeText) + 8
 	w.text(w.sans, "show", right, r.Y+13, sizeText, col(colFaint))
+	right -= 8
 	if isKeyboard(in) {
 		w.drawSign(in, right-12, r.Y+10)
 		right -= 12 + 18
@@ -758,35 +928,57 @@ func (w *window) drawCard(in ipc.Instrument, r rl.Rectangle) {
 	name := fit(w.bold, in.Name, sizeName, room)
 	w.text(w.bold, name, x, y, sizeName, col(colText))
 	if left := room - width(w.bold, name, sizeName) - 12; left > 40 {
+		// The profile's name in the colour of whose it is.
 		profile := in.Profile
 		if in.Generated {
 			profile += " (generated)"
 		}
-		said := in.Type + " · profile " + profile
+		parts := []struct {
+			text string
+			ink  RGB
+		}{{in.Type + " · profile ", colFaint}, {profile, profileColour(in)}}
 		if in.RawMIDI != "" {
 			// Where programs that read raw MIDI devices find it.
-			said += " · " + in.RawMIDI
+			parts = append(parts, struct {
+				text string
+				ink  RGB
+			}{" · " + in.RawMIDI, colFaint})
 		}
-		about := fit(w.sans, said, sizeText, left)
 		ax := x + width(w.bold, name, sizeName) + 12
-		w.text(w.sans, about, ax, y+3, sizeText, col(colFaint))
-		if left -= width(w.sans, about, sizeText) + 12; in.Typing && left > 60 {
+		at := ax
+		for _, part := range parts {
+			room := ax + left - at
+			if room < 20 {
+				break
+			}
+			shown := fit(w.sans, part.text, sizeText, room)
+			w.text(w.sans, shown, at, y+3, sizeText, col(part.ink))
+			at += width(w.sans, shown, sizeText)
+			if shown != part.text {
+				break
+			}
+		}
+		if left -= at - ax + 12; in.Typing && left > 60 {
 			// A keyboard HIDI does not take from the system, and why.
 			note := fit(w.sans, "types while it plays: its profile has no toggle", sizeText, left)
-			w.text(w.sans, note, ax+width(w.sans, about, sizeText)+12, y+3, sizeText, col(colUnsaved))
+			w.text(w.sans, note, at+12, y+3, sizeText, col(colUnsaved))
 		}
 	}
 
 	// The numbers are set in the fixed-width font with a fixed number of
 	// places, so that nothing moves sideways when one of them changes.
-	// Where the line does not fit, the labels are shortened and the notes
-	// left out; where even that does not fit, the card's edge cuts it.
+	// What can be changed from here is in a frame of its own, with the
+	// buttons that step it, which act while the device plays. Where the
+	// line does not fit, the labels are shortened and the notes left
+	// out; where even that does not fit, the card's edge cuts it.
 	y += 30
+	steps := []stepField{
+		{statusField{"octave", "oct", fmt.Sprintf("%+3d", in.Octave), nil, false}, "octave_down", "octave_up"},
+		{statusField{"transpose", "tr", fmt.Sprintf("%+4d", in.Transpose), nil, false}, "transpose_down", "transpose_up"},
+		{statusField{"channel", "ch", fmt.Sprintf("%2d", in.Channel), nil, false}, "channel_down", "channel_up"},
+		{statusField{"velocity", "vel", fmt.Sprintf("%3d", in.Velocity), nil, false}, "velocity_down", "velocity_up"},
+	}
 	fields := []statusField{
-		{"octave", "oct", fmt.Sprintf("%+3d", in.Octave), nil, false},
-		{"transpose", "tr", fmt.Sprintf("%+4d", in.Transpose), nil, false},
-		{"channel", "ch", fmt.Sprintf("%2d", in.Channel), nil, false},
-		{"velocity", "vel", fmt.Sprintf("%3d", in.Velocity), nil, false},
 		{"notes", "", fmt.Sprintf("%2d", in.Sounding), nil, true},
 		{"input", "in", fmt.Sprintf("%4d/s", in.InputRate), tint(in.InputRate, &colInputText), false},
 		{"output", "out", fmt.Sprintf("%4d/s", in.MIDIRate), tint(in.MIDIRate, &colMIDIText), false},
@@ -794,12 +986,24 @@ func (w *window) drawCard(in ipc.Instrument, r rl.Rectangle) {
 		{"chord", "chord", in.Chord, nil, false},
 	}
 	room = r.X + r.Width - cardPad - x
-	short := w.statusWidth(fields, false) > room
-	w.clip(rl.NewRectangle(r.X, y-4, r.Width-cardPad+6, 30))
+	short := w.stepsWidth(steps, false)+w.statusWidth(fields, false) > room
+	playing := w.active && !in.Off
+	w.clip(rl.NewRectangle(r.X, y-6, r.Width-cardPad+6, 32))
+	for _, s := range steps {
+		down, up, end := w.stepGroup(s.statusField, short, playing, x, y)
+		switch {
+		case down:
+			w.command(in.ID, s.down)
+		case up:
+			w.command(in.ID, s.up)
+		}
+		x = end + stepGap
+	}
+	x += 6
 	for _, field := range fields {
-		label, gap := field.label, float32(20)
+		label, gap := field.label, float32(16)
 		if short {
-			label, gap = field.short, 12
+			label, gap = field.short, 10
 		}
 		if field.value == "" || short && field.long {
 			continue // no chord remembered; the notes in the short form
@@ -841,23 +1045,128 @@ type statusField struct {
 	long                bool
 }
 
-// statusWidth is how wide the line of fields is, in full or short.
+// statusWidth is how wide the fields of the line are, in full or short.
 func (w *window) statusWidth(fields []statusField, short bool) float32 {
 	total := float32(0)
 	for _, f := range fields {
 		if f.value == "" || short && f.long {
 			continue
 		}
-		label, gap := f.label, float32(20)
+		label, gap := f.label, float32(16)
 		if short {
-			label, gap = f.short, 12
+			label, gap = f.short, 10
 		}
 		if label != "" {
 			total += width(w.sans, label, sizeText) + 6
 		}
 		total += width(w.mono, f.value, sizeMono) + gap
 	}
-	return total - 20
+	return total
+}
+
+// stepField is a field of the line of an instrument's state that the
+// card's buttons step, by the commands down and up.
+type stepField struct {
+	statusField
+	down, up string
+}
+
+// The frame of a stepped field, and its buttons.
+const (
+	stepGap    = 6  // between two frames
+	stepButton = 20 // the side of a button
+	stepHigh   = 26 // the height of a frame
+)
+
+// stepsWidth is how wide the frames of the stepped fields are together,
+// with the room after them.
+func (w *window) stepsWidth(steps []stepField, short bool) float32 {
+	total := float32(6)
+	for _, s := range steps {
+		total += w.stepGroupWidth(s.statusField, short) + stepGap
+	}
+	return total
+}
+
+func (w *window) stepGroupWidth(f statusField, short bool) float32 {
+	label := f.label
+	if short {
+		label = f.short
+	}
+	return 8 + width(w.sans, label, sizeText) + 6 + stepButton + 5 + width(w.mono, f.value, sizeMono) + 5 + stepButton + 3
+}
+
+// stepGroup draws a field the buttons step, in its frame at x, with the
+// text on the line at y: "label [−] value [+]". The buttons act where on
+// says so and repeat while held. It reports the clicks, and where the
+// frame ends.
+func (w *window) stepGroup(f statusField, short, on bool, x, y float32) (down, up bool, right float32) {
+	label := f.label
+	if short {
+		label = f.short
+	}
+	frame := rl.NewRectangle(x, y-5, w.stepGroupWidth(f, short), stepHigh)
+	rl.DrawRectangleRoundedLinesEx(frame, 0.35, 6, w.hair(), col(colPanelEdge))
+	x += 8
+	w.text(w.sans, label, x, y, sizeText, col(colFaint))
+	x += width(w.sans, label, sizeText) + 6
+	by := y - 2
+	down = w.stepPush("−", rl.NewRectangle(x, by, stepButton, stepButton), on)
+	x += stepButton + 5
+	w.text(w.mono, f.value, x, y+1, sizeMono, col(colText))
+	x += width(w.mono, f.value, sizeMono) + 5
+	up = w.stepPush("+", rl.NewRectangle(x, by, stepButton, stepButton), on)
+	return down, up, frame.X + frame.Width
+}
+
+// stepPush draws one small button of a stepped field, faint and deaf
+// where on is false, and reports its clicks, which repeat while it is
+// held.
+func (w *window) stepPush(glyph string, r rl.Rectangle, on bool) bool {
+	gx := r.X + (r.Width-width(w.sans, glyph, sizeText))/2
+	if !on {
+		w.text(w.sans, glyph, gx, r.Y+2, sizeText, colA(colFaint, 90))
+		return false
+	}
+	fire, lit := w.pushed(pressID{glyph, r.X, r.Y}, r, true)
+	over := w.hovered(r)
+	switch {
+	case lit:
+		rl.DrawRectangleRounded(r, 0.35, 6, col(colPushed))
+	case over:
+		w.setCursor(rl.MouseCursorPointingHand)
+		rl.DrawRectangleRounded(r, 0.35, 6, col(colPanelEdge))
+	}
+	w.text(w.sans, glyph, gx, r.Y+2, sizeText, col(colText))
+	return fire
+}
+
+// deviceCommand is a command a card's button asks of a device.
+type deviceCommand struct{ id, command string }
+
+// command asks HIDI to have a device carry out a command. The commands
+// go in the order they were asked for, one after another; while too many
+// wait, as when HIDI does not answer, more are dropped.
+func (w *window) command(id, command string) {
+	select {
+	case w.commands <- deviceCommand{id, command}:
+	default:
+	}
+}
+
+// sendCommands hands the commands the cards ask for to HIDI until the
+// window closes.
+func (w *window) sendCommands() {
+	for {
+		select {
+		case <-w.ctx.Done():
+			return
+		case c := <-w.commands:
+			ctx, cancel := context.WithTimeout(w.ctx, 2*time.Second)
+			w.hidi.DeviceCommand(ctx, c.id, c.command)
+			cancel()
+		}
+	}
 }
 
 // drawSign draws the sign of the lights of a keyboard, the logo of
@@ -1294,15 +1603,13 @@ func (w *window) drawKeyboard(in ipc.Instrument, x, y, inner float32) {
 	}
 	// The keys the device sent that have no place on the drawing, in
 	// the order they first came: they stay, lit while they are down, so
-	// that nothing comes and goes and nothing moves.
+	// that nothing comes and goes and nothing moves. The line is there,
+	// named, before the first of them comes.
 	var others []string
 	for _, b := range in.Buttons {
 		if name := controlName(b.Part, b.Name); !drawn[name] {
 			others = append(others, name)
 		}
-	}
-	if len(others) == 0 {
-		return
 	}
 	oy := y + unit*KeyboardUnitsH + 5
 	w.text(w.sans, "other keys", x, oy, sizeText, col(colFaint))
@@ -1525,41 +1832,126 @@ func (w *window) drawUpdate(bar rl.Rectangle, right float32) float32 {
 	return area.Width + 10
 }
 
-// warningChip is where the warning about keyboards held as one stands in
-// the status bar, at its right end; empty while there is none.
-func (w *window) warningChip(bar rl.Rectangle) rl.Rectangle {
-	right := bar.X + bar.Width - margin
-	if len(w.heldAsOne) < 2 || w.shown.HeldAsOneSeen {
-		return rl.NewRectangle(right, bar.Y, 0, 0)
-	}
-	cw := width(w.sans, w.warningLabel(), sizeText-1) + 32
-	return rl.NewRectangle(right-cw, bar.Y+(barH-22)/2, cw, 22)
+// warning is one of the warnings on the right of the status bar: a few
+// words, all of it when the pointer rests on them, what a click on it
+// does, if anything, and what a right click that hides it for good does,
+// for one that may be hidden.
+type warning struct {
+	// kind tells the warning apart from the others whatever its label
+	// says at the moment.
+	kind         string
+	label, about string
+	click, hide  func()
 }
 
-func (w *window) warningLabel() string {
-	return fmt.Sprintf("%d keyboards held as one", len(w.heldAsOne))
+// warnings returns the warnings of the status bar, from the right in the
+// order they came up: one that comes up joins the others on their left,
+// and they stay where they are. They are what is changed and not saved,
+// which no click hides, and the keyboards that Windows holds as one.
+func (w *window) warnings() []warning {
+	out := w.warningsNow()
+	w.warned = slices.DeleteFunc(w.warned, func(kind string) bool {
+		return !slices.ContainsFunc(out, func(warn warning) bool { return warn.kind == kind })
+	})
+	for _, warn := range out {
+		if !slices.Contains(w.warned, warn.kind) {
+			w.warned = append(w.warned, warn.kind)
+		}
+	}
+	slices.SortStableFunc(out, func(a, b warning) int {
+		return slices.Index(w.warned, a.kind) - slices.Index(w.warned, b.kind)
+	})
+	return out
 }
 
-// drawWarning draws the warning about keyboards held as one, which says
-// all of it when the pointer rests on it: Windows keeps every keyboard
-// from typing while HIDI keeps one, and does not say which one a key
-// comes from. A right click acknowledges it: it is not shown again, also
-// after a restart.
-func (w *window) drawWarning(chip rl.Rectangle) {
-	if chip.Width == 0 {
-		return
+// warningsNow returns the warnings of the status bar, in no order of
+// their coming up.
+func (w *window) warningsNow() []warning {
+	var out []warning
+	if w.settings.edit.Dirty() {
+		out = append(out, warning{
+			kind:  "settings",
+			label: "unsaved settings",
+			about: "The settings were changed here and are in use, but not saved: HIDI goes back to the settings file when it starts again. Save them on the settings page, with the disk in its corner, or take them back with Revert.\n\nClick to open the settings.",
+			click: func() { w.gear.set(true, time.Now()) },
+		})
 	}
-	rl.DrawRectangleRounded(chip, 0.5, 8, col(Mix(colBar, colUnsaved, 0.14)))
-	rl.DrawRectangleRoundedLinesEx(chip, 0.5, 8, w.hair(), col(colUnsaved))
-	rl.DrawCircle(int32(chip.X+12), int32(chip.Y+chip.Height/2), 7, col(colUnsaved))
-	w.text(w.bold, "!", chip.X+10, chip.Y+3, sizeText, col(colBar))
-	w.text(w.sans, w.warningLabel(), chip.X+24, chip.Y+3, sizeText-1, col(colUnsaved))
-	w.hint(chip, "Windows cannot tell keyboards apart while HIDI holds them: none of them "+
-		"types, and every key plays on the one typed on last. Turn off \"Keyboards do not "+
-		"type while HIDI is on\" in the settings to use them apart.\n\nRight-click to hide this for good.")
-	if w.hovered(chip) && rl.IsMouseButtonPressed(rl.MouseButtonRight) {
-		w.shown.HeldAsOneSeen = true
-		w.saveShown()
+	var unsaved []string
+	for path := range w.docs {
+		if w.unsaved(path) {
+			unsaved = append(unsaved, path)
+		}
+	}
+	if len(unsaved) > 0 {
+		slices.Sort(unsaved)
+		label := "unsaved profile"
+		if len(unsaved) > 1 {
+			label = fmt.Sprintf("%d unsaved profiles", len(unsaved))
+		}
+		names := make([]string, len(unsaved))
+		for i, path := range unsaved {
+			names[i] = filepath.Base(path)
+		}
+		first := unsaved[0]
+		out = append(out, warning{
+			kind:  "profiles",
+			label: label,
+			about: "Changed here and played with, but not saved: " + strings.Join(names, ", ") + ". HIDI goes back to the files when the window closes. Save each on its page, with the disk in its corner, or take the changes back with Revert.\n\nClick to open " + names[0] + ".",
+			click: func() { w.editProfile(first, "") },
+		})
+	}
+	if len(w.heldAsOne) >= 2 && !w.shown.HeldAsOneSeen {
+		out = append(out, warning{
+			kind:  "held as one",
+			label: fmt.Sprintf("%d keyboards held as one", len(w.heldAsOne)),
+			about: "Windows cannot tell keyboards apart while HIDI holds them: none of them " +
+				"types, and every key plays on the one typed on last. Turn off \"Block keyboard " +
+				"typing\" in the settings to use them apart.\n\nRight-click to hide this for good.",
+			hide: func() {
+				w.shown.HeldAsOneSeen = true
+				w.saveShown()
+			},
+		})
+	}
+	return out
+}
+
+// warningChips returns where the warnings stand on the bar, from right
+// on to the left, and where the leftmost begins; at right where there are
+// none.
+func (w *window) warningChips(bar rl.Rectangle, right float32, warnings []warning) (chips []rl.Rectangle, left float32) {
+	left = right
+	for i, warn := range warnings {
+		if i > 0 {
+			left -= 8
+		}
+		cw := width(w.sans, warn.label, sizeText-1) + 32
+		left -= cw
+		chips = append(chips, rl.NewRectangle(left, bar.Y+(barH-22)/2, cw, 22))
+	}
+	return chips, left
+}
+
+// drawWarnings draws the warnings of the status bar, each of which says
+// all of it when the pointer rests on it.
+func (w *window) drawWarnings(warnings []warning, chips []rl.Rectangle) {
+	for i, warn := range warnings {
+		chip := chips[i]
+		rl.DrawRectangleRounded(chip, 0.5, 8, col(Mix(colBar, colUnsaved, 0.14)))
+		rl.DrawRectangleRoundedLinesEx(chip, 0.5, 8, w.hair(), col(colUnsaved))
+		rl.DrawCircle(int32(chip.X+12), int32(chip.Y+chip.Height/2), 7, col(colUnsaved))
+		w.text(w.bold, "!", chip.X+10, chip.Y+3, sizeText, col(colBar))
+		w.text(w.sans, warn.label, chip.X+24, chip.Y+3, sizeText-1, col(colUnsaved))
+		w.hint(chip, warn.about)
+		if warn.click != nil && w.hovered(chip) {
+			w.setCursor(rl.MouseCursorPointingHand)
+		}
+		switch {
+		case warn.click != nil && w.clicked(chip):
+			warn.click()
+		case warn.hide != nil && w.hovered(chip) && rl.IsMouseButtonPressed(rl.MouseButtonRight):
+			warn.hide()
+		}
 	}
 }
 
@@ -1572,16 +1964,19 @@ func (w *window) drawLog(area rl.Rectangle) {
 
 	// Pulling the bar up and down changes the height of the log; a click
 	// on it opens and closes the log. The pointer stays as it is.
-	// The warning about keyboards held as one has the right end of the
-	// bar, and what is known of newer releases stands left of it; a
-	// click there is not a pull at the bar.
-	warning := w.warningChip(bar)
-	cornerX := warning.X
-	if warning.Width > 0 {
-		cornerX -= 10
-	}
+	// What is known of newer releases has the right end of the bar, and
+	// the warnings stand left of it, each new one on the left of the
+	// others; a click there is not a pull at the bar.
+	end := bar.X + bar.Width - margin
+	right := end
 	if label, _, _ := w.newest.words(); label != "" {
-		cornerX -= width(w.sans, label, sizeText-1) + 12
+		right -= width(w.sans, label, sizeText-1) + 12 + 10
+	}
+	warnings := w.warnings()
+	chips, warnLeft := w.warningChips(bar, right, warnings)
+	cornerX := warnLeft
+	if len(chips) > 0 {
+		cornerX -= 10
 	}
 	corner := rl.NewRectangle(cornerX, bar.Y, bar.X+bar.Width-cornerX, bar.Height)
 	if w.clicked(bar) && !rl.CheckCollisionPointRec(w.mouse(), corner) {
@@ -1614,13 +2009,9 @@ func (w *window) drawLog(area rl.Rectangle) {
 	// without what follows it, in its colours but faint, so that it
 	// informs without drawing the eye, and what is known of newer
 	// releases. The whole line is in the log above.
-	taken := bar.X + bar.Width - margin - warning.X
-	w.drawWarning(warning)
-	right := bar.X + bar.Width - margin
-	if warning.Width > 0 {
-		right = warning.X - 10
-	}
-	taken += w.drawUpdate(bar, right)
+	w.drawUpdate(bar, end)
+	w.drawWarnings(warnings, chips)
+	taken := end - cornerX
 	if n := len(lines); n > 0 {
 		last := lines[n-1].Brief
 		if last == "" {
@@ -1664,8 +2055,8 @@ func (w *window) drawLog(area rl.Rectangle) {
 func (w *window) filterButtons(bar rl.Rectangle) []rl.Rectangle {
 	var out []rl.Rectangle
 	x := bar.X + bar.Width - margin
-	for i := len(Levels) - 1; i >= 0; i-- {
-		bw := width(w.mono, Levels[i], sizeMono) + 16
+	for _, Level := range slices.Backward(Levels) {
+		bw := width(w.mono, Level, sizeMono) + 16
 		x -= bw
 		out = append([]rl.Rectangle{rl.NewRectangle(x, bar.Y+7, bw, 20)}, out...)
 		x -= 6
