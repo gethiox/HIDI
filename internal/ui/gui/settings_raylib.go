@@ -423,7 +423,7 @@ func (w *window) drawSettings(state *ipc.Snapshot, area rl.Rectangle) {
 		sh.y += 30
 	}
 	if v.problem != "" {
-		for _, line := range strings.Split("settings.toml has mistakes; the defaults are shown:\n"+v.problem, "\n") {
+		for line := range strings.SplitSeq("settings.toml has mistakes; the defaults are shown:\n"+v.problem, "\n") {
 			w.text(w.sans, line, sh.x, sh.y, sizeText, col(AnsiColour(91)))
 			sh.y += 18
 		}
@@ -848,7 +848,7 @@ func (sh *sheet) profiles() {
 		}
 		w.text(w.sans, filepath.Base(problem.File)+" cannot be used:", end+12, sh.y+5, sizeText, col(AnsiColour(91)))
 		sh.y += 28
-		for _, line := range strings.Split(problem.Err.Error(), "\n") {
+		for line := range strings.SplitSeq(problem.Err.Error(), "\n") {
 			w.text(w.mono, line, end+12, sh.y, sizeMono, col(AnsiColour(91)))
 			sh.y += 18
 		}

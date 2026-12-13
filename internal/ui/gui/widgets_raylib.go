@@ -5,6 +5,7 @@ package gui
 import (
 	"math"
 	"runtime"
+	"slices"
 	"time"
 
 	rl "github.com/gen2brain/raylib-go/raylib"
@@ -467,12 +468,7 @@ func (k *kit) typeInto(state *typing, look fieldLook) (edited bool) {
 
 // onAny reports whether the pointer is on one of the places.
 func (k *kit) onAny(places []rl.Rectangle) bool {
-	for _, r := range places {
-		if k.hovered(r) {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(places, k.hovered)
 }
 
 // caretAt returns the place in text nearest to x points from its start.

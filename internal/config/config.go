@@ -159,8 +159,7 @@ func (m Match) Score(d control.DeviceInfo) (score int, ok bool) {
 func Parse(data []byte) (*Profile, error) {
 	var doc map[string]any
 	if err := toml.Unmarshal(data, &doc); err != nil {
-		var derr *toml.DecodeError
-		if errors.As(err, &derr) {
+		if derr, ok := errors.AsType[*toml.DecodeError](err); ok {
 			line, column := derr.Position()
 			return nil, fmt.Errorf("line %d, column %d: %s", line, column, derr.Error())
 		}

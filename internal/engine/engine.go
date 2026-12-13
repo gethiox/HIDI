@@ -1272,7 +1272,7 @@ func (e *Engine) panic(out []midi.Message) []midi.Message {
 	e.noteBits = [2]uint64{}
 
 	channels := e.usedChannels | 1<<e.channel
-	for ch := uint8(0); ch < 16; ch++ {
+	for ch := range uint8(16) {
 		if channels&(1<<ch) == 0 {
 			continue
 		}

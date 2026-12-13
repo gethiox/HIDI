@@ -27,7 +27,7 @@ func Spans(s string) []Span {
 	scan(s, func(text string) {
 		spans = append(spans, Span{Text: text, Fg: fg})
 	}, func(params string) {
-		for _, p := range strings.Split(params, ";") {
+		for p := range strings.SplitSeq(params, ";") {
 			n, err := strconv.Atoi(p)
 			switch {
 			case p == "" || err == nil && (n == 0 || n == 39):

@@ -391,14 +391,12 @@ func TestTogglesAtOnceAllCount(t *testing.T) {
 	m := NewManager(Options{})
 	var wg sync.WaitGroup
 	for range 4 {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
+		wg.Go(func() {
 			for range 500 {
 				m.Toggle()
 				m.ToggleLearning()
 			}
-		}()
+		})
 	}
 	wg.Wait()
 	if !m.Active() || m.Learning() {

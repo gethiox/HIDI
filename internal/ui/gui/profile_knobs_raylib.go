@@ -567,7 +567,7 @@ func spotDown(now live, at Spot) bool {
 	if at.With == "" {
 		return true
 	}
-	for _, name := range strings.Split(at.With, "+") {
+	for name := range strings.SplitSeq(at.With, "+") {
 		if code, err := control.ParseCode(name); err != nil || !now.down[code] {
 			return false
 		}

@@ -249,8 +249,8 @@ func ComboOf(picked []control.Code) (Spot, bool) {
 		return Spot{}, false
 	}
 	main := len(picked) - 1
-	for i := len(picked) - 1; i >= 0; i-- {
-		if !IsModifier(picked[i]) {
+	for i, p := range slices.Backward(picked) {
+		if !IsModifier(p) {
 			main = i
 			break
 		}
@@ -266,7 +266,7 @@ func (s Spot) Modifiers() []control.Code {
 		return nil
 	}
 	var out []control.Code
-	for _, name := range strings.Split(s.With, "+") {
+	for name := range strings.SplitSeq(s.With, "+") {
 		if code, err := control.ParseCode(name); err == nil {
 			out = append(out, code)
 		}

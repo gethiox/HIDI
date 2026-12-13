@@ -40,9 +40,9 @@ func (f *flow) empty() bool { return f.lines == 0 }
 // text is.
 func Wrap(text string, room float32, measure func(string) float32) []string {
 	var lines []string
-	for _, paragraph := range strings.Split(text, "\n") {
+	for paragraph := range strings.SplitSeq(text, "\n") {
 		line := ""
-		for _, word := range strings.Fields(paragraph) {
+		for word := range strings.FieldsSeq(paragraph) {
 			switch {
 			case line == "":
 				line = word

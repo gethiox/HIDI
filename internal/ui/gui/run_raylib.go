@@ -2055,8 +2055,8 @@ func (w *window) drawLog(area rl.Rectangle) {
 func (w *window) filterButtons(bar rl.Rectangle) []rl.Rectangle {
 	var out []rl.Rectangle
 	x := bar.X + bar.Width - margin
-	for i := len(Levels) - 1; i >= 0; i-- {
-		bw := width(w.mono, Levels[i], sizeMono) + 16
+	for _, Level := range slices.Backward(Levels) {
+		bw := width(w.mono, Level, sizeMono) + 16
 		x -= bw
 		out = append([]rl.Rectangle{rl.NewRectangle(x, bar.Y+7, bw, 20)}, out...)
 		x -= 6

@@ -721,9 +721,7 @@ func (m *Manager) add(dev input.Device) {
 		m.pointer.point(r, true)
 	}
 
-	m.done.Add(1)
-	go func() {
-		defer m.done.Done()
+	m.done.Go(func() {
 		r.run()
 		m.pointer.point(r, false)
 		m.pointer.grip(r, gripNeeds{})
@@ -731,7 +729,7 @@ func (m *Manager) add(dev input.Device) {
 		delete(m.running, r)
 		delete(m.names, r.endpointName)
 		m.mu.Unlock()
-	}()
+	})
 }
 
 // TapHold is how long the key of a tapped toggle may be held and still

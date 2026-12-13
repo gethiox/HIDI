@@ -56,7 +56,7 @@ func hex(s string) uint16 {
 // device: the lines "HID_ID=0003:000005AC:0000024F" and
 // "HID_PHYS=usb-0000:00:14.0-2/input1".
 func parseUevent(data string) (vendor, product uint16, port string) {
-	for _, line := range strings.Split(data, "\n") {
+	for line := range strings.SplitSeq(data, "\n") {
 		key, value, _ := strings.Cut(strings.TrimSpace(line), "=")
 		switch key {
 		case "HID_ID":

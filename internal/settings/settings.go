@@ -292,8 +292,7 @@ func Parse(data []byte) (Settings, error) {
 	dec := toml.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&f); err != nil {
-		var strict *toml.StrictMissingError
-		if errors.As(err, &strict) {
+		if strict, ok := errors.AsType[*toml.StrictMissingError](err); ok {
 			var lines []string
 			for _, e := range strict.Errors {
 				lines = append(lines, fmt.Sprintf("unknown setting %q", strings.Join(e.Key(), ".")))

@@ -652,7 +652,7 @@ func TestHandleAppends(t *testing.T) {
 func TestDeterministic(t *testing.T) {
 	run := func() string {
 		p := baseProfile(key(keyUp, CommandChannelUp))
-		for i := uint16(0); i < 20; i++ {
+		for i := range uint16(20) {
 			p.Layouts[0].Bindings = append(p.Layouts[0].Bindings, Binding{
 				Source: Source{Code: control.Axis(i), Centered: true},
 				Action: ControlChange{Controller: uint8(i)},
@@ -663,14 +663,14 @@ func TestDeterministic(t *testing.T) {
 			t.Fatal(err)
 		}
 		var out []midi.Message
-		for i := uint16(0); i < 20; i++ {
+		for i := range uint16(20) {
 			out = e.Handle(control.Event{Code: control.Axis(19 - i), Value: 1}, out)
 		}
 		out = e.Handle(control.Event{Code: keyUp, Value: 1}, out)
 		return render(e.Reset(out))
 	}
 	first := run()
-	for i := 0; i < 20; i++ {
+	for i := range 20 {
 		if got := run(); got != first {
 			t.Fatalf("run %d differs from the first run", i+2)
 		}

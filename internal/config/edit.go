@@ -332,8 +332,8 @@ func unquote(s string) string {
 
 // stripComment removes a note at the end of a header line.
 func stripComment(line string) string {
-	if i := strings.IndexByte(line, '#'); i >= 0 {
-		return line[:i]
+	if before, _, ok := strings.Cut(line, "#"); ok {
+		return before
 	}
 	return line
 }

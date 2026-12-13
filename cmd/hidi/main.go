@@ -602,7 +602,7 @@ func parseToggle(s string) ([]control.Code, error) {
 		return nil, nil
 	}
 	var keys []control.Code
-	for _, name := range strings.Split(s, "+") {
+	for name := range strings.SplitSeq(s, "+") {
 		code, err := control.ParseCode(strings.TrimSpace(name))
 		if err != nil {
 			return nil, err

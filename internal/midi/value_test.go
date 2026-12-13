@@ -54,12 +54,12 @@ func TestBipolarMonotonic(t *testing.T) {
 }
 
 func TestScaleRoundTrip(t *testing.T) {
-	for v := 0; v < 128; v++ {
+	for v := range 128 {
 		if got := To7(From7(uint8(v))); got != uint8(v) {
 			t.Errorf("To7(From7(%d)) = %d", v, got)
 		}
 	}
-	for v := 0; v < 1<<14; v++ {
+	for v := range 1 << 14 {
 		if got := To14(From14(uint16(v))); got != uint16(v) {
 			t.Errorf("To14(From14(%d)) = %d", v, got)
 		}

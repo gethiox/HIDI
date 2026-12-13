@@ -154,7 +154,7 @@ func TestParseIsDeterministic(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for i := 0; i < 20; i++ {
+	for range 20 {
 		p, err := Parse([]byte(fullProfile))
 		if err != nil {
 			t.Fatal(err)
