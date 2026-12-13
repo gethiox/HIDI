@@ -460,7 +460,7 @@ func (e *Engine) carryKnobs(from *Engine) {
 	for _, k := range e.knobOrder {
 		for i := range k.axes() {
 			ax := k.axis(i)
-			if ax.endless() {
+			if ax.Endless() {
 				if old := from.knobs[k.def.Name]; old != nil && old.axes() > i && old.endless(i) {
 					k.pos[i], k.counted[i] = old.counted[i], old.counted[i]
 				}

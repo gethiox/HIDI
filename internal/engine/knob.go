@@ -95,8 +95,8 @@ type KnobAxis struct {
 	Encoding Encoding
 }
 
-// endless reports whether the value sends its turns rather than its place.
-func (a *KnobAxis) endless() bool { return a.Encoding != EncodingNone }
+// Endless reports whether the value sends its turns rather than its place.
+func (a *KnobAxis) Endless() bool { return a.Encoding != EncodingNone }
 
 // Release says what a knob does when nothing holds it any longer.
 type Release uint8
@@ -278,8 +278,8 @@ type KnobAction struct {
 	OwnGlide bool
 }
 
-// validKnobName reports whether a name may name a knob.
-func validKnobName(name string) bool {
+// ValidKnobName reports whether a name may name a knob.
+func ValidKnobName(name string) bool {
 	if name == "" {
 		return false
 	}
@@ -293,7 +293,7 @@ func validKnobName(name string) bool {
 
 func (k *Knob) validate() error {
 	var errs []error
-	if !validKnobName(k.Name) {
+	if !ValidKnobName(k.Name) {
 		errs = append(errs, errors.New("a knob's name is letters, digits and _"))
 	}
 	axes := []KnobAxis{k.X}
@@ -303,7 +303,7 @@ func (k *Knob) validate() error {
 	switch {
 	case k.PointerInput >= pointerInputCount:
 		errs = append(errs, fmt.Errorf("invalid pointer input %d", k.PointerInput))
-	case k.PointerInput == PointerAbsolute && (!k.XY || k.anyEndless()):
+	case k.PointerInput == PointerAbsolute && (!k.XY || k.AnyEndless()):
 		errs = append(errs, errors.New("a knob of absolute pointer input has two values, and neither is endless"))
 	}
 	for _, a := range axes {
@@ -312,7 +312,7 @@ func (k *Knob) validate() error {
 			errs = append(errs, fmt.Errorf("value %+v is out of range", a))
 		case !(a.Rest >= 0 && a.Rest <= 1):
 			errs = append(errs, fmt.Errorf("rest %v is outside 0 to 1", a.Rest))
-		case a.PitchBend && a.endless():
+		case a.PitchBend && a.Endless():
 			errs = append(errs, errors.New("a pitch bend cannot be endless"))
 		case a.Release > ReleaseReturn:
 			errs = append(errs, fmt.Errorf("invalid release %d", a.Release))
@@ -320,17 +320,25 @@ func (k *Knob) validate() error {
 			errs = append(errs, fmt.Errorf("glide %v is outside 0 to %v", a.Glide, MaxGlide))
 		case a.Encoding >= encodingCount:
 			errs = append(errs, fmt.Errorf("invalid encoding %d", a.Encoding))
-		case a.endless() && (a.Release == ReleaseReturn || a.Glide != 0):
+		case a.Endless() && (a.Release == ReleaseReturn || a.Glide != 0):
 			errs = append(errs, errors.New("an endless value has no place to rest at, and turns without a glide"))
 		}
 	}
 	return errors.Join(errs...)
 }
 
-// anyEndless reports whether a value of the knob is endless, and
-// allEndless whether every one is.
-func (k *Knob) anyEndless() bool { return k.X.endless() || k.XY && k.Y.endless() }
-func (k *Knob) allEndless() bool { return k.X.endless() && (!k.XY || k.Y.endless()) }
+// AnyEndless reports whether a value of the knob is endless, and
+// AllEndless whether every one is.
+func (k *Knob) AnyEndless() bool { return k.X.Endless() || k.XY && k.Y.Endless() }
+func (k *Knob) AllEndless() bool { return k.X.Endless() && (!k.XY || k.Y.Endless()) }
+
+// Axis returns one value of the knob: X for 0, Y for 1.
+func (k *Knob) Axis(i int) *KnobAxis {
+	if i == 1 {
+		return &k.Y
+	}
+	return &k.X
+}
 
 func (a KnobAction) validate() error {
 	switch {
@@ -363,9 +371,9 @@ func (b *Binding) validateKnob(knobs map[string]*Knob) error {
 		return fmt.Errorf("%v: there is no knob %q", b.Source.Code, a.Knob)
 	case a.Role.moves() && !k.XY && (a.Direction == DirectionLeft || a.Direction == DirectionRight):
 		return fmt.Errorf("%v: knob %q turns up and down; left and right are for an XY knob", b.Source.Code, a.Knob)
-	case k.anyEndless() && a.Role == KnobSet:
+	case k.AnyEndless() && a.Role == KnobSet:
 		return fmt.Errorf("%v: knob %q has an endless value, which turns and has no value to be set to", b.Source.Code, a.Knob)
-	case k.allEndless() && (a.Release == ReleaseReturn || a.Glide != 0):
+	case k.AllEndless() && (a.Release == ReleaseReturn || a.Glide != 0):
 		return fmt.Errorf("%v: knob %q is endless: it turns, without a glide, and has no value to rest at", b.Source.Code, a.Knob)
 	}
 	return nil
@@ -671,16 +679,11 @@ func (k *knobState) axes() int {
 }
 
 // axis returns the description of one value of the knob.
-func (k *knobState) axis(i int) *KnobAxis {
-	if i == 1 {
-		return &k.def.Y
-	}
-	return &k.def.X
-}
+func (k *knobState) axis(i int) *KnobAxis { return k.def.Axis(i) }
 
 // endless reports whether a value of the knob sends its turns rather than
 // its place.
-func (k *knobState) endless(i int) bool { return k.axis(i).endless() }
+func (k *knobState) endless(i int) bool { return k.axis(i).Endless() }
 
 // level is where a value stands for a light, from 0 to 1: the middle for
 // an endless value, which has no place.
@@ -787,7 +790,7 @@ func (e *Engine) letGo(k *knobState, a KnobAction, grip bool, out []midi.Message
 			k.past = [2]float64{}
 		}
 	}
-	if k.holders > 0 || k.def.allEndless() {
+	if k.holders > 0 || k.def.AllEndless() {
 		return out
 	}
 	rests := false
@@ -935,7 +938,7 @@ func (e *Engine) knobOut(k *knobState, instant bool, out []midi.Message) []midi.
 	for i := range k.axes() {
 		ax := k.axis(i)
 		t := e.knobTarget(ax)
-		if !ax.endless() {
+		if !ax.Endless() {
 			value, rest := placeValue(ax, k.pos[i]), placeValue(ax, ax.Rest)
 			if e.targets[t] == nil && t.sameOnWire(value, rest) {
 				continue // nothing was sent, and it is at rest
@@ -1029,7 +1032,7 @@ func (e *Engine) silenceKnobs() {
 func (e *Engine) knobsLeave(out []midi.Message) []midi.Message {
 	for _, k := range e.knobOrder {
 		for i := range k.axes() {
-			if ax := k.axis(i); ax.PitchBend && !ax.endless() {
+			if ax := k.axis(i); ax.PitchBend && !ax.Endless() {
 				t := e.knobTarget(ax)
 				if !e.heldElsewhere(t, nil) {
 					out = e.rest(t, out)
@@ -1044,7 +1047,7 @@ func (e *Engine) knobsLeave(out []midi.Message) []midi.Message {
 // channel selected now.
 func (e *Engine) knobsArrive(out []midi.Message) []midi.Message {
 	for _, k := range e.knobOrder {
-		if k.moved && !k.def.allEndless() {
+		if k.moved && !k.def.AllEndless() {
 			out = e.knobOut(k, true, out)
 		}
 	}

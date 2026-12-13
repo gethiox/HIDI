@@ -113,7 +113,7 @@ func (w *window) editKnobKey(e *editor, at Spot, role Role, x, y, inner float32)
 	if k.Role != engine.KnobSet {
 		set.Set = rests
 	}
-	choices = append(choices, choice{"set", set, !anyEndless(knob)})
+	choices = append(choices, choice{"set", set, !knob.AnyEndless()})
 	for n, c := range choices {
 		moves := k.Role == engine.KnobStep || k.Role == engine.KnobTurn
 		on := k.Role == c.key.Role && (!moves || k.Direction == c.key.Direction)
@@ -333,15 +333,15 @@ func (w *window) editKnob(e *editor, k engine.Knob, device *ipc.Instrument, x, y
 		if k.XY {
 			w.text(w.mono, []string{"x", "y"}[i], cx, y+3, axisSize, col(colKnob))
 		}
-		if axisOf(&k, i).Encoding != engine.EncodingNone {
+		if k.Axis(i).Endless() {
 			about := "endless: sends how far it turns"
 			w.text(w.sans, fit(w.sans, about, sizeText-1, cell-labelW), cx+labelW, y+3, sizeText-1, col(colFaint))
 			continue
 		}
 		// The white line is where the value starts and rests, as the
 		// page has it now; the bar and the number are what was sent.
-		start := axisOf(&k, i).Rest
-		if axisOf(&k, i).PitchBend {
+		start := k.Axis(i).Rest
+		if k.Axis(i).PitchBend {
 			start = 0.5
 		}
 		w.drawLevelMark(c, start, cx+labelW, y, cell-labelW-8-valueW, valueW, colKnob)
@@ -399,10 +399,10 @@ var sendHints = map[string]string{
 // middle, letting go and gliding while it is endless.
 func (w *window) editSend(e *editor, k engine.Knob, i int, x, y float32, put func(engine.Knob)) {
 	key := fmt.Sprintf("knob %s %d ", k.Name, i)
-	a := *axisOf(&k, i)
+	a := *k.Axis(i)
 	change := func(f func(a *engine.KnobAxis)) {
 		next := k
-		f(axisOf(&next, i))
+		f(next.Axis(i))
 		put(next)
 	}
 	bend := a.PitchBend

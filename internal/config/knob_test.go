@@ -134,6 +134,8 @@ func TestKnobMistakes(t *testing.T) {
 		{"[vknobs.k]\ncc = 1\npitch_bend = true\n", "either cc or pitch_bend"},
 		{"[vknobs.k]\nstarts_at = 3\n", "either cc or pitch_bend"},
 		{"[vknobs.k]\npitch_bend = true\nstarts_at = 3\n", "rests in the middle"},
+		{"[vknobs.k]\npitch_bend = true\ncentered = true\n", "rests in the middle"},
+		{"[vknobs.k]\nx = { cc = 1 }\ny = { cc = 2 }\noutput = \"endless\"\non_release = \"returns\"\n", "for a value that is not endless"},
 		{"[vknobs.k]\ncc = 1\nstarts_at = 3\ncentered = true\n", "not both"},
 		{"[vknobs.k]\ncc = 1\non_release = \"back\"\n", "on_release: unknown"},
 		{"[vknobs.k]\ncc = 1\nglide = \"soon\"\n", "glide \"soon\""},
@@ -250,5 +252,43 @@ KEY_B = { vknob = "pad", on_release = "returns" }
 		if read[w.Name] != w {
 			t.Errorf("read back %s\n got: %+v\nwant: %+v", w.Name, read[w.Name], w)
 		}
+	}
+}
+
+// What an XY knob says for both values of letting go and gliding is for
+// the value that is not endless: the endless one has neither, unless it
+// says so itself. centered = false is no start for a pitch bend, but no
+// mistake either.
+func TestKnobWideSendsSkipEndless(t *testing.T) {
+	p, err := Parse([]byte(`schema = 1
+[vknobs.pad]
+x = { cc = 1 }
+y = { cc = 2, output = "endless" }
+on_release = "returns"
+glide = "50ms"
+
+[vknobs.bend]
+pitch_bend = true
+centered = false
+
+[[layout]]
+name = "L"
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []engine.Knob{
+		{Name: "bend", X: engine.KnobAxis{PitchBend: true, Rest: 0.5}},
+		{Name: "pad", XY: true,
+			X: engine.KnobAxis{Controller: 1, Release: engine.ReleaseReturn, Glide: 50 * time.Millisecond},
+			Y: engine.KnobAxis{Controller: 2, Encoding: engine.EncodingOffset}},
+	}
+	for i, w := range want {
+		if got := p.Engine.Knobs[i]; got != w {
+			t.Errorf("knob %s\n got: %+v\nwant: %+v", w.Name, got, w)
+		}
+	}
+	if _, err := engine.New(p.Engine); err != nil {
+		t.Errorf("engine: %v", err)
 	}
 }

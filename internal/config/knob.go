@@ -63,8 +63,12 @@ func (r *reader) knob(t *table, name string) (engine.Knob, bool) {
 		both := r.knobSend(t, knobSend{})
 		k.X = r.knobAxis(x)
 		k.Y = r.knobAxis(y)
-		r.knobSend(x, both).put(&k.X)
-		r.knobSend(y, both).put(&k.Y)
+		xs, ys := r.knobSend(x, both), r.knobSend(y, both)
+		xs.put(&k.X)
+		ys.put(&k.Y)
+		if (t.has("on_release") || t.has("glide")) && xs.endless() && ys.endless() {
+			r.failf(t.where, "on_release and glide are for a value that is not endless")
+		}
 		x.done(knobAxisKeys...)
 		y.done(knobAxisKeys...)
 		t.done(append([]string{"x", "y", "pointer_input"}, sendKeys...)...)
@@ -96,6 +100,8 @@ type knobSend struct {
 func (s knobSend) put(a *engine.KnobAxis) {
 	a.Release, a.Glide, a.Encoding = s.release, s.glide, s.encoding
 }
+
+func (s knobSend) endless() bool { return s.encoding != engine.EncodingNone }
 
 // knobSend reads how a value moves and lets go, where t says it, and
 // otherwise as of says.
@@ -131,6 +137,17 @@ func (r *reader) knobSend(t *table, of knobSend) knobSend {
 		}
 		s.encoding = enc
 	}
+	// How the knob as a whole lets go and glides is not for an endless
+	// value, which has no place to rest at and turns without a glide,
+	// unless it says so itself.
+	if s.endless() {
+		if !t.has("on_release") {
+			s.release = engine.ReleaseUnset
+		}
+		if !t.has("glide") {
+			s.glide = 0
+		}
+	}
 	return s
 }
 
@@ -148,7 +165,7 @@ func (r *reader) knobAxis(t *table) engine.KnobAxis {
 		if !t.boolean("pitch_bend", true) {
 			r.failf(t.where, "pitch_bend must be true")
 		}
-		if t.has("starts_at") || t.has("centered") {
+		if t.has("starts_at") || t.boolean("centered", false) {
 			r.failf(t.where, "a pitch bend starts and rests in the middle, which is no bend")
 		}
 		a.PitchBend, a.Rest = true, 0.5

@@ -706,7 +706,8 @@ An XY knob writes `x` and `y` as tables with these settings each: each
 value sends, starts, lets go and glides as it says, and one may be endless
 beside one that is not. `on_release`, `glide`, `output` and `encoding` written
 for the knob as a whole are those of both values, unless a value says
-otherwise. A knob with an endless value is not set to a value by a key.
+otherwise; an endless value takes no `on_release` or `glide` from the knob,
+as it has no place to rest at and turns without a glide. A knob with an endless value is not set to a value by a key.
 
 A key of a knob does one of these:
 

@@ -52,19 +52,9 @@ func (d *ProfileDoc) KnobUses(name string) []KnobUse {
 	return out
 }
 
-// anyEndless reports whether a value of a knob sends its turns, and
-// allEndless whether every value does.
-func anyEndless(k engine.Knob) bool {
-	return k.X.Encoding != engine.EncodingNone || k.XY && k.Y.Encoding != engine.EncodingNone
-}
-
-func allEndless(k engine.Knob) bool {
-	return k.X.Encoding != engine.EncodingNone && (!k.XY || k.Y.Encoding != engine.EncodingNone)
-}
-
 // CanPlace reports whether a touchpad can place a knob where the finger
 // is: it has two values, and neither is endless.
-func CanPlace(k engine.Knob) bool { return k.XY && !anyEndless(k) }
+func CanPlace(k engine.Knob) bool { return k.XY && !k.AnyEndless() }
 
 // fit makes what a control does with a knob one the knob allows: a knob
 // of one value steps and turns up and down only; a knob with an endless
@@ -72,7 +62,7 @@ func CanPlace(k engine.Knob) bool { return k.XY && !anyEndless(k) }
 func (k KnobKey) fit(knob engine.Knob) KnobKey {
 	k.Name, k.XY = knob.Name, knob.XY
 	switch {
-	case anyEndless(knob) && k.Role == engine.KnobSet:
+	case knob.AnyEndless() && k.Role == engine.KnobSet:
 		k.Role = engine.KnobGrip
 	case !knob.XY && (k.Role == engine.KnobStep || k.Role == engine.KnobTurn) && (k.Direction == engine.DirectionLeft || k.Direction == engine.DirectionRight):
 		k.Direction = engine.DirectionUp
@@ -102,7 +92,7 @@ func (d *ProfileDoc) SetKnobAt(layout string, at Spot, k KnobKey) error {
 	}
 	k = k.fit(knob)
 	return d.PutAt(layout, at, func(r *Role) {
-		if r.Kind != RoleKnob || r.Knob.Name != k.Name || allEndless(knob) {
+		if r.Kind != RoleKnob || r.Knob.Name != k.Name || knob.AllEndless() {
 			*r = Role{Kind: RoleKnob, Shape: r.Shape, Section: r.Section}
 		}
 		r.Knob = k
@@ -175,12 +165,12 @@ func (d *ProfileDoc) PutKnob(k engine.Knob) error {
 			if !old.XY {
 				from = 0 // one number sets both values
 			}
-			if p, err := config.KnobPlace(*axisOf(&old, from), key.Set[from]); err == nil {
-				key.Set[i] = config.KnobValue(*axisOf(&k, i), p)
+			if p, err := config.KnobPlace(*old.Axis(from), key.Set[from]); err == nil {
+				key.Set[i] = config.KnobValue(*k.Axis(i), p)
 			}
 		}
 		role.Knob = key.fit(k)
-		if allEndless(k) {
+		if k.AllEndless() {
 			role.More = ""
 		}
 		now, err := role.value(u.At)
@@ -212,14 +202,6 @@ func (d *ProfileDoc) PutKnob(k engine.Knob) error {
 		}
 		return out, nil
 	})
-}
-
-// axisOf returns the X or the Y of a knob.
-func axisOf(k *engine.Knob, i int) *engine.KnobAxis {
-	if i == 1 {
-		return &k.Y
-	}
-	return &k.X
 }
 
 // NewKnob adds a virtual knob to the profile and returns its name:
@@ -318,29 +300,22 @@ const firstController = 1
 // saved or not. An endless value sends its turns and stands nowhere: it is
 // never known.
 func KnobNow(k engine.Knob, device *ipc.Instrument, path string) (now []ipc.Controller, live bool) {
-	axes := []engine.KnobAxis{k.X}
+	live = device != nil && device.ProfileFile == path
+	axes := 1
 	if k.XY {
-		axes = append(axes, k.Y)
+		axes = 2
 	}
-	if device != nil && device.ProfileFile == path {
-		for i, a := range axes {
-			// As the device says a knob that has sent nothing.
-			c := ipc.Controller{Bend: a.PitchBend, Number: int(a.Controller), Value: config.KnobValue(a, a.Rest), Knob: k.Name, Y: i == 1}
-			for _, d := range device.Controllers {
-				if d.Knob == k.Name && d.Y == (i == 1) {
-					c = d
-					break
-				}
+	for i := range axes {
+		a := k.Axis(i)
+		// Where it starts, as the device also says of a knob that has
+		// sent nothing.
+		c := ipc.Controller{Bend: a.PitchBend, Number: int(a.Controller), Value: config.KnobValue(*a, a.Rest), Knob: k.Name, Y: i == 1}
+		if live {
+			if j := slices.IndexFunc(device.Controllers, func(d ipc.Controller) bool { return d.Knob == k.Name && d.Y == (i == 1) }); j >= 0 {
+				c = device.Controllers[j]
 			}
-			now = append(now, c)
 		}
-		return now, true
+		now = append(now, c)
 	}
-	for i, a := range axes {
-		now = append(now, ipc.Controller{
-			Bend: a.PitchBend, Number: int(a.Controller), Value: config.KnobValue(a, a.Rest),
-			Knob: k.Name, Y: i == 1,
-		})
-	}
-	return now, false
+	return now, live
 }

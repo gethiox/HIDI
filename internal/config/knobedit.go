@@ -105,7 +105,7 @@ func sendParts(a engine.KnobAxis) []string {
 // written in one go, as some can only change together: a controller that
 // becomes the pitch bend loses its start.
 func PutKnob(text []byte, k engine.Knob) ([]byte, error) {
-	if !validName(k.Name) {
+	if !engine.ValidKnobName(k.Name) {
 		return nil, fmt.Errorf("a knob's name is letters, digits and _, not %q", k.Name)
 	}
 	lines := strings.SplitAfter(string(text), "\n")
@@ -267,17 +267,4 @@ func RemoveKnob(text []byte, name string) ([]byte, error) {
 	}
 	out := append(append([]string(nil), lines[:from]...), lines[to:]...)
 	return checked(out)
-}
-
-// validName reports whether a name may name a knob.
-func validName(name string) bool {
-	if name == "" {
-		return false
-	}
-	for _, r := range name {
-		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '_') {
-			return false
-		}
-	}
-	return true
 }
