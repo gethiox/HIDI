@@ -1,6 +1,7 @@
 package rawinput
 
 import (
+	"maps"
 	"sync"
 	"sync/atomic"
 )
@@ -24,13 +25,17 @@ type gate struct {
 	// swallowed like any key of a grabbed keyboard.
 	hides  atomic.Int32
 	hidden atomic.Pointer[map[uint16]bool]
-	// open holds the keys that are let through although a keyboard is
-	// grabbed, by their Linux code; nil when there are none.
-	open atomic.Pointer[map[uint16]bool]
+	// open holds the keys each keyboard lets through although it is
+	// grabbed, by the keyboard and then by their Linux code; nil when
+	// none does. A key is let through when the keyboard it goes to opens
+	// it, which owner tells: another keyboard, in a layout of its own,
+	// may play it.
+	open  atomic.Pointer[map[any]map[uint16]bool]
+	owner func(code uint16) any
 	// keys holds the hidden and the open keys each keyboard asked for, by
-	// the keyboard: Windows cannot tell keyboards apart in the hook, so
-	// hidden and open are what all of them ask for together, and one
-	// keyboard that stops asking takes nothing from the others.
+	// the keyboard. Windows cannot tell keyboards apart in the hook, so
+	// hidden is what all of them hide together, and one keyboard that
+	// stops hiding takes nothing from the others.
 	keys struct {
 		sync.Mutex
 		hidden, open map[any]map[uint16]bool
@@ -58,12 +63,19 @@ func (g *gate) hide(keyboard any, keys map[uint16]bool) {
 func (g *gate) letThrough(keyboard any, keys map[uint16]bool) {
 	g.keys.Lock()
 	defer g.keys.Unlock()
-	g.open.Store(merge(&g.keys.open, keyboard, keys))
+	set(&g.keys.open, keyboard, keys)
+	if len(g.keys.open) == 0 {
+		g.open.Store(nil)
+		return
+	}
+	// The hook reads a copy, which nothing changes afterwards.
+	by := maps.Clone(g.keys.open)
+	g.open.Store(&by)
 }
 
-// merge puts the keys of one keyboard among those of the others and
-// returns all of them together, or nil for none.
-func merge(by *map[any]map[uint16]bool, keyboard any, keys map[uint16]bool) *map[uint16]bool {
+// set puts the keys of one keyboard among those of the others, or takes
+// them away for nil.
+func set(by *map[any]map[uint16]bool, keyboard any, keys map[uint16]bool) {
 	if *by == nil {
 		*by = map[any]map[uint16]bool{}
 	}
@@ -72,6 +84,12 @@ func merge(by *map[any]map[uint16]bool, keyboard any, keys map[uint16]bool) *map
 	} else {
 		(*by)[keyboard] = keys
 	}
+}
+
+// merge puts the keys of one keyboard among those of the others and
+// returns all of them together, or nil for none.
+func merge(by *map[any]map[uint16]bool, keyboard any, keys map[uint16]bool) *map[uint16]bool {
+	set(by, keyboard, keys)
 	if len(*by) == 0 {
 		return nil
 	}
@@ -92,7 +110,7 @@ func (g *gate) swallow(vk uint32, up bool) bool { return g.swallowKey(vk, 0, fal
 // says that code is the key's Linux code.
 func (g *gate) kept(code uint16, known bool) bool {
 	if g.grabs.Load() > 0 {
-		if open := g.open.Load(); known && open != nil && (*open)[code] {
+		if open := g.open.Load(); known && open != nil && g.owner != nil && (*open)[g.owner(code)][code] {
 			return false
 		}
 		return true

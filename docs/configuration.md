@@ -576,8 +576,9 @@ needs: the space bar that starts and stops a recording, for one. Only a key
 of the main part of a device, pressed alone, can be passed through, and
 which keys are follows the layout that is selected.
 
-On Windows a passed key gets through whichever keyboard it is pressed on,
-since Windows cannot tell keyboards apart there. On Linux HIDI types the key
+On Windows, which cannot tell keyboards apart while HIDI holds them, every
+key plays on the keyboard typed on last, and a key gets through when the
+layout of that keyboard passes it. On Linux HIDI types the key
 again on a keyboard of its own, which needs access to `/dev/uinput` (the
 udev rule that comes with HIDI gives it); without that access the key does
 nothing while HIDI is on, and HIDI says so in its log.

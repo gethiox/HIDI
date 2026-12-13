@@ -51,20 +51,26 @@ func (c *claims[D]) saw(d D) { c.typed, c.hasTyped = d, true }
 // owner returns the keyboard a swallowed key event goes to. takes tells
 // whether a keyboard keeps keys from other programs at the moment.
 func (c *claims[D]) owner(code uint16, pressed bool, takes func(D) bool) (D, bool) {
-	if c.down == nil {
-		c.down = map[uint16]D{}
-	}
-	if d, ok := c.down[code]; ok {
-		if !pressed {
-			delete(c.down, code)
+	d, ok := c.next(code, takes)
+	switch {
+	case !pressed:
+		delete(c.down, code)
+	case ok:
+		if c.down == nil {
+			c.down = map[uint16]D{}
 		}
-		return d, true
-	}
-	d, ok := c.choose(takes)
-	if ok && pressed {
 		c.down[code] = d
 	}
 	return d, ok
+}
+
+// next returns the keyboard owner would give a key event to, without
+// taking note of it.
+func (c *claims[D]) next(code uint16, takes func(D) bool) (D, bool) {
+	if d, ok := c.down[code]; ok {
+		return d, true
+	}
+	return c.choose(takes)
 }
 
 func (c *claims[D]) choose(takes func(D) bool) (D, bool) {

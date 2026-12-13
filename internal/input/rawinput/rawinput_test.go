@@ -197,9 +197,9 @@ func TestInstanceID(t *testing.T) {
 func TestGateLetsOpenKeysThrough(t *testing.T) {
 	const space, a = 0x20, 0x41
 	var g gate
+	g.owner = func(uint16) any { return "keyboard" }
 	g.grabs.Add(1)
-	open := map[uint16]bool{57: true} // KEY_SPACE
-	g.open.Store(&open)
+	g.letThrough("keyboard", map[uint16]bool{57: true}) // KEY_SPACE
 	if g.swallowKey(space, 57, true, false) {
 		t.Error("the open key was swallowed")
 	}
@@ -214,7 +214,7 @@ func TestGateLetsOpenKeysThrough(t *testing.T) {
 		t.Error("a key without a known code got through")
 	}
 	g.swallow(space, true)
-	g.open.Store(nil)
+	g.letThrough("keyboard", nil)
 	if !g.swallowKey(space, 57, true, false) {
 		t.Error("the key still gets through after the grab was closed")
 	}
@@ -294,6 +294,18 @@ func TestClaims(t *testing.T) {
 		t.Fatalf("the first key went to %q", got)
 	}
 	c.saw("keyboard")
+	// next tells without taking note: the held key stays the mouse's,
+	// another goes to the keyboard that typed.
+	takesAny := func(d string) bool { return takes[d] }
+	if d, _ := c.next(30, takesAny); d != "mouse" {
+		t.Fatalf("next gives a held key to %q", d)
+	}
+	if d, _ := c.next(33, takesAny); d != "keyboard" {
+		t.Fatalf("next gives a new key to %q", d)
+	}
+	if _, noted := c.down[33]; noted {
+		t.Fatal("next took note of the key")
+	}
 	if got := ask(30, true); got != "mouse" {
 		t.Fatalf("the repeat of a held key went to %q", got)
 	}
@@ -324,22 +336,38 @@ func TestClaims(t *testing.T) {
 }
 
 // Two keyboards that let different keys through a grab, or hide
-// different ones: the hook goes by what both ask for, and one that stops
-// asking takes nothing from the other.
+// different ones. A key gets through a grab when the keyboard it goes to
+// lets it through, whatever the other one's layout leaves to the system;
+// hidden is what both hide, and one that stops hiding takes nothing from
+// the other.
 func TestGateKeysOfSeveralKeyboards(t *testing.T) {
 	const vkSpace, vkLeft, vkCaps, vkScroll = 0x20, 0x25, 0x14, 0x91
 	var g gate
 	a, b := "keyboard a", "keyboard b"
+	// The keys go to a, whose layout leaves Space to the system; b, in
+	// a layout of its own, leaves Left.
+	owner := a
+	g.owner = func(uint16) any { return owner }
 	g.grabs.Add(2)
 	g.letThrough(a, map[uint16]bool{57: true})  // KEY_SPACE
 	g.letThrough(b, map[uint16]bool{105: true}) // KEY_LEFT
-	if g.swallowKey(vkSpace, 57, true, false) || g.swallowKey(vkLeft, 105, true, false) {
-		t.Error("a key one of the keyboards opens was swallowed")
+	if g.swallowKey(vkSpace, 57, true, false) {
+		t.Error("the key the keyboard the keys go to opens was swallowed")
+	}
+	if !g.swallowKey(vkLeft, 105, true, false) {
+		t.Error("a key only the other keyboard opens got through")
+	}
+	g.swallowKey(vkSpace, 57, true, true)
+	g.swallowKey(vkLeft, 105, true, true)
+	owner = b
+	if !g.swallowKey(vkSpace, 57, true, false) || g.swallowKey(vkLeft, 105, true, false) {
+		t.Error("the keys are not let through by the keyboard they go to now")
 	}
 	g.swallowKey(vkSpace, 57, true, true)
 	g.swallowKey(vkLeft, 105, true, true)
 	g.grabs.Add(-1)
-	g.letThrough(b, nil) // b is let go of
+	g.letThrough(b, nil) // b is let go of, and the keys go to a again
+	owner = a
 	if g.swallowKey(vkSpace, 57, true, false) {
 		t.Error("the open key of the keyboard still grabbed was swallowed after the other was let go of")
 	}
@@ -349,6 +377,9 @@ func TestGateKeysOfSeveralKeyboards(t *testing.T) {
 	}
 	g.swallowKey(vkLeft, 105, true, true)
 	g.letThrough(a, nil)
+	if g.open.Load() != nil {
+		t.Error("open keys are left with no keyboard opening any")
+	}
 	g.grabs.Add(-1)
 
 	g.hides.Add(2)
