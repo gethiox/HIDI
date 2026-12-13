@@ -42,6 +42,12 @@ func cmdDoctor(ctx context.Context, args []string, stdout, stderr io.Writer) int
 		fmt.Fprintf(stdout, "\nMIDI output does not work: %v\n", err)
 		return 1
 	}
+	closed := false
+	defer func() {
+		if !closed {
+			endpoint.Close()
+		}
+	}()
 	// HIDI makes a device for every instrument, so more than one has to
 	// work, and so has making one after others were removed.
 	var more []output.Endpoint
@@ -58,12 +64,6 @@ func cmdDoctor(ctx context.Context, args []string, stdout, stderr io.Writer) int
 		}
 		more = append(more, e)
 	}
-	closed := false
-	defer func() {
-		if !closed {
-			endpoint.Close()
-		}
-	}()
 
 	fmt.Fprintf(stdout, "\nThe MIDI device %q exists now. Look for it in another program:\n", doctorDevice)
 	fmt.Fprintf(stdout, "a DAW, a synthesizer or a MIDI monitor. It plays a C major chord, note by\n")
