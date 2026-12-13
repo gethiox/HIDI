@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gethiox/HIDI/internal/config"
 	"github.com/gethiox/HIDI/internal/control"
@@ -190,6 +191,8 @@ const (
 	RoleBend
 	// RolePass: the key is left to the system.
 	RolePass
+	// RoleKnob: the control moves a knob of the profile.
+	RoleKnob
 )
 
 // Spot is what a binding names: a control of the main part of a device,
@@ -305,6 +308,12 @@ type Role struct {
 	Velocity uint8
 	Touch    bool
 	Down     bool
+	// More holds the options of a controller, a pitch bend or a knob's
+	// key the window does not change, written as a binding has them,
+	// each led by a comma: ", latch = true, value = 90, glide = \"150ms\"".
+	More string
+	// Knob is what a control of a knob does with it.
+	Knob KnobKey
 	// Split says, of a control itself, that the two halves of the axis
 	// are bound apart, as "ABS_X+" and "ABS_X-". Lower and Upper say
 	// what the halves do, as Text does; empty for a half that does
@@ -362,8 +371,79 @@ func (s Shape) text(held bool) string {
 	return out
 }
 
-// take fills in what an action does.
-func (r *Role) take(action engine.Action) {
+// KnobKey is what a control does with a knob of the profile.
+type KnobKey struct {
+	// Name is the knob's.
+	Name string
+	// Role is what the control does with it, and Direction the way a
+	// turning one moves it.
+	Role      engine.KnobRole
+	Direction engine.Direction
+	// Set is where a setting control puts the knob, as a profile writes
+	// it: 0 to 127 for a controller, -8192 to 8191 for the pitch bend;
+	// the second for the Y of an XY knob.
+	Set [2]int
+	// XY says that the knob has two values.
+	XY bool
+	// Toggle says that a gripping control grips the knob from one press
+	// to the next, rather than while held.
+	Toggle bool
+}
+
+// arrows are the directions of a turning key, as a key cap shows them,
+// and steps those of a stepping key.
+var (
+	arrows = map[engine.Direction]string{engine.DirectionUp: "↑", engine.DirectionDown: "↓", engine.DirectionLeft: "←", engine.DirectionRight: "→"}
+	steps  = map[engine.Direction]string{engine.DirectionUp: "▲", engine.DirectionDown: "▼", engine.DirectionLeft: "◀", engine.DirectionRight: "▶"}
+)
+
+// text says what the control does with the knob in a few characters: the
+// knob's name, with a triangle for a stepping control, an arrow for a
+// turning one and the value of a setting one.
+func (k KnobKey) text() string {
+	switch k.Role {
+	case engine.KnobStep:
+		return k.Name + steps[k.Direction]
+	case engine.KnobTurn:
+		return k.Name + arrows[k.Direction]
+	case engine.KnobSet:
+		if k.XY {
+			return fmt.Sprintf("%s=%d,%d", k.Name, k.Set[0], k.Set[1])
+		}
+		return fmt.Sprintf("%s=%d", k.Name, k.Set[0])
+	}
+	if k.Toggle {
+		return k.Name + "•"
+	}
+	return k.Name
+}
+
+// value writes what the control does with the knob as a binding has it,
+// without the braces and what follows the knob's name.
+func (k KnobKey) value() string {
+	out := "vknob = " + strconv.Quote(k.Name)
+	switch k.Role {
+	case engine.KnobStep:
+		out += ", step = " + strconv.Quote(k.Direction.String())
+	case engine.KnobTurn:
+		out += ", turn = " + strconv.Quote(k.Direction.String())
+	case engine.KnobSet:
+		if k.XY {
+			out += fmt.Sprintf(", set = [%d, %d]", k.Set[0], k.Set[1])
+		} else {
+			out += fmt.Sprintf(", set = %d", k.Set[0])
+		}
+	case engine.KnobGrip:
+		if k.Toggle {
+			out += `, grip = "toggle"`
+		}
+	}
+	return out
+}
+
+// take fills in what an action does, the knobs of the profile saying
+// where a key of one sets it.
+func (r *Role) take(action engine.Action, knobs []engine.Knob) {
 	switch a := action.(type) {
 	case engine.Note:
 		r.Kind, r.Note, r.Text = RoleNote, a.Note, a.Note.String()
@@ -373,16 +453,51 @@ func (r *Role) take(action engine.Action) {
 	case engine.ControlChange:
 		r.Kind, r.Controller, r.Text = RoleController, a.Controller, fmt.Sprintf("cc %d", a.Controller)
 		r.Offset = a.ChannelOffset
+		if a.Latch {
+			r.More += ", latch = true"
+		}
+		if a.Value != 0 {
+			r.More += fmt.Sprintf(", value = %d", a.Value)
+		}
+		r.More += glideText(a.Glide)
 	case engine.ProgramChange:
 		r.Kind, r.Text = RoleOther, fmt.Sprintf("program %d", a.Program)
 	case engine.PitchBend:
 		r.Kind, r.Text = RoleBend, "pitch bend"
 		r.Offset, r.Down = a.ChannelOffset, a.Down
+		r.More = glideText(a.Glide)
+	case engine.KnobAction:
+		r.Kind = RoleKnob
+		r.Knob = KnobKey{Name: a.Knob, Role: a.Role, Direction: a.Direction, Toggle: a.Toggle}
+		if i := slices.IndexFunc(knobs, func(k engine.Knob) bool { return k.Name == a.Knob }); i >= 0 {
+			k := knobs[i]
+			r.Knob.XY = k.XY
+			r.Knob.Set[0] = config.KnobValue(k.X, a.Set[0])
+			if k.XY {
+				r.Knob.Set[1] = config.KnobValue(k.Y, a.Set[1])
+			}
+		}
+		r.Text = r.Knob.text()
+		if a.Release != engine.ReleaseUnset {
+			r.More += ", on_release = " + strconv.Quote(a.Release.String())
+		}
+		if a.OwnGlide {
+			r.More += ", glide = " + strconv.Quote(a.Glide.String())
+		}
 	case engine.Passthrough:
 		r.Kind, r.Text = RolePass, "system"
 	case engine.Nothing:
 		r.Silent = true
 	}
+}
+
+// glideText writes a glide as a binding has it, led by a comma, or nothing
+// for none.
+func glideText(d time.Duration) string {
+	if d == 0 {
+		return ""
+	}
+	return ", glide = " + strconv.Quote(d.String())
 }
 
 // Short says what the role is in as few characters as a label on the
@@ -458,13 +573,15 @@ func (r Role) value(at Spot) (string, error) {
 	case RoleCommand:
 		return short("command", strconv.Quote(r.Command.String()), shape.text(true)), nil
 	case RoleController:
-		return fmt.Sprintf("{ cc = %d%s%s }", r.Controller, moved, shape.text(false)), nil
+		return fmt.Sprintf("{ cc = %d%s%s%s }", r.Controller, moved, r.More, shape.text(false)), nil
 	case RoleBend:
 		way := "true"
 		if r.Down {
 			way = `"down"`
 		}
-		return fmt.Sprintf("{ pitch_bend = %s%s%s }", way, moved, shape.text(false)), nil
+		return fmt.Sprintf("{ pitch_bend = %s%s%s%s }", way, moved, r.More, shape.text(false)), nil
+	case RoleKnob:
+		return "{ " + r.Knob.value() + r.More + shape.text(true) + " }", nil
 	case RolePass:
 		return strconv.Quote(engine.PassthroughName), nil
 	case RoleNone:
@@ -519,7 +636,7 @@ func (d *ProfileDoc) RoleAt(layout string, at Spot) Role {
 	b, section, generated, found := d.find(layout, at)
 	role := Role{Section: section, Generated: generated}
 	if found {
-		role.take(b.Action)
+		role.take(b.Action, d.Profile.Engine.Knobs)
 		role.Shape = Shape{Centered: b.Source.Centered, Invert: b.Source.Invert, Deadzone: b.Source.Deadzone, Threshold: b.Source.Threshold}
 		role.Shape.OwnDeadzone = !generated && d.Profile.OwnDeadzone(section.Layout, b.Source)
 	}
@@ -533,7 +650,7 @@ func (d *ProfileDoc) RoleAt(layout string, at Spot) Role {
 	}{{engine.RangeLower, &role.Lower}, {engine.RangeUpper, &role.Upper}} {
 		if hb, _, hg, ok := d.find(layout, Spot{Code: at.Code, Half: half.which, With: at.With}); ok {
 			var does Role
-			does.take(hb.Action)
+			does.take(hb.Action, d.Profile.Engine.Knobs)
 			role.Split, *half.text = true, does.Text
 			role.Generated = role.Generated || hg
 		}
@@ -579,7 +696,7 @@ func (d *ProfileDoc) keepOther(text []byte, layout string, at Spot) ([]byte, err
 			continue
 		}
 		var role Role
-		role.take(b.Action)
+		role.take(b.Action, d.Profile.Engine.Knobs)
 		value, err := role.value(other)
 		if err != nil {
 			return nil, err
@@ -823,6 +940,41 @@ func (d *ProfileDoc) Combos() []Spot {
 	return out
 }
 
+// DefineCombo makes a combination one the profile has in a layout: one
+// that does nothing until it is told what to do, and keeps its key alone
+// from doing what it does while the others are held. A combination the
+// layout has already stays as it is.
+func (d *ProfileDoc) DefineCombo(layout string, at Spot) error {
+	if at.With == "" {
+		return fmt.Errorf("%s is no combination", at.Key())
+	}
+	if d.RoleAt(layout, at).lined() {
+		return nil
+	}
+	return d.change(func(text []byte) ([]byte, error) {
+		return config.Set(text, config.Bindings(layout), at.Key(), strconv.Quote(engine.NothingName))
+	})
+}
+
+// RemoveCombo takes a combination out of the profile, in every layout and
+// for all of them: its key alone does what it does also while the others
+// are held.
+func (d *ProfileDoc) RemoveCombo(at Spot) error {
+	if at.With == "" {
+		return fmt.Errorf("%s is no combination", at.Key())
+	}
+	return d.change(func(text []byte) ([]byte, error) {
+		out := text
+		var err error
+		for _, layout := range d.Layouts() {
+			if out, err = config.Remove(out, config.Bindings(layout), at.Key()); err != nil {
+				return nil, err
+			}
+		}
+		return config.Remove(out, config.Global, at.Key())
+	})
+}
+
 // The same for a control itself.
 func (d *ProfileDoc) SetNote(layout string, code control.Code, note midi.Note) error {
 	return d.SetNoteAt(layout, Whole(code), note)
@@ -848,9 +1000,10 @@ func (d *ProfileDoc) Carry(layout string, from, to control.Code, move bool) erro
 // told to do nothing instead: in the layout, also where it was the toggle,
 // which is the toggle no more.
 func (d *ProfileDoc) silence(text []byte, layout string, section config.Section, at Spot) ([]byte, error) {
-	// A combination that does nothing has no line: the key alone is
-	// what the rule would give a part.
-	if at.With != "" || len(d.generated(at.Code)) == 0 {
+	// A combination keeps a line that says it does nothing: it was put
+	// together by hand, and stays among the combinations until it is
+	// taken out (RemoveCombo).
+	if at.With == "" && len(d.generated(at.Code)) == 0 {
 		return config.Remove(text, section, at.Key())
 	}
 	text, section, err := d.ownLine(text, layout, section, at)

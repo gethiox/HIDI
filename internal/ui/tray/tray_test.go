@@ -73,6 +73,17 @@ type fakeHIDI struct {
 	changed  chan struct{}
 	toggles  int
 	learning bool
+	// instruments are those of the snapshots.
+	instruments []ipc.Instrument
+}
+
+// setInstruments changes the instruments of the snapshots.
+func (f *fakeHIDI) setInstruments(in ...ipc.Instrument) {
+	f.mu.Lock()
+	f.instruments = in
+	running, active := f.running, f.active
+	f.mu.Unlock()
+	f.set(running, active)
 }
 
 func newFakeHIDI() *fakeHIDI { return &fakeHIDI{changed: make(chan struct{})} }
@@ -88,12 +99,12 @@ func (f *fakeHIDI) set(running, active bool) {
 func (f *fakeHIDI) Watch(ctx context.Context, logs int, onSnapshot func(ipc.Snapshot), onLog func(ipc.LogLine)) error {
 	for {
 		f.mu.Lock()
-		running, active, changed, learning := f.running, f.active, f.changed, f.learning
+		running, active, changed, learning, instruments := f.running, f.active, f.changed, f.learning, f.instruments
 		f.mu.Unlock()
 		if !running {
 			return errors.New("HIDI stopped")
 		}
-		onSnapshot(ipc.Snapshot{Active: active, Learning: learning})
+		onSnapshot(ipc.Snapshot{Active: active, Learning: learning, Instruments: instruments})
 		select {
 		case <-ctx.Done():
 			return nil
@@ -285,4 +296,84 @@ func TestRunLearning(t *testing.T) {
 	host.actions <- ActionQuit
 	<-done
 	close(host.shown)
+}
+
+// A knob that a key holds shows over the icon, at the pace the icon keeps,
+// until the key is let go, whatever the knob does then.
+func TestRunMeter(t *testing.T) {
+	pace := meterPace
+	meterPace = 50 * time.Millisecond
+	t.Cleanup(func() { meterPace = pace })
+
+	hidi := newFakeHIDI()
+	host := &fakeHost{shown: make(chan View, 256), actions: make(chan Action)}
+	done := make(chan error, 1)
+	go func() { done <- Run(t.Context(), hidi, host, slog.New(slog.DiscardHandler), Options{}) }()
+	var seen []View
+	see := func(what string, ok func(View) bool) {
+		t.Helper()
+		deadline := time.After(5 * time.Second)
+		for {
+			select {
+			case v := <-host.shown:
+				seen = append(seen, v)
+				if ok(v) {
+					return
+				}
+			case <-deadline:
+				t.Fatalf("the icon never showed %s", what)
+			}
+		}
+	}
+	held := false
+	knob := func(value int) ipc.Instrument {
+		return ipc.Instrument{ID: "k", Controllers: []ipc.Controller{{Number: 74, Value: value, Known: true, Knob: "cutoff", Held: held}}}
+	}
+	hidi.set(true, true)
+	hidi.setInstruments(knob(0))
+	see("HIDI on", func(v View) bool { return v.Look == LookOn && !v.Metering })
+	held = true
+	hidi.setInstruments(knob(127))
+	see("the knob at the top", func(v View) bool { return v.Metering && v.Meter.Keys[0].At == 1 })
+	start := len(seen)
+	for _, value := range []int{100, 80, 60, 40} {
+		hidi.setInstruments(knob(value))
+	}
+	see("the knob's last value", func(v View) bool {
+		want := icon.Meter{Keys: [3]icon.Level{{On: true, At: 40.0 / 127}}}
+		return v.Metering && v.Meter.Rounded(64) == want.Rounded(64)
+	})
+	shown := 0
+	for i, v := range seen[start:] {
+		if i == 0 || !v.sameIcon(seen[start+i-1]) {
+			shown++
+		}
+	}
+	if shown > 3 {
+		t.Errorf("the icon changed %d times for moves within its pace", shown)
+	}
+	// Held still, the knob stays shown.
+	time.Sleep(10 * meterPace)
+	hidi.setInstruments(knob(40))
+	see("the knob held still", func(v View) bool { return v.Metering })
+	// Let go where it stays: the icon is as before at once.
+	held = false
+	let := time.Now()
+	hidi.setInstruments(knob(40))
+	see("the icon as before once the key was let go", func(v View) bool { return v.Look == LookOn && !v.Metering })
+	if waited := time.Since(let); waited >= meterPace {
+		t.Errorf("the icon was as before only after %v", waited)
+	}
+	// Gliding back to rest afterwards: nothing shows.
+	for _, value := range []int{30, 20, 0} {
+		hidi.setInstruments(knob(value))
+	}
+	time.Sleep(3 * meterPace)
+	for len(host.shown) > 0 {
+		if v := <-host.shown; v.Metering {
+			t.Error("a knob let go of shows while it glides")
+		}
+	}
+	host.actions <- ActionQuit
+	<-done
 }

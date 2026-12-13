@@ -42,6 +42,7 @@ func controlHost(manager *instrument.Manager, rawPort func(midiName string) stri
 		Snapshot: func() ipc.Snapshot {
 			s := withDevices(snapshot(manager, rawPort), manager, seen)
 			s.HeldAsOne = heldAsOne(runtime.GOOS, manager)
+			s.Touchpad = manager.Touchpad()
 			return s
 		},
 		SetActive:      manager.SetActive,
@@ -134,6 +135,8 @@ func keyRole(action engine.Action) (role string, note int) {
 		return "controller", 0
 	case engine.PitchBend:
 		return "bend", 0
+	case engine.KnobAction:
+		return "knob", 0
 	}
 	return "program", 0
 }
@@ -161,14 +164,19 @@ func snapshot(manager *instrument.Manager, rawPort func(midiName string) string)
 		}
 		var sends []ipc.Controller
 		for _, c := range st.Controllers {
-			out := ipc.Controller{Bend: c.PitchBend, Number: int(c.Controller), Channel: int(c.Channel) + 1, Known: c.Known, Source: c.Source.String()}
-			if c.Part != "" {
-				out.Source = c.Part + ":" + out.Source
-			}
+			out := ipc.Controller{Bend: c.PitchBend, Number: int(c.Controller), Channel: int(c.Channel) + 1, Known: c.Known, Knob: c.Knob, Y: c.Y, Held: c.Held}
 			switch {
-			case c.Known && c.PitchBend:
+			case c.Knob != "":
+			case c.Part != "":
+				out.Source = c.Part + ":" + c.Source.String()
+			default:
+				out.Source = c.Source.String()
+			}
+			// A knob stands somewhere also before it sent anything.
+			switch said := c.Known || c.Knob != ""; {
+			case said && c.PitchBend:
 				out.Value = int(midi.To14(c.Value)) - 8192
-			case c.Known:
+			case said:
 				out.Value = int(midi.To7(c.Value))
 			}
 			sends = append(sends, out)

@@ -31,6 +31,12 @@
 // better read through XInput, which package xinput does: as HID devices
 // they report their two triggers as one axis.
 //
+// The pointer (pointer_windows.go) is one device for every mouse and
+// touchpad, followed only while a knob is gripped: Raw Input for its
+// movement and for where a finger is on a precision touchpad (touch.go),
+// and while it is held a low-level mouse hook that keeps the right button
+// from the system, which lets go of the knobs.
+//
 // The files without a build constraint hold the parts that do not call
 // Windows, so that their tests run on every system.
 package rawinput

@@ -2,6 +2,7 @@ package instrument
 
 import (
 	"errors"
+	"math"
 	"slices"
 	"time"
 
@@ -43,6 +44,9 @@ type session struct {
 	limit   *limiter
 	due     []control.Event
 	release <-chan time.Time
+	// tick fires while the engine has something that moves with time: a
+	// glide, or a knob a held key turns.
+	tick <-chan time.Time
 	// steady drops the trembling of resting axes.
 	steady *steadier
 
@@ -101,11 +105,32 @@ type session struct {
 	// sentLayout and sentChannel are those for which sends last looked.
 	sentLayout  string
 	sentChannel uint8
+	// sentHolds is the engine's count of knob holds sends last saw: a
+	// knob let go of may send nothing, yet it is no longer held.
+	sentHolds uint64
 
 	// learnt is the wish about learning mode the engine has, and
 	// learntFor the engine that has it: a new engine knows of none.
 	learnt    *learnWish
 	learntFor *engine.Engine
+
+	// The pointer, for a pointing device: follower is the device, if it
+	// reports its movement only while asked, and following says that it
+	// is asked to. touchAt is where the finger was last on a touchpad,
+	// for as far as touchKnown says, and touchSeen when it was last
+	// reported.
+	follower   input.Follower
+	following  bool
+	touchAt    [2]float64
+	touchKnown [2]bool
+	touchSeen  time.Time
+	// hushing says that the right button let go of the knobs and is still
+	// down: the device stays held until it is up, for the system not to
+	// see half a click.
+	hushing bool
+	// gripped is what moves the knobs the instrument grips, as the hub
+	// has it.
+	gripped gripNeeds
 }
 
 // newSession begins with a device that nothing is done with yet.
@@ -119,7 +144,42 @@ func newSession(r *runner) *session {
 		rule:   r.rules.Load(),
 	}
 	s.passer, _ = r.device.(input.Passer)
+	if r.pointing {
+		s.follower, _ = r.device.(input.Follower)
+	}
 	return s
+}
+
+// touchpad reports whether the device is a pointing device that tells
+// where a finger is on a touchpad, or has such a touchpad behind it now.
+func (r *runner) touchpad() bool {
+	if !r.pointing {
+		return false
+	}
+	if t, ok := r.device.(input.Toucher); ok {
+		return t.Touchpad()
+	}
+	return tellsTouch(r.has)
+}
+
+// tellsTouch reports whether a device's own controls tell where a finger
+// is on it: a touchpad, and not one that is a part of a game controller.
+func tellsTouch(controls []control.Input) bool {
+	var touch, x, y bool
+	for _, c := range controls {
+		if c.Part != "" {
+			continue
+		}
+		switch c.Code {
+		case btnTouch:
+			touch = true
+		case control.Axis(0):
+			x = true
+		case control.Axis(1):
+			y = true
+		}
+	}
+	return touch && x && y
 }
 
 // fail takes the instrument off a MIDI device that broke, and arranges for
@@ -145,6 +205,7 @@ func (s *session) fail() {
 	s.retryWait = RetryOutput
 	s.retry = time.After(s.retryWait)
 	s.regrab()
+	s.grip()
 }
 
 // regrab makes the way the device is held fit the rules and the state of
@@ -165,6 +226,11 @@ func (s *session) regrab() {
 		}
 	case s.rule.hide && s.passer != nil && !s.cannotPass:
 		want = holdPassing
+	}
+	s.follow()
+	if want == holdFree && s.following && !s.rule.playing.FreePointer {
+		// The pointer turns a knob, and stays where it is meanwhile.
+		want = holdGrabbed
 	}
 	if want == s.hold && slices.Equal(share, s.shared) {
 		return
@@ -327,6 +393,31 @@ func (s *session) show() {
 		s.shownFor, s.shownName = s.eng, s.state.Layout
 	}
 	scene := light.Scene{Active: s.active, Keys: s.keys, Layout: s.at, Layouts: s.layouts, State: s.state, External: s.heard.snapshot()}
+	// Knobs and latching keys show how far they stand. A new slice each
+	// time: the hub paints the scene later, on its own.
+	for i, k := range s.keys {
+		level, ok := s.eng.Level(k.Action)
+		if !ok {
+			continue
+		}
+		if scene.Levels == nil {
+			scene.Levels = make([]float64, len(s.keys))
+			scene.LevelsY = make([]float64, len(s.keys))
+			for j := range scene.Levels {
+				scene.Levels[j], scene.LevelsY[j] = math.NaN(), math.NaN()
+			}
+		}
+		scene.Levels[i], scene.LevelsY[i] = level, level
+		if a, isKnob := k.Action.(engine.KnobAction); isKnob {
+			scene.Levels[i], scene.LevelsY[i], _ = s.eng.LevelXY(a)
+			if a.Toggle && !s.eng.GripOn(a) {
+				if scene.GripOff == nil {
+					scene.GripOff = make([]bool, len(s.keys))
+				}
+				scene.GripOff[i] = true
+			}
+		}
+	}
 	// The keys that are down show while HIDI is off, and those left to
 	// the system while it is on.
 	s.mu.Lock()
@@ -376,11 +467,8 @@ func (s *session) roles() {
 	}
 	s.rolesFor, s.rolesLayout = s.eng, s.state.Layout
 	now, _, _ := s.eng.Keys()
-	rests := s.eng.Neutrals()
-	s.mu.Lock()
-	s.status.Keys, s.status.Neutrals = now, rests
-	s.mu.Unlock()
-	s.changed()
+	s.stage.roles, s.stage.keys, s.stage.neutrals = true, now, s.eng.Neutrals()
+	s.flush()
 }
 
 // sends records what the instrument sends by the position of controls,
@@ -402,12 +490,9 @@ func (s *session) sends(look bool, sent []midi.Message) {
 	if s.eng != nil {
 		now = s.eng.Controllers()
 	}
-	s.mu.Lock()
-	same := slices.Equal(s.status.Controllers, now)
-	s.status.Controllers = now
-	s.mu.Unlock()
-	if !same {
-		s.changed()
+	if !slices.Equal(s.controllers(), now) {
+		s.stage.controllers = &now
+		s.flush()
 	}
 }
 
@@ -428,10 +513,21 @@ func (s *session) reassign() {
 		keep() // its next try has a time
 		return
 	}
-	if s.eng != nil && s.active && !s.send(s.endpoint, s.eng.Reset(s.out[:0])) {
-		keep()
-		s.fail() // the old profile's notes could not be released
-		return
+	// The same profile, changed, as in the window: the player's layout and
+	// the rest go on as they were, and so do the controllers.
+	same := s.eng != nil && s.profile != nil && a.engine != nil && a.profile.Source == s.profile.Source
+	if s.eng != nil && s.active {
+		var msgs []midi.Message
+		if same {
+			msgs = s.eng.Handover(a.engine, s.out[:0])
+		} else {
+			msgs = s.eng.Reset(s.out[:0])
+		}
+		if !s.send(s.endpoint, msgs) {
+			keep()
+			s.fail() // the old profile's notes could not be released
+			return
+		}
 	}
 	if a.engine == nil {
 		if s.eng == nil {
@@ -493,6 +589,9 @@ func (s *session) reassign() {
 	} else {
 		s.log.Info("profile changed", "profile", a.profile.Name, "kind", a.profile.Kind, "source", a.profile.Source, "was", s.profile.Name)
 	}
+	if same {
+		a.engine.Carry(s.eng)
+	}
 	s.eng, s.profile = a.engine, a.profile
 	s.limit = newLimiter(s.profile.AxisRate)
 	s.steady = newSteadier(s.profile.AxisThreshold)
@@ -503,6 +602,8 @@ func (s *session) reassign() {
 		// for it, written nowhere.
 		Generated: s.profile.Kind == config.KindFactory && s.profile.Generate.Any(),
 		State:     s.state,
+		// With the rest, so that nobody sees the instrument without them.
+		Controllers: s.eng.Controllers(),
 	}, true)
 	s.roles()
 	s.replay() // where the axes stand, for the new profile
@@ -510,8 +611,10 @@ func (s *session) reassign() {
 
 // apply brings the device to the state the manager wants.
 func (s *session) apply() {
-	defer s.show() // whatever changed, the lights follow
+	defer s.begin()() // the window sees all of it at once
+	defer s.show()    // whatever changed, the lights follow
 	defer s.sends(true, nil)
+	defer s.grip()
 	s.reassign()
 	s.mu.Lock()
 	mode := s.lightMode
@@ -555,6 +658,7 @@ func (s *session) apply() {
 		// then shown.
 		s.eng.SetHysteresis(s.rule.playing.Hysteresis)
 		s.eng.SetVelocityStep(s.rule.playing.VelocityStep)
+		s.eng.SetPace(s.rule.playing.Pace)
 		s.publish(s.eng, &s.state)
 	}
 	want := s.wanted.Load()
@@ -583,6 +687,7 @@ func (s *session) apply() {
 
 // play passes one event through the engine to the endpoint.
 func (s *session) play(ev control.Event) {
+	defer s.begin()() // the window sees all of it at once
 	s.out = s.eng.Handle(ev, s.out[:0])
 	if !s.send(s.endpoint, s.out) {
 		s.fail()
@@ -592,15 +697,227 @@ func (s *session) play(ev control.Event) {
 	if s.eng.LearnRequested() {
 		s.onLearn() // for all instruments; this one follows below
 	}
-	// Another layout or channel sends other things, or to elsewhere.
-	other := s.state.Layout != s.sentLayout || s.state.Channel != s.sentChannel
-	s.sentLayout, s.sentChannel = s.state.Layout, s.state.Channel
+	// Another layout or channel sends other things, or to elsewhere; a
+	// knob held or let go of is listed so.
+	other := s.state.Layout != s.sentLayout || s.state.Channel != s.sentChannel ||
+		s.eng.KnobHolds() != s.sentHolds
+	s.sentLayout, s.sentChannel, s.sentHolds = s.state.Layout, s.state.Channel, s.eng.KnobHolds()
 	if s.state.Layout != s.passedLayout {
 		s.regrab() // another layout may leave other keys to the system
 	}
 	s.roles()
 	s.sends(other, s.out)
 	s.show()
+	s.schedule()
+	s.grip()
+}
+
+// tickRate is how often the engine is moved on while something moves with
+// time, where the profile sets no rate for its axes.
+const tickRate = 120
+
+// schedule arranges for the engine to be moved on while something in it
+// moves with time, as often as the profile passes the positions of axes
+// on.
+func (s *session) schedule() {
+	if s.tick != nil || s.eng == nil || !s.eng.Moving() {
+		return
+	}
+	rate := s.profile.AxisRate
+	if rate <= 0 {
+		rate = tickRate
+	}
+	s.tick = time.After(time.Second / time.Duration(rate))
+}
+
+// moveOn moves the engine on to now: glides, and knobs held keys turn.
+func (s *session) moveOn() {
+	defer s.begin()() // the window sees all of it at once
+	s.tick = nil
+	if s.eng == nil || !s.active || s.failed {
+		return
+	}
+	s.out = s.eng.Tick(time.Now(), s.out[:0])
+	if !s.send(s.endpoint, s.out) {
+		s.fail()
+		return
+	}
+	if len(s.out) > 0 {
+		s.publish(s.eng, &s.state)
+		s.sends(false, s.out)
+		s.show() // the lights of knobs follow them
+	}
+	s.schedule()
+	s.grip()
+}
+
+// grip tells the hub what moves the knobs the instrument grips, for the
+// pointer to turn them. Movement from before a grip is not for it.
+func (s *session) grip() {
+	var g gripNeeds
+	if s.eng != nil && s.active && !s.failed {
+		g.movement, g.position = s.eng.GripNeeds()
+	}
+	if g == s.gripped {
+		return
+	}
+	if !s.gripped.any() {
+		s.takeTurn()
+	}
+	s.gripped = g
+	s.hub.grip(s.runner, g)
+}
+
+// turn turns the knobs the instrument grips by the movement of the pointer
+// that gathered, or lets go of them where the right button asked.
+func (s *session) turn() {
+	defer s.begin()() // the window sees all of it at once
+	dx, dy, touch, touched, letGo := s.takeTurn()
+	if s.eng == nil || !s.active || s.failed || !s.gripped.any() {
+		return
+	}
+	now := time.Now()
+	s.out = s.out[:0]
+	if letGo {
+		s.out = s.eng.LetGoOfPointer(now, s.out)
+		dx, dy, touched = 0, 0, false
+	}
+	if dx != 0 || dy != 0 {
+		s.out = s.eng.Turn(now, dx, dy, s.out)
+	}
+	if touched {
+		s.out = s.eng.Touch(now, touch, s.out)
+	}
+	if !s.send(s.endpoint, s.out) {
+		s.fail()
+		return
+	}
+	if len(s.out) > 0 || letGo {
+		s.publish(s.eng, &s.state)
+		s.sends(false, s.out)
+		s.show()
+	}
+	s.schedule()
+	if letGo {
+		s.grip()
+	}
+}
+
+// follow asks a pointing device to report its movement while some
+// instrument grips a knob it moves, and to stop when none does: a mouse
+// moves knobs the pointer moves, and a touchpad that tells where the
+// finger is also those it places. A right button that let go of the knobs
+// keeps the device followed, and held, until it is up.
+func (s *session) follow() {
+	want := s.pointing && (s.hushing || s.hub.wanted(s.hasTouchpad()))
+	if want == s.following {
+		return
+	}
+	s.following = want
+	if c, ok := s.device.(input.RightCatcher); ok && want {
+		c.CatchRight(s.rule.playing.RightButtonReleases)
+	}
+	s.touchKnown, s.touchSeen = [2]bool{}, time.Time{} // the finger may be anywhere now
+	if want && s.eng == nil {
+		// What a parked device reported before is no movement of now.
+		for len(s.events) > 0 {
+			<-s.events
+		}
+	}
+	if s.follower != nil {
+		if err := s.follower.Follow(want); err != nil {
+			s.log.Warn("the movement of the pointer cannot be followed", "error", err)
+		}
+	}
+}
+
+// hasTouchpad reports whether the pointing device is a touchpad that
+// tells where the finger is, or has one behind it now, as far as it
+// matters: while some knob is gripped that a touchpad places.
+func (s *session) hasTouchpad() bool {
+	return s.hub.placing.Load() && s.runner.touchpad()
+}
+
+// Codes of a touchpad, the finger touching it, and of a mouse, its right
+// button.
+var (
+	btnTouch = control.Key(0x14a)
+	btnRight = control.Key(0x111)
+)
+
+// padEdge is the share of a touchpad along each edge that counts as the
+// edge itself, for placing knobs: a finger hardly reaches the very edge of
+// what a touchpad reports.
+const padEdge = 0.05
+
+// touchWhile is how long after the last report of a finger on a touchpad
+// the pointer's own movement is taken for that finger's: the pointer of
+// Windows reports both.
+const touchWhile = 100 * time.Millisecond
+
+// pointed hands the movement of a pointing device to the hub, and reports
+// whether the event was that alone: a movement, which plays nothing. A
+// mouse moves in its own counts; a touchpad by where the finger is on it,
+// from one edge to the other, which counts as [DefaultTravel], and the
+// finger's place places XY knobs. Right and up are the positive ways.
+func (s *session) pointed(ev control.Event) bool {
+	if !s.following { // or no pointing device: a keyboard's pointing stick
+		return ev.Code.Kind == control.KindRelative
+	}
+	travel := s.rule.playing.travel()
+	switch {
+	case ev.Code == btnRight && ev.Part == "" && (s.hushing || s.hold == holdGrabbed && s.rule.playing.RightButtonReleases):
+		// The right button gives the pointer back to the system: every
+		// knob is let go of, and the device stays held until the button
+		// is up, which the system does not see either.
+		if ev.Value != 0 {
+			if !s.hushing {
+				s.hushing = true
+				s.hub.letGo()
+			}
+		} else if s.hushing {
+			s.hushing = false
+			s.regrab()
+		}
+		return true
+	case ev.Code.Kind == control.KindRelative:
+		if !s.touchSeen.IsZero() && ev.Time.Sub(s.touchSeen) < touchWhile {
+			return true // the finger's movement, which the touchpad told
+		}
+		switch ev.Code.Num {
+		case 0:
+			s.hub.move(ev.Value/travel, 0)
+		case 1:
+			s.hub.move(0, -ev.Value/travel)
+		}
+		return true
+	case ev.Part != "":
+	case ev.Code == btnTouch:
+		s.touchKnown = [2]bool{} // a finger put down anywhere moves nothing
+		if ev.Value == 0 {
+			s.touchSeen = time.Time{}
+			s.hub.touch(func(t *engine.Touch) {
+				t.Lifted = true // where it was last stays known
+			})
+		}
+	case ev.Code.Kind == control.KindAxis && ev.Code.Num < 2:
+		i := ev.Code.Num
+		var d float64
+		if s.touchKnown[i] {
+			d = (ev.Value - s.touchAt[i]) * DefaultTravel / travel
+		}
+		s.touchAt[i], s.touchKnown[i] = ev.Value, true
+		s.touchSeen = ev.Time
+		at := min(max((ev.Value-padEdge)/(1-2*padEdge), 0), 1)
+		if i == 1 { // a touchpad counts from the top
+			d, at = -d, 1-at
+		}
+		s.hub.touch(func(t *engine.Touch) {
+			t.Move[i] += d
+			t.At[i], t.Known[i], t.Lifted = at, true, false
+		})
+	}
+	return false
 }
 
 // replay sends where every axis stands, as far as the device has
@@ -651,6 +968,24 @@ loop:
 		if s.eng == nil && !s.failed {
 			// Parked: wait for a profile, and notice the device going.
 			s.stale = true
+			if s.following {
+				// A pointing device whose movement turns knobs.
+				select {
+				case <-s.wake:
+					s.apply()
+				case ev, ok := <-s.events:
+					if !ok {
+						break loop
+					}
+					s.pointed(ev)
+				case <-s.retry:
+					s.retry = nil
+					s.apply()
+				case <-s.quit:
+					break loop
+				}
+				continue
+			}
 			select {
 			case <-s.wake:
 				s.apply()
@@ -687,6 +1022,9 @@ loop:
 				s.apply()
 			default:
 			}
+			if s.pointed(ev) {
+				continue // the pointer moved
+			}
 			if s.failed || s.eng == nil {
 				continue // draining, or parked a moment ago
 			}
@@ -709,6 +1047,10 @@ loop:
 				continue
 			}
 			s.play(ev)
+		case <-s.tick:
+			s.moveOn()
+		case <-s.turns.ready:
+			s.turn()
 		case <-s.taps[toggleGlobal].timer:
 			s.tapHeld(toggleGlobal)
 		case <-s.taps[toggleDevice].timer:
@@ -756,15 +1098,20 @@ loop:
 			// What the manager asked for meanwhile first: HIDI may have
 			// been turned off, and the device is then not taken again
 			// for a moment, nor anything played.
+			end := s.begin()
 			s.apply()
 			s.replay() // the new device knows nothing of where the axes stand
 			if s.eng != nil {
 				s.publish(s.eng, &s.state)
 			}
+			end()
 		}
 	}
 
 	s.endTaps()
+	if s.following && s.follower != nil {
+		s.follower.Follow(false)
+	}
 	if s.eng == nil {
 		s.log.Debug("unused device gone", "reason", s.device.Err())
 		return

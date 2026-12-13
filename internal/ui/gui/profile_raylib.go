@@ -44,10 +44,6 @@ type editor struct {
 	// held are the controls that were down at the last look, to notice a
 	// new press: pressing a control of the device chooses it.
 	held map[string]bool
-	// combos are the combinations of keys this page met besides those
-	// the profile binds: pressed on the device, or put together with
-	// "+ Combination", in the order they came.
-	combos []Spot
 	// building says that a combination is being put together, of the
 	// keys in parts, in the order they were picked.
 	building bool
@@ -288,15 +284,9 @@ func (w *window) drawEditor(state *ipc.Snapshot, area rl.Rectangle) {
 			}
 		}
 	}
-	e.scroll.Target -= w.wheel(area) * 60
-	e.scroll.Clamp(e.content - area.Height)
-	if e.scroll.Step(w.dt) {
-		w.moving = true
-	}
-	scrolled := float32(int(e.scroll.At))
-	w.clip(area)
-	defer w.unclip()
-	x, y := float32(margin), area.Y+4-scrolled
+	// The line of buttons at the top stays where it is; the rest of the
+	// page scrolls below it.
+	x, y := float32(margin), area.Y+4
 	right := area.Width - margin
 
 	// The device that plays with this profile now, if any: its presses
@@ -401,7 +391,22 @@ func (w *window) drawEditor(state *ipc.Snapshot, area rl.Rectangle) {
 		hx += width(w.sans, shown, sizeText) + 12
 	}
 	w.drawPath(doc.Path, hx, y+6, tools-hx-14)
-	y += 34
+	body := area
+	body.Y += headerHeight
+	body.Height -= headerHeight
+	e.scroll.Target -= w.wheel(body) * 60
+	e.scroll.Clamp(e.content - body.Height)
+	if e.scroll.Step(w.dt) {
+		w.moving = true
+	}
+	scrolled := float32(int(e.scroll.At))
+	if scrolled > 0 {
+		// What scrolled away goes under the line.
+		rl.DrawRectangle(0, int32(body.Y)-1, int32(area.Width), 1, col(colPanelEdge))
+	}
+	w.clip(body)
+	defer w.unclip()
+	y = body.Y - scrolled
 	// One line for what is to be said: what went wrong, or else how
 	// things stand with saving.
 	switch {
@@ -487,7 +492,7 @@ func (w *window) drawEditor(state *ipc.Snapshot, area rl.Rectangle) {
 	}
 	y += 40
 
-	y = w.editLayouts(e, x, y, right)
+	y = w.editLayouts(e, device, x, y, right)
 
 	// The controls: a keyboard as a keyboard, anything else as a list.
 	e.overAny = false
@@ -502,10 +507,15 @@ func (w *window) drawEditor(state *ipc.Snapshot, area rl.Rectangle) {
 	defer w.carry(e, device)
 	y += 14
 	y = w.editChosen(e, device, x, y, right-x)
+	y = w.editKnobs(e, device, x, y, right-x)
 	y = w.editHelp(e, x, y, right-x)
 
-	e.content = y + scrolled - area.Y + 12
+	e.content = y + scrolled - body.Y + 12
 }
+
+// headerHeight is the height of the line of buttons at the top of a
+// profile's page, which does not scroll.
+const headerHeight = 38
 
 // status is what the line below the buttons says of a profile that can
 // be changed: the message, or else how things stand with saving.
@@ -530,9 +540,11 @@ func (e *editor) save() {
 }
 
 // editLayouts draws the layouts: which one is shown, which one an
-// instrument starts with, and the buttons that add one, remove the one
-// shown, and move it in the row the player steps through.
-func (w *window) editLayouts(e *editor, x, y, right float32) float32 {
+// instrument starts with, which one the device plays in now, edged white
+// as a control the device holds is, and the buttons that add one, remove
+// the one shown, and move it in the row the player steps through. The
+// layout shown is the one chosen here, whatever the device does.
+func (w *window) editLayouts(e *editor, device *ipc.Instrument, x, y, right float32) float32 {
 	doc := e.doc
 	w.text(w.sans, "layouts", x, y+3, sizeText, col(colFaint))
 	start := x + width(w.sans, "layouts", sizeText) + 12
@@ -553,6 +565,9 @@ func (w *window) editLayouts(e *editor, x, y, right float32) float32 {
 		lx, y := row.put(itemW)
 		if w.chip(name, name == e.layout, lx, y) {
 			e.layout = name
+		}
+		if device != nil && device.Layout == name {
+			rl.DrawRectangleRoundedLinesEx(rl.NewRectangle(lx, y, w.chipWidth(name), chipH), 0.4, 6, 2, col(colText))
 		}
 		bx := lx + w.chipWidth(name) + 6
 		if w.checkbox(name == first, bx, y+1, 16) && name != first && !doc.ReadOnly {
@@ -622,8 +637,8 @@ func (w *window) editLayouts(e *editor, x, y, right float32) float32 {
 // pressed takes a control just pressed on the device, while the controls
 // in down are down. A combination being put together gets the key, or
 // loses it where it had it; else the control is chosen, and a key pressed
-// while Ctrl, Shift, Alt or the Windows key is held is chosen with them,
-// as a combination, which the page remembers among its combinations.
+// while Ctrl, Shift, Alt or the Windows key is held is chosen with them
+// where the profile has that combination. Only "+ Combination" makes one.
 func (e *editor) pressed(code control.Code, down []control.Code) {
 	if e.building {
 		// As a click on it: in, or out again.
@@ -641,17 +656,10 @@ func (e *editor) pressed(code control.Code, down []control.Code) {
 		}
 	}
 	at := Combo(code, with)
-	if at.With != "" {
-		e.remember(at)
+	if at.With != "" && !slices.Contains(e.doc.Combos(), at) {
+		at = Whole(code)
 	}
 	e.at, e.chosen = at, true
-}
-
-// remember adds a combination to those the page shows, once.
-func (e *editor) remember(at Spot) {
-	if !slices.Contains(e.combos, at) {
-		e.combos = append(e.combos, at)
-	}
 }
 
 // pick adds a key to the combination being put together, or takes it out

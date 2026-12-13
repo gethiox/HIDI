@@ -67,3 +67,32 @@ type Passer interface {
 	// this device.
 	Type(key control.Code, down bool) error
 }
+
+// Follower is a [Device] that moves the pointer and reports its movement
+// only while asked to, because following it costs where nobody needs it:
+// on Windows every movement of the mouse then passes through HIDI first.
+// A device that is not a Follower reports its movement all the time, as
+// relative axes (REL_X, REL_Y: how far it moved, in its own counts).
+//
+// While it follows, Grab keeps the pointer where it is: the movement is
+// reported and goes nowhere else.
+type Follower interface {
+	Follow(on bool) error
+}
+
+// Toucher is a [Follower] that may have touchpads behind it which report
+// where a finger is, as BTN_TOUCH and the axes X and Y while it follows:
+// the pointer of Windows, which every touchpad moves. Touchpad says
+// whether there is one now. A device that is not a Toucher says what it
+// has through [Describer].
+type Toucher interface {
+	Touchpad() bool
+}
+
+// RightCatcher is a [Follower] whose clicks reach the system while it is
+// held, unless asked otherwise: CatchRight keeps the right button from the
+// system while the pointer is held, and reports it as BTN_RIGHT instead.
+// A device that is grabbed keeps every button from the system anyway.
+type RightCatcher interface {
+	CatchRight(on bool)
+}

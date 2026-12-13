@@ -5,6 +5,9 @@ on:
   pull_request:
   push:
     branches: [dev, main]
+  # By hand, for any branch: Actions, CI, "Run workflow". The Windows tests
+  # move the pointer of a real Windows desktop.
+  workflow_dispatch:
 
 permissions:
   contents: read

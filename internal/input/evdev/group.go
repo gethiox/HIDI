@@ -25,6 +25,8 @@ const (
 	btnLeft       = 0x110 // the primary mouse button
 	btnJoystick   = 0x120 // start of the joystick and gamepad buttons
 	btnDigi       = 0x140 // end of the joystick and gamepad buttons
+	btnToolFinger = 0x145 // a finger on a touchpad
+	btnTouch      = 0x14a // something touches a touch surface
 	btnTriggerMin = 0x2c0 // start of the extra joystick buttons
 	btnTriggerMax = 0x2e7 // end of the extra joystick buttons
 
@@ -262,10 +264,33 @@ func splitByKind(infos []Info) [][]int {
 	return out
 }
 
+// touchpad reports whether a node is a touchpad: a surface a finger moves
+// the pointer on, which reports where the finger is and has a button to
+// click. A touchscreen has no button, and a pen no finger.
+func touchpad(info Info) bool {
+	var finger, touch, button bool
+	for _, key := range info.Keys {
+		switch key.Num {
+		case btnToolFinger:
+			finger = true
+		case btnTouch:
+			touch = true
+		case btnLeft:
+			button = true
+		}
+	}
+	return finger && touch && button && slices.Contains(info.Axes, control.Axis(0)) && slices.Contains(info.Axes, control.Axis(1))
+}
+
 // describeDevice builds the description of a device from its nodes, which
-// must be sorted.
+// must be sorted. A touchpad by itself, as a laptop's is, counts as a
+// mouse: it moves the pointer as one does. The touchpad of a game
+// controller is part of the controller.
 func describeDevice(infos []Info) control.DeviceInfo {
 	d := control.DeviceInfo{Name: deviceName(infos), Type: deviceType(infos)}
+	if d.Type == control.DeviceUnknown && slices.ContainsFunc(infos, touchpad) {
+		d.Type = control.DeviceMouse
+	}
 	if len(infos) > 0 {
 		d.Hardware = infos[0].Hardware
 		d.Location = location(infos[0].Phys)

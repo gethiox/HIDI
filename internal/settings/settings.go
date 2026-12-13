@@ -31,6 +31,7 @@ const Schema = 1
 // Settings are HIDI's own settings.
 type Settings struct {
 	Input   Input
+	Knobs   Knobs
 	Devices Devices
 	Output  Output
 	Lights  Lights
@@ -129,6 +130,41 @@ type Input struct {
 	VelocityStep int
 }
 
+// Knobs says how fast keys move the knobs of profiles.
+type Knobs struct {
+	// StepSize is how far a press of a stepping key moves a knob, in steps of
+	// a controller, from 1 to 64.
+	StepSize int
+	// TurnTime is how long a held turning key takes to move a knob all
+	// the way, in milliseconds, at the same speed all the way.
+	TurnTime int
+	// PointerTravel is how far the pointer moves to turn a knob all the way
+	// while a key grips it, in the counts of a mouse;
+	// a finger across the whole of a touchpad counts as 600.
+	PointerTravel int
+	// LockPointer keeps the pointer where it is while it turns a knob.
+	LockPointer bool
+	// AnchorPointer keeps what the pointer moves a knob past an end while
+	// a key grips it: the pointer comes back that far before the knob
+	// turns back.
+	AnchorPointer bool
+	// RightButtonReleases has a right click let go of every knob the
+	// pointer turns, and give the pointer back to the system.
+	RightButtonReleases bool
+}
+
+// Limits of the knob settings.
+const (
+	MaxKnobStep = 64
+	MinKnobTime = 50
+	MaxKnobTime = 10000
+	MinTravel   = 50
+	MaxTravel   = 10000
+	knobStepOf  = 8
+	travelOf    = 600
+	turnTimeOf  = 1000
+)
+
 // Output says where the instruments send, besides their own MIDI devices.
 type Output struct {
 	// Connect names existing MIDI ports every instrument also sends to.
@@ -181,6 +217,7 @@ func Default() Settings {
 			Hysteresis:     2,
 			VelocityStep:   16,
 		},
+		Knobs:   Knobs{StepSize: knobStepOf, TurnTime: turnTimeOf, PointerTravel: travelOf, LockPointer: true, RightButtonReleases: true},
 		Output:  Output{ResetPitchBend: true},
 		Devices: Devices{Mode: Blacklist},
 		Lights:  Lights{Colours: light.DefaultColours()},
@@ -202,6 +239,15 @@ type file struct {
 		Hysteresis     *int      `toml:"hysteresis"`
 		VelocityStep   *int      `toml:"velocity_step"`
 	} `toml:"input"`
+	Knobs struct {
+		StepSize      *int  `toml:"step_size"`
+		TurnTime      *int  `toml:"turn_time"`
+		PointerTravel *int  `toml:"pointer_travel"`
+		LockPointer   *bool `toml:"lock_pointer"`
+		AnchorPointer *bool `toml:"anchor_pointer"`
+		// RightButtonReleases is right_button_releases.
+		RightButtonReleases *bool `toml:"right_button_releases"`
+	} `toml:"vknobs"`
 	Devices struct {
 		Mode    *string   `toml:"mode"`
 		List    *[]string `toml:"list"`
@@ -297,6 +343,21 @@ func Parse(data []byte) (Settings, error) {
 	if s.Input.VelocityStep < 1 || s.Input.VelocityStep > 127 {
 		problems = append(problems, fmt.Sprintf("input.velocity_step: %d is not a step from 1 to 127", s.Input.VelocityStep))
 	}
+	set(&s.Knobs.StepSize, f.Knobs.StepSize)
+	if s.Knobs.StepSize < 1 || s.Knobs.StepSize > MaxKnobStep {
+		problems = append(problems, fmt.Sprintf("vknobs.step_size: %d is not a number of steps from 1 to %d", s.Knobs.StepSize, MaxKnobStep))
+	}
+	set(&s.Knobs.TurnTime, f.Knobs.TurnTime)
+	if s.Knobs.TurnTime < MinKnobTime || s.Knobs.TurnTime > MaxKnobTime {
+		problems = append(problems, fmt.Sprintf("vknobs.turn_time: %d is not a time in milliseconds from %d to %d", s.Knobs.TurnTime, MinKnobTime, MaxKnobTime))
+	}
+	set(&s.Knobs.PointerTravel, f.Knobs.PointerTravel)
+	if s.Knobs.PointerTravel < MinTravel || s.Knobs.PointerTravel > MaxTravel {
+		problems = append(problems, fmt.Sprintf("vknobs.pointer_travel: %d is not a distance from %d to %d", s.Knobs.PointerTravel, MinTravel, MaxTravel))
+	}
+	set(&s.Knobs.LockPointer, f.Knobs.LockPointer)
+	set(&s.Knobs.AnchorPointer, f.Knobs.AnchorPointer)
+	set(&s.Knobs.RightButtonReleases, f.Knobs.RightButtonReleases)
 	set(&s.Lights.OpenRGB, f.Lights.OpenRGB)
 	set(&s.Lights.Address, f.Lights.Address)
 	named := map[string]*light.RGB{}
@@ -464,6 +525,41 @@ hysteresis = %d
 # reached again.
 velocity_step = %d
 
+[vknobs]
+# How keys and the pointer move the virtual knobs of profiles: the
+# controllers and pitch bends a profile describes under [vknobs], which
+# HIDI keeps and keys turn.
+#
+# How far a press of a stepping key moves a knob, in steps of a
+# controller, 1 to 64: 8 is a sixteenth of the way.
+step_size = %d
+
+# How long a turning key that is held moves a knob all the way, in
+# milliseconds, at the same speed all the way. Two keys that turn a knob
+# opposite ways, held together, leave it where it is.
+turn_time = %d
+
+# While a key grips a knob, the mouse or the touchpad turns it: up and
+# down, or every way for a knob of two values. This is how far the
+# pointer moves to turn a knob all the way, in the counts of the mouse,
+# 50 to 10000; a finger across the whole touchpad counts as 600.
+pointer_travel = %d
+
+# Keep the pointer where it is while it turns a knob, rather than moving
+# it on the screen as well.
+lock_pointer = %t
+
+# Keep what the pointer moves a knob past an end while a key grips it:
+# the pointer has to come back as far before the knob turns back.
+# Otherwise the knob turns back at once, however far the pointer went.
+anchor_pointer = %t
+
+# A right click gives the pointer back to the system while a virtual knob
+# holds it: every knob the pointer turns is let go of, a key that grips
+# grips again at its next press, and a grip that toggles is off. The
+# click itself goes nowhere.
+right_button_releases = %t
+
 [devices]
 # Which devices become instruments, by their names as HIDI shows them.
 # With "blacklist" every keyboard and game controller plays except the
@@ -542,6 +638,7 @@ check_updates = %t
 # BTN_SOUTH and ABS_X, stand beside the numbers.
 control_names = %t
 `, Schema, list(toggle), s.Input.GrabKeyboards, s.Input.GrabGamepads, s.Input.StartOn, s.Input.ToggleTap, s.Input.LearnThreshold, s.Input.Hysteresis, s.Input.VelocityStep,
+		s.Knobs.StepSize, s.Knobs.TurnTime, s.Knobs.PointerTravel, s.Knobs.LockPointer, s.Knobs.AnchorPointer, s.Knobs.RightButtonReleases,
 		tomlString(s.Devices.Mode), list(s.Devices.List), list(s.Devices.ByModel),
 		list(s.Output.Connect), s.Output.RawMIDI, s.Output.ResetPitchBend, s.Output.ResetControllers, s.Lights.OpenRGB, tomlString(s.Lights.Address), colours.String(),
 		s.Window.ShowAtStart, s.Window.FPS, s.Window.BackgroundFPS, s.Window.Scale,

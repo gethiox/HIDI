@@ -210,6 +210,22 @@ func ControllerLevel(c ipc.Controller) (from, to float64) {
 	return 0, float64(c.Value) / 127
 }
 
+// KnobAt is where a controller stands, from 0 to 1, as a knob's dial and
+// level line show it. A knob says where it stands also before it sent
+// anything; any other controller is at the middle while nothing was sent
+// of a pitch bend, and at 0.
+func KnobAt(c ipc.Controller) float64 {
+	switch said := c.Known || c.Knob != ""; {
+	case !said && c.Bend:
+		return 0.5
+	case !said:
+		return 0
+	case c.Bend:
+		return (float64(c.Value) + 8192) / 16383
+	}
+	return float64(c.Value) / 127
+}
+
 // DeviceControls returns the controls an instrument's device said it has,
 // as HIDI was given them; none for a device that did not say, and for no
 // device.

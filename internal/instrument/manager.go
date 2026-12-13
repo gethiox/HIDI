@@ -115,6 +115,34 @@ type Playing struct {
 	// Rest is what turning HIDI off returns to rest beside the notes: the
 	// pitch bend, the controllers, both or neither.
 	Rest engine.Rest
+	// Pace is how fast keys move knobs; see [engine.Engine.SetPace]. The
+	// zero value is the engine's default.
+	Pace engine.Pace
+	// Travel is how far the pointer moves to turn a knob a key grips all
+	// the way, in the counts of a mouse. A finger across the whole of a
+	// touchpad counts as [DefaultTravel]. Zero is DefaultTravel.
+	Travel float64
+	// FreePointer lets the pointer move on the screen while it turns a
+	// knob. Otherwise it stays where it is: its movement goes to the knob
+	// alone.
+	FreePointer bool
+	// RightButtonReleases has the right mouse button let go of every knob
+	// the pointer holds, and give the pointer back to the system: a key
+	// that grips grips again at its next press, and a grip that toggles
+	// is off.
+	RightButtonReleases bool
+}
+
+// DefaultTravel is how far the pointer moves to turn a knob all the way,
+// unless [Playing.Travel] says otherwise.
+const DefaultTravel = 600
+
+// travel is Travel, with zero as DefaultTravel.
+func (p Playing) travel() float64 {
+	if p.Travel <= 0 {
+		return DefaultTravel
+	}
+	return p.Travel
 }
 
 // GrabKeyboards is a grab policy that takes keyboards and leaves every
@@ -135,8 +163,11 @@ type Manager struct {
 	// prefs are what the user chose for single devices; see
 	// [Options.Prefs].
 	prefs map[string]Prefs
-	done  sync.WaitGroup
-	quit  chan struct{} // closed when Run ends
+	// pointer joins the pointing devices to the instruments that grip a
+	// knob.
+	pointer *pointerHub
+	done    sync.WaitGroup
+	quit    chan struct{} // closed when Run ends
 }
 
 // NewManager returns a manager with no instruments.
@@ -154,7 +185,7 @@ func NewManager(opts Options) *Manager {
 	return &Manager{
 		opts: opts, log: log, profiles: opts.Profiles,
 		running: map[*runner]struct{}{}, active: !opts.StartInactive,
-		prefs: prefs, quit: make(chan struct{}),
+		prefs: prefs, pointer: newPointerHub(), quit: make(chan struct{}),
 	}
 }
 
@@ -502,6 +533,23 @@ func (m *Manager) Devices() []Device {
 	return out
 }
 
+// Touchpad reports whether a touchpad that tells where the finger is is
+// connected: a knob a touchpad places needs one.
+func (m *Manager) Touchpad() bool {
+	m.mu.Lock()
+	runners := make([]*runner, 0, len(m.running))
+	for r := range m.running {
+		runners = append(runners, r)
+	}
+	m.mu.Unlock()
+	for _, r := range runners {
+		if r.touchpad() {
+			return true
+		}
+	}
+	return false
+}
+
 // choose decides what a device with these controls is to be with the
 // current profiles. The caller holds m.mu.
 func (m *Manager) choose(info control.DeviceInfo, has []control.Input, log *slog.Logger) assignment {
@@ -566,6 +614,9 @@ func (m *Manager) add(dev input.Device) {
 		quit:     m.quit,
 		changed:  m.changed,
 		logMIDI:  m.opts.LogMIDI,
+		hub:      m.pointer,
+		pointing: info.Type == control.DeviceMouse,
+		turns:    turns{ready: make(chan struct{}, 1)},
 	}
 	r.onDeviceToggle = func() { m.toggleRunner(r) }
 	r.input.seed(has)
@@ -578,11 +629,16 @@ func (m *Manager) add(dev input.Device) {
 	r.lightMode = m.prefs[r.key].Lights
 	m.assign(r, m.choose(info, r.has, r.log))
 	m.mu.Unlock()
+	if r.pointing {
+		m.pointer.point(r, true)
+	}
 
 	m.done.Add(1)
 	go func() {
 		defer m.done.Done()
 		r.run()
+		m.pointer.point(r, false)
+		m.pointer.grip(r, gripNeeds{})
 		m.mu.Lock()
 		delete(m.running, r)
 		delete(m.names, r.endpointName)
@@ -960,6 +1016,13 @@ type runner struct {
 
 	// logMIDI says that every message sent goes to the log.
 	logMIDI bool
+
+	// hub joins pointing devices to the instruments that grip a knob.
+	// pointing says that this device is one, and turns gathers the
+	// movement of the pointer for this instrument while it grips.
+	hub      *pointerHub
+	pointing bool
+	turns    turns
 	// seen and sent count the events of the device and the MIDI messages
 	// of the instrument since the start; measured is where they stood
 	// when the rates were last worked out.
@@ -982,6 +1045,8 @@ type runner struct {
 	// lightMode is what is to be done with the lights of the keyboard;
 	// lamp follows it when the runner's goroutine gets to it.
 	lightMode LightMode
+	// stage is what the goroutine changed of status and has not written.
+	stage stage
 }
 
 // learnWish is what the manager wants of learning mode.
@@ -1071,10 +1136,69 @@ func (r *runner) saw(ev control.Event) {
 }
 
 func (r *runner) setStatus(status Status, instrument bool) {
+	r.stage = stage{depth: r.stage.depth} // what was gathered is of before
 	r.mu.Lock()
 	r.status, r.instrument = status, instrument
 	r.mu.Unlock()
 	r.changed()
+}
+
+// stage gathers what one step of the instrument's goroutine changes in
+// its status, to be written in one go when the step ends: a snapshot
+// taken meanwhile would otherwise show the new channel with the
+// controllers of the old, or the new layout with the old keys, and the
+// window would draw that for a frame. Only the runner's goroutine uses
+// it.
+type stage struct {
+	// depth counts the steps begun and not ended; outside of any, what
+	// is changed is written at once.
+	depth       int
+	state       *engine.State
+	roles       bool
+	keys        []engine.KeyRole
+	neutrals    []engine.Neutral
+	controllers *[]engine.Sent
+}
+
+// begin begins a step, and returns what ends it.
+func (r *runner) begin() (end func()) {
+	r.stage.depth++
+	return func() {
+		r.stage.depth--
+		r.flush()
+	}
+}
+
+// flush writes what was gathered, unless a step is under way.
+func (r *runner) flush() {
+	st := &r.stage
+	if st.depth > 0 || st.state == nil && !st.roles && st.controllers == nil {
+		return
+	}
+	r.mu.Lock()
+	if st.state != nil {
+		r.status.State = *st.state
+	}
+	if st.roles {
+		r.status.Keys, r.status.Neutrals = st.keys, st.neutrals
+	}
+	if st.controllers != nil {
+		r.status.Controllers = *st.controllers
+	}
+	r.mu.Unlock()
+	r.stage = stage{}
+	r.changed()
+}
+
+// controllers returns the controllers of the status as they will be once
+// what was gathered is written.
+func (r *runner) controllers() []engine.Sent {
+	if c := r.stage.controllers; c != nil {
+		return *c
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.status.Controllers
 }
 
 // poke tells the runner's goroutine to look at what the manager asked for.
@@ -1176,10 +1300,8 @@ func (r *runner) publish(eng *engine.Engine, last *engine.State) {
 		now.Channel != last.Channel || now.Velocity != last.Velocity || now.Layout != last.Layout
 	chord := now.Chord != last.Chord
 	*last = now
-	r.mu.Lock()
-	r.status.State = now
-	r.mu.Unlock()
-	r.changed()
+	r.stage.state = &now
+	r.flush()
 	if changed {
 		r.log.Debug("instrument changed",
 			"octave", now.Octave, "transpose", now.Transpose,

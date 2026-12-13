@@ -187,8 +187,48 @@ func TestPaintPassthroughAndCustomColours(t *testing.T) {
 	for _, n := range c.Named() {
 		names[n.Name] = true
 	}
-	if len(names) != 14 {
-		t.Errorf("%d named colours, want 14", len(names))
+	if len(names) != 15 {
+		t.Errorf("%d named colours, want 15", len(names))
+	}
+}
+
+func TestPaintKnobsAndLatches(t *testing.T) {
+	c := DefaultColours()
+	knob, latch := control.Key(30), control.Key(57)
+	s := Scene{Active: true, Layouts: 1, Keys: []engine.KeyRole{
+		{Code: knob, Action: engine.KnobAction{Knob: "cutoff"}},
+		{Code: latch, Action: engine.ControlChange{Controller: 64, Latch: true}},
+	}}
+	// Without levels a knob is dim red and green, never dark, and a latch
+	// as any controller key.
+	got := Paint(s, c)
+	if got[knob] != (RGB{dim, dim, 0}) || got[latch] != c.Other {
+		t.Errorf("without levels: knob %v, latch %v", got[knob], got[latch])
+	}
+	s.Levels = []float64{1, 1}
+	if got = Paint(s, c); got[knob] != (RGB{bright, bright, 0}) || got[latch] != c.Playing {
+		t.Errorf("at the top and latched: knob %v, latch %v", got[knob], got[latch])
+	}
+	// A latch that is off stays dark while its key is held.
+	s.Levels, s.Pressed = []float64{0.5, 0}, []control.Code{latch}
+	half := uint8(dim + (bright-dim)/2)
+	if got = Paint(s, c); got[knob] != (RGB{half, half, 0}) || got[latch] != c.Other {
+		t.Errorf("halfway, and off: knob %v, latch %v", got[knob], got[latch])
+	}
+	// An XY knob: X in red, Y in green; both at their starts are still
+	// lit.
+	s.Levels, s.LevelsY = []float64{1, 0}, []float64{0, 0}
+	if got = Paint(s, c); got[knob] != (RGB{bright, dim, 0}) {
+		t.Errorf("X at the top: %v", got[knob])
+	}
+	s.Levels, s.LevelsY = []float64{0, 0}, []float64{0, 0}
+	if got = Paint(s, c); got[knob] != (RGB{dim, dim, 0}) {
+		t.Errorf("both at their starts: %v", got[knob])
+	}
+	// A key that toggles a grip that is off shows at a third.
+	s.Levels, s.LevelsY, s.GripOff = []float64{1, 0}, []float64{1, 0}, []bool{true, false}
+	if got = Paint(s, c); got[knob] != (RGB{bright / 3, bright / 3, 0}) {
+		t.Errorf("a grip toggled off: %v", got[knob])
 	}
 }
 

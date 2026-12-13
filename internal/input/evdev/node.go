@@ -27,6 +27,9 @@ const (
 	synReport  = 0
 	synDropped = 3
 
+	relX = 0x00
+	relY = 0x01
+
 	keyCount = 0x300 // KEY_CNT
 	absCount = 0x40  // ABS_CNT
 
@@ -338,8 +341,9 @@ var ErrDisconnected = errors.New("input device disconnected")
 // at least one event or an error: [ErrDisconnected] when the device is
 // gone, and an error wrapping [os.ErrClosed] after Close.
 //
-// Key repeat reports are dropped, and so are relative axes, whose movements
-// do not fit the position model of [control.Event].
+// Key repeat reports are dropped. Of the relative axes, the movement of a
+// pointer (REL_X and REL_Y) is reported as it comes; the wheels are
+// dropped.
 func (n *Node) Read(dst []control.Event) ([]control.Event, error) {
 	start := len(dst)
 	for len(dst) == start {
@@ -400,6 +404,10 @@ func (n *Node) translate(raw []byte, dst []control.Event) []control.Event {
 		}
 		n.setKeyDown(code, down)
 		dst = append(dst, keyEvent(code, down, eventTime(raw)))
+	case evRel:
+		if code == relX || code == relY {
+			dst = append(dst, control.Event{Code: control.Relative(code), Value: float64(value), Time: eventTime(raw)})
+		}
 	case evAbs:
 		r, known := n.ranges[code]
 		if !known {

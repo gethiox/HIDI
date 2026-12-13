@@ -18,6 +18,10 @@
 // travel, so a centered stick reads 0.5 and a released trigger reads 0.
 // Controls that sense pressure or travel report the values in between, and
 // the engine treats all of them the same way.
+//
+// A relative axis, the movement of a mouse, is the exception: it reports
+// how far it moved since its last report, in the device's own counts,
+// positive or negative.
 package control
 
 //go:generate go run ./internal/gencodes

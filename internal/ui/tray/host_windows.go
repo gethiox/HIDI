@@ -295,12 +295,14 @@ func (h *windowsHost) update() {
 	v := h.view
 	h.mu.Unlock()
 
-	if h.icon == 0 || v.Look != h.shown.Look {
-		size, _, _ := procGetSystemMetrics.Call(smCxSmIcon)
-		if size == 0 {
-			size = 16
-		}
-		if icon := newIcon(v.Look, int(size)); icon != 0 {
+	size, _, _ := procGetSystemMetrics.Call(smCxSmIcon)
+	if size == 0 {
+		size = 16
+	}
+	sameIcon := v.Look == h.shown.Look && v.Metering == h.shown.Metering &&
+		(!v.Metering || v.Meter.Rounded(int(size)) == h.shown.Meter.Rounded(int(size)))
+	if h.icon == 0 || !sameIcon {
+		if icon := newIcon(v, int(size)); icon != 0 {
 			if h.icon != 0 {
 				defer procDestroyIcon.Call(h.icon)
 			}
@@ -310,7 +312,7 @@ func (h *windowsHost) update() {
 	// The menu is made from the view when it is asked for. Windows is
 	// told only of what the icon itself shows: a view arrives with every
 	// note that is played.
-	unchanged := h.added && v.Look == h.shown.Look && v.Title == h.shown.Title
+	unchanged := h.added && sameIcon && v.Title == h.shown.Title
 	h.shown = v
 	if unchanged {
 		return
@@ -332,8 +334,8 @@ func (h *windowsHost) update() {
 }
 
 // newIcon makes a Windows icon of the drawn one.
-func newIcon(look Look, size int) uintptr {
-	img := Icon(look, size)
+func newIcon(v View, size int) uintptr {
+	img := ViewIcon(v, size)
 	// The colours go blue, green, red, alpha. The mask that icons also
 	// have is not used when the colours carry alpha.
 	colour := make([]byte, size*size*4)

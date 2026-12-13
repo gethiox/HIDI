@@ -319,3 +319,21 @@ func TestIsEventNode(t *testing.T) {
 		}
 	}
 }
+
+// A laptop's touchpad stands alone and counts as a mouse; a game
+// controller's touchpad is part of the controller, and a touchscreen,
+// which has no button, is no mouse.
+func TestTouchpadIsAMouse(t *testing.T) {
+	pad := Info{Name: "SynPS/2 Synaptics TouchPad", Keys: keyCodes(btnLeft, btnToolFinger, btnTouch), Axes: axisCodes(0, 1, 0x35, 0x36)}
+	if got := describeDevice([]Info{pad}).Type; got != control.DeviceMouse {
+		t.Errorf("a touchpad is a %v", got)
+	}
+	screen := Info{Name: "Touchscreen", Keys: keyCodes(btnToolFinger, btnTouch), Axes: axisCodes(0, 1)}
+	if got := describeDevice([]Info{screen}).Type; got != control.DeviceUnknown {
+		t.Errorf("a touchscreen is a %v", got)
+	}
+	controller := Info{Name: "Wireless Controller", Keys: keyCodes(0x130), Axes: axisCodes(0, 1)}
+	if got := describeDevice([]Info{controller, pad}).Type; got != control.DeviceGamepad {
+		t.Errorf("a controller with a touchpad is a %v", got)
+	}
+}

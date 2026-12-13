@@ -8,6 +8,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/gethiox/HIDI/internal/control"
 	"github.com/gethiox/HIDI/internal/engine"
@@ -93,6 +94,14 @@ func playingOf(s settings.Settings) instrument.Playing {
 		Hysteresis:   float64(s.Input.Hysteresis) / 100,
 		VelocityStep: s.Input.VelocityStep,
 		Rest:         engine.Rest{PitchBend: s.Output.ResetPitchBend, Controllers: s.Output.ResetControllers},
+		Pace: engine.Pace{
+			Step:     float64(s.Knobs.StepSize) / 127,
+			Turn:     time.Duration(s.Knobs.TurnTime) * time.Millisecond,
+			Anchored: s.Knobs.AnchorPointer,
+		},
+		Travel:              float64(s.Knobs.PointerTravel),
+		FreePointer:         !s.Knobs.LockPointer,
+		RightButtonReleases: s.Knobs.RightButtonReleases,
 	}
 }
 
@@ -157,7 +166,10 @@ func (l *liveSettings) apply(s settings.Settings) {
 		l.playing = playing
 		l.manager.SetPlaying(playing)
 		l.log.Info("settings changed", "hysteresis", s.Input.Hysteresis, "velocity_step", s.Input.VelocityStep,
-			"reset_pitch_bend", s.Output.ResetPitchBend, "reset_controllers", s.Output.ResetControllers)
+			"reset_pitch_bend", s.Output.ResetPitchBend, "reset_controllers", s.Output.ResetControllers,
+			"vknob_step_size", s.Knobs.StepSize, "vknob_turn_time", s.Knobs.TurnTime,
+			"vknob_pointer_travel", s.Knobs.PointerTravel, "lock_pointer", s.Knobs.LockPointer, "anchor_pointer", s.Knobs.AnchorPointer,
+			"right_button_releases", s.Knobs.RightButtonReleases)
 	}
 	// The lights follow at once, unless the command line said where the
 	// server is.

@@ -3,6 +3,7 @@ package engine
 import (
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/gethiox/HIDI/internal/control"
 	"github.com/gethiox/HIDI/internal/midi"
@@ -104,8 +105,8 @@ func (s *Source) half(v float64) float64 {
 }
 
 // Action is what a binding does. The implementations are [Note],
-// [ControlChange], [PitchBend], [ProgramChange], [Command], [Passthrough]
-// and [Nothing].
+// [ControlChange], [PitchBend], [ProgramChange], [Command], [KnobAction],
+// [Passthrough] and [Nothing].
 type Action interface {
 	// momentary reports whether the action reads its source as pressed or
 	// released, as opposed to following its position.
@@ -140,6 +141,23 @@ type ControlChange struct {
 	// ChannelOffset is added to the instrument's current channel, wrapping
 	// around after channel 16.
 	ChannelOffset uint8
+	// Value is what a key sends while it is held, or latched, 1-127; zero
+	// means 127. Only a key has it.
+	Value uint8
+	// Latch makes a key a switch: a press sends Value, the next press
+	// zero, and letting go of the key does nothing. Only a key latches.
+	Latch bool
+	// Glide is how long the controller takes to reach a new value: it
+	// moves there evenly instead of at once. Zero moves at once.
+	Glide time.Duration
+}
+
+// top is the value a key sends while held or latched.
+func (a ControlChange) top() uint8 {
+	if a.Value == 0 {
+		return 127
+	}
+	return a.Value
 }
 
 // PitchBend bends the pitch with the position of the source. A centered
@@ -152,6 +170,9 @@ type PitchBend struct {
 	// Down makes a one-directional source bend down instead of up. It has
 	// no effect on a centered source; use [Source.Invert] there.
 	Down bool
+	// Glide is how long the bend takes to reach a new value: a key bends
+	// over that time, and back over it when let go. Zero bends at once.
+	Glide time.Duration
 }
 
 // ProgramChange sends a program change when the source is pressed.
@@ -286,13 +307,14 @@ func (c Command) opposite() Command {
 	return c - 1
 }
 
-func (Note) momentary() bool          { return true }
-func (ProgramChange) momentary() bool { return true }
-func (Command) momentary() bool       { return true }
-func (Passthrough) momentary() bool   { return true }
-func (Nothing) momentary() bool       { return true }
-func (ControlChange) momentary() bool { return false }
-func (PitchBend) momentary() bool     { return false }
+func (Note) momentary() bool            { return true }
+func (ProgramChange) momentary() bool   { return true }
+func (Command) momentary() bool         { return true }
+func (Passthrough) momentary() bool     { return true }
+func (Nothing) momentary() bool         { return true }
+func (a ControlChange) momentary() bool { return a.Latch }
+func (KnobAction) momentary() bool      { return true }
+func (PitchBend) momentary() bool       { return false }
 
 // Binding connects a source to an action.
 type Binding struct {
@@ -346,6 +368,9 @@ type Profile struct {
 	Global []Binding
 	// Defaults is the initial state.
 	Defaults Defaults
+	// Knobs are the controls HIDI keeps for the instrument: controllers
+	// and pitch bends that keys move (see [Knob]). Their names are unique.
+	Knobs []Knob
 	// RestAxes decides what happens to a controller when a change of
 	// channel or layout takes its control away. Pitch bend, and a
 	// controller driven by a control that centres itself, always return to
@@ -400,6 +425,30 @@ func (p *Profile) Validate() error {
 	if !foundDefault {
 		fail("default layout %q does not exist", d.Layout)
 	}
+	knobs := map[string]*Knob{}
+	for i := range p.Knobs {
+		k := &p.Knobs[i]
+		if err := k.validate(); err != nil {
+			fail("knob %q: %w", k.Name, err)
+		}
+		if knobs[k.Name] != nil {
+			fail("knob name %q is used more than once", k.Name)
+		}
+		knobs[k.Name] = k
+	}
+	for i := range p.Layouts {
+		l := &p.Layouts[i]
+		for j := range l.Bindings {
+			if err := l.Bindings[j].validateKnob(knobs); err != nil {
+				fail("layout %q, binding %d: %w", l.Name, j+1, err)
+			}
+		}
+	}
+	for j := range p.Global {
+		if err := p.Global[j].validateKnob(knobs); err != nil {
+			fail("global binding %d: %w", j+1, err)
+		}
+	}
 	for j := range p.Global {
 		if err := p.Global[j].validate(); err != nil {
 			fail("global binding %d: %w", j+1, err)
@@ -439,12 +488,19 @@ func (b *Binding) validate() error {
 			return fmt.Errorf("%v: note action %+v is out of range", s.Code, a)
 		}
 	case ControlChange:
-		if a.Controller > 127 || a.ChannelOffset > 15 {
+		if a.Controller > 127 || a.ChannelOffset > 15 || a.Value > 127 || a.Glide < 0 || a.Glide > MaxGlide {
 			return fmt.Errorf("%v: control change action %+v is out of range", s.Code, a)
 		}
+		if (a.Latch || a.Value != 0) && s.Code.Kind != control.KindKey {
+			return fmt.Errorf("%v: only a key latches a controller or sends a value of its own", s.Code)
+		}
 	case PitchBend:
-		if a.ChannelOffset > 15 {
+		if a.ChannelOffset > 15 || a.Glide < 0 || a.Glide > MaxGlide {
 			return fmt.Errorf("%v: pitch bend action %+v is out of range", s.Code, a)
+		}
+	case KnobAction:
+		if err := a.validate(); err != nil {
+			return fmt.Errorf("%v: %w", s.Code, err)
 		}
 	case ProgramChange:
 		if a.Program > 127 || a.ChannelOffset > 15 {

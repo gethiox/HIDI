@@ -37,6 +37,9 @@ Windows MIDI Services, which Microsoft still has in preview; see
 - What each key, button and axis does is written in a profile, a text file
   for each kind of device. HIDI follows changes to it while it runs, and the
   window can change it for you.
+- A keyboard without knobs gets them: controllers and the pitch bend that
+  HIDI keeps and keys step, turn and set, or that the mouse or the
+  touchpad turns while a key grips them, the touchpad as an XY pad.
 - It runs as an icon in the tray with a window, or in a terminal on a
   machine without a screen.
 - It can send to a hardware MIDI interface directly, and light the keys of a
@@ -174,6 +177,11 @@ running as the icon.
 - A click on the icon opens the window.
 - A click with the middle button turns HIDI off and on.
 - While learning mode is on, the icon blinks between green and yellow.
+- While keys hold knobs, the icon shows their values in bars over its
+  keys: up to three knobs in yellow on the white keys, and one XY knob on
+  the black keys, X in red and Y in blue. The icon is as before as soon
+  as no key holds a knob. The icon at the top of HIDI's window shows the
+  same.
 - The icon's menu lists the instruments, turns HIDI on and off, and ends it
   with "Quit HIDI".
 - The icon tells whether HIDI is on or off: its keys are green while HIDI
@@ -210,11 +218,16 @@ rows, laid out like a piano.
 | F11, F12 | Previous, next layout |
 | Escape | Silence everything |
 
-Tab, the modifier keys but the right Shift, the menu key, the space bar,
-the arrows, the six keys above them, Print Screen, Scroll Lock and Pause,
-and the media keys (previous, play/pause, next, stop, mute, volume down and
-up) are left to the system in the two layouts that play notes: they type, also while HIDI plays, so that the
-program played into can still be worked. Every layout has its own commands
+Tab, the modifier keys, Enter, Backspace, Backslash, the menu key, the
+space bar, the arrows, the six keys above them, Print Screen, Scroll Lock
+and Pause, and the media keys (previous, play/pause, next, stop, mute,
+volume down and up) are left to the system in the two layouts that play
+notes: they type, also while HIDI plays, so that the program played into
+can still be worked. The tilde key, left of 1, holds the pitch bend
+(virtual knob vknob1) and 1 the modulation wheel (vknob2): while one is
+held, the mouse or the touchpad turns it, and the pitch bend springs back
+when the key is let go (see [Virtual knobs](#virtual-knobs)). Every layout
+has its own commands
 and keys of this kind, and the window changes them layout by layout.
 
 A game controller of any kind, a pad, a stick, a throttle or a wheel,
@@ -225,6 +238,60 @@ names: every button, the directions of a hat or a direction pad among them,
 plays a note. HIDI has no profiles for single products: it asks each controller what it has and gives
 everything a part by its number, the same every time. What exactly, and
 everything else, is in the [profiles](#settings-and-profiles).
+
+### Virtual knobs
+
+A keyboard has no knobs or wheels, so a profile can give it virtual ones:
+a virtual knob is a controller, or the pitch bend, that HIDI keeps for the
+instrument and keys move. The keyboard profile HIDI comes with has two,
+vknob1 the pitch bend and vknob2 the modulation wheel; a profile of your
+own names them under `[vknobs]`, and the window makes them too (see
+[Changing a profile](#changing-a-profile)).
+
+```toml
+[vknobs.cutoff]
+cc = 74
+starts_at = 64
+glide = "150ms"
+
+[vknobs.pad]              # two values that move together
+x = { cc = 20, centered = true }
+y = { cc = 21 }
+pointer_input = "absolute"   # a touchpad places it where the finger is
+
+[[layout]]
+name = "Knobs"
+
+[layout.bindings]
+KEY_Q = { vknob = "cutoff" }                # held: the mouse turns it
+KEY_W = { vknob = "cutoff", turn = "up" }   # on while held
+KEY_S = { vknob = "cutoff", turn = "down" }
+KEY_R = { vknob = "cutoff", step = "up" }   # one step a press
+KEY_F = { vknob = "cutoff", step = "down" }
+KEY_E = { vknob = "cutoff", set = 127 }
+KEY_T = { vknob = "pad", grip = "toggle" }  # from one press to the next
+```
+
+A key steps a knob once a press, turns it while held at an even speed (up
+and down held together leave it where it is), or sets it to a value. A
+key that grips a knob hands it to the pointer, while the key is held or,
+with `grip = "toggle"`, from one press to the next: moving the mouse or a
+finger up turns the knob up, and an XY knob follows every way; the
+pointer stays where it is meanwhile. With `pointer_input = "absolute"` an XY
+knob goes where the finger is on a touchpad, as on a pad, and a mouse
+leaves it alone. A right click while a knob holds the pointer gives the
+pointer back: every grip ends ("Right mouse button releases the pointer"
+in the settings). A knob can glide to where it is sent, return to its
+start on release, and be endless, sending how far it turned as an
+encoder does; each value of an XY knob does so as it says, so that one
+can bend the pitch and spring back while the other is an endless
+controller. Knobs belong to the profile, not to a layout: they stay
+where they were put when the layout changes.
+
+Keys that send a controller can latch it (`latch = true`: a tap on, the
+next tap off), send a value of their own (`value = 90`) and glide there;
+a key that bends the pitch can glide too. All of it is in the
+[configuration reference](docs/configuration.md#virtual-knobs).
 
 ### Turning HIDI off and on
 
@@ -282,8 +349,10 @@ The switches "input" and "output" beside "show" add what the device reports
 and what goes out as MIDI because of it: the notes that are on, and a bar
 for every controller the instrument sends and for the pitch bend, with the
 value last sent (0 to 127, and -100% to +100% for the pitch bend), in the
-order of the axes that drive them. The window remembers the switches for
-every device.
+order of the axes that drive them. What a knob sends follows, lettered in
+yellow, with a small dial before its name and a line where the knob
+stands; the two values of an XY knob are marked X and Y. The window
+remembers the switches for every device.
 
 A keyboard is drawn as a full-size keyboard. Every key has the colour of
 what it does in the layout that is selected, and the keys that are down
@@ -297,7 +366,7 @@ controller that cannot say what it has shows its controls by name as they
 are used. Hardware that is more than one kind of device is an instrument of
 each kind, on Linux as on Windows: a flight stick that also types keys, as
 VKB's do, is a game controller and a keyboard, each with a card of its own,
-and a mouse in it is left alone, as every mouse is. A part of a controller
+and a mouse in it is left alone, as every mouse is but for turning knobs. A part of a controller
 that repeats its axes, such as the touchpad of a pad, is shown after the
 controller on a line of its own with the part's name.
 While HIDI is off, what is pressed shows in grey.
@@ -377,6 +446,14 @@ greyed out.
   the far end and let go at rest.
 - "Velocity increment value": how far F7 and F8 (`velocity_down` and
   `velocity_up`) move the velocity, from 1 to 127; 16 as HIDI comes.
+- The knobs: how far a press of a stepping key moves a knob (8 steps of a
+  controller), how long a held turning key takes for the whole way (a
+  second, at an even speed), how far the pointer moves for the whole way
+  (600 counts of a mouse; a touchpad's width is 600), whether the pointer
+  stays still while it turns a knob (on), whether it is anchored where it
+  gripped one (off): moved past an end, it then comes back as far before
+  the knob turns back, and whether the right mouse button gives the
+  pointer back to the system while a knob holds it (on).
 - "Devices that play" chooses which devices become instruments: with
   "blacklist" every one except those you tick, with "whitelist" only those
   you tick. The list has the devices that are connected and, after them and
@@ -443,15 +520,18 @@ media keys for one, show up in a row "Other keys" once they have been
 pressed, and are changed like the rest.
 
 Key combinations have a row of their own, "Combinations": those the
-profile binds, and those pressed on the device while the page is open (a
-key pressed while Ctrl, Shift, Alt or Win is held). Each is changed like a
-key, and only counts when its keys are held together: Ctrl+Z can run a
-command while Z alone plays a note. "+ Combination" puts one together
-without pressing it: click its keys on the drawing, or press them on the
-device, in any order, and "Add"; picking a key again takes it out. The
-last key picked that is not Ctrl, Shift, Alt or Win is the one pressed
-while the others are held. A combination cannot be left to the system;
-only a key alone can.
+profile has. Each is changed like a key, and only counts when its keys are
+held together: Ctrl+Z can run a command while Z alone plays a note.
+"+ Combination" is the one way to make one: click its keys on the
+drawing, or press them on the device, in any order, and "Add"; picking a
+key again takes it out. The last key picked that is not Ctrl, Shift, Alt
+or Win is the one pressed while the others are held. A new combination is
+the profile's at once, written as doing nothing until it is told what to
+do, and stays in the row, also once it does nothing again, until it is
+taken out: Ctrl + right click on it, or "Take the combination out", which
+takes it out of every layout. Pressed on the device, a combination the
+profile has is chosen; one it does not have chooses the key alone. A
+combination cannot be left to the system; only a key alone can.
 
 A game controller's buttons make combinations the same way, in a row
 "Combinations" below the buttons: "+ Combination", then the buttons
@@ -557,19 +637,50 @@ Nothing is written until you save, with the disk in the corner or Ctrl+S.
 The disk is yellow while what is shown differs from the file: a key dragged
 away and back leaves nothing to save. A running HIDI plays with the profile
 as it is shown, saved or not, so a change can be tried at once; the file
-counts again when you take the changes back. "Undo" and "Redo", or Ctrl+Z
+counts again when you take the changes back. A change leaves the layout,
+octave, channel and the rest where the player put them, and the knobs and
+controllers where they stand: one goes back to rest only when the profile
+no longer sends it. "Undo" and "Redo", or Ctrl+Z
 and Ctrl+Y, go back and forth through the changes, and "Revert" puts the
-page back to what the file says in one step. If you
+page back to what the file says in one step. These buttons, and the way
+back, stay at the top while the page scrolls. If you
 leave the page with changes on it they stay there, and a yellow dot on the
 way back to it says so.
 
-The row of layouts chooses the one that is shown. The box beside a layout
-makes it the one an instrument starts with. Below it are the buttons that
-move the layout earlier or later in the row the player steps through, remove
-it, and add a new one.
+The row of layouts chooses the one that is shown, in green. The layout the
+device plays in at this moment has a white edge, as a chosen control has,
+and it follows the device when a key of it changes the layout; the page
+keeps showing the layout you chose. The box beside a layout makes it the
+one an instrument starts with. A change on the page leaves the device as
+it is: it stays in its layout, octave, channel and velocity. Below the
+row are the buttons that move the layout earlier or later in the row the
+player steps through, remove it, and add a new one.
+
+Until a control is chosen, the room where it is changed says so. The
+controls that move a knob are listed with it as they show above: a white
+edge on the one chosen, lit while it is held down.
 
 The keys for all this reach the window only while the keyboard is not
 HIDI's alone: turn HIDI off, or use the buttons.
+
+A chosen control also has a row of the profile's virtual knobs: a click
+on one binds the control to it, and "New virtual knob" makes one on the
+first controller the profile does not send yet. A control bound to a
+virtual knob says its control type: with the pointer ("while held" or
+"toggle"), stepping it one way, turning it one way, or setting it to a
+value typed beside. "Virtual Knobs", below the controls, lists every
+virtual knob: a single value or XY, and for each value what it sends and
+where it starts, absolute or endless (the pointer resting on a choice
+says what it does), whether it stays or returns on release and how long
+it glides; for an XY knob its pointer input type, "relative" or
+"absolute" (a touchpad places it, with a warning while none is
+connected); then a bar for where it stands now on the device that plays
+with the profile, and the controls it is controlled by, layout by
+layout, lit while held. What does not apply as things are is greyed out where it stands. A knob that changes takes its controls along, and "Remove"
+takes a knob out with the lines that bind controls to it. Keys of a knob
+are drawn orange. What a chosen control can do takes as much room
+whatever it does, and while nothing is chosen, so that nothing below moves
+as it changes.
 
 Saving changes the lines that changed and nothing else: notes you wrote into
 the file by hand stay. Program changes and the options of a note are shown
@@ -788,6 +899,10 @@ also when it starts later.
   blinks together with HIDI's icon; the chord key is bright while a chord
   is remembered; the two velocity keys are cyan, as bright as the velocity
   is high.
+- The keys of a knob light its X in red and its Y in green, dim with the
+  knob at the bottom and bright at the top; a key that toggles a grip is
+  at a third of that while its grip is off. A key that latches a controller is lit while the
+  controller is on.
 - Keys that are left to the system have a colour of their own.
 - While HIDI is off the keyboard is lit evenly, and types; a key that is
   held lights up.
@@ -870,6 +985,13 @@ gives HIDI a console window of its own, which suits a shortcut:
   it has: a stick with a hundred and twenty-eight, of which a modifier
   brings up the upper ones, has them all. (Linux itself stops at eighty
   buttons for a joystick.)
+- **The pointer turns knobs by what the mice report through Raw Input**,
+  while a key grips a knob: their own counts, which Windows' acceleration,
+  the scaling of the display and the edges of the screen do not change.
+  Held still, the pointer is confined to the pixel it is on. Where the finger is on
+  a touchpad, for a knob with `pointer_input = "absolute"`, Windows tells of
+  precision touchpads, which most laptops of the last years have. While
+  such a knob is gripped every pointer is held, not only the touchpad.
 - Sending to existing MIDI ports (`--connect`, `hidi ports`) and receiving
   notes for the lights are not there yet.
 

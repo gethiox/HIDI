@@ -19,6 +19,7 @@ import (
 	"github.com/gethiox/HIDI/internal/ipc"
 	"github.com/gethiox/HIDI/internal/logging"
 	"github.com/gethiox/HIDI/internal/settings"
+	"github.com/gethiox/HIDI/internal/ui/tray"
 	"github.com/gethiox/HIDI/internal/update"
 )
 
@@ -57,6 +58,7 @@ var (
 	colAccent     = RGB{0x3d, 0xc9, 0x7b}
 	colInput      = RGB{0x3d, 0xc9, 0x7b} // what comes in from the devices: its curve
 	colMIDI       = RGB{0xe6, 0xc2, 0x3f} // what goes out as MIDI: its curve
+	colKnob       = RGB{0xff, 0xd8, 0x4a} // a controller a knob of HIDI's sends: brighter, and lettered so
 	colNeutral    = RGB{0x7a, 0x80, 0x8a} // the mark of where an axis rests: a grey below colIdleDown
 	colDeadzone   = RGB{0xe5, 0x4b, 0x4b} // the part of an axis its dead zone reads as rest
 	colInputText  = RGB{0xa5, 0xe8, 0xc0} // a number of what comes in, while it is not zero
@@ -83,12 +85,16 @@ type window struct {
 	dragMoved   bool
 	logScroll   float32 // lines scrolled back from the newest
 	cards       glide   // how far the instruments are scrolled
+	logo        logoMeter
 	toggling    chan struct{}
 
 	// active says whether HIDI is on, as of the frame being drawn, and
 	// heldAsOne the keyboards Windows keeps from typing as one.
 	active    bool
 	heldAsOne []string
+	// touchpad says that a touchpad which tells where the finger is is
+	// connected.
+	touchpad bool
 	// dt is the time since the frame before, and drawn when that one
 	// was drawn.
 	dt    time.Duration
@@ -220,6 +226,7 @@ func Run(ctx context.Context, hidi Controller, opts Options) error {
 		w.icons[i] = loadIcon(colours)
 		defer rl.UnloadTexture(w.icons[i])
 	}
+	defer w.logo.free()
 	for i, look := range []icon.RGBLook{icon.RGBColour, icon.RGBGrey, icon.RGBYellow, icon.RGBMuted} {
 		drawn := icon.OpenRGB(96, look)
 		w.signs[i] = loadPictureSize(drawn.Bounds().Dx(), drawn.Bounds().Dy(), func(x, y int) rl.Color {
@@ -454,6 +461,11 @@ func (w *window) drawHeader(state *ipc.Snapshot, sw float32) {
 	if state != nil && state.Active && state.Learning {
 		w.moving = true // the blinking goes on
 	}
+	// While keys hold knobs, their values show over the keys of the
+	// icon, as in the tray.
+	if m := w.logo.watch.Update(state); m.Shows() {
+		picture = w.logo.picture(m, picture == w.icons[2])
+	}
 	rl.DrawTexturePro(picture, rl.NewRectangle(0, 0, float32(picture.Width), float32(picture.Height)),
 		rl.NewRectangle(margin, (headerH-iconSize)/2, iconSize, iconSize), rl.NewVector2(0, 0), 0, rl.NewColor(255, 255, 255, strength))
 	nameX := float32(margin + iconSize + 10)
@@ -543,11 +555,11 @@ func (w *window) drawHeader(state *ipc.Snapshot, sw float32) {
 // follow keeps the window drawing while a curve has something in it:
 // the curves run on between two steps.
 func (w *window) follow(state *ipc.Snapshot) {
-	w.heldAsOne = nil
+	w.heldAsOne, w.touchpad = nil, false
 	if state == nil {
 		return
 	}
-	w.heldAsOne = state.HeldAsOne
+	w.heldAsOne, w.touchpad = state.HeldAsOne, state.Touchpad
 	for _, in := range state.Instruments {
 		if TrailBusy(in.Trail) {
 			w.moving = true
@@ -1044,7 +1056,8 @@ func (w *window) sendsHeight(in ipc.Instrument, inner float32) float32 {
 // drawSends draws what the instrument sends by the position of its
 // controls, as MIDI has it: every controller and the pitch bend with a
 // bar and the value last sent, in the order of the controls that drive
-// them, which is the order of the axes above.
+// them, which is the order of the axes above. What a virtual knob sends
+// is drawn as what any control sends.
 func (w *window) drawSends(in ipc.Instrument, x, y, inner float32) {
 	cols, cell, labelW, valueW := w.sendsLayout(in, inner)
 	for i, c := range in.Controllers {
@@ -1052,18 +1065,41 @@ func (w *window) drawSends(in ipc.Instrument, x, y, inner float32) {
 		cy := y + float32(i/cols)*axisRowH
 		label := ControllerLabel(c, in.Channel)
 		w.text(w.mono, label, cx+labelW-width(w.mono, label, axisSize), cy+3, axisSize, col(colFaint))
-		bar := w.drawBar(rl.NewRectangle(cx+labelW+8, cy+(axisRowH-axisBarH)/2, cell-axisGap-labelW-16-valueW, axisBarH))
-		from, to := ControllerLevel(c)
-		w.fillBar(bar, from, to, colMIDI)
-		if c.Bend {
-			// No bend is in the middle: on the pixel edge the fill of a
-			// bend either way stops at.
-			mid := w.span(bar, 0.5, 0.5).X
-			rl.DrawRectangleRec(rl.NewRectangle(mid, bar.Y-2, 1/w.px(), bar.Height+4), col(colOff))
-		}
-		value := ControllerValue(c)
-		w.text(w.mono, value, bar.X+bar.Width+8+valueW-width(w.mono, value, axisSize), cy+3, axisSize, col(colText))
+		c.Knob = "" // no line where a knob stands before it sent
+		w.drawLevel(c, cx+labelW+8, cy, cell-axisGap-labelW-16-valueW, valueW, colMIDI)
 	}
+}
+
+// drawLevel draws where a controller stands on a row at x, y: a bar as
+// wide as wide, filled to its value, and the value after it, right-aligned in
+// valueW. A knob's bar has a line at its level too, which shows at 0 and
+// in the middle, and where the knob starts before it sent anything.
+func (w *window) drawLevel(c ipc.Controller, x, y, wide, valueW float32, fill RGB) {
+	mark := -1.0
+	if c.Knob != "" {
+		mark = KnobAt(c)
+	}
+	w.drawLevelMark(c, mark, x, y, wide, valueW, fill)
+}
+
+// drawLevelMark draws a controller's level as drawLevel does, with the
+// white line at mark, from 0 to 1, or none for a mark below 0.
+func (w *window) drawLevelMark(c ipc.Controller, mark float64, x, y, wide, valueW float32, fill RGB) {
+	bar := w.drawBar(rl.NewRectangle(x, y+(axisRowH-axisBarH)/2, wide, axisBarH))
+	from, to := ControllerLevel(c)
+	w.fillBar(bar, from, to, fill)
+	if c.Bend {
+		// No bend is in the middle: on the pixel edge the fill of a bend
+		// either way stops at.
+		mid := w.span(bar, 0.5, 0.5).X
+		rl.DrawRectangleRec(rl.NewRectangle(mid, bar.Y-2, 1/w.px(), bar.Height+4), col(colOff))
+	}
+	if mark >= 0 {
+		line := w.span(bar, mark, mark)
+		rl.DrawRectangleRec(rl.NewRectangle(min(max(line.X-1/w.px(), bar.X), bar.X+bar.Width-2/w.px()), bar.Y-2, 2/w.px(), bar.Height+4), col(colText))
+	}
+	value := ControllerValue(c)
+	w.text(w.mono, value, bar.X+bar.Width+8+valueW-width(w.mono, value, axisSize), y+3, axisSize, col(colText))
 }
 
 // inputHeight is the height the raw input of a device takes.
@@ -1336,6 +1372,51 @@ func loadGear() rl.Texture2D {
 }
 
 // loadIcon makes the picture of HIDI's icon in the given colours.
+// logoMeter is the icon of the header with the values of the knobs that
+// keys hold over it, as the icon in the tray shows them.
+type logoMeter struct {
+	watch tray.KnobWatch
+	// shown is the meter the picture shows, as it rounds, and learning
+	// whether it is in the colours of learning mode.
+	shown    icon.Meter
+	learning bool
+	tex      rl.Texture2D
+	has      bool
+}
+
+// logoSize is how many pixels wide and high the icon with the meter is
+// drawn: as large as the header shows it at twice the size.
+const logoSize = 64
+
+// picture returns the icon with the meter over it, drawn anew where it
+// shows something else than the last time.
+func (l *logoMeter) picture(m icon.Meter, learning bool) rl.Texture2D {
+	m = m.Rounded(logoSize)
+	if l.has && m == l.shown && learning == l.learning {
+		return l.tex
+	}
+	l.free()
+	colours := icon.On
+	if learning {
+		colours = icon.Learning
+	}
+	img := icon.RenderMeter(logoSize, colours, m)
+	l.tex = loadPicture(logoSize, func(x, y int) rl.Color {
+		c := img.NRGBAAt(x, y)
+		return rl.NewColor(c.R, c.G, c.B, c.A)
+	})
+	l.shown, l.learning, l.has = m, learning, true
+	return l.tex
+}
+
+// free lets go of the picture, if there is one.
+func (l *logoMeter) free() {
+	if l.has {
+		rl.UnloadTexture(l.tex)
+		l.has = false
+	}
+}
+
 func loadIcon(colours icon.Colours) rl.Texture2D {
 	const size = 128
 	img := icon.Render(size, colours)

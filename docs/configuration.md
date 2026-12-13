@@ -96,6 +96,14 @@ learn_threshold = 50
 hysteresis = 2
 velocity_step = 16
 
+[vknobs]
+step_size = 8
+turn_time = 1000
+pointer_travel = 600
+lock_pointer = true
+anchor_pointer = false
+right_button_releases = true
+
 [devices]
 mode = "blacklist"
 list = []
@@ -122,6 +130,7 @@ command = "#ff00ff"
 panic = "#ff0000"
 learn = "#ffd000"
 velocity = "#00e0ff"
+vknob = "#ff9000"
 other = "#003030"
 passthrough = "#404040"
 idle = "#181818"
@@ -149,6 +158,12 @@ control_names = false
 | `devices.by_model` | The kinds of device, `"keyboard"` and `"gamepad"`, that HIDI remembers by their model rather than by the port they are plugged into: whether one is turned off by itself, and what is done with its lights. Such a device keeps that in any port, and every device of one model shares it: two keyboards of one model are turned off and on together. Empty as HIDI comes. | |
 | `input.hysteresis` | The hysteresis of an axis that acts as a button, in hundredths of its travel, 0 to 100; 2 as HIDI comes. An axis that plays a note or runs a command has to pass its trigger point by half of this to count as pressed, and to come back behind the point by half of this to count as let go, so that an axis resting near the point does not trigger over and over. Neither goes past the ends of the travel: with the point at 50 % and a hysteresis of 100, the axis is pressed at its far end and let go at rest. 0 turns it off. | |
 | `input.velocity_step` | How far `velocity_up` and `velocity_down` move the velocity, 1 to 127 ("Velocity increment value" in the window). The velocity goes along the values this far apart from the velocity the profile starts with, and stops at 127 and 1; the step back from either end goes to the value before, so the velocity of the profile is always reached again. With 16, as HIDI comes, and a profile at 64: 80, 96, 112, 127 up, and 48, 32, 16, 1 down. | |
+| `vknobs.step_size` | How far a press of a stepping key moves a knob, in steps of a controller, 1 to 64; 8 as HIDI comes, a sixteenth of the way. See "Virtual knobs". | |
+| `vknobs.turn_time` | How long a turning key that is held takes to move a knob all the way, in milliseconds, 50 to 10000, at the same speed all the way; 1000 as HIDI comes. Two keys that turn a knob opposite ways, held together, leave it where it is. | |
+| `vknobs.pointer_travel` | How far the pointer moves to turn a knob all the way while a key grips it, in the counts of the mouse, 50 to 10000; 600 as HIDI comes. A finger across the whole of a touchpad counts as 600: at 1200 it turns a knob half the way. | |
+| `vknobs.lock_pointer` | `true`, as HIDI comes, keeps the pointer where it is while it turns a knob: its movement goes to the knob alone. `false` lets it move on the screen as well. | |
+| `vknobs.right_button_releases` | `true`, as HIDI comes, has a right click give the pointer back to the system while a virtual knob holds it: every knob the pointer moves is let go of, a key that grips grips again only at its next press, and a grip that toggles is off. The click itself goes neither to the system nor to an instrument. `false` leaves the right button to the mouse. See "Virtual knobs". | |
+| `vknobs.anchor_pointer` | `true` keeps what the pointer moves a knob past an end while a key grips it: having gone 100 counts past the top, the pointer comes back those 100 before the knob turns down, as a slider stuck at its end would. `false`, as HIDI comes, turns the knob back at once, however far the pointer went past. A new grip starts afresh. | |
 | `output.connect` | Existing MIDI ports every instrument also sends to. | `--connect` |
 | `output.raw_midi` | Give every instrument a Virtual Raw MIDI port of its own too (made by the kernel module `snd-virmidi`), for programs such as Bitwig Studio that read raw MIDI devices only. Linux only. `false` as HIDI comes. | `--raw-midi` |
 | `output.reset_pitch_bend` | Turning HIDI off puts the pitch bend back to no bend. `true` as HIDI comes. | |
@@ -180,12 +195,13 @@ the sheet of the other system too, greyed out and not to be changed there.
 |---|---|
 | `white`, `black`, `c` | Keys that play a white key of a piano, a black one, and a C. |
 | `unbound` | Keys that do nothing. |
-| `playing` | A key whose note sounds because of this instrument, or a key that sends something else (a controller, a program change, a pitch bend) while it is held. |
+| `playing` | A key whose note sounds because of this instrument, or a key that sends something else (a controller, a program change, a pitch bend) while it is held; a latching controller key while its controller is on. |
 | `external` | A key whose note another program sent on the instrument's channel. |
 | `command` | The keys that run commands, magenta as HIDI comes. They show state in three steps of brightness, of which this colour is the brightest; the chord key is dim until a chord is remembered. |
 | `panic` | The panic key. |
 | `learn` | The key of learning mode: dim while the mode is off; while it is on, it blinks between dim and this colour, together with HIDI's icon in the tray and in the window. Yellow as HIDI comes. |
 | `velocity` | The keys that move the velocity, both alike: dim at velocity 1, this colour at 127, and in proportion between. Cyan as HIDI comes. |
+| `vknob` | The keys of a virtual knob in the window. Orange as HIDI comes. On the keyboard a knob's keys light its X in red and its Y in green (a knob of one value in both, yellow), each dim at the bottom and bright at the top; a key that toggles a grip shows at a third of that while its grip is off. |
 | `other` | Keys that send something else: a controller, a program change, a pitch bend. |
 | `passthrough` | Keys that are left to the system. |
 | `idle` | Every key while HIDI is off. |
@@ -570,8 +586,9 @@ The long form is a table with exactly one of these settings:
 | Setting | Meaning |
 |---|---|
 | `note = "C1"` | Play a note while the control is pressed. Optional `velocity` (1 to 127) fixes the velocity of this note. Optional `touch = true` takes the velocity from how fast the control is pressed; see below. |
-| `cc = 64` | Send a controller, 0 to 127. An axis sends its position. A key sends 127 while held and 0 when released. |
-| `pitch_bend = true` | Bend the pitch. A centered axis bends both ways. Anything else bends one way; write `"down"` instead of `true` to bend down. |
+| `cc = 64` | Send a controller, 0 to 127. An axis sends its position. A key sends 127 while held and 0 when released; see `latch`, `value` and `glide` below. |
+| `pitch_bend = true` | Bend the pitch. A centered axis bends both ways. Anything else bends one way; write `"down"` instead of `true` to bend down. See `glide` below. |
+| `vknob = "cutoff"` | Move a virtual knob of the profile; see "Virtual knobs" below. |
 | `program = 5` | Send a program change, 0 to 127, when the control is pressed. |
 | `command = "panic"` | Run a command; the same as the short form. |
 
@@ -602,6 +619,14 @@ and any of these options:
 | `deadzone` | The fraction of travel next to the rest position to ignore, from 0 up to 1, for this binding alone. Left out, the axis has the dead zone of the profile (`deadzone` in `[defaults]`). |
 | `threshold` | For a note, a program change or a command on an axis: how far the axis has to move for it to trigger, from above 0 to below 1; half of the way unless set. Of the half, for the `+` and `-` forms, and of what is left after the dead zone. The hysteresis of the settings is laid around this point. |
 
+A controller and a pitch bend have these too:
+
+| Option | Meaning |
+|---|---|
+| `glide` | How long a move to a new value takes, such as `"120ms"` or `"1.5s"`, up to 10 seconds: the value eases there instead of going at once, most of the way in the first part of the time and arriving at its end, and follows a moving control a little behind without going past it. A key that bends the pitch bends over that time, and back over it when let go; on an axis it smooths the movement. |
+| `latch` | For a key that sends a controller: `true` makes it a switch. A tap sends 127 (or `value`), the next tap 0, and letting go does nothing. A sustain pedal from a key: `KEY_SPACE = { cc = 64, latch = true }`. A change of channel or layout switches a latched controller off. |
+| `value` | For a key that sends a controller: what it sends while held, or latched, 1 to 127, instead of 127. |
+
 Notes and commands work on axes too: they trigger when the axis passes half of
 its travel, or the point `threshold` names:
 
@@ -620,6 +645,202 @@ is how a stick that springs back to the middle sends 0 at rest and not 64:
 
 "Split into two halves" on the page of a profile in the window writes
 that.
+
+### Virtual knobs
+
+A virtual knob, or knob for short, is a controller or the pitch bend that
+HIDI keeps for the instrument and keys move: a filter cutoff or a modulation for a keyboard
+that has no knob or wheel of its own. The profile describes each knob once,
+under `[vknobs]`, and its keys name it.
+
+```toml
+[vknobs.cutoff]
+cc = 74                  # or pitch_bend = true
+starts_at = 64           # where it starts and rests, 0 to 127
+on_release = "returns"   # back to rest when the last key is released
+glide = "150ms"          # how long a move takes
+
+[vknobs.expression]
+cc = 11
+
+[vknobs.pad]             # an XY knob: two values that move together
+x = { pitch_bend = true, on_release = "returns", glide = "50ms" }
+y = { cc = 1, output = "endless" }
+
+[vknobs.xy]              # an XY pad: a touchpad places it where the finger is
+x = { cc = 20 }
+y = { cc = 21 }
+pointer_input = "absolute"
+
+[[layout]]
+name = "Piano"
+
+[layout.bindings]
+KEY_F2 = { vknob = "cutoff", step = "down" }
+KEY_F3 = { vknob = "cutoff", step = "up" }
+KEY_F4 = { vknob = "cutoff", set = 127 }
+KEY_F5 = { vknob = "expression", turn = "up" }
+KEY_F6 = { vknob = "expression", turn = "down" }
+KEY_LEFT = { vknob = "pad", turn = "left" }
+KEY_UP = { vknob = "pad", turn = "up" }
+KEY_F7 = { vknob = "cutoff" }                    # the pointer turns it while held
+KEY_F8 = { vknob = "xy", grip = "toggle" }       # from one press to the next
+```
+
+A knob has these settings, named as the profile page of the window names
+them:
+
+| Setting | Meaning |
+|---|---|
+| `cc`, `pitch_bend` | What it sends: a controller, 0 to 127, or the pitch bend (`pitch_bend = true`). |
+| `channel_offset` | Added to the current channel, as for a binding. |
+| `starts_at` | Where a controller starts, and where it rests, 0 to 127; 0 unless set. A pitch bend starts and rests in the middle, which is no bend. |
+| `centered` | `true` starts and rests a controller in the middle, at 64. |
+| `on_release` | What happens on release, when the last key that holds the knob is let go or its grip ends (a toggled grip turned off, the right button, a finger lifted from a touchpad that places the knob): `"stays"`, the knob stays where it is, or `"returns"`, it goes back to its rest. `"stays"` unless set. |
+| `glide` | How long a move takes, such as `"150ms"`: the value eases there instead of going at once, as a `glide` above does; pushed on past its end, the knob is there that long after it got to the end. A held key that turns the knob moves the value smoothly, a little behind. |
+| `output` | `"absolute"`, the knob sends where it stands, or `"endless"`: it sends how far it turned, as an endless encoder does. See below. |
+| `pointer_input` | How the pointer moves the knob while a key grips it ("pointer input type" in the window): `"relative"`, as HIDI comes, the mouse and a finger moving on a touchpad turn it; or `"absolute"`, a touchpad places it where the finger is, and a mouse does not move it. `"absolute"` is for an XY knob whose values are not endless, and needs a touchpad that tells where the finger is; see below. Written for the knob as a whole. |
+| `encoding` | For `output = "endless"`: how a turn is written, `"offset"` (64 and the change: 65 is one step up, 63 one down), `"twos"` (two's complement: 1 up, 127 down) or `"signed"` (1 up, 65 down). `"offset"` unless set. |
+
+An XY knob writes `x` and `y` as tables with these settings each: each
+value sends, starts, lets go and glides as it says, and one may be endless
+beside one that is not. `on_release`, `glide`, `output` and `encoding` written
+for the knob as a whole are those of both values, unless a value says
+otherwise; an endless value takes no `on_release` or `glide` from the knob,
+as it has no place to rest at and turns without a glide. A knob with an endless value is not set to a value by a key.
+
+A key of a knob does one of these:
+
+| Binding | What the key does |
+|---|---|
+| `{ vknob = "cutoff", step = "up" }` | Each press moves the knob a step: 8 steps of a controller unless the settings say otherwise (`vknobs.step_size`). Holding the key does nothing more. `"down"` moves it the other way; an XY knob has `"up"` and `"down"` for Y and `"left"` and `"right"` for X. A knob stops at its ends. |
+| `{ vknob = "cutoff", turn = "up" }` | The knob moves while the key is held, at the same speed all the way (`vknobs.turn_time`). A short tap barely moves it; `step` is for that. A key that turns the knob the other way, held at the same time, cancels it out. The directions are those of `step`. |
+| `{ vknob = "cutoff", set = 0 }` | The knob goes to a value when the key is pressed: 0 to 127 for a controller, -8192 to 8191 for a pitch bend, one number for both values of an XY knob or `[x, y]`. |
+| `{ vknob = "cutoff" }` | Grips the knob for the pointer: while the key is down, moving the mouse or a finger on the touchpad up raises it, and down lowers it; an XY knob follows every way, right and up raising X and Y. A knob with `pointer_input = "absolute"` goes where the finger is on a touchpad instead, as on a pad. See below. |
+| `{ vknob = "cutoff", grip = "toggle" }` | Grips the knob from one press to the next: the first press grips it, the next lets go of it. `grip = "while_held"` is the same as no `grip`: while held. |
+
+A key may say `on_release` and `glide` for itself, in place of the knob's:
+one key can set a knob and spring it back (`on_release = "returns"`), another
+leave it. `glide = "0s"` makes a key's moves immediate on a knob that
+glides.
+
+A knob belongs to the profile, not to a layout: it stays where it was put
+when the layout changes. When the channel changes, a knob that was moved
+says where it is on the new channel, and a knob that bends the pitch first
+returns the bend of the old channel to rest. Turning HIDI off keeps the
+knobs where they are, unless the settings return the pitch bend or the
+controllers to rest (`reset_pitch_bend`, `reset_controllers`): those knobs
+are back at rest then. A change of the profile, in the window or in its
+file, leaves every knob and controller the profile still sends where it
+stands, and sends nothing for it; one it no longer sends goes back to
+rest, and a knob that sends another controller now starts where that one
+stood, or, if HIDI never sent it, at its start.
+
+**The pointer** turns the knobs that keys grip, on every instrument that
+has one gripped: a key on the keyboard and a hand on the mouse or the
+touchpad, as a knob is turned. Every mouse and touchpad turns them, whether
+it is an instrument or not; several gripped knobs turn together. How far
+the pointer moves for the whole travel is `vknobs.pointer_travel` in the settings,
+and the pointer stays where it is meanwhile unless `vknobs.lock_pointer` is
+`false`. A knob turned past an end turns back at once, or, with
+`vknobs.anchor_pointer`, once the pointer has come back as far. A finger
+that is put down on a touchpad turns nothing until it moves. The wheel
+turns nothing.
+
+The movement is what the mice report, in their own counts: on Linux as
+evdev has it, on Windows through Raw Input. Neither the system's
+acceleration of the pointer, nor the scaling of the display, nor the
+edges of the screen change it. On Windows a held pointer is confined to
+the pixel it is on.
+
+**A touchpad is an XY pad** for a knob with `pointer_input = "absolute"` that a
+key grips: the finger puts the knob where it is on the touchpad, X from 0
+at the left edge to 127 at the right and Y from 0 at the bottom to 127 at
+the top (a thin strip along each edge counts as the edge, which a finger
+hardly reaches otherwise). Lifting the finger is a release: the knob stays
+there, or returns to rest where the knob or the gripping key says
+`on_release = "returns"`. A mouse does not move such a knob, nor does a
+touchpad that only moves the pointer: without a touchpad that tells where
+the finger is, nothing moves it, and the page of the profile says "no
+supported devices detected".
+Where the finger is, Linux tells of most touchpads, and Windows of
+precision touchpads, which most laptops of the last years have.
+
+**Which devices are taken.** While only knobs that a touchpad places are
+gripped, on Linux only the touchpads are taken from the system, and every
+mouse stays the system's. On Windows the pointer is one for every mouse
+and touchpad, and all of them are held together.
+
+**The right button gives the pointer back.** A right click while a knob
+holds the pointer lets go of every knob the pointer moves: a key that
+grips grips again only at its next press, a grip that toggles is off, and
+each knob does what it does on release. The click itself goes nowhere: on
+Linux the mouse stays taken until the button is up, on Windows a
+low-level mouse hook keeps the press and the release from the system.
+Only the right button does this, of a mouse or of a touchpad that has
+one; on Linux the click of a clickpad's right corner is the touchpad's
+left button, and taps on a touchpad are left clicks. `vknobs.right_button_releases
+= false` turns this off. Turning HIDI off, by any means, lets go of
+everything as ever.
+
+On Linux the mouse is held by taking it from the system for as long as a
+knob is gripped, once none of its buttons is down. On Windows the pointer
+is followed only while a knob is gripped, through Raw Input, and held by
+confining it to the pixel it is on.
+
+**Seeing a knob.** On the card a controller that a knob sends is lettered
+in yellow, with a small dial in front of its name and a line at its level;
+the two values of an XY knob are marked X and Y. A knob's keys are lit in
+red for X and green for Y, the brighter the further each is turned; a
+key that toggles a grip is at a third of that while its grip is off. While a
+key holds a knob, HIDI's icon in the tray shows its value in a bar over
+its keys, and the icon is as before as soon as no key holds a knob. The
+knobs of one value take the white keys from the left, in the order they
+were taken hold of, in yellow; a fourth held at once is not shown. The
+first XY knob held takes the black keys, X in red on the left and Y in
+blue on the right; another one is not shown. The icon at the top of
+HIDI's window shows the same. A knob keeps its bar while
+it is held. A controller fills its bar from the bottom, a pitch bend from
+the middle up or down, and a line marks the value, so that the bottom
+and the middle show too.
+
+**On the page of a profile** in the window, a control that is chosen has a
+row of the profile's knobs: clicking one binds the control to it, and "New
+knob" makes one, on the first controller the profile does not send yet,
+and binds the control to that. A control bound to a knob has its "control
+type": with the pointer (it grips it, "while held" or "toggle"), stepping
+it one way, turning it one way, or setting it to a value, which is typed or
+stepped beside. Below the
+controls, "Virtual Knobs" lists every knob with, for each of its values,
+what it sends, where it starts, whether it is absolute or endless and how
+an endless one writes its turns (the pointer resting on a choice says
+what it does), whether it stays or returns on release and its glide; and
+for the knob its "pointer input type": "relative" or "absolute"
+(`pointer_input`), with "no supported
+devices detected" while no touchpad that tells where the finger is is
+connected; then where it stands now, and the controls it is controlled
+by, layout by layout, lit while held. Where it stands now is what the
+device the page is for says, or the first that plays with the profile,
+which plays with it as the page shows it, saved or not: the bar and the
+number are what the knob last sent, and the white line marks where the
+page has it start. With no such device, the bar is empty and the number
+is where the knob starts. A knob that changes takes its controls along: a
+value they set stays where it was on the knob's travel, a way of stepping
+or turning the knob no longer has becomes one it has, and the controls of
+an endless knob lose their own `on_release` and `glide`. "Remove" takes a
+knob out together with the lines that bind controls to it. A knob is
+renamed, and `on_release` and `glide` of a key of its own are changed, in the
+file; the page keeps them as they are when the key is changed otherwise.
+A knob whose `x` and `y` are written as tables of their own
+(`[vknobs.pad.x]`), or that a control of another part of the device moves,
+is changed in the file too.
+
+**An endless knob** (`output = "endless"`) sends how far it turned rather
+than where it stands, as the "relative" controller modes of many programs
+expect: a parameter changed in the program with the mouse then never jumps
+when the knob turns. Such a knob has no ends and nothing to rest at, so its
+keys turn it and do nothing else, without a glide. Its controller is not
+shown on the card, since it has no place to show.
 
 ### Commands
 
