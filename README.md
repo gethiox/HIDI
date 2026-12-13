@@ -92,6 +92,7 @@ Default keyboard control keys:
 | `` ` `` (held) | Pitch bend, mouse-controlled|
 | 1 (held) | Modulation wheel, mouse-controlled |
 
+Press both pairs at once to reset to the default value configured in the profile.  
 In the Piano and Chromatic layouts, many keys keep working for your OS operations.
 
 ## Common problems
@@ -106,12 +107,6 @@ In the Piano and Chromatic layouts, many keys keep working for your OS operation
 | Anything else | `hidi doctor` checks the system step by step. |
 
 Commands: `hidi --help`. Options: `hidi --headless --help`.
-
-## Coming from HIDI 1.x
-
-HIDI 2 is a rewrite: no root needed, Windows support, a window, and its own
-settings directory. HIDI 1.x configuration files are not read. HIDI 1.x
-stays on the [releases page](https://github.com/gethiox/HIDI/releases).
 
 ## Building
 
