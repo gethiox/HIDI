@@ -12,17 +12,6 @@ import (
 // touchpad does on Linux: BTN_TOUCH while it is down, and its place as
 // the axes X and Y, from 0 to 1, left to right and top to bottom.
 
-// The usage page of digitizers, and the usages a touchpad's reports have;
-// the place of a finger is usageX and usageY of the generic desktop page.
-const (
-	pageDigitizer     = 0x0D
-	usageTouchpad     = 0x05 // the collection of a precision touchpad
-	usageFinger       = 0x22 // the collection of one finger
-	usageTipSwitch    = 0x42 // the finger touches
-	usageContactID    = 0x51 // which finger it is
-	usageContactCount = 0x54 // how many fingers the report counts
-)
-
 // btnTouch is the Linux code of a finger touching a touchpad.
 const btnTouch = 0x14a
 
@@ -91,9 +80,6 @@ func (f *touchFollower) read(contacts []contact, now time.Time, dst []control.Ev
 	}
 	return dst
 }
-
-// unfollow forgets the finger: what comes next starts anew.
-func (f *touchFollower) unfollow() { *f = touchFollower{} }
 
 // signed reads a value as a report has it, in bits bits: as a number
 // below zero, where the range goes below zero and the highest bit is set.

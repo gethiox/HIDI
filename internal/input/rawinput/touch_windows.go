@@ -11,6 +11,17 @@ import (
 
 var procHidGetUsageValue = hid.NewProc("HidP_GetUsageValue")
 
+// The usage page of digitizers, and the usages a touchpad's reports have;
+// the place of a finger is usageX and usageY of the generic desktop page.
+const (
+	pageDigitizer     = 0x0D
+	usageTouchpad     = 0x05 // the collection of a precision touchpad
+	usageFinger       = 0x22 // the collection of one finger
+	usageTipSwitch    = 0x42 // the finger touches
+	usageContactID    = 0x51 // which finger it is
+	usageContactCount = 0x54 // how many fingers the report counts
+)
+
 // touchReader reads the reports of a precision touchpad through Raw Input.
 type touchReader struct {
 	preparsed []byte
@@ -133,3 +144,6 @@ fingers:
 	}
 	return r.follow.read(r.scratch, now, dst)
 }
+
+// unfollow forgets the finger: what comes next starts anew.
+func (f *touchFollower) unfollow() { *f = touchFollower{} }
