@@ -358,9 +358,9 @@ The port name can be partial. HIDI connects when the port appears and
 reconnects after it is unplugged. To keep it, pick the port under **Extra
 MIDI outputs** in the settings.
 
-## Bitwig Studio
+## DAWs under Linux
 
-Bitwig on Linux reads raw MIDI devices only, not ALSA sequencer ports.
+Many DAWs on Linux such as Bitwig or Reaper, reads raw MIDI devices only, not ALSA sequencer ports.
 Create virtual raw MIDI devices and let HIDI use them:
 
 ```bash
