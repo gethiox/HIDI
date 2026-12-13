@@ -14,7 +14,7 @@ The details behind the [README](../README.md). The file formats are in the
 - [Headless mode](#headless-mode)
 - [Files](#files)
 - [Hardware MIDI interfaces](#hardware-midi-interfaces)
-- [Bitwig Studio](#bitwig-studio)
+- [DAWs under Linux](#daws-under-linux)
 - [Key lighting](#key-lighting)
 - [Windows](#windows)
 - [Troubleshooting](#troubleshooting)

@@ -102,7 +102,7 @@ In the Piano and Chromatic layouts, many keys keep working for your OS operation
 | Windows: no MIDI device is created, HIDI is slow to quit | The Windows MIDI service hung. Run `taskkill /F /IM midisrv.exe` as administrator. See [details](docs/guide.md#if-midi-stops-working-on-windows). |
 | Windows: two keyboards act as one | Windows cannot tell grabbed keyboards apart. Turn HIDI off, type on the keyboard you want to play, turn it on. |
 | Linux: No detected input devices | Install the udev rule above. `hidi devices` lists what HIDI sees. |
-| Linux: DAW lists no HIDI device | Many DAWs reads "real" MIDI devices only. See [DAWs under Linux](docs/guide.md#DAWs-under-Linux). |
+| Linux: DAW lists no HIDI device | Many DAWs reads "real" MIDI devices only. See [DAWs under Linux](docs/guide.md#daws-under-linux). |
 | Linux: a controller has fewer buttons or hats than on Windows | Linux supports 80 buttons and one hat. See [workarounds](docs/guide.md#many-buttons-and-hats-on-linux). |
 | Anything else | `hidi doctor` checks the system step by step. |
 
