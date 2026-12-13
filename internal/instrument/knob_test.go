@@ -20,13 +20,13 @@ name = "Knobs"
 match = { type = "keyboard" }
 defaults = { axis_rate = 500 }
 
-[knobs.expr]
+[vknobs.expr]
 cc = 11
 
 [[layout]]
 name = "L"
 [layout.bindings]
-KEY_A = { knob = "expr", turn = "up" }
+KEY_A = { vknob = "expr", turn = "up" }
 `))
 	if err != nil {
 		t.Fatal(err)
@@ -55,10 +55,10 @@ schema = 1
 name = "Knobs"
 match = { type = "keyboard" }
 
-[knobs.cutoff]
+[vknobs.cutoff]
 cc = 74
 
-[knobs.pad]
+[vknobs.pad]
 x = { cc = 20 }
 y = { cc = 21 }
 pointer_input = "absolute"
@@ -66,9 +66,9 @@ pointer_input = "absolute"
 [[layout]]
 name = "L"
 [layout.bindings]
-KEY_A = { knob = "cutoff" }
-KEY_B = { knob = "pad", on_release = "returns" }
-KEY_C = { knob = "cutoff", grip = "toggle" }
+KEY_A = { vknob = "cutoff" }
+KEY_B = { vknob = "pad", on_release = "returns" }
+KEY_C = { vknob = "cutoff", grip = "toggle" }
 `))
 	if err != nil {
 		t.Fatal(err)
@@ -347,15 +347,15 @@ schema = 1
 name = "` + name + `"
 match = { type = "keyboard" }
 
-[knobs.mod]
+[vknobs.mod]
 cc = 1
 glide = "` + glide + `"
 
 [[layout]]
 name = "L"
 [layout.bindings]
-KEY_A = { knob = "mod", set = 100 }
-KEY_B = { knob = "mod", step = "up" }
+KEY_A = { vknob = "mod", set = 100 }
+KEY_B = { vknob = "mod", step = "up" }
 `))
 		if err != nil {
 			t.Fatal(err)

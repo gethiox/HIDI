@@ -26,12 +26,12 @@ KEY_CAPSLOCK = "hidi_global_toggle"
 # layout changes. A key that names a knob alone grips it: while the key is
 # held, the mouse or a finger on the touchpad turns it.
 
-[knobs.vknob1]            # a pitch bend wheel that springs back
+[vknobs.vknob1]            # a pitch bend wheel that springs back
 pitch_bend = true
 on_release = "returns"
 glide = "50ms"
 
-[knobs.vknob2]            # the modulation wheel: it stays where it is put
+[vknobs.vknob2]            # the modulation wheel: it stays where it is put
 cc = 1
 
 [[layout]]
@@ -90,8 +90,8 @@ KEY_BACKSPACE = "passthrough"
 KEY_BACKSLASH = "passthrough"
 
 # virtual knobs: the key next to 1 grips the pitch bend, 1 the modulation
-KEY_GRAVE = { knob = "vknob1" }
-KEY_1 = { knob = "vknob2" }
+KEY_GRAVE = { vknob = "vknob1" }
+KEY_1 = { vknob = "vknob2" }
 
 # notes
 KEY_Z = "C0"
@@ -206,8 +206,8 @@ KEY_BACKSPACE = "passthrough"
 KEY_BACKSLASH = "passthrough"
 
 # virtual knobs: the key next to 1 grips the pitch bend, 1 the modulation
-KEY_GRAVE = { knob = "vknob1" }
-KEY_1 = { knob = "vknob2" }
+KEY_GRAVE = { vknob = "vknob1" }
+KEY_1 = { vknob = "vknob2" }
 
 # notes
 KEY_Q = "C0"

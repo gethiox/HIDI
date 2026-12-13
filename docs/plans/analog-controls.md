@@ -566,3 +566,20 @@ build is read any longer (v2.0.1 has no knobs):
 and stay; `glide` and `encoding` (`"offset"`, `"twos"`, `"signed"`) were
 already the window's words. In the code `engine.TouchMode` is
 `engine.PointerInput`, with `PointerRelative` and `PointerAbsolute`.
+
+Then the knobs themselves took the window's name for them, virtual knob,
+"vknob" on the row that binds a key to one, and the window wrote
+"centered" as the file does:
+
+| Before | Now |
+|---|---|
+| `[knobs.NAME]` in a profile | `[vknobs.NAME]` |
+| `{ knob = "NAME", … }` in a binding | `{ vknob = "NAME", … }` |
+| `[knobs]` in settings.toml | `[vknobs]` |
+| `step`, `travel`, `hold_pointer` there | `step_size`, `pointer_travel`, `lock_pointer` ("Step size", "Pointer travel per turn", "Lock pointer while turning") |
+| colour `knob` under `[lights.colours]` | `vknob` |
+
+`turn_time`, `anchor_pointer` and `right_button_releases` already said
+what the window says. The snapshot the window reads from the service
+still calls a key's role "knob": it is no file, and both ends are built
+together.

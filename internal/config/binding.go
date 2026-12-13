@@ -133,7 +133,7 @@ func SourceKey(s engine.Source) string {
 
 // actionKeys are the settings that choose what a binding does. Exactly one
 // must be present in a binding written as a table.
-var actionKeys = []string{"note", "cc", "pitch_bend", "program", "command", "knob"}
+var actionKeys = []string{"note", "cc", "pitch_bend", "program", "command", "vknob"}
 
 // action reads the value of a binding entry and fills in the shaping options
 // of its source.
@@ -240,7 +240,7 @@ func (r *reader) actionTable(at string, source *engine.Source, values map[string
 			r.failf(at, "pitch_bend must be true, \"up\" or \"down\"")
 		}
 		action = bend
-	case "knob":
+	case "vknob":
 		allowed = append(allowed, "step", "turn", "set", "grip", "on_release", "glide")
 		if t.has("channel_offset") {
 			r.failf(at, "channel_offset belongs to the knob, not to its keys")

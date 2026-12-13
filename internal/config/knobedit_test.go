@@ -12,7 +12,7 @@ import (
 const knobEditProfile = `schema = 1
 name = "Knobs"
 
-[knobs.cutoff]
+[vknobs.cutoff]
 cc = 74 # the filter
 starts_at = 64
 glide = "150ms"
@@ -22,7 +22,7 @@ glide = "150ms"
 name = "Default"
 
 [layout.bindings]
-KEY_A = { knob = "cutoff" }
+KEY_A = { vknob = "cutoff" }
 `
 
 func TestPutKnob(t *testing.T) {
@@ -43,7 +43,7 @@ func TestPutKnob(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(out), "[knobs.cutoff]\npitch_bend = true\n\n# The first layout.") {
+	if !strings.Contains(string(out), "[vknobs.cutoff]\npitch_bend = true\n\n# The first layout.") {
 		t.Errorf("to the pitch bend:\n%s", out)
 	}
 
@@ -54,7 +54,7 @@ func TestPutKnob(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(out), "glide = \"150ms\"\n\n[knobs.pad]\nx = { cc = 20, centered = true }\ny = { cc = 21, starts_at = 127 }\nglide = \"1s\"\n\n# The first layout.") {
+	if !strings.Contains(string(out), "glide = \"150ms\"\n\n[vknobs.pad]\nx = { cc = 20, centered = true }\ny = { cc = 21, starts_at = 127 }\nglide = \"1s\"\n\n# The first layout.") {
 		t.Errorf("a new XY knob:\n%s", out)
 	}
 	p, err := Parse(out)
@@ -67,13 +67,13 @@ func TestPutKnob(t *testing.T) {
 
 	// The first knob of a profile goes before its first layout, above
 	// the note that stands over it.
-	plain := strings.Replace(knobEditProfile, "[knobs.cutoff]\ncc = 74 # the filter\nstarts_at = 64\nglide = \"150ms\"\n\n", "", 1)
-	plain = strings.Replace(plain, "KEY_A = { knob = \"cutoff\" }\n", "", 1)
+	plain := strings.Replace(knobEditProfile, "[vknobs.cutoff]\ncc = 74 # the filter\nstarts_at = 64\nglide = \"150ms\"\n\n", "", 1)
+	plain = strings.Replace(plain, "KEY_A = { vknob = \"cutoff\" }\n", "", 1)
 	out, err = PutKnob([]byte(plain), engine.Knob{Name: "enc", X: engine.KnobAxis{Controller: 16, Encoding: engine.EncodingTwos}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(out), "name = \"Knobs\"\n\n[knobs.enc]\ncc = 16\noutput = \"endless\"\nencoding = \"twos\"\n\n# The first layout.\n[[layout]]") {
+	if !strings.Contains(string(out), "name = \"Knobs\"\n\n[vknobs.enc]\ncc = 16\noutput = \"endless\"\nencoding = \"twos\"\n\n# The first layout.\n[[layout]]") {
 		t.Errorf("the first knob:\n%s", out)
 	}
 
@@ -86,7 +86,7 @@ func TestPutKnob(t *testing.T) {
 	}
 
 	// Values written as tables of their own are changed by hand.
-	sub := strings.Replace(knobEditProfile, "[knobs.cutoff]\ncc = 74 # the filter\nstarts_at = 64\nglide = \"150ms\"\n", "[knobs.cutoff]\n[knobs.cutoff.x]\ncc = 1\n[knobs.cutoff.y]\ncc = 2\n", 1)
+	sub := strings.Replace(knobEditProfile, "[vknobs.cutoff]\ncc = 74 # the filter\nstarts_at = 64\nglide = \"150ms\"\n", "[vknobs.cutoff]\n[vknobs.cutoff.x]\ncc = 1\n[vknobs.cutoff.y]\ncc = 2\n", 1)
 	if _, err := Parse([]byte(sub)); err != nil {
 		t.Fatal(err)
 	}
@@ -99,7 +99,7 @@ func TestRemoveKnob(t *testing.T) {
 	if _, err := RemoveKnob([]byte(knobEditProfile), "cutoff"); err == nil {
 		t.Error("a knob that a key is bound to was taken out")
 	}
-	text := strings.Replace(knobEditProfile, "KEY_A = { knob = \"cutoff\" }\n", "", 1)
+	text := strings.Replace(knobEditProfile, "KEY_A = { vknob = \"cutoff\" }\n", "", 1)
 	out, err := RemoveKnob([]byte(text), "cutoff")
 	if err != nil {
 		t.Fatal(err)
@@ -120,7 +120,7 @@ func TestPutKnobTouchpad(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(out), "[knobs.pad]\nx = { cc = 20 }\ny = { cc = 21 }\npointer_input = \"absolute\"\n") {
+	if !strings.Contains(string(out), "[vknobs.pad]\nx = { cc = 20 }\ny = { cc = 21 }\npointer_input = \"absolute\"\n") {
 		t.Errorf("placed by the touchpad:\n%s", out)
 	}
 	p, err := Parse(out)

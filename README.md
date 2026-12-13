@@ -245,16 +245,16 @@ A keyboard has no knobs or wheels, so a profile can give it virtual ones:
 a virtual knob is a controller, or the pitch bend, that HIDI keeps for the
 instrument and keys move. The keyboard profile HIDI comes with has two,
 vknob1 the pitch bend and vknob2 the modulation wheel; a profile of your
-own names them under `[knobs]`, and the window makes them too (see
+own names them under `[vknobs]`, and the window makes them too (see
 [Changing a profile](#changing-a-profile)).
 
 ```toml
-[knobs.cutoff]
+[vknobs.cutoff]
 cc = 74
 starts_at = 64
 glide = "150ms"
 
-[knobs.pad]              # two values that move together
+[vknobs.pad]              # two values that move together
 x = { cc = 20, centered = true }
 y = { cc = 21 }
 pointer_input = "absolute"   # a touchpad places it where the finger is
@@ -263,13 +263,13 @@ pointer_input = "absolute"   # a touchpad places it where the finger is
 name = "Knobs"
 
 [layout.bindings]
-KEY_Q = { knob = "cutoff" }                # held: the mouse turns it
-KEY_W = { knob = "cutoff", turn = "up" }   # on while held
-KEY_S = { knob = "cutoff", turn = "down" }
-KEY_R = { knob = "cutoff", step = "up" }   # one step a press
-KEY_F = { knob = "cutoff", step = "down" }
-KEY_E = { knob = "cutoff", set = 127 }
-KEY_T = { knob = "pad", grip = "toggle" }  # from one press to the next
+KEY_Q = { vknob = "cutoff" }                # held: the mouse turns it
+KEY_W = { vknob = "cutoff", turn = "up" }   # on while held
+KEY_S = { vknob = "cutoff", turn = "down" }
+KEY_R = { vknob = "cutoff", step = "up" }   # one step a press
+KEY_F = { vknob = "cutoff", step = "down" }
+KEY_E = { vknob = "cutoff", set = 127 }
+KEY_T = { vknob = "pad", grip = "toggle" }  # from one press to the next
 ```
 
 A key steps a knob once a press, turns it while held at an even speed (up

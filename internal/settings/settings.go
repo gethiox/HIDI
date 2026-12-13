@@ -132,18 +132,18 @@ type Input struct {
 
 // Knobs says how fast keys move the knobs of profiles.
 type Knobs struct {
-	// Step is how far a press of a stepping key moves a knob, in steps of
+	// StepSize is how far a press of a stepping key moves a knob, in steps of
 	// a controller, from 1 to 64.
-	Step int
+	StepSize int
 	// TurnTime is how long a held turning key takes to move a knob all
 	// the way, in milliseconds, at the same speed all the way.
 	TurnTime int
-	// Travel is how far the pointer moves to turn a knob all the way
+	// PointerTravel is how far the pointer moves to turn a knob all the way
 	// while a key grips it, in the counts of a mouse;
 	// a finger across the whole of a touchpad counts as 600.
-	Travel int
-	// HoldPointer keeps the pointer where it is while it turns a knob.
-	HoldPointer bool
+	PointerTravel int
+	// LockPointer keeps the pointer where it is while it turns a knob.
+	LockPointer bool
 	// AnchorPointer keeps what the pointer moves a knob past an end while
 	// a key grips it: the pointer comes back that far before the knob
 	// turns back.
@@ -217,7 +217,7 @@ func Default() Settings {
 			Hysteresis:     2,
 			VelocityStep:   16,
 		},
-		Knobs:   Knobs{Step: knobStepOf, TurnTime: turnTimeOf, Travel: travelOf, HoldPointer: true, RightButtonReleases: true},
+		Knobs:   Knobs{StepSize: knobStepOf, TurnTime: turnTimeOf, PointerTravel: travelOf, LockPointer: true, RightButtonReleases: true},
 		Output:  Output{ResetPitchBend: true},
 		Devices: Devices{Mode: Blacklist},
 		Lights:  Lights{Colours: light.DefaultColours()},
@@ -240,14 +240,14 @@ type file struct {
 		VelocityStep   *int      `toml:"velocity_step"`
 	} `toml:"input"`
 	Knobs struct {
-		Step          *int  `toml:"step"`
+		StepSize      *int  `toml:"step_size"`
 		TurnTime      *int  `toml:"turn_time"`
-		Travel        *int  `toml:"travel"`
-		HoldPointer   *bool `toml:"hold_pointer"`
+		PointerTravel *int  `toml:"pointer_travel"`
+		LockPointer   *bool `toml:"lock_pointer"`
 		AnchorPointer *bool `toml:"anchor_pointer"`
 		// RightButtonReleases is right_button_releases.
 		RightButtonReleases *bool `toml:"right_button_releases"`
-	} `toml:"knobs"`
+	} `toml:"vknobs"`
 	Devices struct {
 		Mode    *string   `toml:"mode"`
 		List    *[]string `toml:"list"`
@@ -343,19 +343,19 @@ func Parse(data []byte) (Settings, error) {
 	if s.Input.VelocityStep < 1 || s.Input.VelocityStep > 127 {
 		problems = append(problems, fmt.Sprintf("input.velocity_step: %d is not a step from 1 to 127", s.Input.VelocityStep))
 	}
-	set(&s.Knobs.Step, f.Knobs.Step)
-	if s.Knobs.Step < 1 || s.Knobs.Step > MaxKnobStep {
-		problems = append(problems, fmt.Sprintf("knobs.step: %d is not a number of steps from 1 to %d", s.Knobs.Step, MaxKnobStep))
+	set(&s.Knobs.StepSize, f.Knobs.StepSize)
+	if s.Knobs.StepSize < 1 || s.Knobs.StepSize > MaxKnobStep {
+		problems = append(problems, fmt.Sprintf("vknobs.step_size: %d is not a number of steps from 1 to %d", s.Knobs.StepSize, MaxKnobStep))
 	}
 	set(&s.Knobs.TurnTime, f.Knobs.TurnTime)
 	if s.Knobs.TurnTime < MinKnobTime || s.Knobs.TurnTime > MaxKnobTime {
-		problems = append(problems, fmt.Sprintf("knobs.turn_time: %d is not a time in milliseconds from %d to %d", s.Knobs.TurnTime, MinKnobTime, MaxKnobTime))
+		problems = append(problems, fmt.Sprintf("vknobs.turn_time: %d is not a time in milliseconds from %d to %d", s.Knobs.TurnTime, MinKnobTime, MaxKnobTime))
 	}
-	set(&s.Knobs.Travel, f.Knobs.Travel)
-	if s.Knobs.Travel < MinTravel || s.Knobs.Travel > MaxTravel {
-		problems = append(problems, fmt.Sprintf("knobs.travel: %d is not a distance from %d to %d", s.Knobs.Travel, MinTravel, MaxTravel))
+	set(&s.Knobs.PointerTravel, f.Knobs.PointerTravel)
+	if s.Knobs.PointerTravel < MinTravel || s.Knobs.PointerTravel > MaxTravel {
+		problems = append(problems, fmt.Sprintf("vknobs.pointer_travel: %d is not a distance from %d to %d", s.Knobs.PointerTravel, MinTravel, MaxTravel))
 	}
-	set(&s.Knobs.HoldPointer, f.Knobs.HoldPointer)
+	set(&s.Knobs.LockPointer, f.Knobs.LockPointer)
 	set(&s.Knobs.AnchorPointer, f.Knobs.AnchorPointer)
 	set(&s.Knobs.RightButtonReleases, f.Knobs.RightButtonReleases)
 	set(&s.Lights.OpenRGB, f.Lights.OpenRGB)
@@ -525,13 +525,14 @@ hysteresis = %d
 # reached again.
 velocity_step = %d
 
-[knobs]
-# How keys move the knobs of profiles: the controllers and pitch bends a
-# profile describes under [knobs], which HIDI keeps and keys turn.
+[vknobs]
+# How keys and the pointer move the virtual knobs of profiles: the
+# controllers and pitch bends a profile describes under [vknobs], which
+# HIDI keeps and keys turn.
 #
 # How far a press of a stepping key moves a knob, in steps of a
 # controller, 1 to 64: 8 is a sixteenth of the way.
-step = %d
+step_size = %d
 
 # How long a turning key that is held moves a knob all the way, in
 # milliseconds, at the same speed all the way. Two keys that turn a knob
@@ -540,14 +541,13 @@ turn_time = %d
 
 # While a key grips a knob, the mouse or the touchpad turns it: up and
 # down, or every way for a knob of two values. This is how far the
-# pointer moves to turn a knob all the way, in the counts of the mouse
-# 50 to 10000; a finger across the whole touchpad
-# counts as 600.
-travel = %d
+# pointer moves to turn a knob all the way, in the counts of the mouse,
+# 50 to 10000; a finger across the whole touchpad counts as 600.
+pointer_travel = %d
 
 # Keep the pointer where it is while it turns a knob, rather than moving
 # it on the screen as well.
-hold_pointer = %t
+lock_pointer = %t
 
 # Keep what the pointer moves a knob past an end while a key grips it:
 # the pointer has to come back as far before the knob turns back.
@@ -638,7 +638,7 @@ check_updates = %t
 # BTN_SOUTH and ABS_X, stand beside the numbers.
 control_names = %t
 `, Schema, list(toggle), s.Input.GrabKeyboards, s.Input.GrabGamepads, s.Input.StartOn, s.Input.ToggleTap, s.Input.LearnThreshold, s.Input.Hysteresis, s.Input.VelocityStep,
-		s.Knobs.Step, s.Knobs.TurnTime, s.Knobs.Travel, s.Knobs.HoldPointer, s.Knobs.AnchorPointer, s.Knobs.RightButtonReleases,
+		s.Knobs.StepSize, s.Knobs.TurnTime, s.Knobs.PointerTravel, s.Knobs.LockPointer, s.Knobs.AnchorPointer, s.Knobs.RightButtonReleases,
 		tomlString(s.Devices.Mode), list(s.Devices.List), list(s.Devices.ByModel),
 		list(s.Output.Connect), s.Output.RawMIDI, s.Output.ResetPitchBend, s.Output.ResetControllers, s.Lights.OpenRGB, tomlString(s.Lights.Address), colours.String(),
 		s.Window.ShowAtStart, s.Window.FPS, s.Window.BackgroundFPS, s.Window.Scale,

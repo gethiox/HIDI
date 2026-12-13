@@ -20,7 +20,7 @@ func TestProfileDocKeepsWhatItDoesNotShow(t *testing.T) {
 	if err := os.WriteFile(path, []byte(`schema = 1
 name = "Knobs"
 
-[knobs.cutoff]
+[vknobs.cutoff]
 cc = 74
 
 [[layout]]
@@ -29,8 +29,8 @@ name = "Default"
 [layout.bindings]
 KEY_SPACE = { cc = 64, latch = true, value = 100, glide = "150ms" }
 KEY_B = { pitch_bend = true, glide = "1s" }
-KEY_C = { knob = "cutoff", turn = "up" }
-KEY_D = { knob = "cutoff", turn = "down", on_release = "returns", glide = "0s" }
+KEY_C = { vknob = "cutoff", turn = "up" }
+KEY_D = { vknob = "cutoff", turn = "down", on_release = "returns", glide = "0s" }
 `), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -169,22 +169,22 @@ func TestPutKnobFitsItsControls(t *testing.T) {
 	if err := os.WriteFile(path, []byte(`schema = 1
 name = "Knobs"
 
-[knobs.pad]
+[vknobs.pad]
 x = { cc = 20 }
 y = { cc = 21 }
 
-[knobs.bend]
+[vknobs.bend]
 pitch_bend = true
 
 [[layout]]
 name = "Default"
 
 [layout.bindings]
-KEY_A = { knob = "pad", set = [0, 127] } # the corner
-KEY_B = { knob = "pad", turn = "left" }
-KEY_C = { knob = "pad", turn = "up", on_release = "returns", glide = "0s" }
-KEY_D = { knob = "bend", set = -8192 }
-KEY_E = { knob = "bend", step = "down" }
+KEY_A = { vknob = "pad", set = [0, 127] } # the corner
+KEY_B = { vknob = "pad", turn = "left" }
+KEY_C = { vknob = "pad", turn = "up", on_release = "returns", glide = "0s" }
+KEY_D = { vknob = "bend", set = -8192 }
+KEY_E = { vknob = "bend", step = "down" }
 `), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -202,7 +202,7 @@ KEY_E = { knob = "bend", step = "down" }
 			t.Errorf("%v: %q, want %q", code, got, want)
 		}
 	}
-	if !strings.Contains(string(doc.Text()), `KEY_A = { knob = "pad", set = 0 } # the corner`) {
+	if !strings.Contains(string(doc.Text()), `KEY_A = { vknob = "pad", set = 0 } # the corner`) {
 		t.Errorf("KEY_A lost its place or its note:\n%s", doc.Text())
 	}
 	// Endless: what lets go and glides of a key goes.
@@ -240,7 +240,7 @@ func TestToggledGripAndTouchpad(t *testing.T) {
 	if err := os.WriteFile(path, []byte(`schema = 1
 name = "Knobs"
 
-[knobs.pad]
+[vknobs.pad]
 x = { cc = 20 }
 y = { cc = 21 }
 pointer_input = "absolute"
@@ -249,7 +249,7 @@ pointer_input = "absolute"
 name = "Default"
 
 [layout.bindings]
-KEY_A = { knob = "pad", grip = "toggle" }
+KEY_A = { vknob = "pad", grip = "toggle" }
 `), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -272,7 +272,7 @@ KEY_A = { knob = "pad", grip = "toggle" }
 	if err := doc.SetKnobAt(layout, Whole(keyA), KnobKey{Name: "pad", Toggle: true}); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(doc.Text()), `KEY_A = { knob = "pad", grip = "toggle" }`) {
+	if !strings.Contains(string(doc.Text()), `KEY_A = { vknob = "pad", grip = "toggle" }`) {
 		t.Errorf("the toggle written:\n%s", doc.Text())
 	}
 	// One value: no touchpad places it.
@@ -291,7 +291,7 @@ func TestFreeController(t *testing.T) {
 	if err := os.WriteFile(path, []byte(`schema = 1
 name = "Free"
 
-[knobs.k]
+[vknobs.k]
 cc = 1
 
 [[layout]]

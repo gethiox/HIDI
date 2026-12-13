@@ -407,7 +407,7 @@ func (w *window) editSend(e *editor, k engine.Knob, i int, x, y float32, put fun
 	}
 	bend := a.PitchBend
 	endless := a.Encoding != engine.EncodingNone
-	centred := bend || a.Rest == 0.5
+	centered := bend || a.Rest == 0.5
 	spec := numberSpec{lo: 0, hi: 127, whole: true}
 
 	// The first row: the pitch bend or a controller, one or the other.
@@ -453,12 +453,12 @@ func (w *window) editSend(e *editor, k engine.Knob, i int, x, y float32, put fun
 	// Where it starts, and comes back to: the middle, or where it says.
 	done = w.grey(bend || endless)
 	from = bx
-	w.text(w.sans, "centred", bx, y+5, sizeText, col(colFaint))
-	bx += width(w.sans, "centred", sizeText) + 8
-	if w.pill(centred, bx, y+2) && !bend && !endless {
+	w.text(w.sans, "centered", bx, y+5, sizeText, col(colFaint))
+	bx += width(w.sans, "centered", sizeText) + 8
+	if w.pill(centered, bx, y+2) && !bend && !endless {
 		change(func(a *engine.KnobAxis) {
 			a.Rest = 0
-			if !centred {
+			if !centered {
 				a.Rest = 0.5
 			}
 		})
@@ -466,14 +466,14 @@ func (w *window) editSend(e *editor, k engine.Knob, i int, x, y float32, put fun
 	bx += 40
 	done(rl.NewRectangle(from, y-1, bx-from, 26))
 	bx += 18
-	done = w.grey(centred || endless)
+	done = w.grey(centered || endless)
 	from = bx
 	start := float64(config.KnobValue(a, a.Rest))
 	if bend {
 		start = 64 // the middle, as a controller has it
 	}
 	delta, typed, ok, end = w.stepper(key+"start", "starts at", start, spec, bx, y)
-	if !centred && !endless && (ok || delta != 0) {
+	if !centered && !endless && (ok || delta != 0) {
 		v := typed
 		if !ok {
 			v = min(max(start+float64(delta), 0), 127)

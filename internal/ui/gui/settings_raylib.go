@@ -565,11 +565,11 @@ func (sh *sheet) devices(state *ipc.Snapshot) {
 		{"velocity step", "Velocity increment value", "1 to 127, from the profile's velocity, stopping at 1 and 127",
 			&sh.s.Input.VelocityStep, numberSpec{lo: 1, hi: 127, whole: true}},
 		{"knob step", "Virtual knob step of a stepping key", "steps of a controller a stepping key moves a knob; 1 to 64",
-			&sh.s.Knobs.Step, numberSpec{lo: 1, hi: settings.MaxKnobStep, whole: true}},
+			&sh.s.Knobs.StepSize, numberSpec{lo: 1, hi: settings.MaxKnobStep, whole: true}},
 		{"knob turn time", "Virtual knob turned all the way by a held key in", "at the same speed all the way",
 			&sh.s.Knobs.TurnTime, numberSpec{lo: settings.MinKnobTime, hi: settings.MaxKnobTime, whole: true, unit: "ms"}},
 		{"knob travel", "Virtual knob turned all the way by the pointer moved", "while a key grips it; in mouse counts; a touchpad's width is 600",
-			&sh.s.Knobs.Travel, numberSpec{lo: settings.MinTravel, hi: settings.MaxTravel, whole: true}},
+			&sh.s.Knobs.PointerTravel, numberSpec{lo: settings.MinTravel, hi: settings.MaxTravel, whole: true}},
 	} {
 		vx := sh.row(n.label, n.about)
 		if typed, ok, _ := w.numberField("settings "+n.name, float64(*n.value), n.spec, !sh.editable, vx, sh.y-2); ok && int(typed) != *n.value {
@@ -579,7 +579,7 @@ func (sh *sheet) devices(state *ipc.Snapshot) {
 		sh.y += 46
 	}
 	sh.switches(
-		toggleItem{"The pointer stays still while it turns a virtual knob", "its movement goes to the knob alone, not the screen", &sh.s.Knobs.HoldPointer, ""},
+		toggleItem{"The pointer stays still while it turns a virtual knob", "its movement goes to the knob alone, not the screen", &sh.s.Knobs.LockPointer, ""},
 		toggleItem{"The pointer is anchored where it gripped a virtual knob", "moved past an end, it comes back as far before the knob turns back", &sh.s.Knobs.AnchorPointer, ""},
 		toggleItem{"Right mouse button releases the pointer", "a right click gives the pointer back to the system while a virtual knob holds it", &sh.s.Knobs.RightButtonReleases, ""},
 	)

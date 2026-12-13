@@ -421,7 +421,7 @@ func (k KnobKey) text() string {
 // value writes what the control does with the knob as a binding has it,
 // without the braces and what follows the knob's name.
 func (k KnobKey) value() string {
-	out := "knob = " + strconv.Quote(k.Name)
+	out := "vknob = " + strconv.Quote(k.Name)
 	switch k.Role {
 	case engine.KnobStep:
 		out += ", step = " + strconv.Quote(k.Direction.String())

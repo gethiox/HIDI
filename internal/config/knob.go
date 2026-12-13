@@ -9,15 +9,15 @@ import (
 	"github.com/gethiox/HIDI/internal/engine"
 )
 
-// knobs reads the [knobs] table: one table for each knob, by its name.
+// knobs reads the [vknobs] table: one table for each knob, by its name.
 //
-//	[knobs.cutoff]
+//	[vknobs.cutoff]
 //	cc = 74
 //	starts_at = 64
 //	on_release = "returns"
 //	glide = "150ms"
 //
-//	[knobs.pad]
+//	[vknobs.pad]
 //	x = { cc = 74, output = "endless" }
 //	y = { cc = 71, starts_at = 64, on_release = "returns" }
 //	pointer_input = "absolute"
@@ -197,18 +197,18 @@ func (r *reader) glide(t *table) time.Duration {
 
 // knobAction reads a binding of a knob:
 //
-//	{ knob = "cutoff" }                 the pointer turns it while held
-//	{ knob = "cutoff", grip = "toggle" } the pointer turns it from one press to the next
-//	{ knob = "cutoff", step = "up" }    a step each press
-//	{ knob = "cutoff", turn = "up" }    on while held, at an even speed
-//	{ knob = "cutoff", set = 0 }        to a value when pressed
+//	{ vknob = "cutoff" }                 the pointer turns it while held
+//	{ vknob = "cutoff", grip = "toggle" } the pointer turns it from one press to the next
+//	{ vknob = "cutoff", step = "up" }    a step each press
+//	{ vknob = "cutoff", turn = "up" }    on while held, at an even speed
+//	{ vknob = "cutoff", set = 0 }        to a value when pressed
 //
 // with on_release and glide for the key alone. The knobs are read before the
 // bindings: set is 0 to 127 for a controller and -8192 to 8191 for a
 // pitch bend, one number for every value of the knob or [x, y] for an XY
 // knob.
 func (r *reader) knobAction(at string, t *table) engine.KnobAction {
-	a := engine.KnobAction{Knob: t.str("knob", "")}
+	a := engine.KnobAction{Knob: t.str("vknob", "")}
 	roles := 0
 	for _, key := range []string{"step", "turn", "set"} {
 		if t.has(key) {

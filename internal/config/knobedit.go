@@ -10,7 +10,7 @@ import (
 )
 
 // knobSection names the table of a knob.
-func knobSection(name string) Section { return Section{Table: "knobs." + name} }
+func knobSection(name string) Section { return Section{Table: "vknobs." + name} }
 
 // knobEntry is one line of a knob's table.
 type knobEntry struct{ key, value string }
@@ -97,7 +97,7 @@ func sendParts(a engine.KnobAxis) []string {
 	return parts
 }
 
-// PutKnob writes a knob into its table, [knobs.NAME]: the lines of a table
+// PutKnob writes a knob into its table, [vknobs.NAME]: the lines of a table
 // that is there take the knob's settings, keeping their places and their
 // notes, and lines of settings the knob no longer has go; a knob the file
 // does not have yet gets a table of its own, behind the tables of the
@@ -116,7 +116,7 @@ func PutKnob(text []byte, k engine.Knob) ([]byte, error) {
 		if knobNamed(text, k.Name) {
 			return nil, err // there, but written in a way only a person changes
 		}
-		added := []string{"[knobs." + k.Name + "]" + ending}
+		added := []string{"[vknobs." + k.Name + "]" + ending}
 		for _, e := range entries {
 			added = append(added, e.key+" = "+e.value+ending)
 		}
@@ -171,10 +171,10 @@ func PutKnob(text []byte, k engine.Knob) ([]byte, error) {
 }
 
 // subTable reports whether a knob has a table for one of its values,
-// such as [knobs.pad.x].
+// such as [vknobs.pad.x].
 func subTable(lines []string, name string) bool {
 	for _, line := range lines {
-		if header, _, ok := parseHeader(line); ok && strings.HasPrefix(header, "knobs."+name+".") {
+		if header, _, ok := parseHeader(line); ok && strings.HasPrefix(header, "vknobs."+name+".") {
 			return true
 		}
 	}
@@ -202,7 +202,7 @@ func knobNamed(text []byte, name string) bool {
 func newKnobAt(lines []string) int {
 	lastKnob := -1
 	for i, line := range lines {
-		if header, array, ok := parseHeader(line); ok && !array && strings.HasPrefix(header, "knobs.") {
+		if header, array, ok := parseHeader(line); ok && !array && strings.HasPrefix(header, "vknobs.") {
 			lastKnob = i
 		}
 	}

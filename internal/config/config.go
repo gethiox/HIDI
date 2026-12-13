@@ -166,7 +166,7 @@ func Parse(data []byte) (*Profile, error) {
 
 	r := &reader{}
 	p := &Profile{Digest: sha256.Sum256(data)}
-	top := r.table("", doc, "schema", "name", "enabled", "match", "defaults", "generate", "knobs", "global", "layout")
+	top := r.table("", doc, "schema", "name", "enabled", "match", "defaults", "generate", "vknobs", "global", "layout")
 	p.Name = top.str("name", "")
 	p.Enabled = top.boolean("enabled", true)
 	p.Match = r.match(top.sub("match"))
@@ -176,7 +176,7 @@ func Parse(data []byte) (*Profile, error) {
 	p.Deadzone, r.deadzone = s.deadzone, s.deadzone
 	p.Generate = r.generate(top.sub("generate"))
 	// The knobs first: a key that sets one reads its value by the knob.
-	p.Engine.Knobs = r.knobs(top.sub("knobs"))
+	p.Engine.Knobs = r.knobs(top.sub("vknobs"))
 	r.knobDefs = map[string]*engine.Knob{}
 	for i := range p.Engine.Knobs {
 		r.knobDefs[p.Engine.Knobs[i].Name] = &p.Engine.Knobs[i]

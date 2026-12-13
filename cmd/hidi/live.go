@@ -95,12 +95,12 @@ func playingOf(s settings.Settings) instrument.Playing {
 		VelocityStep: s.Input.VelocityStep,
 		Rest:         engine.Rest{PitchBend: s.Output.ResetPitchBend, Controllers: s.Output.ResetControllers},
 		Pace: engine.Pace{
-			Step:     float64(s.Knobs.Step) / 127,
+			Step:     float64(s.Knobs.StepSize) / 127,
 			Turn:     time.Duration(s.Knobs.TurnTime) * time.Millisecond,
 			Anchored: s.Knobs.AnchorPointer,
 		},
-		Travel:              float64(s.Knobs.Travel),
-		FreePointer:         !s.Knobs.HoldPointer,
+		Travel:              float64(s.Knobs.PointerTravel),
+		FreePointer:         !s.Knobs.LockPointer,
 		RightButtonReleases: s.Knobs.RightButtonReleases,
 	}
 }
@@ -167,8 +167,8 @@ func (l *liveSettings) apply(s settings.Settings) {
 		l.manager.SetPlaying(playing)
 		l.log.Info("settings changed", "hysteresis", s.Input.Hysteresis, "velocity_step", s.Input.VelocityStep,
 			"reset_pitch_bend", s.Output.ResetPitchBend, "reset_controllers", s.Output.ResetControllers,
-			"knob_step", s.Knobs.Step, "knob_turn_time", s.Knobs.TurnTime,
-			"knob_travel", s.Knobs.Travel, "hold_pointer", s.Knobs.HoldPointer, "anchor_pointer", s.Knobs.AnchorPointer,
+			"vknob_step_size", s.Knobs.StepSize, "vknob_turn_time", s.Knobs.TurnTime,
+			"vknob_pointer_travel", s.Knobs.PointerTravel, "lock_pointer", s.Knobs.LockPointer, "anchor_pointer", s.Knobs.AnchorPointer,
 			"right_button_releases", s.Knobs.RightButtonReleases)
 	}
 	// The lights follow at once, unless the command line said where the

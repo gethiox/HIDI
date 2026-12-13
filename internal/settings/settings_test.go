@@ -629,7 +629,7 @@ func TestPlayingSettings(t *testing.T) {
 	if got, err := Parse(d.Text()); err != nil || got.Knobs.RightButtonReleases {
 		t.Errorf("right_button_releases written and read again: %+v, %v", got.Knobs, err)
 	}
-	if got, err := Parse([]byte("schema = 1\n[knobs]\nhold_pointer = false\n")); err != nil || !got.Knobs.RightButtonReleases {
+	if got, err := Parse([]byte("schema = 1\n[vknobs]\nlock_pointer = false\n")); err != nil || !got.Knobs.RightButtonReleases {
 		t.Errorf("right_button_releases left out: %+v, %v", got.Knobs, err)
 	}
 }

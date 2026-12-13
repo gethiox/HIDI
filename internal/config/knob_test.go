@@ -12,31 +12,31 @@ const knobProfile = `
 schema = 1
 name = "Knobs"
 
-[knobs.cutoff]
+[vknobs.cutoff]
 cc = 74
 starts_at = 64
 on_release = "returns"
 glide = "150ms"
 
-[knobs.bend]
+[vknobs.bend]
 pitch_bend = true
 channel_offset = 1
 
-[knobs.mod]
+[vknobs.mod]
 cc = 1
 centered = true
 
-[knobs.enc]
+[vknobs.enc]
 cc = 20
 output = "endless"
 encoding = "twos"
 
-[knobs.pad]
+[vknobs.pad]
 x = { cc = 74 }
 y = { cc = 71, starts_at = 32 }
 pointer_input = "absolute"
 
-[knobs.mouse]
+[vknobs.mouse]
 cc = 2
 pointer_input = "relative"
 
@@ -44,19 +44,19 @@ pointer_input = "relative"
 name = "Piano"
 
 [layout.bindings]
-KEY_F1 = { knob = "cutoff" }
-KEY_F2 = { knob = "cutoff", turn = "up" }
-KEY_F3 = { knob = "cutoff", turn = "down", on_release = "stays", glide = "0s" }
-KEY_F4 = { knob = "pad", grip = "toggle" }
-KEY_F5 = { knob = "mouse", grip = "while_held" }
-KEY_1 = { knob = "cutoff", set = 127 }
-KEY_2 = { knob = "bend", set = -8192 }
-KEY_3 = { knob = "bend", set = 8191 }
-KEY_4 = { knob = "pad", set = [0, 127] }
-KEY_5 = { knob = "pad", set = 127 }
-KEY_6 = { knob = "mod", step = "down" }
-KEY_7 = { knob = "pad", turn = "left" }
-KEY_8 = { knob = "enc", turn = "down" }
+KEY_F1 = { vknob = "cutoff" }
+KEY_F2 = { vknob = "cutoff", turn = "up" }
+KEY_F3 = { vknob = "cutoff", turn = "down", on_release = "stays", glide = "0s" }
+KEY_F4 = { vknob = "pad", grip = "toggle" }
+KEY_F5 = { vknob = "mouse", grip = "while_held" }
+KEY_1 = { vknob = "cutoff", set = 127 }
+KEY_2 = { vknob = "bend", set = -8192 }
+KEY_3 = { vknob = "bend", set = 8191 }
+KEY_4 = { vknob = "pad", set = [0, 127] }
+KEY_5 = { vknob = "pad", set = 127 }
+KEY_6 = { vknob = "mod", step = "down" }
+KEY_7 = { vknob = "pad", turn = "left" }
+KEY_8 = { vknob = "enc", turn = "down" }
 KEY_SPACE = { cc = 64, latch = true }
 KEY_A = { cc = 1, value = 90, glide = "1s" }
 KEY_B = { pitch_bend = "down", glide = "120ms" }
@@ -131,39 +131,39 @@ func TestKnobs(t *testing.T) {
 
 func TestKnobMistakes(t *testing.T) {
 	for _, c := range []struct{ body, want string }{
-		{"[knobs.k]\ncc = 1\npitch_bend = true\n", "either cc or pitch_bend"},
-		{"[knobs.k]\nstarts_at = 3\n", "either cc or pitch_bend"},
-		{"[knobs.k]\npitch_bend = true\nstarts_at = 3\n", "rests in the middle"},
-		{"[knobs.k]\ncc = 1\nstarts_at = 3\ncentered = true\n", "not both"},
-		{"[knobs.k]\ncc = 1\non_release = \"back\"\n", "on_release: unknown"},
-		{"[knobs.k]\ncc = 1\nglide = \"soon\"\n", "glide \"soon\""},
-		{"[knobs.k]\ncc = 1\nglide = \"11s\"\n", "glide \"11s\""},
-		{"[knobs.k]\ncc = 1\noutput = \"sideways\"\n", "unknown output"},
-		{"[knobs.k]\ncc = 1\nencoding = \"twos\"\n", "for output = \"endless\""},
-		{"[knobs.k]\ncc = 1\noutput = \"endless\"\nencoding = \"gray\"\n", "unknown encoding"},
-		{"[knobs.k]\ncc = 1\ncolour = 3\n", "unknown setting \"colour\""},
-		{"[knobs.k]\ncc = 1\npointer_input = \"sideways\"\n", "unknown pointer input"},
-		{"[knobs.k]\ncc = 1\npointer_input = \"absolute\"\n", "neither is endless"},
-		{"[knobs.k]\nx = { cc = 1, output = \"endless\" }\ny = { cc = 2 }\npointer_input = \"absolute\"\n", "neither is endless"},
-		{"[knobs.k]\nx = { cc = 1, pointer_input = \"absolute\" }\ny = { cc = 2 }\n", "unknown setting \"pointer_input\""},
-		{"[knobs.k]\ncc = 1\n[[layout]]\nname = \"L\"\n[layout.bindings]\nKEY_A = { knob = \"k\", grip = \"latch\" }\n", "use while_held or toggle"},
-		{"[knobs.k]\ncc = 1\n[[layout]]\nname = \"L\"\n[layout.bindings]\nKEY_A = { knob = \"k\", step = \"up\", grip = \"toggle\" }\n", "grip is for a key that hands"},
-		{"[knobs.k]\nx = { cc = 1 }\n", "both x and y"},
-		{"[knobs.k]\nx = { cc = 1 }\ny = { cc = 2, swell = true }\n", "unknown setting \"swell\""},
-		{"[knobs.k]\nx = { cc = 1 }\ny = { cc = 2, encoding = \"twos\" }\n", "for output = \"endless\""},
-		{"[knobs.k]\nx = { pitch_bend = true }\ny = { cc = 2 }\noutput = \"endless\"\n", "pitch bend cannot be endless"},
-		{"[knobs.k]\nx = { cc = 1, output = \"endless\", on_release = \"returns\" }\ny = { cc = 2 }\n", "no place to rest at"},
-		{"[knobs.k]\nx = { cc = 1, output = \"endless\" }\ny = { cc = 2 }\n[[layout]]\nname = \"L\"\n[layout.bindings]\nKEY_A = { knob = \"k\", set = 1 }\n", "no value to be set to"},
-		{"[knobs.\"a b\"]\ncc = 1\n", "letters, digits and _"},
-		{"[knobs.k]\ncc = 1\n[[layout]]\nname = \"L\"\n[layout.bindings]\nKEY_A = { knob = \"other\" }\n", "no knob \"other\""},
-		{"[knobs.k]\ncc = 1\n[[layout]]\nname = \"L\"\n[layout.bindings]\nKEY_A = { knob = \"k\", set = 1, step = \"up\" }\n", "either steps, turns or sets"},
-		{"[knobs.k]\ncc = 1\n[[layout]]\nname = \"L\"\n[layout.bindings]\nKEY_A = { knob = \"k\", swell = true }\n", "unknown setting \"swell\""},
-		{"[knobs.k]\ncc = 1\n[[layout]]\nname = \"L\"\n[layout.bindings]\nKEY_A = { knob = \"k\", step = \"left\" }\n", "left and right are for an XY knob"},
-		{"[knobs.k]\ncc = 1\n[[layout]]\nname = \"L\"\n[layout.bindings]\nKEY_A = { knob = \"k\", set = 200 }\n", "outside 0 to 127"},
-		{"[knobs.k]\ncc = 1\n[[layout]]\nname = \"L\"\n[layout.bindings]\nKEY_A = { knob = \"k\", set = [1, 2] }\n", "[x, y] for an XY knob"},
-		{"[knobs.k]\ncc = 1\n[[layout]]\nname = \"L\"\n[layout.bindings]\nKEY_A = { knob = \"k\", turn = \"left\" }\n", "left and right are for an XY knob"},
-		{"[knobs.k]\ncc = 1\n[[layout]]\nname = \"L\"\n[layout.bindings]\nKEY_A = { knob = \"k\", channel_offset = 1 }\n", "belongs to the knob"},
-		{"[knobs.k]\ncc = 1\n[[layout]]\nname = \"L\"\n[layout.bindings]\nKEY_A = { knob = \"k\", turn = \"up\", foo = 1 }\n", "unknown setting \"foo\""},
+		{"[vknobs.k]\ncc = 1\npitch_bend = true\n", "either cc or pitch_bend"},
+		{"[vknobs.k]\nstarts_at = 3\n", "either cc or pitch_bend"},
+		{"[vknobs.k]\npitch_bend = true\nstarts_at = 3\n", "rests in the middle"},
+		{"[vknobs.k]\ncc = 1\nstarts_at = 3\ncentered = true\n", "not both"},
+		{"[vknobs.k]\ncc = 1\non_release = \"back\"\n", "on_release: unknown"},
+		{"[vknobs.k]\ncc = 1\nglide = \"soon\"\n", "glide \"soon\""},
+		{"[vknobs.k]\ncc = 1\nglide = \"11s\"\n", "glide \"11s\""},
+		{"[vknobs.k]\ncc = 1\noutput = \"sideways\"\n", "unknown output"},
+		{"[vknobs.k]\ncc = 1\nencoding = \"twos\"\n", "for output = \"endless\""},
+		{"[vknobs.k]\ncc = 1\noutput = \"endless\"\nencoding = \"gray\"\n", "unknown encoding"},
+		{"[vknobs.k]\ncc = 1\ncolour = 3\n", "unknown setting \"colour\""},
+		{"[vknobs.k]\ncc = 1\npointer_input = \"sideways\"\n", "unknown pointer input"},
+		{"[vknobs.k]\ncc = 1\npointer_input = \"absolute\"\n", "neither is endless"},
+		{"[vknobs.k]\nx = { cc = 1, output = \"endless\" }\ny = { cc = 2 }\npointer_input = \"absolute\"\n", "neither is endless"},
+		{"[vknobs.k]\nx = { cc = 1, pointer_input = \"absolute\" }\ny = { cc = 2 }\n", "unknown setting \"pointer_input\""},
+		{"[vknobs.k]\ncc = 1\n[[layout]]\nname = \"L\"\n[layout.bindings]\nKEY_A = { vknob = \"k\", grip = \"latch\" }\n", "use while_held or toggle"},
+		{"[vknobs.k]\ncc = 1\n[[layout]]\nname = \"L\"\n[layout.bindings]\nKEY_A = { vknob = \"k\", step = \"up\", grip = \"toggle\" }\n", "grip is for a key that hands"},
+		{"[vknobs.k]\nx = { cc = 1 }\n", "both x and y"},
+		{"[vknobs.k]\nx = { cc = 1 }\ny = { cc = 2, swell = true }\n", "unknown setting \"swell\""},
+		{"[vknobs.k]\nx = { cc = 1 }\ny = { cc = 2, encoding = \"twos\" }\n", "for output = \"endless\""},
+		{"[vknobs.k]\nx = { pitch_bend = true }\ny = { cc = 2 }\noutput = \"endless\"\n", "pitch bend cannot be endless"},
+		{"[vknobs.k]\nx = { cc = 1, output = \"endless\", on_release = \"returns\" }\ny = { cc = 2 }\n", "no place to rest at"},
+		{"[vknobs.k]\nx = { cc = 1, output = \"endless\" }\ny = { cc = 2 }\n[[layout]]\nname = \"L\"\n[layout.bindings]\nKEY_A = { vknob = \"k\", set = 1 }\n", "no value to be set to"},
+		{"[vknobs.\"a b\"]\ncc = 1\n", "letters, digits and _"},
+		{"[vknobs.k]\ncc = 1\n[[layout]]\nname = \"L\"\n[layout.bindings]\nKEY_A = { vknob = \"other\" }\n", "no knob \"other\""},
+		{"[vknobs.k]\ncc = 1\n[[layout]]\nname = \"L\"\n[layout.bindings]\nKEY_A = { vknob = \"k\", set = 1, step = \"up\" }\n", "either steps, turns or sets"},
+		{"[vknobs.k]\ncc = 1\n[[layout]]\nname = \"L\"\n[layout.bindings]\nKEY_A = { vknob = \"k\", swell = true }\n", "unknown setting \"swell\""},
+		{"[vknobs.k]\ncc = 1\n[[layout]]\nname = \"L\"\n[layout.bindings]\nKEY_A = { vknob = \"k\", step = \"left\" }\n", "left and right are for an XY knob"},
+		{"[vknobs.k]\ncc = 1\n[[layout]]\nname = \"L\"\n[layout.bindings]\nKEY_A = { vknob = \"k\", set = 200 }\n", "outside 0 to 127"},
+		{"[vknobs.k]\ncc = 1\n[[layout]]\nname = \"L\"\n[layout.bindings]\nKEY_A = { vknob = \"k\", set = [1, 2] }\n", "[x, y] for an XY knob"},
+		{"[vknobs.k]\ncc = 1\n[[layout]]\nname = \"L\"\n[layout.bindings]\nKEY_A = { vknob = \"k\", turn = \"left\" }\n", "left and right are for an XY knob"},
+		{"[vknobs.k]\ncc = 1\n[[layout]]\nname = \"L\"\n[layout.bindings]\nKEY_A = { vknob = \"k\", channel_offset = 1 }\n", "belongs to the knob"},
+		{"[vknobs.k]\ncc = 1\n[[layout]]\nname = \"L\"\n[layout.bindings]\nKEY_A = { vknob = \"k\", turn = \"up\", foo = 1 }\n", "unknown setting \"foo\""},
 		{"[[layout]]\nname = \"L\"\n[layout.bindings]\nABS_X = { cc = 1, latch = true }\n", "latch and value are for a key"},
 		{"[[layout]]\nname = \"L\"\n[layout.bindings]\nKEY_A = { cc = 1, value = 0 }\n", "value is 0"},
 	} {
@@ -178,13 +178,13 @@ func TestKnobMistakes(t *testing.T) {
 // the knob says for both.
 func TestKnobSendsOfTheirOwn(t *testing.T) {
 	p, err := Parse([]byte(`schema = 1
-[knobs.pad]
+[vknobs.pad]
 x = { pitch_bend = true }
 y = { cc = 1, output = "endless", encoding = "twos", on_release = "stays", glide = "0s" }
 on_release = "returns"
 glide = "50ms"
 
-[knobs.both]
+[vknobs.both]
 x = { cc = 2 }
 y = { cc = 3, output = "absolute" }
 output = "endless"
@@ -192,8 +192,8 @@ output = "endless"
 [[layout]]
 name = "L"
 [layout.bindings]
-KEY_A = { knob = "pad" }
-KEY_B = { knob = "pad", on_release = "returns" }
+KEY_A = { vknob = "pad" }
+KEY_B = { vknob = "pad", on_release = "returns" }
 `))
 	if err != nil {
 		t.Fatal(err)
@@ -233,7 +233,7 @@ KEY_B = { knob = "pad", on_release = "returns" }
 	if text, err = PutKnob(text, alike); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(text), "[knobs.alike]\nx = { cc = 5 }\ny = { cc = 6 }\non_release = \"returns\"\n") {
+	if !strings.Contains(string(text), "[vknobs.alike]\nx = { cc = 5 }\ny = { cc = 6 }\non_release = \"returns\"\n") {
 		t.Errorf("values alike:\n%s", text)
 	}
 	back, err := Parse(text)

@@ -146,7 +146,7 @@ requests.
 Emulated analog controls for keyboards; the plan and its status are in
 `docs/plans/analog-controls.md`.
 
-- Knobs in profiles (`[knobs]`): a controller or the pitch bend HIDI
+- Knobs in profiles (`[vknobs]`): a controller or the pitch bend HIDI
   keeps, or an XY knob of two; a start or the middle to rest at, a release
   that stays or returns, a glide, and endless knobs that send their turns
   (offset, two's complement or signed bit).

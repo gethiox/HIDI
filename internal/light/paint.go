@@ -134,7 +134,7 @@ func (c *Colours) Named() []struct {
 		{"panic", "the panic key", &c.Panic},
 		{"learn", "the learning key, at its brightest", &c.Learn},
 		{"velocity", "the velocity keys, at their brightest", &c.Velocity},
-		{"knob", "the keys of a virtual knob in the window; on the keyboard its X lights red and its Y green", &c.Knob},
+		{"vknob", "the keys of a virtual knob in the window; on the keyboard its X lights red and its Y green", &c.Knob},
 		{"other", "keys that send something else", &c.Other},
 		{"passthrough", "keys left to the system", &c.Passthrough},
 		{"idle", "every key while HIDI is off", &c.Idle},
