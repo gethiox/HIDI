@@ -603,9 +603,10 @@ list = %s
 
 # Which kinds of device, "keyboard" and "gamepad", HIDI remembers by their
 # model rather than by the port they are plugged into: whether one is
-# turned off by itself, and what is done with its lights. Such a device
-# keeps that in any port, and every device of one model shares it: two
-# keyboards of one model are turned off and on together.
+# turned off by itself, what is done with its lights, and which raw MIDI
+# port you chose for it. Such a device keeps that in any port, and every
+# device of one model shares it: two keyboards of one model are turned off
+# and on together.
 by_model = %s
 
 [output]

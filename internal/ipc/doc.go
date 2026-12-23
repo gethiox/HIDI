@@ -15,6 +15,9 @@
 //	{"op":"learn"}             learning mode the other way; a snapshot
 //	{"op":"device_toggle","id":"..."}
 //	                           one device the other way; a snapshot
+//	{"op":"device_command","id":"...","command":"octave_up"}
+//	                           a command as a key of the device would
+//	                           run it; a snapshot
 //	{"op":"device_lights","id":"...","mode":"off"}
 //	                           what is done with a keyboard's lights:
 //	                           "on", "off" or "simulated"; a snapshot

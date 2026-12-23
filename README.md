@@ -21,26 +21,26 @@ synthesizer can use. Ultimate successor of [keyboard2000](https://github.com/get
 
 ## Features
 
-- **Precise input handling logic** that will let you safely and reliably modifty 
+- **Precise input handling logic** that will let you safely and reliably modify
   octave/transposition/channel while actively playing, no stranded pressed notes
   or wrong channel note emission should ever happen.
 - **Any keyboard or game controller** (pad, flight stick, throttle, wheel)
   becomes a named MIDI device that can be plugged in and out at any time.
 - **Virtual knobs.** Keys step, turn and set controllers or the pitch bend;
-  you can control them with mouse movement as well, either while toggled on
-  or related keyboard key is held.
+  you can control them with mouse movement as well, while a keyboard key is
+  held or toggled on.
 - **Ready to play.** Keyboards play notes in a piano layout; game
   controllers play notes on buttons and send controllers from axes, with
   the stick on pitch bend. No setup needed.
-- **Heavily customizable.** Adjust global or device-specific mapings
+- **Heavily customizable.** Adjust global or device-specific mappings
   to your personal needs.
 - **Profile editor.** Change what every key, button and axis does in the
   window, live, while you play.
 - **Keyboards stop typing** while HIDI is on. A tap of Caps Lock turns HIDI
-  off and on by default; 
+  off and on by default.
 - **Key lighting** through [OpenRGB](https://openrgb.org): keys show what
   they play, notes that sound and the state of commands.
-- **Linux and Windows 11.** On Windows HIDI uses Windows MIDI Services (preview)
+- **Linux and Windows 11.** On Windows HIDI uses Windows MIDI Services (preview).
 
 ## Installing
 
@@ -75,25 +75,28 @@ Start HIDI. The window opens and an icon appears in the tray.
 1. Turn HIDI on: tap **Caps Lock**, use the switch at the top of the
    window, or middle-click the tray icon.
 2. In your DAW, choose the MIDI input `HIDI <your device>`.
-3. Play. Tap Caps Lock again to get your keyboard work as normal input device.
+3. Play. Tap Caps Lock again to use your keyboard as a normal input device.
 
 Default keyboard control keys:
 
 | Keys | Action |
 |---|---|
-| F1, F2 | Octave|
-| F3, F4 | Transpose|
-| F5, F6 | MIDI channel|
-| F7, F8 | Velocity|
+| F1, F2 | Octave |
+| F3, F4 | Transpose |
+| F5, F6 | MIDI channel |
+| F7, F8 | Velocity |
 | F9 | Remember the held chord |
 | F10 | Learning mode (easier analog axis mapping in DAWs) |
 | F11, F12 | Layout |
-| Esc | Silence everything (panic)|
-| `` ` `` (held) | Pitch bend, mouse-controlled|
+| Esc | Silence everything (panic) |
+| `` ` `` (held) | Pitch bend, mouse-controlled |
 | 1 (held) | Modulation wheel, mouse-controlled |
 
 Press both pairs at once to reset to the default value configured in the profile.  
-In the Piano and Chromatic layouts, many keys keep working for your OS operations.
+In the Piano and Chromatic layouts, many keys keep working for the system.
+
+Octave, transposition, channel, velocity and layout can also be changed with
+the − and + buttons in the window.
 
 ## Common problems
 
@@ -102,8 +105,8 @@ In the Piano and Chromatic layouts, many keys keep working for your OS operation
 | Windows: no MIDI device is created, HIDI is slow to quit | The Windows MIDI service hung. Run `taskkill /F /IM midisrv.exe` as administrator. See [details](docs/guide.md#if-midi-stops-working-on-windows). |
 | Windows: two keyboards act as one | Windows cannot tell grabbed keyboards apart. Turn HIDI off, type on the keyboard you want to play, turn it on. |
 | Some keys do not sound when several are held | The keyboard's key rollover: many keyboards report only certain combinations at once. See [key rollover](docs/guide.md#key-rollover). |
-| Linux: No detected input devices | Install the udev rule above. `hidi devices` lists what HIDI sees. |
-| Linux: DAW lists no HIDI device | Many DAWs reads "real" MIDI devices only. See [DAWs under Linux](docs/guide.md#daws-under-linux). |
+| Linux: no input devices detected | Install the udev rule above. `hidi devices` lists what HIDI sees. |
+| Linux: DAW lists no HIDI device | Many DAWs read "real" MIDI devices only. See [DAWs under Linux](docs/guide.md#daws-under-linux). |
 | Linux: a controller has fewer buttons or hats than on Windows | Linux supports 80 buttons and one hat. See [workarounds](docs/guide.md#many-buttons-and-hats-on-linux). |
 | Anything else | `hidi doctor` checks the system step by step. |
 

@@ -120,7 +120,8 @@ appears later.
 
 The default profile has three layouts: **Piano**, **Chromatic** and
 **Control** (every key plays its own note number, from 0 up, for
-triggering clips or pads). F11 and F12 switch between them.
+triggering clips or pads). F11 and F12 switch between them, and so do the
+− and + of the layout on the card in the window.
 The function keys and Esc work as listed in the README. F7 and F8 change
 the velocity by 16 by default (setting: **Velocity step**).
 
@@ -250,15 +251,20 @@ Each device has a card:
   A key to the colours sits at the bottom of the page; with many cards, it
   shows once the list is scrolled to its end.
 - **State:** octave, transpose, channel, velocity and layout with −/+
-  buttons, the number of notes playing, and input and output rates. A graph
-  behind the card shows the last 12 seconds of input (green) and MIDI output
-  (yellow).
+  buttons, the number of notes playing, input and output rates, and the
+  remembered chord. The buttons work while the device plays; those of the
+  layout stop at the first and the last. In a narrow window the labels are
+  shortened. A graph behind the card shows the last 12 seconds of input
+  (green) and MIDI output (yellow).
 - **show input / output:** draws the device (a full keyboard, or every
   button and axis of a controller) and what it sends: notes, controllers,
   pitch bend and knobs.
 - **Switch on the left:** turns this device off and on.
 - **OpenRGB sign** (keyboards): cycles between enabled, disabled and
   simulated (lights drawn in the window only).
+- **Raw MIDI port** (Linux, with **Virtual raw MIDI ports** on): the port of
+  the instrument; click it to choose another. See
+  [DAWs under Linux](#daws-under-linux).
 
 Controller numbers in the window match the profile. **Show control
 names** adds names such as `BTN_SOUTH`. Hardware that
@@ -271,7 +277,7 @@ threshold**), so a DAW's MIDI learn picks up only the control you mean.
 The status bar at the bottom shows the last log line; click or drag it up
 for the full log. On its right is what is known of new releases (with
 **Check for updates** on), and left of that the warnings: unsaved
-settings, unsaved profiles, and on Windows "keyboards held as one". A new
+settings, unsaved profiles, and on Windows "2 keyboards held as one". A new
 warning joins the others on their left.
 
 The window opens where it was closed, at the same size (setting:
@@ -282,13 +288,13 @@ The window needs OpenGL 3.3 and a 64-bit system.
 ## Settings
 
 The gear icon opens the settings. Changes apply at once and are saved with
-the disk icon or Ctrl+S; "Revert" undoes them. Settings marked as such
-apply only at the next start. A description that is cut off shows in full
-on hover.
+the disk icon or Ctrl+S; "Revert" undoes them. A description that is cut off
+shows in full on hover.
 
 The profile list at the bottom has **Your profiles** (each can be switched
 off, edited, shown in the folder or deleted) and **Factory profiles** ("View", or
-"Customise" to make your own copy, which then replaces the factory one).
+"Customise" to make your own copy, which then replaces the factory one; once
+you have one, the button is "Edit yours").
 
 All settings are described in the
 [configuration reference](configuration.md#settings).
@@ -308,7 +314,7 @@ profiles are read-only; "Customise" makes your own copy.
   click restores the generated mapping. The page footer lists these.
 - **Layouts:** the row at the top selects the layout to edit (green). The
   layout the device plays now has a white border. The checkbox marks the
-  starting layout.
+  starting layout. Below it, layouts are added, removed and moved.
 - **Combinations:** "+ Combination", then click or press the keys or
   buttons. The last one is the trigger, the others must be held. Ctrl+right
   click removes one.
@@ -326,6 +332,11 @@ profiles are read-only; "Customise" makes your own copy.
 - **Virtual knobs:** listed below the controls, with what they send, how
   they behave, their current value and the controls that move them.
   "Rename" gives one a name of yours, ▲ and ▼ move it in the list.
+- **Only in the file:** which program a program change sends, the velocity of
+  a single note and `touch`, `latch`, `value` and `glide` of a key, a
+  `channel_offset`, and the name of a layout or a profile. The page keeps
+  what the file says of them. See the
+  [configuration reference](configuration.md#profile-files).
 
 The device plays the profile as shown, saved or not, so changes can be
 tried at once. Save with the disk icon or Ctrl+S; Undo/Redo with Ctrl+Z and
@@ -379,8 +390,8 @@ MIDI outputs** in the settings.
 
 ## DAWs under Linux
 
-Many DAWs on Linux such as Bitwig or Reaper, reads raw MIDI devices only, not ALSA sequencer ports.
-Create virtual raw MIDI devices and let HIDI use them:
+Many DAWs on Linux, such as Bitwig or Reaper, read raw MIDI devices only, not
+ALSA sequencer ports. Create virtual raw MIDI devices and let HIDI use them:
 
 ```bash
 sudo modprobe snd-virmidi enable=1,1 midi_devs=4,4
@@ -435,8 +446,8 @@ connects whenever the server is there.
 - A sounding note turns white.
 - Command keys show state: octave and transpose brighter the further they
   went, channel keys in the channel's colour, learning mode yellow
-  (blinking while on), velocity keys cyan by velocity, chord key lit while a
-  chord is held.
+  (blinking while on), velocity keys cyan by velocity, chord key bright while
+  a chord is remembered.
 - Knob keys light X red and Y green, brighter with the knob's value; a key
   that toggles a grip is dimmer while its grip is off. Latched controller
   keys are lit while on.
@@ -477,7 +488,9 @@ or quits
 ([microsoft/MIDI#1047](https://github.com/microsoft/MIDI/issues/1047),
 [#1236](https://github.com/microsoft/MIDI/issues/1236)). Symptoms: HIDI is
 slow to quit, the next start cannot create MIDI devices, and other programs
-lose MIDI too. Microsoft announced a fix for the end of November 2026.
+lose MIDI too. Microsoft has fixed it and says the fix comes with a Windows
+update between November 2026 and March 2027, so install Windows updates
+first.
 
 Fix without restarting Windows (as administrator):
 
@@ -589,7 +602,7 @@ Releases are reproducible: `scripts/release.sh` builds the same files byte
 for byte from the same commit.
 
 ```bash
-scripts/release.sh 2.0.0 dist
+scripts/release.sh VERSION dist
 ```
 
 Compare `dist/SHA256SUMS` with the release's. Release files also carry a

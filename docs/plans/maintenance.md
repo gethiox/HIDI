@@ -1,9 +1,9 @@
 # Maintenance: general improvements
 
-Branch `claude/beep-boop-maintenance`, stacked on
-`claude/issue-59-analog-controls`: it is rebased onto that branch when the
-knobs change, so that its own pull request holds only what is here. The
-knobs are merged first (with a merge commit); this one then goes to `main`.
+**Done, and released in 2.1.0**, but for what is said to be later. This is
+the record of what was changed and why, in the order it was done, so a later
+section may change what an earlier one says. What HIDI does now is in the
+[guide](../guide.md) and the [configuration reference](../configuration.md).
 
 ## Away from the session (done)
 
@@ -109,10 +109,13 @@ HIDI on again.
 ## The cards' steppers, the editor's colours, the window's place (done)
 
 Each card has a framed group for octave, transpose, channel, velocity and
-layout with a − and a + that repeat while held; velocity steps by the
+(since 2.1.0) layout with a − and a + that repeat while held; velocity steps by the
 configured increment, as its keys do. They act while the device plays, and
 are faint and deaf otherwise. The rest of the line (notes, rates, chord) is
-set closer together, and "show input output" has a frame of its own.
+set closer together, and "show input output" has a frame of its own. The
+frame of the layout has the width of the profile's longest layout name, up
+to a limit, with the name in the middle, so that its buttons stay where
+they are; with one layout only they are faint.
 
 The buttons go to HIDI as the new control request `device_command`
 (`Client.DeviceCommand`, `Host.DeviceCommand`), which
@@ -138,8 +141,10 @@ which is what Wayland reports, are not noted. The size is not kept: with
 high-DPI scaling the sizes the library reports and takes differ by
 platform, and a kept size could drift from start to start.
 
+(The size is kept since; see "The window keeps its size".)
+
 Tests: `TestDo`, `TestDeviceCommand` (instrument and control interface),
-`TestWindowPosition`.
+`TestLayoutCommand`, `TestWindowPosition`.
 
 ## Hints beside their object, whole descriptions, sliders, unsaved warnings (done)
 

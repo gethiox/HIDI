@@ -16,12 +16,14 @@ HIDI/
 ```
 
 What HIDI notes for itself is not in this directory: which files it wrote
-there (`written.json`), which devices are turned off, what HIDI does
-with their lights and which raw MIDI port you chose for them (`devices.json`), which Virtual Raw MIDI port each
-instrument had last (`rawmidi.json`), and how the window was left: its place,
-size and whether it was maximized, and which instruments show their input
-and output (`window.json`). That is
-state, not something you set, and it stays on the machine:
+there (`written.json`), which devices are turned off, what HIDI does with
+their lights and which raw MIDI port you chose for them (`devices.json`),
+which Virtual Raw MIDI port each instrument had last (`rawmidi.json`), and
+how the window was left (`window.json`): its place, its size and whether it
+was maximized, which instruments show their input and output, whether
+"Auto select on activity" is off, and whether the warning about keyboards
+held as one was hidden. That is state, not something you set, and it stays
+on the machine:
 
 | System | Directory |
 |---|---|
@@ -30,8 +32,8 @@ state, not something you set, and it stays on the machine:
 
 A directory named with `--config` that is not the usual one keeps its state
 in a directory `.state` inside itself. HIDI keeps no list of the devices it
-has met beyond those turned off: the settings offer the devices seen since
-it started.
+has met beyond what these files say of some: the settings offer the devices
+seen since it started.
 
 `hidi config` prints these places. The `--config DIR` option of the commands
 that read the directory (`hidi`, `hidi run`, `gui`, `devices`, `profiles`
@@ -239,8 +241,8 @@ on. The key plays nothing, and the tap is hidden from the rest of the
 system: Caps Lock does not switch capitals. Hold it longer and it does not
 toggle; it is passed through to the system and does what it normally does.
 
-With `toggle_tap = false` ("Toggle on tap only" off in the window) the key turns HIDI off and on as it is pressed,
-and is HIDI's alone: the system never sees it, tapped or held, with HIDI on
+With `toggle_tap = false` ("Toggle on tap only" off in the window) the key
+turns HIDI off and on as it is pressed, and is HIDI's alone: the system never sees it, tapped or held, with HIDI on
 or off.
 
 Another key is another line in a profile of your own, and several keys
@@ -568,8 +570,8 @@ KEY_F7 = "nothing"      # do nothing
 ```
 
 **`"nothing"`** makes a control do nothing where something else would give
-it a part: in a profile with a `[generate]` rule. A control without any line needs no such
-line.
+it a part: in a profile with a `[generate]` rule. A control without any
+line does nothing in a profile that has no such rule.
 
 **`"passthrough"`** leaves a key to the rest of the system. It plays nothing,
 and it types what it always types, also while HIDI is on and the other keys
@@ -616,7 +618,7 @@ without. How finely the time is measured depends on how often the axis is
 passed on: with the default `axis_rate` of 120 the steps are about 8 ms, and
 `axis_rate = 0` passes on everything the device reports.
 
-and any of these options:
+The table can have these options beside:
 
 | Option | Meaning |
 |---|---|
@@ -834,8 +836,8 @@ and the middle show too.
 
 **On the page of a profile** in the window, a control that is chosen has a
 row of the profile's knobs: clicking one binds the control to it, and "New
-knob" makes one, on the first controller the profile does not send yet,
-and binds the control to that. A control bound to a knob has its "control
+virtual knob" makes one, on the first controller the profile does not send
+yet, and binds the control to that. A control bound to a knob has its "control
 type": with the pointer (it grips it, "while held" or "toggle"), stepping
 it one way, turning it one way, or setting it to a value, which is typed or
 stepped beside. Below the
@@ -859,7 +861,8 @@ an endless knob lose their own `on_release` and `glide`. "Remove" takes a
 knob out together with the lines that bind controls to it. "Rename" gives
 it a `name`, and the arrows beside move it up and down among the knobs:
 neither changes what any control does. `on_release` and `glide` of a key of
-its own are changed in the file; the page keeps them as they are when the key is changed otherwise.
+its own are changed in the file; the page keeps them as they are when the
+key is changed otherwise.
 A knob whose `x` and `y` are written as tables of their own
 (`[vknobs.pad.x]`), or that a control of another part of the device moves,
 is changed in the file too.
@@ -868,7 +871,7 @@ is changed in the file too.
 than where it stands, as the "relative" controller modes of many programs
 expect: a parameter changed in the program with the mouse then never jumps
 when the knob turns. Such a knob has no ends and nothing to rest at, so its
-keys turn it and do nothing else, without a glide. Its controller is not
+keys grip, step or turn it, without a glide, and none sets it to a value. Its controller is not
 shown on the card, since it has no place to show.
 
 ### Commands
@@ -878,7 +881,7 @@ shown on the card, since it has no place to show.
 | `octave_up`, `octave_down` | Shift all notes by an octave. |
 | `transpose_up`, `transpose_down` | Shift all notes by a semitone. |
 | `channel_up`, `channel_down` | Change the MIDI channel. |
-| `layout_next`, `layout_previous` | Switch layout. |
+| `layout_next`, `layout_previous` | Switch to the next or the previous layout, up to the last and the first. |
 | `velocity_up`, `velocity_down` | Change the velocity of the notes that name none of their own, by the step of the settings (`input.velocity_step`). Pressed together, back to the profile's velocity. |
 | `panic` | Silence everything on every channel the instrument has played on. |
 | `chord` | Remember a chord, or forget it. See below. |
@@ -888,6 +891,9 @@ shown on the card, since it has no place to show.
 
 Holding both commands of an up/down pair at once resets that value to its
 default.
+
+The − and + on an instrument's card in the window run the first five pairs
+of these commands.
 
 **`chord`** turns one key into a chord. Hold two or more notes and press the
 command: HIDI remembers how far the notes are above the lowest of them, and
