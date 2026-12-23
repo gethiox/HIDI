@@ -148,6 +148,8 @@ A key bound to a knob can:
 
 - **grip** it: while the key is held, the mouse or the touchpad turns it.
   With `grip = "toggle"` one press grips it and the next lets go.
+  Any mouse will do, also the touchpad of a wireless keyboard that is
+  playing.
 - **step** it up or down: one step for each press.
 - **turn** it up or down: it moves while the key is held, at an even
   speed. Turning both ways at once leaves it where it is.
@@ -160,6 +162,12 @@ together; with pointer input type "absolute" (`pointer_input =
 pad, and a mouse leaves it alone. Knobs belong to the profile,
 so they keep their values when the layout changes.
 
+A knob can have a name of yours, shown behind its own: `vknob1:"Filter"`.
+Keys go by its own name, so renaming breaks nothing; nor does moving a
+knob up or down in the list. Each of its values, like any note, controller,
+pitch bend or program change, can play on a **fixed channel** instead of
+the instrument's.
+
 A right click while a knob holds the pointer gives the pointer back: every
 grip ends, and a held key grips again at its next press (setting: **Right
 mouse button releases the pointer**).
@@ -169,7 +177,9 @@ of their own, and glide.
 
 ```toml
 [vknobs.cutoff]
+name = "Filter"
 cc = 74
+channel = 2         # always, whatever channel the instrument is on
 starts_at = 64
 glide = "150ms"
 
@@ -305,8 +315,11 @@ profiles are read-only; "Customise" makes your own copy.
   profile.
 - **One device only:** "Customise for specific device" makes a profile for
   that model alone.
+- **Channel:** a note, controller, pitch bend or program change plays on the
+  instrument's channel, or on a fixed one.
 - **Virtual knobs:** listed below the controls, with what they send, how
   they behave, their current value and the controls that move them.
+  "Rename" gives one a name of yours, ▲ and ▼ move it in the list.
 
 The device plays the profile as shown, saved or not, so changes can be
 tried at once. Save with the disk icon or Ctrl+S; Undo/Redo with Ctrl+Z and
@@ -482,10 +495,27 @@ Windows MIDI Services was found.
 | Problem | Fix |
 |---|---|
 | A device plays the wrong things | `hidi devices` shows which profile it uses. |
+| Some keys do not sound when several are held | [Key rollover](#key-rollover) of the keyboard. |
 | A profile is ignored | `hidi profiles` lists what is wrong with it. |
 | Nothing in the DAW (Linux) | `aconnect -l` lists HIDI's MIDI ports. |
 | HIDI crashed | The next start names a crash report file; attach it to your bug report. |
 | More detail | `hidi --headless -v` logs ignored devices, `--log-midi` every MIDI message. |
+
+### Key rollover
+
+How many keys a keyboard can report at once is its **key rollover**. Many
+keyboards, most laptops and office keyboards among them, report only some
+combinations of three or more keys; the others never reach the computer, so
+no program can see them, and a chord misses a note.
+
+- To find out: open Notepad or any text field with HIDI off and hold the
+  keys of the chord. If a letter is missing there too, it is the keyboard.
+- Another place for the chord often helps: which keys get in each other's
+  way depends on the keyboard. The Chromatic layout spreads them another
+  way than Piano.
+- A keyboard with **N-key rollover** (NKRO, sold for gaming mostly) reports
+  every key. Some need it switched on, or have it only over a cable; "6KRO"
+  is six keys at once.
 
 ### Many buttons and hats on Linux
 

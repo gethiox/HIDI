@@ -146,6 +146,9 @@ requests.
 Emulated analog controls for keyboards; the plan and its status are in
 `docs/plans/analog-controls.md`.
 
+- Knobs have a name of the user's beside their own, and an order that is
+  that of the file. Knobs, and everything else that plays on a channel, can
+  have a fixed one.
 - Knobs in profiles (`[vknobs]`): a controller or the pitch bend HIDI
   keeps, or an XY knob of two; a start or the middle to rest at, a release
   that stays or returns, a glide, and endless knobs that send their turns
@@ -194,8 +197,8 @@ Everywhere:
   and most GPUs of the 32-bit Raspberry Pi OS lack OpenGL 3.3), so the
   release has no 32-bit programs at all.
 - Changed in the file only: program changes, the options of a note,
-  renaming a layout or a profile, and a profile from nothing; renaming a
-  knob, a key's own release and glide for a knob, and a key's latch, value
+  renaming a layout or a profile, and a profile from nothing; a channel
+  offset, a key's own release and glide for a knob, and a key's latch, value
   and glide for a controller. A combination cannot be left to the system.
 - A profile tried and not saved stays in use if the window ends without a
   word, until its file changes or HIDI starts again.
@@ -264,6 +267,8 @@ that stands still while moved. Two candidates if that starts to hurt:
   Steam Controller of 2026 there, whose reader was written from the Linux
   driver.
 - HIDI beside the real input-remapper.
+- A keyboard and a mouse in one on Linux (Logitech K400, mice of Lightspeed
+  receivers), whose pointer HIDI passes on; tested with a virtual one.
 - Knobs: the pointer on Windows (the hook, holding the pointer still) and
   a precision touchpad there, whose reports Raw Input should deliver in
   the background; on Linux, a real mouse and touchpad grabbed while a

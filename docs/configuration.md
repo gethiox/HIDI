@@ -620,7 +620,8 @@ and any of these options:
 
 | Option | Meaning |
 |---|---|
-| `channel_offset` | Added to the current channel, 0 to 15, wrapping around after channel 16. It lets one layout play several channels that move together with the channel commands. |
+| `channel` | Always plays on this channel, 1 to 16, whatever channel the instrument is on; the channel commands leave it alone. "Channel" of a control in the window: the instrument's, or a fixed one. |
+| `channel_offset` | Instead of `channel`: added to the current channel, 0 to 15, wrapping around after channel 16. It lets one layout play several channels that move together with the channel commands. It is set in the file; the window keeps it until a fixed channel takes its place. |
 | `centered` | Set to `true` for an axis that rests in the middle of its travel, such as a stick. The dead zone is then placed around the middle, pitch bend treats the middle as no bend and bends both ways from there, and a controller counts 64 as its rest, to which it returns when a change of channel or layout takes the axis away. Without a dead zone a controller sends the same values either way. Not needed with the `+` and `-` forms. |
 | `invert` | Set to `true` to reverse the direction of the control. |
 | `deadzone` | The fraction of travel next to the rest position to ignore, from 0 up to 1, for this binding alone. Left out, the axis has the dead zone of the profile (`deadzone` in `[defaults]`). |
@@ -662,6 +663,7 @@ under `[vknobs]`, and its keys name it.
 
 ```toml
 [vknobs.cutoff]
+name = "Filter"          # shown behind its own name: cutoff:"Filter"
 cc = 74                  # or pitch_bend = true
 starts_at = 64           # where it starts and rests, 0 to 127
 on_release = "returns"   # back to rest when the last key is released
@@ -700,7 +702,8 @@ them:
 | Setting | Meaning |
 |---|---|
 | `cc`, `pitch_bend` | What it sends: a controller, 0 to 127, or the pitch bend (`pitch_bend = true`). |
-| `channel_offset` | Added to the current channel, as for a binding. |
+| `channel` | Always sends on this channel, 1 to 16, whatever channel the instrument is on, as for a binding. |
+| `channel_offset` | Instead of `channel`: added to the current channel, as for a binding. |
 | `starts_at` | Where a controller starts, and where it rests, 0 to 127; 0 unless set. A pitch bend starts and rests in the middle, which is no bend. |
 | `centered` | `true` starts and rests a controller in the middle, at 64. |
 | `on_release` | What happens on release, when the last key that holds the knob is let go or its grip ends (a toggled grip turned off, the right button, a finger lifted from a touchpad that places the knob): `"stays"`, the knob stays where it is, or `"returns"`, it goes back to its rest. `"stays"` unless set. |
@@ -708,6 +711,12 @@ them:
 | `output` | `"absolute"`, the knob sends where it stands, or `"endless"`: it sends how far it turned, as an endless encoder does. See below. |
 | `pointer_input` | How the pointer moves the knob while a key grips it ("pointer input type" in the window): `"relative"`, as HIDI comes, the mouse and a finger moving on a touchpad turn it; or `"absolute"`, a touchpad places it where the finger is, and a mouse does not move it. `"absolute"` is for an XY knob whose values are not endless, and needs a touchpad that tells where the finger is; see below. Written for the knob as a whole. |
 | `encoding` | For `output = "endless"`: how a turn is written, `"offset"` (64 and the change: 65 is one step up, 63 one down), `"twos"` (two's complement: 1 up, 127 down) or `"signed"` (1 up, 65 down). `"offset"` unless set. |
+
+Beside these a knob can have a `name`, up to 32 characters of your own,
+which is only shown, behind the knob's own: `cutoff:"Filter"`. The keys of
+the profile name the knob as its table does, so that a change of `name`
+never touches them. The knobs are listed in the order they have in the
+file, which means nothing else.
 
 An XY knob writes `x` and `y` as tables with these settings each: each
 value sends, starts, lets go and glides as it says, and one may be endless
@@ -795,6 +804,18 @@ knob is gripped, once none of its buttons is down. On Windows the pointer
 is followed only while a knob is gripped, through Raw Input, and held by
 confining it to the pixel it is on.
 
+**A keyboard and a mouse in one.** Some hardware is both in a single device
+on Linux: wireless keyboards with a touchpad, such as Logitech's K400, and
+some wireless mice. Linux gives such a device to one program whole or not
+at all, so while HIDI holds the keyboard, it passes the movement, the
+wheels and the buttons on through a mouse of its own, named after yours
+with "pointer (through HIDI)". The pointer thus works while the keyboard
+plays, but for mouse buttons the selected layout binds, and turns knobs
+like any other. That needs write access to `/dev/uinput`, which the udev
+rule that comes with HIDI gives; without it HIDI does not take the device
+from the system at all, so the keyboard goes on typing while it plays, and
+the log says so. Windows keeps keyboards and mice apart by itself.
+
 **Seeing a knob.** On the card a controller that a knob sends is lettered
 in yellow, with a small dial in front of its name and a line at its level;
 the two values of an XY knob are marked X and Y. A knob's keys are lit in
@@ -835,9 +856,10 @@ is where the knob starts. A knob that changes takes its controls along: a
 value they set stays where it was on the knob's travel, a way of stepping
 or turning the knob no longer has becomes one it has, and the controls of
 an endless knob lose their own `on_release` and `glide`. "Remove" takes a
-knob out together with the lines that bind controls to it. A knob is
-renamed, and `on_release` and `glide` of a key of its own are changed, in the
-file; the page keeps them as they are when the key is changed otherwise.
+knob out together with the lines that bind controls to it. "Rename" gives
+it a `name`, and the arrows beside move it up and down among the knobs:
+neither changes what any control does. `on_release` and `glide` of a key of
+its own are changed in the file; the page keeps them as they are when the key is changed otherwise.
 A knob whose `x` and `y` are written as tables of their own
 (`[vknobs.pad.x]`), or that a control of another part of the device moves,
 is changed in the file too.

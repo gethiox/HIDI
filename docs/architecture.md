@@ -220,6 +220,14 @@ Linux, where a device is grabbed whole or not at all, HIDI types them again
 on a keyboard of its own, as it does to hide the toggle key. Which keys are open
 follows the selected layout.
 
+A keyboard that is a mouse as well, in one evdev node, is the other thing a
+grab would take whole. Its pointer goes on through a second virtual device,
+a mouse (`evdev.carrying`), packet by packet as the node reported it, wheels
+included. That happens in every grab of such a device, not on request, so
+that no way of holding it can leave the user without a pointer; only what
+turns knobs asks to have the pointer for itself (`input.Combined`). Where
+the virtual mouse cannot be made, the grab fails instead.
+
 Game controllers on Windows are read in two ways, because no single
 interface serves all of them well:
 
