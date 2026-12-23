@@ -952,7 +952,7 @@ func (s *session) turn() {
 	}
 	if len(s.out) > 0 || letGo {
 		s.publish(s.eng, &s.state)
-		s.sends(false, s.out)
+		s.sends(letGo, s.out) // a knob let go of is listed so, though it may send nothing
 		s.show()
 	}
 	s.schedule()
