@@ -1155,7 +1155,8 @@ func (w *window) stepGroup(s stepField, short bool, x, y float32) (down, up bool
 	x += stepButton + 5
 	room := s.valueWidth(w)
 	value := fit(w.mono, s.value, sizeMono, room)
-	w.text(w.mono, value, x, y+1, sizeMono, col(colText))
+	// A value narrower than its room stands in the middle of it.
+	w.text(w.mono, value, x+(room-width(w.mono, value, sizeMono))/2, y+1, sizeMono, col(colText))
 	if value != s.value {
 		w.hint(rl.NewRectangle(x, frame.Y, room, frame.Height), s.value)
 	}
