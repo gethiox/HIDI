@@ -87,8 +87,9 @@ func TestKnobs(t *testing.T) {
 			t.Errorf("knob %s\n got: %+v\nwant: %+v", name, knobs[name], w)
 		}
 	}
-	if p.Engine.Knobs[0].Name != "bend" {
-		t.Errorf("knobs are not in order of their names: %+v", p.Engine.Knobs)
+	// They come as the file has them.
+	if got := strings.Join(knobsOf(p), " "); got != "cutoff bend mod enc pad mouse" {
+		t.Errorf("the order of the knobs: %s", got)
 	}
 
 	actions := map[string]engine.Action{}
@@ -164,7 +165,19 @@ func TestKnobMistakes(t *testing.T) {
 		{"[vknobs.k]\ncc = 1\n[[layout]]\nname = \"L\"\n[layout.bindings]\nKEY_A = { vknob = \"k\", set = 200 }\n", "outside 0 to 127"},
 		{"[vknobs.k]\ncc = 1\n[[layout]]\nname = \"L\"\n[layout.bindings]\nKEY_A = { vknob = \"k\", set = [1, 2] }\n", "[x, y] for an XY knob"},
 		{"[vknobs.k]\ncc = 1\n[[layout]]\nname = \"L\"\n[layout.bindings]\nKEY_A = { vknob = \"k\", turn = \"left\" }\n", "left and right are for an XY knob"},
-		{"[vknobs.k]\ncc = 1\n[[layout]]\nname = \"L\"\n[layout.bindings]\nKEY_A = { vknob = \"k\", channel_offset = 1 }\n", "belongs to the knob"},
+		{"[vknobs.k]\ncc = 1\n[[layout]]\nname = \"L\"\n[layout.bindings]\nKEY_A = { vknob = \"k\", channel_offset = 1 }\n", "channel_offset belongs to the knob"},
+		{"[vknobs.k]\ncc = 1\n[[layout]]\nname = \"L\"\n[layout.bindings]\nKEY_A = { vknob = \"k\", channel = 1 }\n", "channel belongs to the knob"},
+		{"[vknobs.k]\ncc = 1\nchannel = 0\n", "channel is 0; it must be from 1 to 16"},
+		{"[vknobs.k]\ncc = 1\nchannel = 2\nchannel_offset = 1\n", "not both"},
+		{"[vknobs.k]\nx = { cc = 1 }\ny = { cc = 2 }\nchannel = 2\n", "unknown setting \"channel\""},
+		{"[vknobs.k]\ncc = 1\nname = 7\n", "name"},
+		{"[vknobs.k]\ncc = 1\nname = \"two\\nlines\"\n", "one line of at most 32"},
+		{"[vknobs.k]\ncc = 1\nname = \" blank\"\n", "one line of at most 32"},
+		{"[vknobs.k]\ncc = 1\nname = \"" + strings.Repeat("n", 33) + "\"\n", "one line of at most 32"},
+		{"[vknobs.k]\nx = { cc = 1, name = \"n\" }\ny = { cc = 2 }\n", "unknown setting \"name\""},
+		{"[[layout]]\nname = \"L\"\n[layout.bindings]\nKEY_A = { note = \"C3\", channel = 17 }\n", "channel is 17; it must be from 1 to 16"},
+		{"[[layout]]\nname = \"L\"\n[layout.bindings]\nKEY_A = { note = \"C3\", channel = 2, channel_offset = 1 }\n", "not both"},
+		{"[[layout]]\nname = \"L\"\n[layout.bindings]\nKEY_A = { command = \"panic\", channel = 2 }\n", "unknown setting \"channel\""},
 		{"[vknobs.k]\ncc = 1\n[[layout]]\nname = \"L\"\n[layout.bindings]\nKEY_A = { vknob = \"k\", turn = \"up\", foo = 1 }\n", "unknown setting \"foo\""},
 		{"[[layout]]\nname = \"L\"\n[layout.bindings]\nABS_X = { cc = 1, latch = true }\n", "latch and value are for a key"},
 		{"[[layout]]\nname = \"L\"\n[layout.bindings]\nKEY_A = { cc = 1, value = 0 }\n", "value is 0"},
@@ -207,7 +220,7 @@ KEY_B = { vknob = "pad", on_release = "returns" }
 			Y: engine.KnobAxis{Controller: 1, Release: engine.ReleaseStay, Encoding: engine.EncodingTwos}},
 	}
 	for i, w := range want {
-		if got := p.Engine.Knobs[i]; got != w {
+		if got := byName(p.Engine.Knobs)[i]; got != w {
 			t.Errorf("knob %s\n got: %+v\nwant: %+v", w.Name, got, w)
 		}
 	}
@@ -284,7 +297,7 @@ name = "L"
 			Y: engine.KnobAxis{Controller: 2, Encoding: engine.EncodingOffset}},
 	}
 	for i, w := range want {
-		if got := p.Engine.Knobs[i]; got != w {
+		if got := byName(p.Engine.Knobs)[i]; got != w {
 			t.Errorf("knob %s\n got: %+v\nwant: %+v", w.Name, got, w)
 		}
 	}

@@ -10,7 +10,7 @@ import (
 	"github.com/gethiox/HIDI/internal/ipc"
 )
 
-// Knobs returns the knobs of the profile, in the order of their names.
+// Knobs returns the knobs of the profile, in its order.
 func (d *ProfileDoc) Knobs() []engine.Knob { return d.Profile.Engine.Knobs }
 
 // knob returns the knob of a name.
@@ -202,6 +202,23 @@ func (d *ProfileDoc) PutKnob(k engine.Knob) error {
 		}
 		return out, nil
 	})
+}
+
+// LabelKnob gives a knob a name of the user's, or none: the name that the
+// profile's keys go by stays.
+func (d *ProfileDoc) LabelKnob(name, label string) error {
+	return d.change(func(text []byte) ([]byte, error) { return config.LabelKnob(text, name, label) })
+}
+
+// MoveKnob moves a knob by some places among the knobs of the profile,
+// which only show in another order then: every key goes by the name of its
+// knob, and what a knob sends does not depend on the order.
+func (d *ProfileDoc) MoveKnob(name string, by int) error {
+	at := slices.IndexFunc(d.Knobs(), func(k engine.Knob) bool { return k.Name == name })
+	if at < 0 {
+		return fmt.Errorf("there is no knob %q", name)
+	}
+	return d.change(func(text []byte) ([]byte, error) { return config.MoveKnob(text, name, at+by) })
 }
 
 // NewKnob adds a virtual knob to the profile and returns its name:

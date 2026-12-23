@@ -189,8 +189,14 @@ func (r *reader) actionTable(at string, source *engine.Source, values map[string
 	source.Centered = t.boolean("centered", false)
 	source.Invert = t.boolean("invert", false)
 	source.Deadzone = t.number("deadzone", 0)
-	offset := uint8(t.integer("channel_offset", 0, 0, 15))
 	allowed := []string{chosen[0], "channel_offset", "centered", "invert", "deadzone"}
+	offset := uint8(t.integer("channel_offset", 0, 0, 15))
+	// A channel of its own, for what goes out on one.
+	var channel uint8
+	owns := func() {
+		allowed = append(allowed, "channel")
+		channel = t.channel()
+	}
 	// Where an axis triggers what a key would: a note, a program change
 	// or a command.
 	threshold := func() {
@@ -216,10 +222,12 @@ func (r *reader) actionTable(at string, source *engine.Source, values map[string
 		}
 		allowed = append(allowed, "velocity", "touch")
 		threshold()
-		action = engine.Note{Note: note, ChannelOffset: offset, Velocity: uint8(t.integer("velocity", 0, 1, 127)), Touch: t.boolean("touch", false)}
+		owns()
+		action = engine.Note{Note: note, Channel: channel, ChannelOffset: offset, Velocity: uint8(t.integer("velocity", 0, 1, 127)), Touch: t.boolean("touch", false)}
 	case "cc":
 		allowed = append(allowed, "latch", "value", "glide")
-		cc := engine.ControlChange{Controller: uint8(t.integer("cc", 0, 0, 127)), ChannelOffset: offset, Glide: r.glide(t)}
+		owns()
+		cc := engine.ControlChange{Controller: uint8(t.integer("cc", 0, 0, 127)), Channel: channel, ChannelOffset: offset, Glide: r.glide(t)}
 		cc.Latch = t.boolean("latch", false)
 		cc.Value = uint8(t.integer("value", 0, 1, 127))
 		if (cc.Latch || cc.Value != 0) && source.Code.Kind != control.KindKey {
@@ -228,10 +236,12 @@ func (r *reader) actionTable(at string, source *engine.Source, values map[string
 		action = cc
 	case "program":
 		threshold()
-		action = engine.ProgramChange{Program: uint8(t.integer("program", 0, 0, 127)), ChannelOffset: offset}
+		owns()
+		action = engine.ProgramChange{Program: uint8(t.integer("program", 0, 0, 127)), Channel: channel, ChannelOffset: offset}
 	case "pitch_bend":
 		allowed = append(allowed, "glide")
-		bend := engine.PitchBend{ChannelOffset: offset, Glide: r.glide(t)}
+		owns()
+		bend := engine.PitchBend{Channel: channel, ChannelOffset: offset, Glide: r.glide(t)}
 		switch values["pitch_bend"] {
 		case true, "up":
 		case "down":
@@ -242,8 +252,11 @@ func (r *reader) actionTable(at string, source *engine.Source, values map[string
 		action = bend
 	case "vknob":
 		allowed = append(allowed, "step", "turn", "set", "grip", "on_release", "glide")
-		if t.has("channel_offset") {
-			r.failf(at, "channel_offset belongs to the knob, not to its keys")
+		for _, key := range []string{"channel", "channel_offset"} {
+			if t.has(key) {
+				r.failf(at, "%s belongs to the knob, not to its keys", key)
+				allowed = append(allowed, key)
+			}
 		}
 		threshold()
 		action = r.knobAction(at, t)

@@ -109,7 +109,7 @@ func RoleColour(r Role, c caps) RGB {
 		return NoteColour(int(r.Note))
 	case RoleCommand:
 		return c.command
-	case RoleOther, RoleController, RoleBend:
+	case RoleProgram, RoleController, RoleBend:
 		return c.other
 	case RolePass:
 		return c.pass

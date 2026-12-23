@@ -181,7 +181,7 @@ func Parse(data []byte) (*Profile, error) {
 	p.Deadzone, r.deadzone = s.deadzone, s.deadzone
 	p.Generate = r.generate(top.sub("generate"))
 	// The knobs first: a key that sets one reads its value by the knob.
-	p.Engine.Knobs = r.knobs(top.sub("vknobs"))
+	p.Engine.Knobs = r.knobs(top.sub("vknobs"), knobNames(data))
 	r.knobDefs = map[string]*engine.Knob{}
 	for i := range p.Engine.Knobs {
 		r.knobDefs[p.Engine.Knobs[i].Name] = &p.Engine.Knobs[i]
@@ -441,6 +441,18 @@ func (t *table) boolean(key string, fallback bool) bool {
 		return fallback
 	}
 	return b
+}
+
+// channel reads the channel something has of its own, 1 to 16, or 0 where
+// it has none and follows the instrument.
+func (t *table) channel() uint8 {
+	if !t.has("channel") {
+		return 0
+	}
+	if t.has("channel_offset") {
+		t.r.failf(t.where, "channel is a channel of its own and channel_offset counts from the instrument's; set one of them, not both")
+	}
+	return uint8(t.integer("channel", 0, 1, 16))
 }
 
 // id reads an optional 16-bit hardware identifier.

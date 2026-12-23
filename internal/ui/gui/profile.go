@@ -182,9 +182,9 @@ const (
 	RoleNone RoleKind = iota
 	RoleNote
 	RoleCommand
-	// RoleOther: something the window shows and does not change, a
-	// program change for one.
-	RoleOther
+	// RoleProgram: the control changes the program. Which one is changed
+	// in the file.
+	RoleProgram
 	// RoleController: the control sends a controller.
 	RoleController
 	// RoleBend: the control bends the pitch.
@@ -299,6 +299,12 @@ type Role struct {
 	Command engine.Command
 	// Controller is the number of the controller sent.
 	Controller uint8
+	// Program is the program changed to.
+	Program uint8
+	// Channel is the channel of its own that a note, a controller, a
+	// pitch bend or a program change plays on, 1 to 16, or 0 for one
+	// that follows the instrument; see [Role.Plays].
+	Channel uint8
 	// Shape is how the position of an axis is read.
 	Shape Shape
 	// What the window does not show and must keep when it writes the
@@ -447,12 +453,12 @@ func (r *Role) take(action engine.Action, knobs []engine.Knob) {
 	switch a := action.(type) {
 	case engine.Note:
 		r.Kind, r.Note, r.Text = RoleNote, a.Note, a.Note.String()
-		r.Offset, r.Velocity, r.Touch = a.ChannelOffset, a.Velocity, a.Touch
+		r.Channel, r.Offset, r.Velocity, r.Touch = a.Channel, a.ChannelOffset, a.Velocity, a.Touch
 	case engine.Command:
 		r.Kind, r.Command, r.Text = RoleCommand, a, a.String()
 	case engine.ControlChange:
 		r.Kind, r.Controller, r.Text = RoleController, a.Controller, fmt.Sprintf("cc %d", a.Controller)
-		r.Offset = a.ChannelOffset
+		r.Channel, r.Offset = a.Channel, a.ChannelOffset
 		if a.Latch {
 			r.More += ", latch = true"
 		}
@@ -461,10 +467,11 @@ func (r *Role) take(action engine.Action, knobs []engine.Knob) {
 		}
 		r.More += glideText(a.Glide)
 	case engine.ProgramChange:
-		r.Kind, r.Text = RoleOther, fmt.Sprintf("program %d", a.Program)
+		r.Kind, r.Program, r.Text = RoleProgram, a.Program, fmt.Sprintf("program %d", a.Program)
+		r.Channel, r.Offset = a.Channel, a.ChannelOffset
 	case engine.PitchBend:
 		r.Kind, r.Text = RoleBend, "pitch bend"
-		r.Offset, r.Down = a.ChannelOffset, a.Down
+		r.Channel, r.Offset, r.Down = a.Channel, a.ChannelOffset, a.Down
 		r.More = glideText(a.Glide)
 	case engine.KnobAction:
 		r.Kind = RoleKnob
@@ -528,11 +535,28 @@ func (r Role) Short() string {
 // no line at all.
 func (r Role) lined() bool { return !r.Generated && (r.Kind != RoleNone || r.Silent) }
 
+// Plays reports whether the control sends something on a channel, which
+// can then be one of its own. A knob's key sends nothing itself: the
+// channel is the knob's.
+func (r Role) Plays() bool {
+	switch r.Kind {
+	case RoleNote, RoleController, RoleBend, RoleProgram:
+		return true
+	}
+	return false
+}
+
 // become makes the role one of another kind: what only the old kind had
-// is dropped, how the position is read stays.
+// is dropped, how the position is read stays, and so does the channel it
+// plays on where both kinds have one.
 func (r *Role) become(kind RoleKind) {
-	if r.Kind != kind {
-		*r = Role{Kind: kind, Shape: r.Shape, Section: r.Section}
+	if r.Kind == kind {
+		return
+	}
+	was := *r
+	*r = Role{Kind: kind, Shape: was.Shape, Section: was.Section}
+	if r.Plays() {
+		r.Channel = was.Channel
 	}
 }
 
@@ -549,7 +573,10 @@ func (r Role) value(at Spot) (string, error) {
 		shape.Centered = false
 	}
 	moved := ""
-	if r.Offset != 0 {
+	switch {
+	case r.Channel != 0:
+		moved = fmt.Sprintf(", channel = %d", r.Channel)
+	case r.Offset != 0:
 		moved = fmt.Sprintf(", channel_offset = %d", r.Offset)
 	}
 	// short writes what can be said in a word that way, and as a table
@@ -574,6 +601,8 @@ func (r Role) value(at Spot) (string, error) {
 		return short("command", strconv.Quote(r.Command.String()), shape.text(true)), nil
 	case RoleController:
 		return fmt.Sprintf("{ cc = %d%s%s%s }", r.Controller, moved, r.More, shape.text(false)), nil
+	case RoleProgram:
+		return fmt.Sprintf("{ program = %d%s%s }", r.Program, moved, shape.text(true)), nil
 	case RoleBend:
 		way := "true"
 		if r.Down {
@@ -747,6 +776,23 @@ func (d *ProfileDoc) SetNoteAt(layout string, at Spot, note midi.Note) error {
 	return d.PutAt(layout, at, func(r *Role) { r.become(RoleNote); r.Note = note })
 }
 
+// SetChannelAt gives what a spot plays a channel of its own, 1 to 16, or
+// lets it follow the instrument, with 0.
+func (d *ProfileDoc) SetChannelAt(layout string, at Spot, channel uint8) error {
+	return d.PutAt(layout, at, func(r *Role) {
+		if r.Plays() && r.Channel != channel {
+			r.Channel, r.Offset = channel, 0
+		}
+	})
+}
+
+// PlaysOn returns the channel, 1 to 16, on which something plays that has
+// a channel of its own or an offset, while an instrument is on the channel
+// the profile starts it on.
+func (d *ProfileDoc) PlaysOn(own, offset uint8) uint8 {
+	return engine.ChannelFor(d.Profile.Engine.Defaults.Channel, own, offset) + 1
+}
+
 // SetCommandAt makes a spot run a command in a layout. The commands that
 // turn HIDI, and the device, off and on are each one of its kind and work
 // the same in every layout and while they are off, so they are written in
@@ -881,16 +927,17 @@ func (d *ProfileDoc) Doubled(layout string, spots []Spot) map[Spot]bool {
 	type sent struct {
 		bend       bool
 		controller uint8
+		channel    uint8 // its own
 		offset     uint8
 	}
 	by := map[sent][]Spot{}
 	for _, at := range spots {
 		switch role := d.RoleAt(layout, at); role.Kind {
 		case RoleController:
-			key := sent{controller: role.Controller, offset: role.Offset}
+			key := sent{controller: role.Controller, channel: role.Channel, offset: role.Offset}
 			by[key] = append(by[key], at)
 		case RoleBend:
-			key := sent{bend: true, offset: role.Offset}
+			key := sent{bend: true, channel: role.Channel, offset: role.Offset}
 			by[key] = append(by[key], at)
 		}
 	}
@@ -1251,7 +1298,7 @@ func (d *ProfileDoc) Split(layout string, code control.Code) error {
 		case RoleBend:
 			lower = upper
 			upper.Down, lower.Down = false, true
-		case RoleOther, RolePass:
+		case RolePass:
 			return nil, fmt.Errorf("what %s does is changed in the file; %w", code, config.ErrNotEditable)
 		}
 		if whole.Shape.Invert {
@@ -1321,7 +1368,7 @@ func (d *ProfileDoc) Join(layout string, code control.Code) error {
 		case RoleController, RoleBend:
 			whole.Shape.Centered, whole.Down = true, false
 			whole.Shape.Invert = reversed
-		case RoleOther, RolePass:
+		case RolePass:
 			return nil, fmt.Errorf("what %s does is changed in the file; %w", code, config.ErrNotEditable)
 		case RoleNone:
 			// Nothing to carry over: the axis is as a profile without

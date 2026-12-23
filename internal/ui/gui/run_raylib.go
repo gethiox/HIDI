@@ -837,10 +837,14 @@ func profileColour(in ipc.Instrument) RGB {
 	return colProfileFactory
 }
 
+// legendInk is how strong the text of the legend below the cards is, out
+// of 255: it is there to be looked up, and does not ask to be read.
+const legendInk = 165
+
 // drawProfileLegend draws, from x, y down, what the colours of the
 // profiles' names on the cards say.
 func (w *window) drawProfileLegend(x, y float32) {
-	w.text(w.sans, "Profile colour meaning:", x, y, sizeText, col(colFaint))
+	w.text(w.sans, "Profile colour meaning:", x, y, sizeText, colA(colFaint, legendInk))
 	for i, kind := range []struct {
 		label string
 		ink   RGB
@@ -849,7 +853,7 @@ func (w *window) drawProfileLegend(x, y float32) {
 		{"customised factory profile", colProfileOwn},
 		{"customised device profile", colProfileDevice},
 	} {
-		w.text(w.sans, kind.label, x+14, y+float32(i+1)*lineH, sizeText, col(kind.ink))
+		w.text(w.sans, kind.label, x+14, y+float32(i+1)*lineH, sizeText, colA(kind.ink, legendInk))
 	}
 }
 

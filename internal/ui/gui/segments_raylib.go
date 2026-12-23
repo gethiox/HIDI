@@ -10,7 +10,8 @@ type segment struct {
 	// on says that it is chosen; off that it cannot be chosen as things
 	// are: it is faint, and deaf to the pointer.
 	on, off bool
-	// hint is the note shown while the pointer rests on it, if any.
+	// hint is the note shown while the pointer rests on it, if any, also
+	// on one that is off.
 	hint string
 }
 
@@ -85,11 +86,10 @@ func (k *kit) segments(items []segment, style choiceStyle, x, y float32) (clicke
 			text = colText
 		}
 		k.text(k.mono, s.label, sx+7, y+3, sizeMono, col(text))
-		if !s.off {
-			k.hint(r, s.hint)
-			if k.clicked(r) {
-				clicked = i
-			}
+		// Also over one that cannot be chosen: it may say why.
+		k.hint(r, s.hint)
+		if !s.off && k.clicked(r) {
+			clicked = i
 		}
 		sx += w
 	}

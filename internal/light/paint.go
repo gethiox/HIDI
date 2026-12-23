@@ -298,7 +298,7 @@ func paintNote(s Scene, c Colours, a engine.Note) RGB {
 	}
 	// Notes from outside show in the colour of their channel; those on
 	// the channel this key plays on stand out.
-	own := (s.State.Channel + a.ChannelOffset) % 16
+	own := engine.ChannelFor(s.State.Channel, a.Channel, a.ChannelOffset)
 	for channel := 15; channel >= 0; channel-- {
 		if has(s.External[channel], note) {
 			colour = ChannelColour(uint8(channel))

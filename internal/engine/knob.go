@@ -4,7 +4,10 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/gethiox/HIDI/internal/midi"
 )
@@ -22,8 +25,11 @@ const MaxGlide = 10 * time.Second
 // a key moves it.
 type Knob struct {
 	// Name identifies the knob in the profile's bindings: letters, digits
-	// and "_".
+	// and "_". It stays as it is whatever the user calls the knob.
 	Name string
+	// Label is what the user calls the knob, for display alone; empty
+	// where it has only its Name. See [Knob.Title].
+	Label string
 	// X is what the knob sends, and Y the second value of an XY knob.
 	X, Y KnobAxis
 	// XY says that the knob has two values, X and Y.
@@ -77,6 +83,9 @@ type KnobAxis struct {
 	// ChannelOffset is added to the instrument's current channel,
 	// wrapping around after channel 16.
 	ChannelOffset uint8
+	// Channel, 1 to 16, is a channel of its own instead: see
+	// [ChannelFor].
+	Channel uint8
 	// Rest is where the value starts and where it returns to, from 0 to
 	// 1: a pitch bend rests in the middle, which is no bend.
 	Rest float64
@@ -278,6 +287,28 @@ type KnobAction struct {
 	OwnGlide bool
 }
 
+// Title is what a knob is called in the window: its name, and behind it
+// what the user calls it, if anything: vknob1:"Filter".
+func (k *Knob) Title() string {
+	if k.Label == "" {
+		return k.Name
+	}
+	return k.Name + `:"` + k.Label + `"`
+}
+
+// MaxKnobLabel is the most characters of [Knob.Label].
+const MaxKnobLabel = 32
+
+// ValidKnobLabel reports whether a text may be what the user calls a
+// knob, which the empty text may: one line that can be shown, without
+// blanks around it.
+func ValidKnobLabel(label string) bool {
+	if !utf8.ValidString(label) || utf8.RuneCountInString(label) > MaxKnobLabel || strings.TrimSpace(label) != label {
+		return false
+	}
+	return !strings.ContainsFunc(label, func(r rune) bool { return !unicode.IsPrint(r) })
+}
+
 // ValidKnobName reports whether a name may name a knob.
 func ValidKnobName(name string) bool {
 	if name == "" {
@@ -296,6 +327,9 @@ func (k *Knob) validate() error {
 	if !ValidKnobName(k.Name) {
 		errs = append(errs, errors.New("a knob's name is letters, digits and _"))
 	}
+	if !ValidKnobLabel(k.Label) {
+		errs = append(errs, fmt.Errorf("what a knob is called is one line of at most %d characters, without blanks around it, not %q", MaxKnobLabel, k.Label))
+	}
 	axes := []KnobAxis{k.X}
 	if k.XY {
 		axes = append(axes, k.Y)
@@ -308,7 +342,7 @@ func (k *Knob) validate() error {
 	}
 	for _, a := range axes {
 		switch {
-		case a.Controller > 127 || a.ChannelOffset > 15:
+		case a.Controller > 127 || !validChannel(a.Channel, a.ChannelOffset):
 			errs = append(errs, fmt.Errorf("value %+v is out of range", a))
 		case !(a.Rest >= 0 && a.Rest <= 1):
 			errs = append(errs, fmt.Errorf("rest %v is outside 0 to 1", a.Rest))
@@ -904,11 +938,16 @@ func (e *Engine) knobsMoving() bool {
 
 // knobTarget returns what one value of a knob drives on the channel
 // selected now, with the value it sends at a place and at rest.
-func (e *Engine) knobTarget(ax *KnobAxis) target {
-	if ax.PitchBend {
-		return target{pitchBend: true, channel: e.channelFor(ax.ChannelOffset)}
+func (e *Engine) knobTarget(ax *KnobAxis) target { return ax.targetOn(e.channel) }
+
+// targetOn returns what the value drives while an instrument has a channel
+// selected.
+func (a *KnobAxis) targetOn(selected uint8) target {
+	t := target{pitchBend: a.PitchBend, channel: ChannelFor(selected, a.Channel, a.ChannelOffset)}
+	if !a.PitchBend {
+		t.controller = a.Controller
 	}
-	return target{channel: e.channelFor(ax.ChannelOffset), controller: ax.Controller}
+	return t
 }
 
 // placeValue is the value a knob's value sends at a place from 0 to 1.
@@ -936,27 +975,32 @@ func valuePlace(ax *KnobAxis, v uint32) float64 {
 // says how far it turned.
 func (e *Engine) knobOut(k *knobState, instant bool, out []midi.Message) []midi.Message {
 	for i := range k.axes() {
-		ax := k.axis(i)
-		t := e.knobTarget(ax)
-		if !ax.Endless() {
-			value, rest := placeValue(ax, k.pos[i]), placeValue(ax, ax.Rest)
-			if e.targets[t] == nil && t.sameOnWire(value, rest) {
-				continue // nothing was sent, and it is at rest
-			}
-			glide := k.glide(i)
-			if instant {
-				glide = 0
-			}
-			out = e.aim(t, value, rest, glide, out)
-			continue
+		out = e.knobAxisOut(k, i, instant, out)
+	}
+	return out
+}
+
+// knobAxisOut is knobOut for one value of the knob.
+func (e *Engine) knobAxisOut(k *knobState, i int, instant bool, out []midi.Message) []midi.Message {
+	ax := k.axis(i)
+	t := e.knobTarget(ax)
+	if !ax.Endless() {
+		value, rest := placeValue(ax, k.pos[i]), placeValue(ax, ax.Rest)
+		if e.targets[t] == nil && t.sameOnWire(value, rest) {
+			return out // nothing was sent, and it is at rest
 		}
-		steps := int(math.Round((k.pos[i] - k.counted[i]) * 127))
-		for steps != 0 {
-			n := min(max(steps, -63), 63)
-			out = append(out, midi.ControlChange(t.channel, t.controller, midi.From7(ax.Encoding.encode(n))))
-			k.counted[i] += float64(n) / 127
-			steps -= n
+		glide := k.glide(i)
+		if instant {
+			glide = 0
 		}
+		return e.aim(t, value, rest, glide, out)
+	}
+	steps := int(math.Round((k.pos[i] - k.counted[i]) * 127))
+	for steps != 0 {
+		n := min(max(steps, -63), 63)
+		out = append(out, midi.ControlChange(t.channel, t.controller, midi.From7(ax.Encoding.encode(n))))
+		k.counted[i] += float64(n) / 127
+		steps -= n
 	}
 	return out
 }
@@ -995,8 +1039,8 @@ type KnobValue struct {
 // Knobs returns the knobs of the instrument as they stand, in the order of
 // the profile.
 func (e *Engine) Knobs() []KnobValue {
-	out := make([]KnobValue, 0, len(e.knobOrder))
-	for _, k := range e.knobOrder {
+	out := make([]KnobValue, 0, len(e.knobsShown))
+	for _, k := range e.knobsShown {
 		out = append(out, KnobValue{
 			Name: k.def.Name, XY: k.def.XY, At: k.pos, Rest: [2]float64{k.def.X.Rest, k.def.Y.Rest},
 			PitchBend: k.def.X.PitchBend, Endless: [2]bool{k.endless(0), k.def.XY && k.endless(1)}, Held: k.holders > 0,
@@ -1028,11 +1072,12 @@ func (e *Engine) silenceKnobs() {
 // knobsLeave is for a change of channel: a knob that bends the pitch
 // returns the bend of the old channel to rest, as a key does. What the
 // knobs stand at is sent on the new channel (knobsArrive): they belong to
-// the instrument, which plays there now.
+// the instrument, which plays there now. A value with a channel of its own
+// has nothing to do with the change, and moves on as it did.
 func (e *Engine) knobsLeave(out []midi.Message) []midi.Message {
 	for _, k := range e.knobOrder {
 		for i := range k.axes() {
-			if ax := k.axis(i); ax.PitchBend && !ax.Endless() {
+			if ax := k.axis(i); ax.PitchBend && ax.Channel == 0 {
 				t := e.knobTarget(ax)
 				if !e.heldElsewhere(t, nil) {
 					out = e.rest(t, out)
@@ -1047,8 +1092,13 @@ func (e *Engine) knobsLeave(out []midi.Message) []midi.Message {
 // channel selected now.
 func (e *Engine) knobsArrive(out []midi.Message) []midi.Message {
 	for _, k := range e.knobOrder {
-		if k.moved && !k.def.AllEndless() {
-			out = e.knobOut(k, true, out)
+		if !k.moved || k.def.AllEndless() {
+			continue
+		}
+		for i := range k.axes() {
+			if k.axis(i).Channel == 0 {
+				out = e.knobAxisOut(k, i, true, out)
+			}
 		}
 	}
 	return out

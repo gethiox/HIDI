@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -19,9 +20,14 @@ type knobEntry struct{ key, value string }
 // what is as a knob has it without a word: a start of 0, a release that
 // stays, no glide, an absolute output. How the values of an XY knob move
 // and let go is written for the knob as a whole where both are alike, and
-// with each value where not. An absolute pointer input is said last.
+// with each value where not. What the user calls the knob is said first, and
+// an absolute pointer input last.
 func knobLines(k engine.Knob) []knobEntry {
-	out := knobValueLines(k)
+	var out []knobEntry
+	if k.Label != "" {
+		out = append(out, knobEntry{"name", basicString(k.Label)})
+	}
+	out = append(out, knobValueLines(k)...)
 	if k.PointerInput != engine.PointerRelative {
 		out = append(out, knobEntry{"pointer_input", strconv.Quote(k.PointerInput.String())})
 	}
@@ -62,6 +68,9 @@ func axisText(a engine.KnobAxis, send bool, sep string) string {
 		parts = append(parts, "pitch_bend = true")
 	} else {
 		parts = append(parts, fmt.Sprintf("cc = %d", a.Controller))
+	}
+	if a.Channel != 0 {
+		parts = append(parts, fmt.Sprintf("channel = %d", a.Channel))
 	}
 	if a.ChannelOffset != 0 {
 		parts = append(parts, fmt.Sprintf("channel_offset = %d", a.ChannelOffset))
@@ -166,6 +175,11 @@ func PutKnob(text []byte, k engine.Knob) ([]byte, error) {
 		}
 	}
 	out = insert(out, last, ending, missing...)
+	if len(missing) > 0 && entries[0].key == "name" && !written["name"] {
+		// The name goes on top, where it is looked for.
+		name := missing[0]
+		out = slices.Insert(slices.Delete(out, last, last+1), start, name)
+	}
 	out = append(out, lines[end:]...)
 	return checked(out)
 }
@@ -238,6 +252,31 @@ func endOfSettings(lines []string, start, end int) int {
 		}
 	}
 	return at
+}
+
+// LabelKnob writes what the user calls a knob, or takes it out where label
+// is empty, and touches nothing else: the name of the knob's table, which
+// is what its keys go by, stays.
+func LabelKnob(text []byte, name, label string) ([]byte, error) {
+	if !engine.ValidKnobLabel(label) {
+		return nil, fmt.Errorf("what a knob is called is one line of at most %d characters, without blanks around it, not %q", engine.MaxKnobLabel, label)
+	}
+	section := knobSection(name)
+	lines := strings.SplitAfter(string(text), "\n")
+	start, _, err := findSection(lines, section)
+	if err != nil {
+		return nil, err
+	}
+	if label == "" {
+		return Remove(text, section, "name")
+	}
+	if _, there, err := Get(text, section, "name"); err != nil {
+		return nil, err
+	} else if there {
+		return Set(text, section, "name", basicString(label))
+	}
+	ending := lineEnding(text)
+	return checked(insert(lines, start, ending, "name = "+basicString(label)+ending))
 }
 
 // RemoveKnob takes the table of a knob out of the profile, with the note

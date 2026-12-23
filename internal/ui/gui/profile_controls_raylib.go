@@ -749,12 +749,19 @@ func (w *window) editChosen(e *editor, device *ipc.Instrument, x, y, inner float
 		does = fmt.Sprintf("sends controller %d", role.Controller)
 	case RoleBend:
 		does = "bends the pitch"
-	case RoleOther:
-		does = "sends " + role.Text + " (change that in the file)"
+	case RoleProgram:
+		does = "changes to " + role.Text + " (which one is changed in the file)"
 	case RolePass:
 		does = "is left to the system: it types, also while HIDI is on"
 	case RoleKnob:
-		does = knobDoes(role.Knob)
+		title := role.Knob.Name
+		if k, ok := e.doc.knob(title); ok {
+			title = k.Title()
+		}
+		does = knobDoes(role.Knob, title)
+	}
+	if role.Channel != 0 && role.Plays() {
+		does += fmt.Sprintf(", on channel %d", role.Channel)
 	}
 	switch {
 	case role.Kind == RoleNone && role.Split:
@@ -870,6 +877,16 @@ func (w *window) editChosen(e *editor, device *ipc.Instrument, x, y, inner float
 	}
 	y += 36
 
+	// The channel of what is sent; greyed out while nothing is.
+	w.text(w.sans, "channel", x, y+5, sizeText, col(colFaint))
+	bx = x + w.chosenIndent()
+	done := w.grey(!role.Plays())
+	if channel, ok := w.channelChoice("channel "+e.layout+" "+at.Key(), role.Channel, e.doc.PlaysOn(role.Channel, role.Offset), bx, y); ok && role.Plays() {
+		e.try(e.doc.SetChannelAt(e.layout, at, channel))
+	}
+	done(rl.NewRectangle(bx, y-1, x+inner-bx, 26))
+	y += 36
+
 	// A command.
 	w.text(w.sans, "command", x, y+3, sizeText, col(colFaint))
 	row := newFlow(x+w.chosenIndent(), x+inner, y, chipH+6, 6)
@@ -886,7 +903,7 @@ func (w *window) editChosen(e *editor, device *ipc.Instrument, x, y, inner float
 	w.editKnobKey(e, at, role, x, y, inner)
 	y += slots.knobs
 
-	if axis && role.Kind != RoleNone && role.Kind != RoleOther {
+	if axis && role.Kind != RoleNone {
 		w.editShape(e, at, role, x, y, inner)
 	}
 	y += slots.shape
@@ -965,10 +982,10 @@ type chosenRows struct {
 }
 
 // total is the height editChosen takes: what changes and what does not,
-// the line that names the control, the rows of a note and a controller,
-// and the buttons.
+// the line that names the control, the rows of a note, a controller and
+// the channel, and the buttons.
 func (r chosenRows) total() float32 {
-	return 32 + 36 + 36 + r.commands + r.knobs + r.shape + 32 + r.split
+	return 32 + 36 + 36 + 36 + r.commands + r.knobs + r.shape + 32 + r.split
 }
 
 // chosenSlots measures the rows of editChosen for the page as it is. The
@@ -992,7 +1009,7 @@ func (w *window) chosenSlots(e *editor, inner float32) chosenRows {
 	// every way to step and turn it, and setting both its values.
 	var knobs []float32
 	for _, k := range e.doc.Knobs() {
-		knobs = append(knobs, w.chipWidth(k.Name))
+		knobs = append(knobs, w.chipWidth(k.Title()))
 	}
 	knobs = append(knobs, w.buttonWidth(newKnobLabel))
 	// The control types as one row, then how it grips, then the values

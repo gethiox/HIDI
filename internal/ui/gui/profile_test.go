@@ -1428,3 +1428,80 @@ func TestProfileDocPadCombos(t *testing.T) {
 		t.Errorf("Combos = %+v", got)
 	}
 }
+
+// Whatever plays on a channel can have one of its own, which takes the
+// place of an offset and stays when the control plays something else.
+func TestSetChannelAt(t *testing.T) {
+	doc := openText(t, `schema = 1
+name = "Channels"
+
+[[layout]]
+name = "Default"
+
+[layout.bindings]
+KEY_A = "C4"
+KEY_B = { cc = 64, channel_offset = 2 }
+KEY_C = { pitch_bend = "down" }
+KEY_D = { program = 5 }
+KEY_E = "octave_up"
+`)
+	layout := doc.Layouts()[0]
+	a, b, c, d, e := control.Key(30), control.Key(48), control.Key(46), control.Key(32), control.Key(18)
+	for _, code := range []control.Code{a, b, c, d} {
+		was := doc.Role(layout, code)
+		if err := doc.SetChannelAt(layout, Whole(code), 10); err != nil {
+			t.Fatal(err)
+		}
+		r := doc.Role(layout, code)
+		if r.Channel != 10 || r.Offset != 0 {
+			t.Errorf("%v: channel %d, offset %d", code, r.Channel, r.Offset)
+		}
+		if r.Channel, r.Offset = was.Channel, was.Offset; r != was {
+			t.Errorf("%v: %+v, was %+v", code, r, was)
+		}
+	}
+	// A command plays nothing, and has no channel.
+	if err := doc.SetChannelAt(layout, Whole(e), 10); err != nil {
+		t.Fatal(err)
+	}
+	if r := doc.Role(layout, e); r.Kind != RoleCommand || r.Channel != 0 {
+		t.Errorf("the command became %+v", r)
+	}
+	// Another thing to play stays on the channel; a command drops it.
+	if err := doc.SetController(layout, a, 7, Shape{}); err != nil {
+		t.Fatal(err)
+	}
+	if r := doc.Role(layout, a); r.Kind != RoleController || r.Channel != 10 {
+		t.Errorf("the note became %+v, want a controller on its channel", r)
+	}
+	if err := doc.SetChannelAt(layout, Whole(b), 0); err != nil {
+		t.Fatal(err)
+	}
+	if r := doc.Role(layout, b); r.Channel != 0 {
+		t.Errorf("KEY_B keeps channel %d", r.Channel)
+	}
+	if !doc.Dirty() {
+		t.Error("nothing to save")
+	}
+}
+
+// Two controls that send one controller on channels of their own do not
+// get in each other's way.
+func TestDoubledByChannel(t *testing.T) {
+	doc := openText(t, `schema = 1
+name = "Channels"
+
+[[layout]]
+name = "Default"
+
+[layout.bindings]
+KEY_A = { cc = 1, channel = 2 }
+KEY_B = { cc = 1, channel = 3 }
+KEY_C = { cc = 1, channel = 3 }
+`)
+	spots := []Spot{Whole(control.Key(30)), Whole(control.Key(48)), Whole(control.Key(46))}
+	doubled := doc.Doubled(doc.Layouts()[0], spots)
+	if doubled[spots[0]] || !doubled[spots[1]] || !doubled[spots[2]] {
+		t.Errorf("doubled: %v", doubled)
+	}
+}

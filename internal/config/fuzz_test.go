@@ -3,6 +3,7 @@ package config
 import (
 	"bytes"
 	"io/fs"
+	"slices"
 	"testing"
 )
 
@@ -48,6 +49,7 @@ func FuzzParse(f *testing.F) {
 // setting it gives what was set.
 func FuzzEdit(f *testing.F) {
 	seeds(f)
+	f.Add([]byte(orderProfile))
 	f.Fuzz(func(t *testing.T, data []byte) {
 		good := func(what string) func([]byte, error) []byte {
 			return func(out []byte, err error) []byte {
@@ -82,6 +84,15 @@ func FuzzEdit(f *testing.F) {
 		// [global] is written where a profile has none.
 		good("Set")(Set(data, Global, "KEY_F24", `"hidi_device_toggle"`))
 		good("SetEnabled")(SetEnabled(data, false))
+		if p, err := Parse(data); err == nil && len(p.Engine.Knobs) > 1 {
+			// Every knob is there once, whatever way they are written.
+			names := knobsOf(p)
+			slices.Sort(names)
+			if len(slices.Compact(names)) != len(p.Engine.Knobs) {
+				t.Fatalf("a knob is there twice: %+v", p.Engine.Knobs)
+			}
+			good("MoveKnob")(MoveKnob(data, p.Engine.Knobs[0].Name, 1))
+		}
 		good("SetEnabled")(SetEnabled(data, true))
 	})
 }

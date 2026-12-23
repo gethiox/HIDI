@@ -1,9 +1,10 @@
 package config
 
 import (
+	"cmp"
 	"fmt"
 	"math"
-	"sort"
+	"slices"
 	"time"
 
 	"github.com/gethiox/HIDI/internal/engine"
@@ -12,6 +13,7 @@ import (
 // knobs reads the [vknobs] table: one table for each knob, by its name.
 //
 //	[vknobs.cutoff]
+//	name = "Filter cutoff"
 //	cc = 74
 //	starts_at = 64
 //	on_release = "returns"
@@ -27,13 +29,22 @@ import (
 // as a whole they are those of both, unless a value says otherwise.
 // pointer_input belongs to the knob: "relative", the default, has the
 // pointer turn it by how far it moves, and "absolute" has a touchpad
-// place an XY knob where the finger is.
-func (r *reader) knobs(t *table) []engine.Knob {
+// place an XY knob where the finger is. name is what the user calls the
+// knob: the name of its table is what keys go by, and stays.
+//
+// The knobs come in the order of order, which is how the file has them
+// ([knobNames]); those not in it, by their names behind the others. The
+// order is for the window to show them in, and nothing else goes by it.
+func (r *reader) knobs(t *table, order []string) []engine.Knob {
 	names := make([]string, 0, len(t.values))
 	for name := range t.values {
 		names = append(names, name)
 	}
-	sort.Strings(names)
+	at := map[string]int{}
+	for i, name := range order {
+		at[name] = i - len(order) // below 0, which those not in it have
+	}
+	slices.SortFunc(names, func(a, b string) int { return cmp.Or(cmp.Compare(at[a], at[b]), cmp.Compare(a, b)) })
 	var out []engine.Knob
 	for _, name := range names {
 		k, ok := r.knob(t.sub(name), name)
@@ -50,7 +61,7 @@ var sendKeys = []string{"on_release", "glide", "output", "encoding"}
 
 func (r *reader) knob(t *table, name string) (engine.Knob, bool) {
 	before := len(r.errs)
-	k := engine.Knob{Name: name}
+	k := engine.Knob{Name: name, Label: t.str("name", "")}
 	if t.values == nil {
 		return k, false // reported by sub
 	}
@@ -71,11 +82,11 @@ func (r *reader) knob(t *table, name string) (engine.Knob, bool) {
 		}
 		x.done(knobAxisKeys...)
 		y.done(knobAxisKeys...)
-		t.done(append([]string{"x", "y", "pointer_input"}, sendKeys...)...)
+		t.done(append([]string{"name", "x", "y", "pointer_input"}, sendKeys...)...)
 	} else {
 		k.X = r.knobAxis(t)
 		r.knobSend(t, knobSend{}).put(&k.X)
-		t.done(append([]string{"pointer_input"}, knobAxisKeys...)...)
+		t.done(append([]string{"name", "pointer_input"}, knobAxisKeys...)...)
 	}
 	if t.has("pointer_input") {
 		mode, err := engine.ParsePointerInput(t.str("pointer_input", ""))
@@ -88,7 +99,7 @@ func (r *reader) knob(t *table, name string) (engine.Knob, bool) {
 }
 
 // knobAxisKeys are the settings of one value of a knob.
-var knobAxisKeys = []string{"cc", "pitch_bend", "channel_offset", "starts_at", "centered", "on_release", "glide", "output", "encoding"}
+var knobAxisKeys = []string{"cc", "pitch_bend", "channel", "channel_offset", "starts_at", "centered", "on_release", "glide", "output", "encoding"}
 
 // knobSend is how a value of a knob moves and lets go.
 type knobSend struct {
@@ -157,7 +168,7 @@ func (r *reader) knobAxis(t *table) engine.KnobAxis {
 	if t.values == nil {
 		return a
 	}
-	a.ChannelOffset = uint8(t.integer("channel_offset", 0, 0, 15))
+	a.Channel, a.ChannelOffset = t.channel(), uint8(t.integer("channel_offset", 0, 0, 15))
 	switch {
 	case t.has("cc") == t.has("pitch_bend"):
 		r.failf(t.where, "a knob sends either cc or pitch_bend")

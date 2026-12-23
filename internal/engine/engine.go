@@ -1,6 +1,7 @@
 package engine
 
 import (
+	"cmp"
 	"fmt"
 	"math"
 	"slices"
@@ -149,7 +150,7 @@ type sourceState struct {
 	baseV          float64
 	hasBase, fresh bool
 	// actedBy and actedOn are the binding the source last acted under
-	// and the instrument's channel then. Held back while learning, a
+	// and the channel it did so on. Held back while learning, a
 	// source only does again what it did under them.
 	actedBy *Binding
 	actedOn uint8
@@ -241,13 +242,16 @@ type Engine struct {
 	// hysteresis is described at [Engine.SetHysteresis].
 	hysteresis float64
 
-	// knobs and knobOrder hold the knobs of the profile, by name and in
-	// its order; knobAt is when their movement was last moved on, and
-	// pace how fast keys move them.
-	knobs     map[string]*knobState
-	knobOrder []*knobState
-	knobAt    time.Time
-	pace      Pace
+	// knobs holds the knobs of the profile by name, knobOrder in the
+	// order of their names and knobsShown in that of the profile. What is
+	// sent goes by knobOrder, and knobsShown is for display alone: the
+	// order the user gives the knobs never changes what is played. knobAt
+	// is when their movement was last moved on, and pace how fast keys
+	// move them.
+	knobs                 map[string]*knobState
+	knobOrder, knobsShown []*knobState
+	knobAt                time.Time
+	pace                  Pace
 	// holds counts the presses and releases of knobs' keys, for
 	// [Engine.KnobHolds].
 	holds uint64
@@ -388,8 +392,11 @@ func New(p Profile) (*Engine, error) {
 	for i := range p.Knobs {
 		k := newKnobState(&e.profile.Knobs[i])
 		e.knobs[k.def.Name] = k
-		e.knobOrder = append(e.knobOrder, k)
+		e.knobsShown = append(e.knobsShown, k)
 	}
+	e.knobOrder = slices.SortedFunc(slices.Values(e.knobsShown), func(a, b *knobState) int {
+		return cmp.Compare(a.def.Name, b.def.Name)
+	})
 	for i := range p.Layouts {
 		idx := map[controlKey][]*Binding{}
 		add := func(bindings []Binding) {
@@ -477,28 +484,19 @@ func (e *Engine) carryKnobs(from *Engine) {
 // sendsOn returns the controllers and pitch bends the profile can send
 // with channel selected: by its bindings, in any layout, and its knobs.
 func (e *Engine) sendsOn(channel uint8) map[target]bool {
-	on := func(offset uint8) uint8 { return (channel + offset) % 16 }
 	out := map[target]bool{}
 	for _, layout := range e.index {
 		for _, bindings := range layout {
 			for _, b := range bindings {
-				switch a := b.Action.(type) {
-				case ControlChange:
-					out[target{channel: on(a.ChannelOffset), controller: a.Controller}] = true
-				case PitchBend:
-					out[target{pitchBend: true, channel: on(a.ChannelOffset)}] = true
+				if t, ok := targetOn(b.Action, channel); ok {
+					out[t] = true
 				}
 			}
 		}
 	}
 	for _, k := range e.knobOrder {
 		for i := range k.axes() {
-			ax := k.axis(i)
-			if ax.PitchBend {
-				out[target{pitchBend: true, channel: on(ax.ChannelOffset)}] = true
-			} else {
-				out[target{channel: on(ax.ChannelOffset), controller: ax.Controller}] = true
-			}
+			out[k.axis(i).targetOn(channel)] = true
 		}
 	}
 	return out
@@ -559,15 +557,11 @@ func (e *Engine) drivesOn(layout int, key sourceKey, channel uint8, t target) bo
 		if b.Source.Range != key.rng {
 			continue
 		}
-		switch a := b.Action.(type) {
-		case ControlChange:
-			if !a.Latch && t == (target{channel: (channel + a.ChannelOffset) % 16, controller: a.Controller}) {
-				return true
-			}
-		case PitchBend:
-			if t == (target{pitchBend: true, channel: (channel + a.ChannelOffset) % 16}) {
-				return true
-			}
+		if cc, ok := b.Action.(ControlChange); ok && cc.Latch {
+			continue
+		}
+		if to, ok := targetOn(b.Action, channel); ok && to == t {
+			return true
 		}
 	}
 	return false
@@ -651,7 +645,8 @@ func (e *Engine) handleSource(key sourceKey, st *sourceState, v float64, out []m
 	if skip {
 		return out
 	}
-	if held && (b != st.actedBy || e.channel != st.actedOn) {
+	on := channelOn(b.Action, e.channel)
+	if held && (b != st.actedBy || on != st.actedOn) {
 		// Acting on where it stood would now be something it never did:
 		// another layout, channel or modifier key gave it another
 		// controller or note. What it drove is let go of, as whenever
@@ -661,7 +656,7 @@ func (e *Engine) handleSource(key sourceKey, st *sourceState, v float64, out []m
 		}
 		return out
 	}
-	st.actedBy, st.actedOn, st.fresh = b, e.channel, false
+	st.actedBy, st.actedOn, st.fresh = b, on, false
 
 	// x is where the source is, and at where it acts: the same but while
 	// learning holds it back.
@@ -765,15 +760,13 @@ func deadzone(x, zone float64) float64 {
 	return (x - zone) / (1 - zone)
 }
 
-func (e *Engine) channelFor(offset uint8) uint8 { return (e.channel + offset) % 16 }
-
 // press starts the momentary action latched in st.
 func (e *Engine) press(st *sourceState, out []midi.Message) []midi.Message {
 	switch a := st.latched.Action.(type) {
 	case Note:
 		return e.noteOn(st, a, out)
 	case ProgramChange:
-		return append(out, midi.ProgramChange(e.channelFor(a.ChannelOffset), a.Program))
+		return append(out, midi.ProgramChange(ChannelFor(e.channel, a.Channel, a.ChannelOffset), a.Program))
 	case Command:
 		return e.commandPress(a, out)
 	case KnobAction:
@@ -823,7 +816,7 @@ func (e *Engine) noteOn(st *sourceState, a Note, out []midi.Message) []midi.Mess
 	if n < 0 || n > int(midi.MaxNote) {
 		return out // the press stays latched, so its release is a no-op
 	}
-	channel := e.channelFor(a.ChannelOffset)
+	channel := ChannelFor(e.channel, a.Channel, a.ChannelOffset)
 	velocity := e.velocity()
 	if a.Velocity != 0 {
 		velocity = a.Velocity
@@ -928,14 +921,33 @@ func (e *Engine) drive(st *sourceState, b *Binding, x float64, out []midi.Messag
 // targetOf returns what an action that follows a position drives, on the
 // channel selected now: its controller, or the pitch bend. It reports
 // false for any other action.
-func (e *Engine) targetOf(a Action) (target, bool) {
+func (e *Engine) targetOf(a Action) (target, bool) { return targetOn(a, e.channel) }
+
+// targetOn is targetOf with a channel selected.
+func targetOn(a Action, selected uint8) (target, bool) {
 	switch a := a.(type) {
 	case ControlChange:
-		return target{channel: e.channelFor(a.ChannelOffset), controller: a.Controller}, true
+		return target{channel: ChannelFor(selected, a.Channel, a.ChannelOffset), controller: a.Controller}, true
 	case PitchBend:
-		return target{pitchBend: true, channel: e.channelFor(a.ChannelOffset)}, true
+		return target{pitchBend: true, channel: ChannelFor(selected, a.Channel, a.ChannelOffset)}, true
 	}
 	return target{}, false
+}
+
+// channelOn returns the channel an action plays on with a channel selected,
+// and the one selected for an action that has none.
+func channelOn(a Action, selected uint8) uint8 {
+	switch a := a.(type) {
+	case Note:
+		return ChannelFor(selected, a.Channel, a.ChannelOffset)
+	case ControlChange:
+		return ChannelFor(selected, a.Channel, a.ChannelOffset)
+	case PitchBend:
+		return ChannelFor(selected, a.Channel, a.ChannelOffset)
+	case ProgramChange:
+		return ChannelFor(selected, a.Channel, a.ChannelOffset)
+	}
+	return selected
 }
 
 // aim sends a new value for a target, which glides there over glide from
@@ -1225,7 +1237,22 @@ func (e *Engine) setChannel(channel uint8, out []midi.Message) []midi.Message {
 	if channel == e.channel {
 		return out
 	}
-	out = e.redirect(out)
+	// What has a channel of its own goes on there: what it drives is the
+	// same before and after, and a latching key switches off what it
+	// switched on.
+	kept := map[target]bool{}
+	for _, bindings := range e.index[e.layout] {
+		for _, b := range bindings {
+			if cc, ok := b.Action.(ControlChange); ok && cc.Latch && cc.Channel != 0 {
+				t, _ := e.targetOf(cc)
+				kept[t] = true
+			}
+		}
+	}
+	out = e.redirect(func(st *sourceState) bool {
+		t, ok := targetOn(st.actedBy.Action, channel)
+		return ok && t == st.target
+	}, kept, out)
 	out = e.knobsLeave(out)
 	e.channel = channel
 	return e.knobsArrive(out)
@@ -1235,7 +1262,7 @@ func (e *Engine) setLayout(layout int, out []midi.Message) []midi.Message {
 	if layout == e.layout {
 		return out
 	}
-	out = e.redirect(out)
+	out = e.redirect(nil, nil, out)
 	e.layout = layout
 	return out
 }
@@ -1246,14 +1273,17 @@ func (e *Engine) setLayout(layout int, out []midi.Message) []midi.Message {
 //
 // A controller a latching key switched on is switched off: the key may
 // switch another one from then on, and nothing would switch it off.
-func (e *Engine) redirect(out []midi.Message) []midi.Message {
+//
+// The sources for which stays, if there is one, says so are left alone, and
+// so are the controllers in latched: the change is none for them.
+func (e *Engine) redirect(stays func(*sourceState) bool, latched map[target]bool, out []midi.Message) []midi.Message {
 	for _, st := range e.stateOrder {
-		if st.driving {
+		if st.driving && (stays == nil || !stays(st)) {
 			out = e.abandon(st, out)
 		}
 	}
 	for _, t := range e.targetOrder {
-		if e.targets[t].latched {
+		if e.targets[t].latched && !latched[t] {
 			out = e.rest(t, out)
 		}
 	}

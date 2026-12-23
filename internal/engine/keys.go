@@ -115,7 +115,7 @@ func (e *Engine) Controllers() []Sent {
 	// The knobs come after the controls, in the order of the profile;
 	// those that send their turns have no value to show.
 	var knobs []Sent
-	for _, k := range e.knobOrder {
+	for _, k := range e.knobsShown {
 		for i := range k.axes() {
 			if k.endless(i) {
 				continue

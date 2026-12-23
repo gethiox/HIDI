@@ -17,23 +17,24 @@ import (
 )
 
 // knobDoes says what a control does with a knob, after the control's
-// name: "grips virtual knob cutoff: the pointer turns it while held".
-func knobDoes(k KnobKey) string {
+// name, the knob being called title: "grips virtual knob cutoff: the
+// pointer turns it while held".
+func knobDoes(k KnobKey, title string) string {
 	switch k.Role {
 	case engine.KnobStep:
-		return fmt.Sprintf("steps virtual knob %s %s: one step a press", k.Name, k.Direction)
+		return fmt.Sprintf("steps virtual knob %s %s: one step a press", title, k.Direction)
 	case engine.KnobTurn:
-		return fmt.Sprintf("turns virtual knob %s %s while held", k.Name, k.Direction)
+		return fmt.Sprintf("turns virtual knob %s %s while held", title, k.Direction)
 	case engine.KnobSet:
 		if k.XY {
-			return fmt.Sprintf("sets virtual knob %s to %d, %d", k.Name, k.Set[0], k.Set[1])
+			return fmt.Sprintf("sets virtual knob %s to %d, %d", title, k.Set[0], k.Set[1])
 		}
-		return fmt.Sprintf("sets virtual knob %s to %d", k.Name, k.Set[0])
+		return fmt.Sprintf("sets virtual knob %s to %d", title, k.Set[0])
 	}
 	if k.Toggle {
-		return fmt.Sprintf("grips virtual knob %s: the pointer turns it from one press to the next", k.Name)
+		return fmt.Sprintf("grips virtual knob %s: the pointer turns it from one press to the next", title)
 	}
-	return fmt.Sprintf("grips virtual knob %s: the pointer turns it while held", k.Name)
+	return fmt.Sprintf("grips virtual knob %s: the pointer turns it while held", title)
 }
 
 // newKnobLabel is the button that adds a knob to the profile.
@@ -58,8 +59,8 @@ func (w *window) editKnobKey(e *editor, at Spot, role Role, x, y, inner float32)
 	row := newFlow(x+indent, x+inner, y, chipH+6, 6)
 	knobs := e.doc.Knobs()
 	for _, k := range knobs {
-		cx, cy := row.put(w.chipWidth(k.Name))
-		if w.capChip(k.Name, role.Kind == RoleKnob && role.Knob.Name == k.Name, w.caps().knob, cx, cy) {
+		cx, cy := row.put(w.chipWidth(k.Title()))
+		if w.capChip(k.Title(), role.Kind == RoleKnob && role.Knob.Name == k.Name, w.caps().knob, cx, cy) {
 			// Another knob is moved the same way, as far as it can be.
 			key := KnobKey{Name: k.Name}
 			if role.Kind == RoleKnob {
@@ -210,10 +211,65 @@ func (w *window) editKnobs(e *editor, device *ipc.Instrument, x, y, inner float3
 	}
 	w.text(w.sans, fit(w.sans, about, sizeText, x+inner-w.buttonWidth(newKnobLabel)-14-ax), ax, y+3, sizeText, col(colFaint))
 	y += 34
-	for _, k := range knobs {
-		y = w.editKnob(e, k, device, x, y, inner)
+	// What is clicked acts on a knob by its name, never by its place in
+	// the list: a click may change the list.
+	tops := make([]float32, len(knobs)+1)
+	at, by := 0, 0
+	for i, k := range knobs {
+		tops[i] = y
+		var moved int
+		y, moved = w.editKnob(e, k, i > 0, i < len(knobs)-1, device, x, y, inner)
+		if moved != 0 {
+			at, by = i, moved
+		}
+	}
+	tops[len(knobs)] = y
+	if by != 0 {
+		// The page moves along, so that the knob, and the button that
+		// moves it, stay under the pointer.
+		past := at + by
+		e.scroll.Jump(float32(by) * (tops[past+1] - tops[past]))
 	}
 	return y
+}
+
+// editKnobTitle draws what a knob is called, and the button that changes
+// it: the name the profile's keys go by, which stays as it is, and behind it
+// the one the user gives the knob, which is typed in its place. It returns
+// where it ends.
+func (w *window) editKnobTitle(e *editor, k engine.Knob, x, y float32) float32 {
+	name := w.typingOf("knob name " + k.Name)
+	if e.renaming == k.Name && !name.on {
+		e.renaming = "" // ended, by a key or by a click elsewhere
+	}
+	if e.renaming != k.Name {
+		w.text(w.bold, k.Title(), x, y+1, sizeName, col(colText))
+		hit, end := w.dimButton("Rename", !e.doc.ReadOnly, x+width(w.bold, k.Title(), sizeName)+12, y-2)
+		if hit {
+			e.renaming = k.Name
+			name.start(k.Label)
+			name.drawn = true // it is, from the next frame on
+		}
+		return end
+	}
+	w.text(w.bold, k.Name+":", x, y+1, sizeName, col(colText))
+	r := rl.NewRectangle(x+width(w.bold, k.Name+":", sizeName)+8, y-2, 260, 24)
+	done := rl.NewRectangle(r.X+r.Width+6, r.Y, w.buttonWidth("Done"), 24)
+	valid := func(s string) bool { return engine.ValidKnobLabel(strings.TrimSpace(s)) }
+	typed := k.Label
+	look := fieldLook{hint: "a name of yours, or none", rules: fieldRules{most: engine.MaxKnobLabel}, valid: valid, with: []rl.Rectangle{done}}
+	_, ended := w.field(name, r, &typed, look)
+	if hit, _ := w.button("Done", done.X, done.Y); hit && name.on && valid(name.text()) {
+		typed, ended = name.text(), accepted
+		name.on = false
+	}
+	if ended != typingOn {
+		e.renaming = ""
+	}
+	if label := strings.TrimSpace(typed); ended == accepted && label != k.Label {
+		e.try(e.doc.LabelKnob(k.Name, label))
+	}
+	return done.X + done.Width
 }
 
 // Where the parts of a knob's rows stand: the names of the rows, and what
@@ -222,16 +278,32 @@ const (
 	knobLabelX = 12
 	knobRowX   = 112
 	knobRowH   = 32
+	// knobHeadRoom is the least room beside a knob's name for the
+	// choices that stand there.
+	knobHeadRoom = 330
 )
 
-// editKnob draws one knob of the profile.
-func (w *window) editKnob(e *editor, k engine.Knob, device *ipc.Instrument, x, y, inner float32) float32 {
+// editKnob draws one knob of the profile; up and down say whether it can be
+// moved past the one before it and after it. It returns where the knob ends,
+// and by how many places it was moved.
+func (w *window) editKnob(e *editor, k engine.Knob, up, down bool, device *ipc.Instrument, x, y, inner float32) (end float32, moved int) {
 	put := func(next engine.Knob) { e.try(e.doc.PutKnob(next)) }
-	// Its name, how many values it has, and taking it out.
+	top := y
+	// Its name, how many values it has, and moving it and taking it out,
+	// at the right.
 	rl.DrawRectangleRec(rl.NewRectangle(x, y+2, 4, 20), col(colKnob))
-	w.text(w.bold, k.Name, x+knobLabelX, y+1, sizeName, col(colText))
-	remove := "Remove"
-	row := newFlow(x+knobLabelX+max(width(w.bold, k.Name, sizeName)+14, 90), x+inner-w.buttonWidth(remove)-12, y, chipH+6, 6)
+	const (
+		remove = "Remove"
+		before = "▲"
+		after  = "▼"
+	)
+	tools := x + inner - w.buttonWidth(remove) - w.buttonWidth(before) - w.buttonWidth(after) - 12
+	left := w.editKnobTitle(e, k, x+knobLabelX, y) + 14
+	if tools-12-left < knobHeadRoom {
+		// A long name has the line for itself.
+		left, y = x+knobLabelX, y+chipH+8
+	}
+	row := newFlow(left, tools-12, y, chipH+6, 6)
 	kinds := []segment{{label: "single value", on: !k.XY}, {label: "XY", on: k.XY}}
 	kx, ky := row.put(w.segmentsWidth(segmentLabels(kinds)...))
 	if i, _ := w.segments(kinds, mainChoice, kx, ky); i >= 0 && !kinds[i].on {
@@ -242,10 +314,9 @@ func (w *window) editKnob(e *editor, k engine.Knob, device *ipc.Instrument, x, y
 			// one where X bends the pitch; it moves and lets go as
 			// X does, as far as it can.
 			next.Y = k.X
-			next.Y.ChannelOffset = 0
 			next.Y.Controller = nextController(k.X.Controller)
 			if k.X.PitchBend {
-				next.Y = engine.KnobAxis{Controller: e.doc.FreeController(false), Release: k.X.Release, Glide: k.X.Glide}
+				next.Y = engine.KnobAxis{Controller: e.doc.FreeController(false), Channel: k.X.Channel, Release: k.X.Release, Glide: k.X.Glide}
 			}
 		}
 		put(next)
@@ -281,24 +352,36 @@ func (w *window) editKnob(e *editor, k engine.Knob, device *ipc.Instrument, x, y
 		text := fit(w.sans, missing, sizeText-1, room)
 		w.text(w.sans, text, wx, wy+4, sizeText-1, col(colInvalid))
 	}
-	if hit, _ := w.button(remove, x+inner-w.buttonWidth(remove), y-2); hit {
+	moveUp, bx := w.dimButton(before, up && !e.doc.ReadOnly, tools, top-2)
+	moveDown, bx := w.dimButton(after, down && !e.doc.ReadOnly, bx+4, top-2)
+	out, _ := w.button(remove, bx+8, top-2)
+	switch {
+	case moveUp:
+		moved = -1
+	case moveDown:
+		moved = 1
+	case out:
 		e.try(e.doc.RemoveKnob(k.Name))
+	}
+	if moved != 0 {
+		err := e.doc.MoveKnob(k.Name, moved)
+		e.try(err)
+		if err != nil {
+			moved = 0
+		}
 	}
 	y = row.y + chipH + 12
 
-	// What each value sends and where it starts, and how it moves and
-	// lets go: two rows each. A knob of one value has the room of the
-	// second all the same, so that nothing below moves as it changes.
+	// What each value sends and where it starts, how it moves and lets
+	// go, and the channel it is sent on: three rows each.
 	names := []string{"sends"}
 	if k.XY {
 		names = []string{"x sends", "y sends"}
 	}
-	for i := range 2 {
-		if i < len(names) {
-			w.text(w.sans, names[i], x+knobLabelX, y+5, sizeText, col(colFaint))
-			w.editSend(e, k, i, x+knobRowX, y, put)
-		}
-		y += 2*knobRowH + 6
+	for i, name := range names {
+		w.text(w.sans, name, x+knobLabelX, y+5, sizeText, col(colFaint))
+		w.editSend(e, k, i, x+knobRowX, y, put)
+		y += 3*knobRowH + 6
 	}
 
 	// Where it stands now, as the device that plays with the profile
@@ -334,7 +417,7 @@ func (w *window) editKnob(e *editor, k engine.Knob, device *ipc.Instrument, x, y
 	}
 	if !live {
 		about := "where it starts: no device plays with this profile"
-		ax := x + knobRowX + 2*(cell+20)
+		ax := x + knobRowX + float32(len(now))*(cell+20)
 		w.text(w.sans, fit(w.sans, about, sizeText-1, x+inner-ax), ax, y+3, sizeText-1, col(colFaint))
 	}
 	y += 30
@@ -357,7 +440,7 @@ func (w *window) editKnob(e *editor, k engine.Knob, device *ipc.Instrument, x, y
 		cx, cy := row.put(w.chipWidth(label))
 		w.drawUse(label, spotDown(held, u.At), cx, cy)
 	}
-	return row.y + chipH + 22
+	return row.y + chipH + 22, moved
 }
 
 // touchHints say what the ways the pointer moves a knob do, for the
@@ -377,9 +460,14 @@ var sendHints = map[string]string{
 	"signed":   "Signed bit: 0 is no turn; 1 is one step up, 65 one down, 66 two down: the top bit says down.",
 }
 
-// editSend draws the two rows of one value of a knob, at x, y: what it
+// notEndless is the hint of "endless" while the finger on a touchpad sets
+// the values.
+const notEndless = "Endless is not for a virtual knob whose pointer input type is absolute: the finger's place says where it stands, not how far it was turned. Choose relative first."
+
+// editSend draws the three rows of one value of a knob, at x, y: what it
 // sends, the pitch bend or a controller, and where a controller starts;
-// then whether it is endless, how it lets go and how it glides. What does
+// then whether it is endless, how it lets go and how it glides; then its
+// channel. What does
 // not apply as things are is greyed out where it stands: a controller's
 // settings while it bends the pitch, a start while it starts in the
 // middle, letting go and gliding while it is endless.
@@ -393,6 +481,7 @@ func (w *window) editSend(e *editor, k engine.Knob, axis int, x, y float32, put 
 	}
 	bend := a.PitchBend
 	endless := a.Encoding != engine.EncodingNone
+	placed := k.PointerInput == engine.PointerAbsolute
 	centered := bend || a.Rest == 0.5
 	spec := numberSpec{lo: 0, hi: 127, whole: true}
 
@@ -404,9 +493,9 @@ func (w *window) editSend(e *editor, k engine.Knob, axis int, x, y float32, put 
 			// How it lets go and glides stays; a pitch bend is not
 			// endless and starts in the middle.
 			was := *a
-			*a = engine.KnobAxis{PitchBend: true, Rest: 0.5, Release: was.Release, Glide: was.Glide, ChannelOffset: was.ChannelOffset}
+			*a = engine.KnobAxis{PitchBend: true, Rest: 0.5, Release: was.Release, Glide: was.Glide, Channel: was.Channel, ChannelOffset: was.ChannelOffset}
 			if i == 1 {
-				*a = engine.KnobAxis{Controller: e.doc.FreeController(false), Release: was.Release, Glide: was.Glide, ChannelOffset: was.ChannelOffset}
+				*a = engine.KnobAxis{Controller: e.doc.FreeController(false), Release: was.Release, Glide: was.Glide, Channel: was.Channel, ChannelOffset: was.ChannelOffset}
 			}
 		})
 	}
@@ -451,7 +540,7 @@ func (w *window) editSend(e *editor, k engine.Knob, axis int, x, y float32, put 
 	from = bx
 	start := float64(config.KnobValue(a, a.Rest))
 	if bend {
-		start = 64 // the middle, as a controller has it
+		start = math.NaN() // no controller, no value of one to start at
 	}
 	delta, typed, ok, end = w.stepper(key+"start", "starts at", start, spec, bx, y)
 	if !centered && !endless && (ok || delta != 0) {
@@ -468,8 +557,14 @@ func (w *window) editSend(e *editor, k engine.Knob, axis int, x, y float32, put 
 	y += knobRowH
 	kinds := []segment{
 		{label: "absolute", on: !endless, hint: sendHints["absolute"]},
-		// A pitch bend has an end on both sides.
-		{label: "endless", on: endless, off: bend, hint: sendHints["endless"]},
+		// A pitch bend has an end on both sides, and so has a touchpad.
+		{label: "endless", on: endless, off: bend || placed, hint: sendHints["endless"]},
+	}
+	switch {
+	case bend:
+		kinds[1].hint = "Endless is not for the pitch bend, which has an end on both sides."
+	case placed:
+		kinds[1].hint = notEndless
 	}
 	i, bx = w.segments(kinds, mainChoice, x, y+2)
 	if i >= 0 && !kinds[i].on {
@@ -523,6 +618,53 @@ func (w *window) editSend(e *editor, k engine.Knob, axis int, x, y float32, put 
 		change(func(a *engine.KnobAxis) { a.Glide = time.Duration(v) * time.Millisecond })
 	}
 	done(rl.NewRectangle(from, y-1, end-from, 26))
+
+	// The third row: the channel.
+	y += knobRowH
+	w.text(w.sans, "channel", x, y+5, sizeText, col(colFaint))
+	if channel, ok := w.channelChoice(key+"channel", a.Channel, e.doc.PlaysOn(a.Channel, a.ChannelOffset), x+width(w.sans, "channel", sizeText)+10, y); ok {
+		change(func(a *engine.KnobAxis) { a.Channel, a.ChannelOffset = channel, 0 })
+	}
+}
+
+// channelHints say what the choices of a channel do, for the pointer
+// resting on them.
+var channelHints = [2]string{
+	"Instrument's: sent on the channel the instrument is on, and moves with it as the channel is changed.",
+	"Fixed: always sent on this channel, whatever channel the instrument is on.",
+}
+
+// channelChoice draws the choice between the instrument's channel and a
+// fixed one, which own is, 1 to 16, or 0 for none, with the field of the
+// fixed channel behind it, greyed out while there is none. now is the
+// channel played on as things are, which is the one a fixed channel begins
+// with. It reports the channel chosen, if one was.
+func (w *window) channelChoice(name string, own, now uint8, x, y float32) (chosen uint8, ok bool) {
+	choices := []segment{{label: "instrument's", on: own == 0, hint: channelHints[0]}, {label: "fixed", on: own != 0, hint: channelHints[1]}}
+	i, end := w.segments(choices, detailChoice, x, y+2)
+	switch {
+	case i == 0 && own != 0:
+		return 0, true
+	case i == 1 && own == 0:
+		return now, true
+	}
+	value := math.NaN()
+	if own != 0 {
+		value = float64(own)
+	}
+	from := end + 10
+	done := w.grey(own == 0)
+	delta, typed, took, end := w.stepper(name, "", value, numberSpec{lo: 1, hi: 16, whole: true}, from, y)
+	done(rl.NewRectangle(from, y-1, end-from, 26))
+	switch {
+	case own == 0:
+	case took:
+		return uint8(typed), true
+	case delta != 0:
+		next := min(max(int(own)+delta, 1), 16)
+		return uint8(next), next != int(own)
+	}
+	return 0, false
 }
 
 // knobRoleWord says what a control does with a knob in a word or two.
