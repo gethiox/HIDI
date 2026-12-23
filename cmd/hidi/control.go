@@ -273,8 +273,10 @@ func snapshot(manager *instrument.Manager, router *output.Router) ipc.Snapshot {
 	// Two devices of the same model have the same name; where they are
 	// plugged in keeps their order steady. One piece of hardware can be
 	// two devices in one place, a joystick that is also a keyboard; their
-	// kind tells those apart.
-	slices.SortFunc(s.Instruments, func(a, b ipc.Instrument) int {
+	// kind tells those apart. Two that agree in all of it, such as two pads
+	// of one model over Bluetooth, stay in the order Status has them in;
+	// otherwise they would change places from one snapshot to the next.
+	slices.SortStableFunc(s.Instruments, func(a, b ipc.Instrument) int {
 		return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.Location, b.Location),
 			cmp.Compare(a.Type, b.Type), cmp.Compare(a.Hardware, b.Hardware))
 	})

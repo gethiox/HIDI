@@ -7,6 +7,7 @@
 package instrument
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
@@ -1088,7 +1089,9 @@ func (m *Manager) KeyboardsHeld() (names []string, held bool) {
 	return names, held
 }
 
-// Status returns the running instruments, in no particular order.
+// Status returns the running instruments in the order of their MIDI names,
+// which no two share: the order of two devices that nothing else tells
+// apart is the same every time.
 func (m *Manager) Status() []Status {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -1104,6 +1107,7 @@ func (m *Manager) Status() []Status {
 			out = append(out, status)
 		}
 	}
+	slices.SortFunc(out, func(a, b Status) int { return cmp.Compare(a.MIDIName, b.MIDIName) })
 	return out
 }
 
