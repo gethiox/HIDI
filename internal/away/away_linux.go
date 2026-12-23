@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"time"
 
 	"github.com/godbus/dbus/v5"
 )
@@ -21,10 +22,38 @@ const (
 // systemBus connects to the system bus; the tests give another.
 var systemBus = func() (*dbus.Conn, error) { return dbus.ConnectSystemBus() }
 
-// watch follows the session HIDI runs in through logind: its LockedHint
-// and Active, and the system's PrepareForSleep, which it holds back with
-// a delay inhibitor until HIDI is quiet.
+// reconnect is how long the watcher waits before it connects to the
+// system bus again after the connection was lost.
+var reconnect = 5 * time.Second
+
+// watch follows the session, and connects again where the connection to
+// the system bus is lost. Until then HIDI stays as it was: the screen may
+// still be locked, and only the bus tells that it no longer is.
 func watch(ctx context.Context, t *tracker) error {
+	followed := false
+	for {
+		err := follow(ctx, t, func() {
+			if followed {
+				t.log.Info("the session is followed again")
+			}
+			followed = true
+		})
+		if err == nil || !followed {
+			return err // told to stop, or there is nothing to follow here
+		}
+		t.log.Debug("the session cannot be followed; trying again", "error", err)
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-time.After(reconnect):
+		}
+	}
+}
+
+// follow follows the session HIDI runs in through logind: its LockedHint
+// and Active, and the system's PrepareForSleep, which it holds back with
+// a delay inhibitor until HIDI is quiet. It calls started once it does.
+func follow(ctx context.Context, t *tracker, started func()) error {
 	conn, err := systemBus()
 	if err != nil {
 		return fmt.Errorf("the system bus: %w", err)
@@ -47,7 +76,10 @@ func watch(ctx context.Context, t *tracker) error {
 		return fmt.Errorf("following sleep: %w", err)
 	}
 
-	// The session as it is now; then what changes.
+	started()
+
+	// The session as it is now; then what changes. HIDI runs, so the
+	// system does not sleep, whatever was last told of it.
 	read := func() {
 		if v, err := session.GetProperty(login1Session + ".LockedHint"); err == nil {
 			if locked, ok := v.Value().(bool); ok {
@@ -61,6 +93,7 @@ func watch(ctx context.Context, t *tracker) error {
 		}
 	}
 	read()
+	t.set(Asleep, false)
 
 	// While HIDI holds this, the system waits before it sleeps, for as
 	// long as logind allows (InhibitDelayMaxSec, 5 seconds as it comes).
