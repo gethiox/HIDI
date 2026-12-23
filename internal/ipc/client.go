@@ -66,7 +66,20 @@ func (c *Client) send(ctx context.Context, req request) (Snapshot, error) {
 	if resp.Snapshot == nil {
 		return Snapshot{}, errors.New("HIDI's answer has no state in it")
 	}
-	return *resp.Snapshot, nil
+	return named(*resp.Snapshot), nil
+}
+
+// named gives the instruments of a HIDI that does not tell their
+// [Instrument.MIDIName], one of 2.1.0 that still runs while its successor's
+// window is opened, their [Instrument.ID] for it, which that HIDI knows
+// them by.
+func named(s Snapshot) Snapshot {
+	for i := range s.Instruments {
+		if in := &s.Instruments[i]; in.MIDIName == "" {
+			in.MIDIName = in.ID
+		}
+	}
+	return s
 }
 
 // exchange makes one request, which write puts on the connection, and
@@ -226,7 +239,7 @@ func (c *Client) Watch(ctx context.Context, logs int, onSnapshot func(Snapshot),
 		case resp.Error != "":
 			return errors.New("HIDI answered: " + resp.Error)
 		case resp.Snapshot != nil && onSnapshot != nil:
-			onSnapshot(*resp.Snapshot)
+			onSnapshot(named(*resp.Snapshot))
 		case resp.Log != nil && onLog != nil:
 			onLog(*resp.Log)
 		}

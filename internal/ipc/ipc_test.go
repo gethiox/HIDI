@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"path/filepath"
@@ -630,6 +631,45 @@ func TestDeviceCommand(t *testing.T) {
 	}
 	if err := client.DeviceCommand(t.Context(), "pad", "dance"); err == nil || !strings.Contains(err.Error(), "no such command") {
 		t.Errorf("a command the host does not know: %v", err)
+	}
+}
+
+// A HIDI of 2.1.0 does not tell the names of the MIDI devices; a client
+// goes by the ID, which that HIDI takes for a device in every request.
+func TestInstrumentsOfAnOlderHIDI(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "old.sock")
+	l, err := net.Listen("unix", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	go func() {
+		for {
+			conn, err := l.Accept()
+			if err != nil {
+				return
+			}
+			bufio.NewReader(conn).ReadString('\n')
+			io.WriteString(conn, `{"snapshot":{"instruments":[{"id":"the pad","name":"Pad"},{"id":"b","name":"New","midi_name":"HIDI New"}]}}`+"\n")
+			conn.Close()
+		}
+	}()
+	check := func(s Snapshot) {
+		t.Helper()
+		if len(s.Instruments) != 2 || s.Instruments[0].MIDIName != "the pad" || s.Instruments[1].MIDIName != "HIDI New" {
+			t.Errorf("the instruments are %+v", s.Instruments)
+		}
+	}
+	client := NewClient(path)
+	s, err := client.Status(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	check(s)
+	seen := 0
+	client.Watch(t.Context(), 0, func(s Snapshot) { seen++; check(s) }, nil)
+	if seen != 1 {
+		t.Errorf("%d snapshots", seen)
 	}
 }
 
