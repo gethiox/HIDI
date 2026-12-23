@@ -490,197 +490,148 @@ func (s Settings) Text() []byte {
 		fmt.Fprintf(&colours, "# %s\n%s = %s\n", n.About, n.Name, tomlString(FormatColour(*n.Colour)))
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, `# HIDI's own settings. The profiles, which say how a device plays, are the
-# files in the directory "profiles" beside this one.
+	fmt.Fprintf(&b, `# HIDI settings. Device profiles are stored in the "profiles" directory next
+# to this file.
 #
-# HIDI reads this file when it starts. A setting that is left out keeps its
-# default; options given on the command line come before what is here.
+# Read at startup. Missing settings use their defaults. Command line options
+# override the values in this file.
 
 schema = %d
 
 [input]
-# What turns HIDI off and on. Left empty, every profile says it for the
-# devices that play with it: a key, or several pressed together, bound to
-# "hidi_global_toggle". The keyboard profile HIDI comes with uses Caps Lock.
-# Keys named here are the toggle for every device instead, whatever the
-# profiles say: ["KEY_SCROLLLOCK"], or several to be pressed together.
+# Global toggle key, or a key combination, that turns HIDI on and off from
+# every device: ["KEY_SCROLLLOCK"]. Leave empty to use the key bound to
+# "hidi_global_toggle" in each profile (default keyboard profile: Caps Lock).
 toggle = %s
 
-# Keep keyboards from typing while HIDI is on. A keyboard that has no
-# toggle, by its profile or by the line above, is left typing all the
-# same: nothing on it could turn HIDI off again.
+# Block keyboard typing while HIDI is on. Not applied to keyboards without a
+# toggle key, because they could not turn HIDI off again.
 grab_keyboards = %t
 
-# Also keep game controllers from other programs while HIDI is on.
-# Windows cannot do that.
+# Block game controller input for other applications while HIDI is on.
+# Linux only.
 grab_gamepads = %t
 
-# Whether HIDI is on when it starts.
+# Turn HIDI on at startup.
 start_on = %t
 
-# HIDI is off while the session's screen is locked, another user has the
-# screen, or the system sleeps, as far as the system tells: nothing plays
-# then, the keyboards are the system's, and the lights show HIDI off. When
-# you are back it is on again if it was on, unless this keeps it off.
+# HIDI is suspended while the screen is locked, another user session is
+# active or the system is asleep, and turns on again afterwards if it was on.
+# Set to true to keep it off instead.
 stay_off_after_lock = %t
 
-# Pass a toggle of one key, such as Caps Lock, through to the system when
-# it is held. Tapped, pressed and let go within half a second, the key
-# turns HIDI off or on and is hidden from the system; held for longer, it
-# does not toggle and does what it normally does. Turned off, the key turns
-# HIDI off or on as it is pressed, and is HIDI's alone: Caps Lock then
-# never switches capitals. Either way the key is kept from the system
-# only while keyboards are grabbed (grab_keyboards), on Linux by typing
-# every other key again on a keyboard of HIDI's own, which needs access
-# to /dev/uinput. A toggle of several keys is pressed, whatever this says.
+# Tap the toggle key to turn HIDI on or off; hold it for more than half a
+# second to pass it through to the system. If false, HIDI toggles as soon as
+# the key is pressed and the key is never passed through. Not used for key
+# combinations. If grab_keyboards is false, the system always receives the
+# key. Requires access to /dev/uinput on Linux.
 toggle_tap = %t
 
-# Learning mode makes every axis stand still until it is moved by this many
-# hundredths of the longest way it can go from where it stands: a stick from
-# the middle to an end, a trigger all its way. It is for teaching a program
-# which controller or note to listen to, when the program takes the first
-# one that changes at all. 1 to 75.
+# Learning mode threshold: how far an axis must move from its current
+# position before it sends anything, in percent of the available travel.
+# Range: 1 to 75.
 learn_threshold = %d
 
-# The hysteresis of an axis that acts as a button, in hundredths of its
-# travel. An axis that plays a note or runs a command does so when it
-# passes a point, half of its way unless the profile says otherwise. With
-# a hysteresis it has to pass the point by half of this to count as
-# pressed, and to come back behind the point by half of this to count as
-# let go, so that an axis that rests near the point does not trigger over
-# and over. Neither goes past the ends of the travel: 100 means pressed at
-# the far end and let go at rest, wherever the point is. 0 turns it off.
+# Hysteresis for axes used as buttons, in percent of the axis travel. The axis
+# must pass the trigger point by half of this value to press or release the
+# button, which prevents repeated triggering near that point. 0 disables it.
 hysteresis = %d
 
-# How far velocity_up and velocity_down move the velocity of the notes.
-# The velocity goes along the values this far apart from the velocity the
-# profile starts with, and stops at 127 and 1; the step back from either
-# end goes to the value before, so the profile's velocity is always
-# reached again.
+# Step size of the velocity_up and velocity_down commands, 1 to 127.
 velocity_step = %d
 
 [vknobs]
-# How keys and the pointer move the virtual knobs of profiles: the
-# controllers and pitch bends a profile describes under [vknobs], which
-# HIDI keeps and keys turn.
+# Virtual knobs are controllers or pitch bends defined in the [vknobs] section
+# of a profile and operated by keys or by the mouse/touchpad.
 #
-# How far a press of a stepping key moves a knob, in steps of a
-# controller, 1 to 64: 8 is a sixteenth of the way.
+# Change per key press when stepping a knob, in controller steps, 1 to 64.
 step_size = %d
 
-# How long a turning key that is held moves a knob all the way, in
-# milliseconds, at the same speed all the way. Two keys that turn a knob
-# opposite ways, held together, leave it where it is.
+# Time to turn a knob over its full range while a key is held, in
+# milliseconds.
 turn_time = %d
 
-# While a key grips a knob, the mouse or the touchpad turns it: up and
-# down, or every way for a knob of two values. This is how far the
-# pointer moves to turn a knob all the way, in the counts of the mouse,
-# 50 to 10000; a finger across the whole touchpad counts as 600.
+# Pointer distance for the full range of a knob, in mouse counts, 50 to 10000.
+# The full width of a touchpad equals 600.
 pointer_travel = %d
 
-# Keep the pointer where it is while it turns a knob, rather than moving
-# it on the screen as well.
+# Lock the pointer position while it turns a knob.
 lock_pointer = %t
 
-# Keep what the pointer moves a knob past an end while a key grips it:
-# the pointer has to come back as far before the knob turns back.
-# Otherwise the knob turns back at once, however far the pointer went.
+# If true, pointer movement past the end of a knob must be reversed before the
+# knob turns back. If false, the knob turns back immediately.
 anchor_pointer = %t
 
-# A right click gives the pointer back to the system while a virtual knob
-# holds it: every knob the pointer turns is let go of, a key that grips
-# grips again at its next press, and a grip that toggles is off. The
-# click itself goes nowhere.
+# Right-click releases the pointer from all virtual knobs. The click is not
+# passed to the system.
 right_button_releases = %t
 
 [devices]
-# Which devices become instruments, by their names as HIDI shows them.
-# With "blacklist" every keyboard and game controller plays except the
-# listed ones; with "whitelist" only the listed ones do.
+# Active devices, by the names shown in HIDI. "blacklist" enables all
+# keyboards and game controllers except the listed ones; "whitelist" enables
+# only the listed ones.
 mode = %s
 list = %s
 
-# Which kinds of device, "keyboard" and "gamepad", HIDI remembers by their
-# model rather than by the port they are plugged into: whether one is
-# turned off by itself, what is done with its lights, and which raw MIDI
-# port you chose for it. Such a device keeps that in any port, and every
-# device of one model shares it: two keyboards of one model are turned off
-# and on together.
+# Device types ("keyboard", "gamepad") whose on/off state, key lighting and
+# raw MIDI port are stored per model instead of per USB port. All devices of
+# the same model then share these settings.
 by_model = %s
 
 [output]
-# Existing MIDI ports that every instrument also sends to, by a part of
-# their name or by their ID as "hidi ports" lists them.
+# Additional MIDI outputs for all instruments: part of the port name, or the
+# port ID as listed by "hidi ports".
 connect = %s
 
-# Give every instrument a Virtual Raw MIDI port of its own too, for
-# programs that read raw MIDI devices only and not the ports of other
-# programs, such as Bitwig Studio. Linux only; the kernel module
-# snd-virmidi makes the ports, at most four on a card:
-# "modprobe snd-virmidi enable=1,1 midi_devs=4,4" makes eight, on two.
+# Also connect every instrument to a virtual raw MIDI port, for applications
+# that require raw MIDI (e.g. Bitwig Studio). Linux only. Requires the
+# snd-virmidi kernel module, which supports up to 4 ports per card (for 8
+# ports: "modprobe snd-virmidi enable=1,1 midi_devs=4,4").
 raw_midi = %t
 
-# Who chooses which of those ports an instrument has. "automatic": HIDI
-# gives every instrument one, the same at every start, except where you
-# chose another in the window. "manual": only the instruments you chose
-# one for in the window have one.
+# Raw MIDI port assignment. "automatic": a port is assigned to every
+# instrument, unless one is selected in the window. "manual": only ports
+# selected in the window are used.
 raw_midi_ports = %s
 
-# What turning HIDI off does to what the instruments sent, beside ending
-# every note. The pitch bend goes back to no bend, so that nothing stays
-# out of tune. Controllers stay as they were last sent, a volume for one,
-# unless reset_controllers is true: then every controller goes back to
-# its rest as well.
+# Reset pitch bend or controllers to their rest position when HIDI is turned
+# off. Notes are always stopped.
 reset_pitch_bend = %t
 reset_controllers = %t
 
 [lights]
-# Light the keys of keyboards to show what they play, through an OpenRGB
-# server, which is a program of its own that has to be running.
+# Key lighting through OpenRGB. Requires a running OpenRGB SDK server.
 openrgb = %t
 
-# Where the OpenRGB server listens. Empty means the usual place,
-# 127.0.0.1:6742.
+# Address of the OpenRGB server. Empty uses the default, 127.0.0.1:6742.
 address = %s
 
-# The colours of the keys, each as "#rrggbb". Keys that change the MIDI
-# channel take the colour of the channel instead, and a note another
-# program sends on another channel that of its channel.
+# Key colours as "#rrggbb". Channel keys and notes received on another channel
+# use the colour of that channel.
 [lights.colours]
 %s
 [window]
-# Open the window when HIDI starts. Without this HIDI starts as an icon in
-# the tray, and the window is opened from there.
+# Open the window at startup. If false, HIDI starts in the tray.
 show_at_start = %t
 
-# Draw the window at most this many times a second. 0 sets no limit: the
-# window then keeps to the refresh rate of the monitor it is on, which is
-# also the most it is ever drawn.
+# Frame rate limit of the window. 0 uses the refresh rate of the monitor.
 fps = %d
 
-# The same limit for while the window is not the one in use: another
-# window has the focus. 60 as HIDI comes; 0 sets no limit of its own.
+# Frame rate limit while the window is not focused. 0 disables this limit.
 background_fps = %d
 
-# The size of everything the window draws, in hundredths of its ordinary
-# size: 125 makes it a quarter larger.
+# Interface scale in percent.
 scale = %d
 
-# Ask GitHub now and then whether a newer HIDI has been released, and say
-# so in the corner of the window. Nothing is downloaded or installed, and
-# nothing about you or your devices is sent: it is one request for the
-# newest release of the project. Off unless you turn it on.
+# Check GitHub for new releases once a day. Nothing is downloaded, and no
+# information about you or your devices is sent.
 check_updates = %t
 
-# The buttons and axes of a game controller are numbered in the window,
-# from 0, in an order that is the same whenever a controller of that kind
-# is plugged in. With this the names profiles use for them, such as
-# BTN_SOUTH and ABS_X, stand beside the numbers.
+# Show control names such as BTN_SOUTH and ABS_X next to the numbers of game
+# controller buttons and axes.
 control_names = %t
 
-# Open the window where it was last, at the size it had. Off, it opens in
-# the middle of the screen at its usual size.
+# Remember the window position and size.
 remember_place = %t
 `, Schema, list(toggle), s.Input.GrabKeyboards, s.Input.GrabGamepads, s.Input.StartOn, s.Input.StayOffAfterLock, s.Input.ToggleTap, s.Input.LearnThreshold, s.Input.Hysteresis, s.Input.VelocityStep,
 		s.Knobs.StepSize, s.Knobs.TurnTime, s.Knobs.PointerTravel, s.Knobs.LockPointer, s.Knobs.AnchorPointer, s.Knobs.RightButtonReleases,
