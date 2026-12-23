@@ -15,14 +15,15 @@ var (
 	_ input.Device    = (*Device)(nil)
 	_ input.Passer    = (*Device)(nil)
 	_ input.Describer = (*Device)(nil)
+	_ input.Combined  = (*Device)(nil)
 )
 
 // ErrClosed is reported by [Device.Err] after the device was closed.
 var ErrClosed = errors.New("input device closed")
 
 // Device is one piece of input hardware, made of all the event nodes the
-// kernel created for it. It implements [input.Device], [input.Passer] and
-// [input.Describer].
+// kernel created for it. It implements [input.Device], [input.Passer],
+// [input.Describer] and [input.Combined].
 type Device struct {
 	info  control.DeviceInfo
 	nodes []*Node
@@ -40,6 +41,9 @@ type Device struct {
 	// pass is how the device's keys are passed on to the system while it
 	// is held for the sake of a hidden key; see [Device.Pass].
 	pass passing
+	// carry is how the pointer of a keyboard that is a mouse as well is
+	// passed on while the keyboard is held; see [Device.HasPointer].
+	carry carrying
 }
 
 // newDevice merges nodes into a device named name and starts reading
@@ -58,6 +62,14 @@ func newDevice(nodes []*Node, name string) *Device {
 		parts:  partNames(infos),
 		events: make(chan control.Event, 256),
 		stop:   make(chan struct{}),
+	}
+	if info.Type == control.DeviceKeyboard {
+		for _, n := range nodes {
+			if pointer(n.Info()) {
+				n.carries = true
+				d.carry.nodes = append(d.carry.nodes, n)
+			}
+		}
 	}
 	for i := range nodes {
 		d.readers.Add(1)
@@ -96,8 +108,19 @@ func (d *Device) read(node *Node, part string) {
 			buf, err = node.Read(buf[:0])
 		}
 		d.pass.forward(node, buf)
+		d.carry.forward(node)
 		for _, ev := range buf {
 			ev.Part = part
+			if node.carries && ev.Code.Kind == control.KindRelative {
+				// Movement of a pointer that is passed on does not wait
+				// for whoever is to take it here, and is lost where that
+				// takes long: the pointer must not stand still meanwhile.
+				select {
+				case d.events <- ev:
+				default:
+				}
+				continue
+			}
 			select {
 			case d.events <- ev:
 			case <-d.stop:
@@ -135,6 +158,7 @@ func (d *Device) shutdown(reason error) {
 			n.Close()
 		}
 		d.pass.close()
+		d.carry.close()
 	})
 }
 
@@ -167,8 +191,13 @@ func (d *Device) Err() error {
 
 // Grab takes every node of the device away from the rest of the system. As
 // described at [Node.Grab], the grab of a node takes effect once none of its
-// keys is down. If one node cannot be grabbed, none stays grabbed.
+// keys is down. If one node cannot be grabbed, none stays grabbed. The
+// pointer of a keyboard goes on to the system all the same: see
+// [Device.HasPointer].
 func (d *Device) Grab() error {
+	if err := d.carryPointer(); err != nil {
+		return err
+	}
 	d.pass.stop()
 	return d.hold(func(*Node) bool { return true })
 }
@@ -182,6 +211,7 @@ func (d *Device) Release() error {
 			errs = append(errs, err)
 		}
 	}
+	d.carry.stop()
 	return errors.Join(errs...)
 }
 

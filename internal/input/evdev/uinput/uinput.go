@@ -23,6 +23,7 @@ import (
 const (
 	EvSyn = 0x00
 	EvKey = 0x01
+	EvRel = 0x02
 	EvAbs = 0x03
 
 	synReport = 0
@@ -39,6 +40,7 @@ var (
 	uiAbsSetup   = ioc(iocWrite, 'U', 4, 28) // struct uinput_abs_setup
 	uiSetEvBit   = ioc(iocWrite, 'U', 100, 4)
 	uiSetKeyBit  = ioc(iocWrite, 'U', 101, 4)
+	uiSetRelBit  = ioc(iocWrite, 'U', 102, 4)
 	uiSetAbsBit  = ioc(iocWrite, 'U', 103, 4)
 	uiSetPhys    = ioc(iocWrite, 'U', 108, wordSize)
 	uiGetSysname = ioc(iocRead, 'U', 44, 64)
@@ -76,6 +78,8 @@ type Spec struct {
 	Vendor, Product, Version uint16
 	// Keys are the codes of its keys and buttons.
 	Keys []uint16
+	// Rels are the codes of its relative axes, as a mouse has them.
+	Rels []uint16
 	// Axes are its absolute axes, by code.
 	Axes map[uint16]Range
 }
@@ -114,6 +118,16 @@ func (d *Device) setup(spec Spec) error {
 	}
 	for _, key := range spec.Keys {
 		if err := d.ioctl(uiSetKeyBit, uintptr(key)); err != nil {
+			return err
+		}
+	}
+	if len(spec.Rels) > 0 {
+		if err := d.ioctl(uiSetEvBit, EvRel); err != nil {
+			return err
+		}
+	}
+	for _, rel := range spec.Rels {
+		if err := d.ioctl(uiSetRelBit, uintptr(rel)); err != nil {
 			return err
 		}
 	}
@@ -177,17 +191,31 @@ func (d *Device) setup(spec Spec) error {
 	}
 }
 
-// Emit makes the device report one event, followed by the end of a packet.
-func (d *Device) Emit(typ, code uint16, value int32) error {
-	// Both go in one write; the kernel takes any number of events at once.
-	const size = 2*wordSize + 8
-	var raw [2 * size]byte
-	putEvent(raw[:size], typ, code, value)
-	putEvent(raw[size:], EvSyn, synReport, 0)
-	if _, err := unix.Write(d.fd, raw[:]); err != nil {
+// Event is one thing a device reports.
+type Event struct {
+	Type, Code uint16
+	Value      int32
+}
+
+// Report makes the device report events that belong together, as one
+// packet: what a mouse did between two looks at it, for one.
+func (d *Device) Report(events ...Event) error {
+	// All go in one write; the kernel takes any number of events at once.
+	const size = int(2*wordSize + 8)
+	raw := make([]byte, (len(events)+1)*size)
+	for i, ev := range events {
+		putEvent(raw[i*size:], ev.Type, ev.Code, ev.Value)
+	}
+	putEvent(raw[len(events)*size:], EvSyn, synReport, 0)
+	if _, err := unix.Write(d.fd, raw); err != nil {
 		return fmt.Errorf("writing to uinput: %w", err)
 	}
 	return nil
+}
+
+// Emit makes the device report one event, followed by the end of a packet.
+func (d *Device) Emit(typ, code uint16, value int32) error {
+	return d.Report(Event{typ, code, value})
 }
 
 // Key presses or releases a key.

@@ -80,9 +80,16 @@ type session struct {
 	// those the grab lets through now, and passed those of the layout,
 	// worked out anew only for another engine or layout.
 	shared, passed []control.Code
-	passedFor      *engine.Engine
-	passedLayout   string
-	cannotShare    bool
+	// combined is the device, if it is a keyboard and a mouse in one.
+	// keeping says that its pointer is kept from the system, buttons are
+	// the mouse buttons that are because the selected layout binds them,
+	// and prepared that the pointer can be passed on at once.
+	combined          input.Combined
+	keeping, prepared bool
+	buttons           []control.Code
+	passedFor         *engine.Engine
+	passedLayout      string
+	cannotShare       bool
 
 	// The tapped toggles, by kind.
 	taps [toggleKinds]tapState
@@ -146,6 +153,9 @@ func newSession(r *runner) *session {
 	s.passer, _ = r.device.(input.Passer)
 	if r.pointing {
 		s.follower, _ = r.device.(input.Follower)
+	}
+	if isCombined(r.device) {
+		s.combined = r.device.(input.Combined)
 	}
 	return s
 }
@@ -213,14 +223,16 @@ func (s *session) fail() {
 // the system where that is asked for, and free otherwise.
 func (s *session) regrab() {
 	want := holdFree
-	var share []control.Code
+	var share, buttons []control.Code
 	switch {
 	case s.eng == nil || !s.rule.grab || s.failed:
 	case s.active:
 		want = holdGrabbed
 		if s.passedFor != s.eng || s.passedLayout != s.state.Layout {
 			s.passed, s.passedFor, s.passedLayout = s.eng.Passed(), s.eng, s.state.Layout
+			s.buttons = s.eng.MouseButtons()
 		}
+		buttons = s.buttons
 		if s.passer != nil && !s.cannotShare {
 			share = s.passed
 		}
@@ -228,9 +240,39 @@ func (s *session) regrab() {
 		want = holdPassing
 	}
 	s.follow()
-	if want == holdFree && s.following && !s.rule.playing.FreePointer {
-		// The pointer turns a knob, and stays where it is meanwhile.
+	// The pointer that turns a knob stays where it is meanwhile, unless it
+	// is to be free.
+	keep := s.following && !s.rule.playing.FreePointer
+	typing := false // held for its pointer alone, and still typing
+	switch {
+	case s.combined != nil:
+		// A keyboard and a mouse in one is held as the keyboard it is, and
+		// its pointer is kept beside that. Where the keyboard is free, it
+		// goes on typing while the pointer is kept.
+		if !keep {
+			// Last: not before the system has the device back.
+			defer s.keepPointer(false, buttons)
+			break
+		}
+		s.keepPointer(true, buttons)
+		if want == holdGrabbed {
+			break
+		}
+		if typed := s.typing(want == holdPassing); s.shareTyping(typed) {
+			want, share, typing = holdGrabbed, typed, true
+		} else {
+			s.keepPointer(false, buttons) // it is the system's as before
+		}
+	case keep && want == holdFree:
 		want = holdGrabbed
+	}
+	if s.combined != nil && !s.prepared && s.eng != nil && s.rule.grab {
+		// Ready before the device is first held, so that the pointer does
+		// not stand still then. Where it fails, so will that, which says so.
+		s.prepared = true
+		if err := s.combined.PreparePointer(); err != nil {
+			s.log.Debug("the pointer of this keyboard cannot be passed on", "error", err)
+		}
 	}
 	if want == s.hold && slices.Equal(share, s.shared) {
 		return
@@ -247,6 +289,9 @@ func (s *session) regrab() {
 	}
 	switch want {
 	case holdGrabbed:
+		if typing {
+			break // done above
+		}
 		if len(share) > 0 {
 			err := s.passer.Share(share)
 			if err == nil {
@@ -268,9 +313,62 @@ func (s *session) regrab() {
 		}
 	}
 	s.hold, s.shared = want, share
-	if kept := want == holdGrabbed; s.kept.Swap(kept) != kept {
+	if kept := want == holdGrabbed && !typing; s.kept.Swap(kept) != kept {
 		s.changed() // what KeyboardsHeld says may be another
 	}
+}
+
+// keepPointer keeps the pointer of a keyboard and a mouse in one from the
+// system while the device is held, or lets it go on to the system but for
+// the buttons the layout binds.
+func (s *session) keepPointer(keep bool, buttons []control.Code) {
+	s.keeping = keep
+	s.combined.KeepPointer(keep, buttons)
+}
+
+// shareTyping holds a keyboard and a mouse in one with its keys typing on,
+// and reports whether it could. The keyboard is not taken from its owner
+// where it could not.
+func (s *session) shareTyping(keys []control.Code) bool {
+	if s.passer == nil || s.cannotShare || len(keys) == 0 {
+		return false
+	}
+	err := s.passer.Share(keys)
+	if err != nil {
+		s.cannotShare = true
+		s.hold, s.shared = holdFree, nil // as a failed Share leaves it
+		s.log.Warn("the pointer of this keyboard cannot be kept still while it turns a knob", "error", err)
+	}
+	return err == nil
+}
+
+// typing returns the keys that a keyboard that plays nothing goes on typing
+// while it is held for the sake of its pointer: all of them, but with
+// hiding for those of the toggles, which are kept from the system anyway.
+func (s *session) typing(hiding bool) []control.Code {
+	d, ok := s.device.(input.Describer)
+	if !ok {
+		return nil
+	}
+	var hidden, out []control.Code
+	if hiding {
+		hidden = s.rule.hidden()
+	}
+	for _, c := range d.Controls() {
+		if c.Code.Kind == control.KindKey && !slices.Contains(hidden, c.Code) {
+			out = append(out, c.Code)
+		}
+	}
+	return out
+}
+
+// pointerHeld reports whether the pointer of the device is kept from the
+// system, and the buttons with it.
+func (s *session) pointerHeld() bool {
+	if s.combined != nil {
+		return s.keeping
+	}
+	return s.hold == holdGrabbed
 }
 
 // ungrab turns the instrument off and gives the device back.
@@ -903,7 +1001,7 @@ func (s *session) pointed(ev control.Event) bool {
 	}
 	travel := s.rule.playing.travel()
 	switch {
-	case ev.Code == btnRight && ev.Part == "" && (s.hushing || s.hold == holdGrabbed && s.rule.playing.RightButtonReleases):
+	case ev.Code == btnRight && ev.Part == "" && (s.hushing || s.pointerHeld() && s.rule.playing.RightButtonReleases):
 		// The right button gives the pointer back to the system: every
 		// knob is let go of, and the device stays held until the button
 		// is up, which the system does not see either.
@@ -928,7 +1026,7 @@ func (s *session) pointed(ev control.Event) bool {
 			s.hub.move(0, -ev.Value/travel)
 		}
 		return true
-	case ev.Part != "":
+	case ev.Part != "" || s.combined != nil: // no touchpad of the pointer's
 	case ev.Code == btnTouch:
 		s.touchKnown = [2]bool{} // a finger put down anywhere moves nothing
 		if ev.Value == 0 {

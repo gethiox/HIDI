@@ -35,6 +35,7 @@ type virtualSpec struct {
 	name, phys string
 	keys       []uint16
 	axes       map[uint16]axisRange
+	rels       []uint16
 }
 
 // newVirtualDevice creates a device with the given keys and axes and the
@@ -56,7 +57,7 @@ func createVirtualDevice(t *testing.T, spec virtualSpec) *virtualDevice {
 	dev, err := uinput.Create(uinput.Spec{
 		Name: spec.name, Phys: spec.phys,
 		Vendor: testVendor, Product: testProduct, Version: testVersion,
-		Keys: spec.keys, Axes: axes,
+		Keys: spec.keys, Axes: axes, Rels: spec.rels,
 	})
 	if errors.Is(err, uinput.ErrUnavailable) {
 		if os.Getenv("HIDI_REQUIRE_UINPUT") != "" {

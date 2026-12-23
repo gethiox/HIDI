@@ -703,7 +703,7 @@ func (m *Manager) add(dev input.Device) {
 		changed:  m.changed,
 		logMIDI:  m.opts.LogMIDI,
 		hub:      m.pointer,
-		pointing: info.Type == control.DeviceMouse,
+		pointing: info.Type == control.DeviceMouse || isCombined(dev),
 		turns:    turns{ready: make(chan struct{}, 1)},
 	}
 	r.onDeviceToggle = func() { m.toggleRunner(r) }
@@ -731,6 +731,12 @@ func (m *Manager) add(dev input.Device) {
 		delete(m.names, r.endpointName)
 		m.mu.Unlock()
 	})
+}
+
+// isCombined reports whether a device is a keyboard and a mouse in one.
+func isCombined(dev input.Device) bool {
+	c, ok := dev.(input.Combined)
+	return ok && c.HasPointer()
 }
 
 // TapHold is how long the key of a tapped toggle may be held and still
