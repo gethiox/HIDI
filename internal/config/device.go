@@ -22,10 +22,10 @@ var Matching = Section{Table: "match"}
 // gets no profile of its own.
 func ForDevice(text []byte, name string, kind control.DeviceType, hardware control.HardwareID) ([]byte, error) {
 	if hardware.Vendor == 0 && hardware.Product == 0 {
-		return nil, errors.New("the device does not say which product it is, so a profile cannot be for it alone")
+		return nil, errors.New("device does not report a product ID; a device-specific profile cannot be created")
 	}
 	if kind == control.DeviceUnknown {
-		return nil, errors.New("the kind of the device is not known")
+		return nil, errors.New("unknown device type")
 	}
 	out, err := setTop(text, "name", quote(name), "schema")
 	if err != nil {

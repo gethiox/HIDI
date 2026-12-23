@@ -165,7 +165,7 @@ func watch(ctx context.Context, t *tracker) error {
 	currentMu.Lock()
 	if current != nil {
 		currentMu.Unlock()
-		return errors.New("the session is watched already")
+		return errors.New("session is already being monitored")
 	}
 	current = t
 	currentMu.Unlock()
@@ -192,7 +192,7 @@ func watch(ctx context.Context, t *tracker) error {
 		return fmt.Errorf("creating the window: %w", err)
 	}
 	if r, _, err := procRegisterSession.Call(hwnd, notifyForThisSession); r == 0 {
-		t.log.Debug("the lock of the session is not told; sleep is", "error", err)
+		t.log.Debug("screen lock detection unavailable; sleep detection active", "error", err)
 	} else {
 		defer procUnregisterSession.Call(hwnd)
 	}
@@ -202,10 +202,10 @@ func watch(ctx context.Context, t *tracker) error {
 	// followed, lest HIDI take itself for away for good.
 	desktops = inputHere()
 	if !desktops {
-		t.log.Debug("which desktop has the input is not told")
+		t.log.Debug("active desktop detection unavailable")
 	} else if hook, _, err := procSetWinEventHook.Call(eventSystemDesktopSwitch, eventSystemDesktopSwitch, 0, eventCallback, 0, 0, winEventOutOfContext); hook == 0 {
 		desktops = false
-		t.log.Debug("the switches of the desktop are not told", "error", err)
+		t.log.Debug("desktop switch detection unavailable", "error", err)
 	} else {
 		defer procUnhookWinEvent.Call(hook)
 	}

@@ -104,6 +104,24 @@ func (s *Source) half(v float64) float64 {
 	return 2*v - 1
 }
 
+// ChannelFor returns the channel, from 0, that a binding or a knob plays
+// on while an instrument has a channel selected. One with a channel of its
+// own, own from 1 to 16, stays on that one whatever is selected; any other,
+// own 0, follows the instrument, offset channels up from it and wrapping
+// around after channel 16.
+func ChannelFor(selected, own, offset uint8) uint8 {
+	if own != 0 {
+		return own - 1
+	}
+	return (selected + offset) % 16
+}
+
+// validChannel reports whether a binding or a knob has a channel of its
+// own or an offset, in range, and not both.
+func validChannel(own, offset uint8) bool {
+	return own <= 16 && offset <= 15 && (own == 0 || offset == 0)
+}
+
 // Action is what a binding does. The implementations are [Note],
 // [ControlChange], [PitchBend], [ProgramChange], [Command], [KnobAction],
 // [Passthrough] and [Nothing].
@@ -121,6 +139,9 @@ type Note struct {
 	// ChannelOffset is added to the instrument's current channel, wrapping
 	// around after channel 16.
 	ChannelOffset uint8
+	// Channel, 1 to 16, is a channel of its own instead: see
+	// [ChannelFor].
+	Channel uint8
 	// Velocity is a fixed velocity for this note, 1-127. Zero uses the
 	// instrument's current velocity.
 	Velocity uint8
@@ -141,6 +162,9 @@ type ControlChange struct {
 	// ChannelOffset is added to the instrument's current channel, wrapping
 	// around after channel 16.
 	ChannelOffset uint8
+	// Channel, 1 to 16, is a channel of its own instead: see
+	// [ChannelFor].
+	Channel uint8
 	// Value is what a key sends while it is held, or latched, 1-127; zero
 	// means 127. Only a key has it.
 	Value uint8
@@ -167,6 +191,9 @@ type PitchBend struct {
 	// ChannelOffset is added to the instrument's current channel, wrapping
 	// around after channel 16.
 	ChannelOffset uint8
+	// Channel, 1 to 16, is a channel of its own instead: see
+	// [ChannelFor].
+	Channel uint8
 	// Down makes a one-directional source bend down instead of up. It has
 	// no effect on a centered source; use [Source.Invert] there.
 	Down bool
@@ -182,6 +209,9 @@ type ProgramChange struct {
 	// ChannelOffset is added to the instrument's current channel, wrapping
 	// around after channel 16.
 	ChannelOffset uint8
+	// Channel, 1 to 16, is a channel of its own instead: see
+	// [ChannelFor].
+	Channel uint8
 }
 
 // Passthrough leaves a key to the rest of the system: the key plays
@@ -467,7 +497,7 @@ func (b *Binding) validate() error {
 	case !(s.Deadzone >= 0 && s.Deadzone < 1):
 		return fmt.Errorf("%v: dead zone %v is outside 0 to 1", s.Code, s.Deadzone)
 	case s.Centered && s.Range != RangeWhole:
-		return fmt.Errorf("%v: centered applies to the whole range only", s.Code)
+		return fmt.Errorf("%v: centered is only supported for the full range", s.Code)
 	case !(s.Threshold >= 0 && s.Threshold < 1):
 		return fmt.Errorf("%v: threshold %v is outside 0 to 1", s.Code, s.Threshold)
 	}
@@ -476,7 +506,7 @@ func (b *Binding) validate() error {
 			return fmt.Errorf("%v: modifier %v is not a key", s.Code, m)
 		}
 		if m == s.Code {
-			return fmt.Errorf("%v: a control cannot be its own modifier", s.Code)
+			return fmt.Errorf("%v: control cannot be its own modifier", s.Code)
 		}
 	}
 
@@ -484,18 +514,18 @@ func (b *Binding) validate() error {
 	case nil:
 		return fmt.Errorf("%v: binding has no action", s.Code)
 	case Note:
-		if a.Note > midi.MaxNote || a.ChannelOffset > 15 || a.Velocity > 127 {
+		if a.Note > midi.MaxNote || !validChannel(a.Channel, a.ChannelOffset) || a.Velocity > 127 {
 			return fmt.Errorf("%v: note action %+v is out of range", s.Code, a)
 		}
 	case ControlChange:
-		if a.Controller > 127 || a.ChannelOffset > 15 || a.Value > 127 || a.Glide < 0 || a.Glide > MaxGlide {
+		if a.Controller > 127 || !validChannel(a.Channel, a.ChannelOffset) || a.Value > 127 || a.Glide < 0 || a.Glide > MaxGlide {
 			return fmt.Errorf("%v: control change action %+v is out of range", s.Code, a)
 		}
 		if (a.Latch || a.Value != 0) && s.Code.Kind != control.KindKey {
-			return fmt.Errorf("%v: only a key latches a controller or sends a value of its own", s.Code)
+			return fmt.Errorf("%v: latch and value are only supported for keys", s.Code)
 		}
 	case PitchBend:
-		if a.ChannelOffset > 15 || a.Glide < 0 || a.Glide > MaxGlide {
+		if !validChannel(a.Channel, a.ChannelOffset) || a.Glide < 0 || a.Glide > MaxGlide {
 			return fmt.Errorf("%v: pitch bend action %+v is out of range", s.Code, a)
 		}
 	case KnobAction:
@@ -503,7 +533,7 @@ func (b *Binding) validate() error {
 			return fmt.Errorf("%v: %w", s.Code, err)
 		}
 	case ProgramChange:
-		if a.Program > 127 || a.ChannelOffset > 15 {
+		if a.Program > 127 || !validChannel(a.Channel, a.ChannelOffset) {
 			return fmt.Errorf("%v: program change action %+v is out of range", s.Code, a)
 		}
 	case Command:
@@ -512,7 +542,7 @@ func (b *Binding) validate() error {
 		}
 	case Passthrough:
 		if s.Code.Kind != control.KindKey || s.Part != "" || len(s.Modifiers) != 0 {
-			return fmt.Errorf("%v: only a key of the main part, pressed alone, can be passed through", s.Code)
+			return fmt.Errorf("%v: only single keys of the main part can be passed through", s.Code)
 		}
 	case Nothing:
 	default:

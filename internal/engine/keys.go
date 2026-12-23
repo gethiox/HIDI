@@ -41,6 +41,21 @@ func (e *Engine) Passed() []control.Code {
 	return out
 }
 
+// MouseButtons returns the buttons of a mouse the selected layout gives
+// something to do, or to do nothing, ordered by code: those that are not
+// for the rest of the system.
+func (e *Engine) MouseButtons() []control.Code {
+	const first, last = 0x110, 0x11f // BTN_LEFT and up
+	var out []control.Code
+	for code, b := range e.alone {
+		if _, passed := b.Action.(Passthrough); !passed && code.Num >= first && code.Num <= last {
+			out = append(out, code)
+		}
+	}
+	slices.SortFunc(out, func(a, b control.Code) int { return cmp.Compare(a.Num, b.Num) })
+	return out
+}
+
 // alone yields every key of the main part that the selected layout binds,
 // with the binding a press of it alone gets, in no particular order. The
 // layout's own bindings come first in the index, so that is the first
@@ -115,7 +130,7 @@ func (e *Engine) Controllers() []Sent {
 	// The knobs come after the controls, in the order of the profile;
 	// those that send their turns have no value to show.
 	var knobs []Sent
-	for _, k := range e.knobOrder {
+	for _, k := range e.knobsShown {
 		for i := range k.axes() {
 			if k.endless(i) {
 				continue

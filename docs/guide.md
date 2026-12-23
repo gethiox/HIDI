@@ -27,7 +27,7 @@ The details behind the [README](../README.md). The file formats are in the
 HIDI reads `/dev/input` and creates MIDI devices through the ALSA
 sequencer. It does not need root, but your user needs access to both.
 
-- **Input devices:** install `70-hidi.rules` (see the README). It gives the
+- **Input devices:** install `70-HIDI.rules` (see the README). It gives the
   devices to whoever is logged in at the machine. The alternative is the
   `input` group (and `audio` where sound is not given by login), followed by
   logging out and in:
@@ -45,22 +45,27 @@ sequencer. It does not need root, but your user needs access to both.
   ln -s "$PWD/HIDI" ~/.local/bin/hidi
   ```
 
-- **Desktop menu entry:**
+- **Desktop entry:** `HIDI.desktop` starts the `HIDI` beside it. Start HIDI
+  once, by either of the two: it then writes its place and that of its icon
+  into `HIDI.desktop`, which from then on works from anywhere. Copy it or
+  link to it on the desktop, or put it into the menu:
 
   ```bash
-  cp hidi.desktop ~/.local/share/applications/
+  mkdir -p ~/.local/share/applications && cp HIDI.desktop ~/.local/share/applications/
   ```
 
-  ```bash
-  mkdir -p ~/.local/share/icons/hicolor/256x256/apps && cp hidi.png ~/.local/share/icons/hicolor/256x256/apps/
-  ```
+  A desktop asks once whether to trust such a file: "Allow Launching" in the
+  right-click menu in GNOME, a question at the first start in KDE and Xfce.
+  GNOME's file manager starts no such files from an ordinary folder; use the
+  menu there. After moving the folder or unpacking a new version, start HIDI
+  from there once and copy the file again.
 
 - **Libraries:** the build with a window needs glibc, `libX11.so.6`,
   `libffi.so.8` (`libffi8` on Debian and Ubuntu, `libffi` on Fedora and
   Arch) and `libraylib.so.6.2.0` from the archive. Without them, HIDI does
   not start, not even headless.
 - **Wayland:** the title bar may show a generic icon; the task bar shows
-  HIDI's when it matches `hidi.desktop`.
+  HIDI's when it matches `HIDI.desktop`.
 - **No desktop:** use `linux-amd64-headless` or `linux-arm64-headless`. They
   need no libraries. There are no 32-bit builds.
 
@@ -115,7 +120,8 @@ appears later.
 
 The default profile has three layouts: **Piano**, **Chromatic** and
 **Control** (every key plays its own note number, from 0 up, for
-triggering clips or pads). F11 and F12 switch between them.
+triggering clips or pads). F11 and F12 switch between them, and so do the
+− and + of the layout on the card in the window.
 The function keys and Esc work as listed in the README. F7 and F8 change
 the velocity by 16 by default (setting: **Velocity step**).
 
@@ -148,6 +154,8 @@ A key bound to a knob can:
 
 - **grip** it: while the key is held, the mouse or the touchpad turns it.
   With `grip = "toggle"` one press grips it and the next lets go.
+  Any mouse will do, also the touchpad of a wireless keyboard that is
+  playing.
 - **step** it up or down: one step for each press.
 - **turn** it up or down: it moves while the key is held, at an even
   speed. Turning both ways at once leaves it where it is.
@@ -160,6 +168,12 @@ together; with pointer input type "absolute" (`pointer_input =
 pad, and a mouse leaves it alone. Knobs belong to the profile,
 so they keep their values when the layout changes.
 
+A knob can have a name of yours, shown behind its own: `vknob1:"Filter"`.
+Keys go by its own name, so renaming breaks nothing; nor does moving a
+knob up or down in the list. Each of its values, like any note, controller,
+pitch bend or program change, can play on a **fixed channel** instead of
+the instrument's.
+
 A right click while a knob holds the pointer gives the pointer back: every
 grip ends, and a held key grips again at its next press (setting: **Right
 mouse button releases the pointer**).
@@ -169,7 +183,9 @@ of their own, and glide.
 
 ```toml
 [vknobs.cutoff]
+name = "Filter"
 cc = 74
+channel = 2         # always, whatever channel the instrument is on
 starts_at = 64
 glide = "150ms"
 
@@ -234,15 +250,21 @@ Each device has a card:
   devices of a type), green for a customised device profile (one model).
   A key to the colours sits at the bottom of the page; with many cards, it
   shows once the list is scrolled to its end.
-- **State:** octave, transpose, channel and velocity with −/+ buttons, the
-  number of notes playing, and input and output rates. A graph behind the
-  card shows the last 12 seconds of input (green) and MIDI output (yellow).
+- **State:** octave, transpose, channel, velocity and layout with −/+
+  buttons, the number of notes playing, input and output rates, and the
+  remembered chord. The buttons work while the device plays; those of the
+  layout stop at the first and the last. In a narrow window the labels are
+  shortened. A graph behind the card shows the last 12 seconds of input
+  (green) and MIDI output (yellow).
 - **show input / output:** draws the device (a full keyboard, or every
   button and axis of a controller) and what it sends: notes, controllers,
   pitch bend and knobs.
 - **Switch on the left:** turns this device off and on.
 - **OpenRGB sign** (keyboards): cycles between enabled, disabled and
   simulated (lights drawn in the window only).
+- **Raw MIDI port** (Linux, with **Virtual raw MIDI ports** on): the port of
+  the instrument; click it to choose another. See
+  [DAWs under Linux](#daws-under-linux).
 
 Controller numbers in the window match the profile. **Show control
 names** adds names such as `BTN_SOUTH`. Hardware that
@@ -255,7 +277,7 @@ threshold**), so a DAW's MIDI learn picks up only the control you mean.
 The status bar at the bottom shows the last log line; click or drag it up
 for the full log. On its right is what is known of new releases (with
 **Check for updates** on), and left of that the warnings: unsaved
-settings, unsaved profiles, and on Windows "keyboards held as one". A new
+settings, unsaved profiles, and on Windows "2 keyboards treated as one". A new
 warning joins the others on their left.
 
 The window opens where it was closed, at the same size (setting:
@@ -266,13 +288,13 @@ The window needs OpenGL 3.3 and a 64-bit system.
 ## Settings
 
 The gear icon opens the settings. Changes apply at once and are saved with
-the disk icon or Ctrl+S; "Revert" undoes them. Settings marked as such
-apply only at the next start. A description that is cut off shows in full
-on hover.
+the disk icon or Ctrl+S; "Revert" undoes them. A description that is cut off
+shows in full on hover.
 
 The profile list at the bottom has **Your profiles** (each can be switched
 off, edited, shown in the folder or deleted) and **Factory profiles** ("View", or
-"Customise" to make your own copy, which then replaces the factory one).
+"Customise" to make your own copy, which then replaces the factory one; once
+you have one, the button is "Edit custom profile").
 
 All settings are described in the
 [configuration reference](configuration.md#settings).
@@ -292,7 +314,7 @@ profiles are read-only; "Customise" makes your own copy.
   click restores the generated mapping. The page footer lists these.
 - **Layouts:** the row at the top selects the layout to edit (green). The
   layout the device plays now has a white border. The checkbox marks the
-  starting layout.
+  starting layout. Below it, layouts are added, removed and moved.
 - **Combinations:** "+ Combination", then click or press the keys or
   buttons. The last one is the trigger, the others must be held. Ctrl+right
   click removes one.
@@ -301,12 +323,20 @@ profiles are read-only; "Customise" makes your own copy.
   halves. "Detect axes rest position" sets sticks to centered and can
   reverse levers; leave the controller alone while pressing it.
 - **Game controllers:** generated mappings are drawn hollow, your own
-  filled. "Back to the rule" restores one; "Reset" rebuilds the whole
+  filled. "Restore automatic mapping" resets one; "Reset" rebuilds the whole
   profile.
 - **One device only:** "Customise for specific device" makes a profile for
   that model alone.
+- **Channel:** a note, controller, pitch bend or program change plays on the
+  instrument's channel, or on a fixed one.
 - **Virtual knobs:** listed below the controls, with what they send, how
   they behave, their current value and the controls that move them.
+  "Rename" gives one a name of yours, ▲ and ▼ move it in the list.
+- **Only in the file:** which program a program change sends, the velocity of
+  a single note and `touch`, `latch`, `value` and `glide` of a key, a
+  `channel_offset`, and the name of a layout or a profile. The page keeps
+  what the file says of them. See the
+  [configuration reference](configuration.md#profile-files).
 
 The device plays the profile as shown, saved or not, so changes can be
 tried at once. Save with the disk icon or Ctrl+S; Undo/Redo with Ctrl+Z and
@@ -358,10 +388,14 @@ The port name can be partial. HIDI connects when the port appears and
 reconnects after it is unplugged. To keep it, pick the port under **Extra
 MIDI outputs** in the settings.
 
+Several devices can send to one port. When all their sticks and levers
+together have more to say than the MIDI cable carries, every axis is
+updated equally often, and notes go first.
+
 ## DAWs under Linux
 
-Many DAWs on Linux such as Bitwig or Reaper, reads raw MIDI devices only, not ALSA sequencer ports.
-Create virtual raw MIDI devices and let HIDI use them:
+Many DAWs on Linux, such as Bitwig or Reaper, read raw MIDI devices only, not
+ALSA sequencer ports. Create virtual raw MIDI devices and let HIDI use them:
 
 ```bash
 sudo modprobe snd-virmidi enable=1,1 midi_devs=4,4
@@ -372,9 +406,21 @@ hidi --raw-midi
 ```
 
 This makes eight ports (four per card). Turn on **Virtual raw MIDI ports**
-in the settings to keep it. Each card shows its port, for
-example "Virtual Raw MIDI 2-0" (card 2, device 0). HIDI gives each
-instrument the same port every time.
+in the settings to keep it. Each instrument's card has a button with its
+port, for example "Raw MIDI 2-0" (card 2, device 0).
+
+**Raw MIDI port assignment** in the settings says who chooses the port:
+
+- **automatic**: HIDI gives each instrument a port, and the same one at
+  every start, in whatever order the devices come up. The first time, the
+  ports go to the devices in the order of their names, about two seconds
+  after the last one was connected.
+- **manual**: an instrument has a port only if you choose one.
+
+Click the button on the card to choose a port. This works in both modes. In
+automatic mode the device that had the port gets another one, if one is
+free. Two devices you choose the same port for share it. With more devices
+than ports, some have none: make more ports, or choose who gets them.
 
 In Bitwig, add a controller (Settings → Controllers) with the port as
 input. Bitwig names the ports "Virtual Raw MIDI", "Virtual Raw MIDI 2" and
@@ -404,8 +450,8 @@ connects whenever the server is there.
 - A sounding note turns white.
 - Command keys show state: octave and transpose brighter the further they
   went, channel keys in the channel's colour, learning mode yellow
-  (blinking while on), velocity keys cyan by velocity, chord key lit while a
-  chord is held.
+  (blinking while on), velocity keys cyan by velocity, chord key bright while
+  a chord is remembered.
 - Knob keys light X red and Y green, brighter with the knob's value; a key
   that toggles a grip is dimmer while its grip is off. Latched controller
   keys are lit while on.
@@ -446,7 +492,9 @@ or quits
 ([microsoft/MIDI#1047](https://github.com/microsoft/MIDI/issues/1047),
 [#1236](https://github.com/microsoft/MIDI/issues/1236)). Symptoms: HIDI is
 slow to quit, the next start cannot create MIDI devices, and other programs
-lose MIDI too. Microsoft announced a fix for the end of November 2026.
+lose MIDI too. Microsoft has fixed it and says the fix comes with a Windows
+update between November 2026 and March 2027, so install Windows updates
+first.
 
 Fix without restarting Windows (as administrator):
 
@@ -470,10 +518,27 @@ Windows MIDI Services was found.
 | Problem | Fix |
 |---|---|
 | A device plays the wrong things | `hidi devices` shows which profile it uses. |
+| Some keys do not sound when several are held | [Key rollover](#key-rollover) of the keyboard. |
 | A profile is ignored | `hidi profiles` lists what is wrong with it. |
 | Nothing in the DAW (Linux) | `aconnect -l` lists HIDI's MIDI ports. |
 | HIDI crashed | The next start names a crash report file; attach it to your bug report. |
 | More detail | `hidi --headless -v` logs ignored devices, `--log-midi` every MIDI message. |
+
+### Key rollover
+
+How many keys a keyboard can report at once is its **key rollover**. Many
+keyboards, most laptops and office keyboards among them, report only some
+combinations of three or more keys; the others never reach the computer, so
+no program can see them, and a chord misses a note.
+
+- To find out: open Notepad or any text field with HIDI off and hold the
+  keys of the chord. If a letter is missing there too, it is the keyboard.
+- Another place for the chord often helps: which keys get in each other's
+  way depends on the keyboard. The Chromatic layout spreads them another
+  way than Piano.
+- A keyboard with **N-key rollover** (NKRO, sold for gaming mostly) reports
+  every key. Some need it switched on, or have it only over a cable; "6KRO"
+  is six keys at once.
 
 ### Many buttons and hats on Linux
 
@@ -541,14 +606,14 @@ Releases are reproducible: `scripts/release.sh` builds the same files byte
 for byte from the same commit.
 
 ```bash
-scripts/release.sh 2.0.0 dist
+scripts/release.sh VERSION dist
 ```
 
 Compare `dist/SHA256SUMS` with the release's. Release files also carry a
 build provenance attestation:
 
 ```bash
-gh attestation verify hidi-2.0.0-linux-amd64.tar.gz --repo gethiox/HIDI
+gh attestation verify HIDI-VERSION-linux-amd64.tar.gz --repo gethiox/HIDI
 ```
 
 ### Working on HIDI

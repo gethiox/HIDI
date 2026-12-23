@@ -71,6 +71,9 @@ type editor struct {
 	// doubled are the spots that send a controller, or bend the pitch,
 	// which another control sends as well, in the frame being drawn.
 	doubled map[Spot]bool
+	// renaming is the knob whose name is being typed, by the name the
+	// profile has it by; empty while none is.
+	renaming string
 	// window is how far from its middle an axis may stand to be taken
 	// for one that rests there, in hundredths of its travel; 0 before
 	// it was set.
@@ -103,7 +106,7 @@ func (w *window) editProfile(path, device string) {
 	if err != nil {
 		// Said on the settings sheet, which is opened for it: the page
 		// that would say it does not open.
-		w.settings.message = fmt.Sprintf("%s cannot be changed here: %v", path, strings.ReplaceAll(err.Error(), "\n", " "))
+		w.settings.message = fmt.Sprintf("%s cannot be edited here: %v", path, strings.ReplaceAll(err.Error(), "\n", " "))
 		w.gear.set(true, time.Now())
 		w.settings.refresh(w.opts.Paths, w.opts.Ports, time.Now(), true)
 		return
@@ -185,7 +188,7 @@ func (w *window) offerOwn(e *editor, devices []*ipc.Instrument, x, y, left, righ
 		w.edit = nil
 		w.editProfile(own, EntryKey(*device))
 		if w.edit != nil && made {
-			w.edit.message = fmt.Sprintf("A profile for %s alone, made of %q.", device.Name, e.doc.Profile.Name)
+			w.edit.message = fmt.Sprintf("Profile for %s, based on %q.", device.Name, e.doc.Profile.Name)
 		}
 		return end, 0, true
 	}
@@ -243,7 +246,7 @@ func (w *window) drawEditor(state *ipc.Snapshot, area rl.Rectangle) {
 		if changed, err := doc.Reload(); err != nil {
 			e.message = strings.ReplaceAll(err.Error(), "\n", " ")
 		} else if changed {
-			e.message = "The file was changed elsewhere; this is how it is now."
+			e.message = "File modified externally; reloaded."
 			if !slices.Contains(doc.Layouts(), e.layout) {
 				e.layout = doc.DefaultLayout()
 			}
@@ -376,7 +379,7 @@ func (w *window) drawEditor(state *ipc.Snapshot, area rl.Rectangle) {
 				e.try(err)
 			} else {
 				e.try(nil)
-				e.message = "Made anew of " + e.resetFrom + ". Undo takes it back; nothing is written until it is saved."
+				e.message = "Reset to " + e.resetFrom + ". Not saved yet; use Undo to restore."
 			}
 		}
 	}
@@ -412,7 +415,7 @@ func (w *window) drawEditor(state *ipc.Snapshot, area rl.Rectangle) {
 		w.shown.NoPressChoice = !w.shown.NoPressChoice
 		w.saveShown()
 	}
-	w.hint(rl.NewRectangle(autoX, y-2, autoW, chipH), "Pressing a control on the device selects it for configuration")
+	w.hint(rl.NewRectangle(autoX, y-2, autoW, chipH), "Press a control on the device to select it")
 	said := autoX - 12 // where what is said ends
 	line := float32(statusH)
 	switch {
@@ -421,7 +424,7 @@ func (w *window) drawEditor(state *ipc.Snapshot, area rl.Rectangle) {
 		// what gets changed.
 		label := "Customise Default"
 		if _, err := os.Stat(filepath.Join(w.opts.Paths.User, filepath.Base(doc.Path))); err == nil {
-			label = "Edit yours"
+			label = "Edit custom profile"
 		}
 		hit, end := w.button(label, x, y-4)
 		if hit {
@@ -435,7 +438,7 @@ func (w *window) drawEditor(state *ipc.Snapshot, area rl.Rectangle) {
 		}
 		status := e.message
 		if status == "" {
-			status = "A factory profile: HIDI keeps it as it is. A copy of your own is used in its place, and can be changed."
+			status = "Factory profiles are read-only. Create a custom copy to make changes."
 		}
 		w.fitText(w.sans, status, end+12, y, sizeText, said-end-12, col(colUnsaved))
 		line += below
@@ -550,9 +553,9 @@ func (e *editor) status() string {
 	case e.message != "":
 		return e.message
 	case e.doc.Elsewhere:
-		return "Not saved, and the file was changed elsewhere meanwhile: saving writes over that."
+		return "Unsaved changes. The file was also modified externally; saving will overwrite it."
 	case e.doc.Dirty():
-		return "Not saved. A running HIDI plays with it as it is shown here; the file is as it was."
+		return "Unsaved changes. HIDI is already using them."
 	}
 	return ""
 }

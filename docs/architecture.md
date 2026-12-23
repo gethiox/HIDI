@@ -1,13 +1,13 @@
-# HIDI 2.0 architecture
+# HIDI architecture
 
-This document describes how HIDI 2.0 is built. It is the reference for where
+This document describes how HIDI 2 is built. It is the reference for where
 new code belongs; update it in the same change that changes the design.
 
 ## Goals
 
 - Every input device (keyboard, game controller) becomes one independent MIDI
   instrument that appears and disappears with the device.
-- Linux and Windows are first-class. macOS is out of scope for 2.0, but nothing
+- Linux and Windows are first-class. macOS is out of scope for now, but nothing
   in the core may assume a platform.
 - No cgo in the core or the headless build, so every target cross-compiles
   with a plain `go build`.
@@ -46,13 +46,14 @@ All packages live under `internal/`; HIDI does not offer a Go API.
 | `buildinfo` | exists | Version of the running binary. |
 | `assets` | exists | Files embedded into the binary. `assets/icon` holds the shapes of HIDI's icon, from the drawing `hidi.svg` beside it, and fills them at any size in the colours of a state: for the tray, the window and the Windows program file. |
 | `update` | exists | Asks GitHub for the newest release and compares versions. Only the window uses it, and only where the settings allow. |
+| `away` | exists | Notices when the user is away from the session (locked, another user at the screen, asleep), so that HIDI is off meanwhile. |
 | `midi` | exists | MIDI message types and encoding (MIDI 1.0 bytes and UMP). No I/O. |
 | `control` | exists | Platform-neutral input model: device identity, control codes, events. |
 | `engine` | exists | Turns control events into MIDI messages for one instrument. Pure and deterministic. |
 | `config` | exists | Profiles: their format and its version, reading, validation, editing. |
 | `input` | exists | Input device interface, with one subpackage per platform: `evdev` on Linux, and on Windows `rawinput` for keyboards and most game controllers and `xinput` for Xbox controllers. |
-| `output` | exists | MIDI output backend interface and the router that connects endpoints to existing ports, with one subpackage per transport: `alsaseq` on Linux, `winmidi` (Windows MIDI Services) on Windows. The router, sending to existing ports, is Linux only so far. |
-| `instrument` | exists | Device lifecycle: matches devices to profiles, starts and stops instruments, turns them on and off, and grabs their devices. Before the engine it thins out axis input and drops the trembling of resting axes; it counts what comes in and goes out. |
+| `output` | exists | MIDI output backend interface and the router that connects endpoints to existing ports and gives out the raw MIDI ports, with one subpackage per transport: `alsaseq` on Linux, `winmidi` (Windows MIDI Services) on Windows. The router, sending to existing ports, is Linux only so far. |
+| `instrument` | exists | Device lifecycle: matches devices to profiles, starts and stops instruments, turns them on and off, and grabs their devices. Before the engine it thins out axis input and drops the trembling of resting axes, and it shares out what a MIDI connection carries; it counts what comes in and goes out. |
 | `backend` | exists | Selects the input and output implementations for the platform. |
 | `logging` | exists | `log/slog` handler with coloured output and an in-memory buffer for the UIs, and the footer that keeps lines at the bottom of a terminal while the log runs above. |
 | `light` | exists | What the keys of a keyboard show for the state of its instrument, and a hub that sends it to the keyboard's lights through an OpenRGB server (`light/openrgb` is the client). |
@@ -72,10 +73,11 @@ All packages live under `internal/`; HIDI does not offer a Go API.
 - Platform-specific code is confined to subpackages of `input`, `output` and
   `ui`. `backend` chooses among them with build constraints and is the only
   other package that may use `//go:build` or import a platform package. The
-  exceptions are `logging`, which has to switch on colour support in the
+  exceptions are `away`, which listens to logind or to Windows' session
+  notifications, `logging`, which has to switch on colour support in the
   Windows console, `ipc`, which locks the file beside its socket the way
   each system does, and `cmd/hidi`, which joins or opens a console on
-  Windows.
+  Windows and completes the desktop entry on Linux.
 - `instrument` is the only package that wires devices to engines and
   outputs. It sees them through the interfaces of `input` and `output`.
 
@@ -105,7 +107,7 @@ the settings say so, when HIDI or the device is turned off.
 ### MIDI messages
 
 Messages are typed values with full-resolution fields. Output backends encode
-them as MIDI 1.0 bytes or as Universal MIDI Packets. HIDI 2.0 generates
+them as MIDI 1.0 bytes or as Universal MIDI Packets. HIDI generates
 MIDI 1.0 channel voice messages; the representation leaves room for MIDI 2.0
 resolution later.
 
@@ -133,8 +135,42 @@ subscription from the endpoint to the port, the same thing `aconnect` makes.
 of ports once a second, so an interface that is plugged in later, or again,
 is connected when it appears.
 
-Network and Bluetooth MIDI outputs are planned after 2.0 and will be further
-implementations of the same interface.
+Programs that read raw MIDI devices only, as Bitwig Studio does on Linux,
+see none of these ports. For them the router can also subscribe the kernel's
+end of a Virtual Raw MIDI port (`snd-virmidi`) to each endpoint
+(`output/raw.go`). Such a program knows a port by its place in the list, so
+an instrument has to get the same one at every start, though devices arrive
+in any order: a port the user chose is that device's; a port once given is
+remembered (`rawmidi.json`) and given back; and devices without one wait
+until none has arrived for a moment, and are then served in the order of
+their names. With `raw_midi_ports = "manual"` only the user's choices count.
+
+A MIDI 1.0 connection carries 3125 bytes a second, about a thousand
+controller messages, and one stick can report as many positions. What is
+sent beyond that is late, or dropped by the system without a look at what
+it is, the end of a note included. So `instrument/pace.go` shares it out:
+
+- A **signal** is something with positions to pass on: one axis, all that
+  moves with time in an instrument, or the pointer. While its connection
+  has room a signal is sent at once. Otherwise it waits, once, and its
+  newest value goes out when its turn comes.
+- The next turn is that of the signal that had the fewest. So all are
+  updated equally often, whatever their devices report and whichever
+  instrument they are of; one with less to say than its share gets all of
+  it through; and one that was still for a while cannot save up turns.
+- Notes, and all else that a press or a release causes, never wait. They
+  count, and the signals get what they leave. An axis that acts as a button
+  is a key here.
+- Sending is at most 5 ms ahead of the connection, which is also the
+  longest a note can sit behind controllers in an interface's buffer.
+- Which instruments share a connection the router says (`output.Line`):
+  those connected to the same port, directly or through another one that is
+  connected to both. Every other instrument has its own.
+
+This comes after `axis_rate`, which thins out each axis by itself.
+
+Network and Bluetooth MIDI outputs would be further implementations of the
+same interface.
 
 An output can break while HIDI runs: on Windows, a virtual device lives in
 the MIDI service and is gone when that service's process ends. An
@@ -220,6 +256,14 @@ Linux, where a device is grabbed whole or not at all, HIDI types them again
 on a keyboard of its own, as it does to hide the toggle key. Which keys are open
 follows the selected layout.
 
+A keyboard that is a mouse as well, in one evdev node, is the other thing a
+grab would take whole. Its pointer goes on through a second virtual device,
+a mouse (`evdev.carrying`), packet by packet as the node reported it, wheels
+included. That happens in every grab of such a device, not on request, so
+that no way of holding it can leave the user without a pointer; only what
+turns knobs asks to have the pointer for itself (`input.Combined`). Where
+the virtual mouse cannot be made, the grab fails instead.
+
 Game controllers on Windows are read in two ways, because no single
 interface serves all of them well:
 
@@ -269,12 +313,43 @@ runs the hook. That thread never waits for the rest of HIDI, because Windows
 removes a hook whose thread is slow to answer; events leave it through a
 queue that grows as needed.
 
+### Virtual knobs
+
+A virtual knob is an axis whose position the engine keeps (`engine/knob.go`).
+Keys step, turn or set it, or grip it for the pointer, and what it sends goes
+the way of an axis's value. Knobs belong to the profile, not to a layout.
+
+Movement in time, a held turning key or a glide, needs a clock, and the
+engine has none: the time comes with the events and with `Engine.Tick`,
+which the session calls while `Engine.Moving` says so. A glide is a property
+of what is sent, so it serves knobs, keys and axes alike.
+
+The pointer is not an instrument. The manager's `pointerHub` knows which
+instruments have a knob gripped; while one has, mice and touchpads are read
+as they move and held (`input.Follower`), and their movement, or the place
+of a finger, goes to those instruments, each of which turns its knobs on its
+own goroutine. On Windows all mice and touchpads are one such device.
+
+The names of knobs and their order are for the window. Bindings refer to a
+knob by the key of its table, so neither renaming nor moving one touches a
+binding.
+
+### Away from the session
+
+`away` reports that the screen is locked, another user has it, or the system
+goes to sleep, from logind on Linux and from the session, power and desktop
+notifications on Windows. The manager then behaves as if turned off
+(`Manager.SetAway`) while `Active` stays what the user chose. Input may have
+gone past HIDI meanwhile, so every device is then asked to set right what it
+reported as held (`input.Resyncer`).
+
 ### Configuration
 
-Configuration files are TOML and carry a schema version, 1 for the first
-release. A file of another version is not read: there is no other version
-yet, and the builds before the release keep nothing of theirs. A later
-format will raise the version and read the files of this one. HIDI 1.x
+Configuration files are TOML and carry a schema version, 1 so far. A file of
+another version is not read. Settings and values added since 2.0 are
+optional, so files of older versions stay valid; an older HIDI refuses a
+file that uses one it does not know. A format that changes what a released
+file means will raise the version and read the files of this one. HIDI 1.x
 configuration files are not supported.
 
 Everything the user can change is in one directory named HIDI in the
@@ -286,9 +361,10 @@ settings say how HIDI behaves.
 What HIDI notes for itself is kept apart from both, in a state directory
 (`%LocalAppData%\HIDI`, `$XDG_STATE_HOME/HIDI`): the record of the files
 it wrote, by which it knows a directory for its own, which devices are
-turned off and what is done with their lights, and how the window was
-left. On Windows the settings follow the user between machines and this
-does not. Nothing else is kept about the devices HIDI has met.
+turned off, what is done with their lights, which raw MIDI port each has,
+and how the window was left. On Windows the settings follow the user
+between machines and this does not. Nothing else is kept about the devices
+HIDI has met.
 
 HIDI carries its default settings and profiles inside the binary. The
 profiles are written into `profiles/factory` and kept there exactly as the
@@ -302,17 +378,16 @@ HIDI improve its profiles without asking whether a file was changed, and
 lets the window show which is which. The copies inside HIDI are used
 directly only without a directory.
 
-The first HIDI 2 builds kept everything in `profiles` itself and recorded a
-fingerprint of every file they wrote. Such a directory is converted once:
-a file that still has its fingerprint was never changed and is dropped, any
-other moves to `profiles/user`. A directory without that record and with
-anything HIDI 2 does not keep there is never written to.
+A directory without HIDI's record of what it wrote, and with anything in it
+that HIDI 2 does not keep there, is never written to: a usual one is moved
+aside, one named with `--config` is left alone (see "Where HIDI writes").
 
 The profile directory is polled once
 a second and loaded again when it changes; polling keeps this code free of
 platform-specific file watching. A changed profile reaches a running
 instrument through `Manager.SetProfiles`, which replaces the engine and keeps
-the MIDI endpoint. A device that no profile selects stays open but is read
+the MIDI endpoint. Where it is the same profile, changed, the new engine
+takes over the player's state and what was sent (`Engine.Handover`). A device that no profile selects stays open but is read
 only twice a second, so that a profile added later can still claim it without
 HIDI following every movement of a mouse.
 
@@ -487,6 +562,13 @@ back by hand leaves nothing to save.
 The page names what it changes by a `Spot`: a control, or one half of an
 axis. One function writes a role out as the right side of a binding, and
 every change goes through it.
+
+The − and + on a card, for octave, transpose, channel, velocity and layout,
+are commands of a profile sent to the running HIDI (`device_command`):
+`Manager.Command` queues them and the instrument carries them out as if a
+key had run them. A command names the instrument's MIDI device, as two
+devices of one model can share the name HIDI remembers them by. The snapshot names all layouts of the profile, so that the
+frame of the layout has room for the longest and its buttons never move.
 
 What the page shows of the device at work comes from an engine of its own
 (`gui.Shadow`): the same `engine.Engine`, made of the profile as it is

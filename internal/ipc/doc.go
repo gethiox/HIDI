@@ -15,9 +15,18 @@
 //	{"op":"learn"}             learning mode the other way; a snapshot
 //	{"op":"device_toggle","id":"..."}
 //	                           one device the other way; a snapshot
+//	{"op":"device_command","id":"...","command":"octave_up"}
+//	                           a command as a key of the device would
+//	                           run it; id is the midi_name of one
+//	                           instrument, or the id of all that share
+//	                           it; a snapshot
 //	{"op":"device_lights","id":"...","mode":"off"}
 //	                           what is done with a keyboard's lights:
 //	                           "on", "off" or "simulated"; a snapshot
+//	{"op":"device_raw_midi","id":"...","port":2}
+//	                           the Virtual Raw MIDI port of a device: a
+//	                           number from 1, 0 to leave it to HIDI, or
+//	                           -1 for none; a snapshot
 //	{"op":"reload"}            look at the profile files now; a snapshot
 //	{"op":"preview","file":"...","text":"..."}
 //	                           use the text in place of a profile file

@@ -46,8 +46,8 @@ func (c *capture) step(down map[string][]string) bool {
 }
 
 // keysDown returns the keys that are down on each keyboard among the
-// instruments, by name. The keyboards are told apart by their name and
-// where they are plugged in.
+// instruments, by their [EntryKey]: what is pressed on one of two alike is
+// not taken for a combination with what is pressed on the other.
 func keysDown(state *ipc.Snapshot) map[string][]string {
 	down := map[string][]string{}
 	if state == nil {
@@ -57,7 +57,7 @@ func keysDown(state *ipc.Snapshot) map[string][]string {
 		if in.Type != "keyboard" {
 			continue
 		}
-		device := in.Name + "\x00" + in.Location
+		device := EntryKey(in)
 		for _, b := range in.Buttons {
 			if b.Down && b.Part == "" && strings.HasPrefix(b.Name, "KEY_") {
 				down[device] = append(down[device], b.Name)

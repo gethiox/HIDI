@@ -3,6 +3,7 @@ package gui
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -347,5 +348,117 @@ func TestKnobNow(t *testing.T) {
 	// Endless: it stands nowhere, and is never known.
 	if now, _ := KnobNow(engine.Knob{Name: "enc", X: engine.KnobAxis{Encoding: engine.EncodingTwos}}, device, "/p.toml"); len(now) != 1 || now[0].Known {
 		t.Errorf("endless: %+v", now)
+	}
+}
+
+// knobsText is a profile with knobs in an order of its own, comments and a
+// key for each.
+const knobsText = `schema = 1
+name = "Knobs"
+
+# the filter
+[vknobs.zeta]
+cc = 20
+
+[vknobs.alpha]
+cc = 21
+
+[vknobs.mid]
+name = "Middle"
+x = { cc = 22 }
+y = { cc = 23, channel = 4 }
+
+[[layout]]
+name = "Default"
+
+[layout.bindings]
+KEY_A = { vknob = "zeta" }
+KEY_B = { vknob = "alpha", turn = "up" }
+KEY_C = { vknob = "mid" }
+`
+
+func knobNamesOf(doc *ProfileDoc) string {
+	var names []string
+	for _, k := range doc.Knobs() {
+		names = append(names, k.Name)
+	}
+	return strings.Join(names, " ")
+}
+
+// Knobs are listed in the order of the file and moved within it: what
+// every key does stays, and taking it back gives the very same text.
+func TestMoveKnob(t *testing.T) {
+	doc := openText(t, knobsText)
+	if got := knobNamesOf(doc); got != "zeta alpha mid" {
+		t.Fatalf("knobs %q, want the order of the file", got)
+	}
+	before := doc.Layouts()
+	roles := func() (out []Role) {
+		for _, n := range []uint16{30, 48, 46} {
+			out = append(out, doc.Role(before[0], control.Key(n)))
+		}
+		return out
+	}
+	was := roles()
+	for _, step := range []struct {
+		name string
+		by   int
+		want string
+	}{
+		{"zeta", 1, "alpha zeta mid"},
+		{"mid", -1, "alpha mid zeta"},
+		{"mid", -1, "mid alpha zeta"},
+		{"mid", 1, "alpha mid zeta"},
+		{"zeta", -2, "zeta alpha mid"},
+	} {
+		if err := doc.MoveKnob(step.name, step.by); err != nil {
+			t.Fatal(err)
+		}
+		if got := knobNamesOf(doc); got != step.want {
+			t.Fatalf("%s moved by %d: %q, want %q", step.name, step.by, got, step.want)
+		}
+		if now := roles(); !slices.Equal(now, was) {
+			t.Fatalf("%s moved by %d changed the keys: %+v, were %+v", step.name, step.by, now, was)
+		}
+	}
+	if err := doc.MoveKnob("nobody", 1); err == nil {
+		t.Error("a knob that is not there was moved")
+	}
+	for doc.Undo() {
+	}
+	if string(doc.Text()) != knobsText || doc.Dirty() {
+		t.Errorf("after taking it all back:\n%s", doc.Text())
+	}
+}
+
+// A knob is given a name beside the one its keys go by, keeps it through
+// other changes, and loses it again.
+func TestLabelKnob(t *testing.T) {
+	doc := openText(t, knobsText)
+	if k, _ := doc.knob("mid"); k.Title() != `mid:"Middle"` {
+		t.Errorf("title %q", k.Title())
+	}
+	if err := doc.LabelKnob("zeta", "Filter"); err != nil {
+		t.Fatal(err)
+	}
+	k, _ := doc.knob("zeta")
+	if k.Title() != `zeta:"Filter"` {
+		t.Errorf("title %q", k.Title())
+	}
+	k.X.Controller, k.X.Channel = 74, 10
+	if err := doc.PutKnob(k); err != nil {
+		t.Fatal(err)
+	}
+	if now, _ := doc.knob("zeta"); now.Label != "Filter" || now.X.Controller != 74 || now.X.Channel != 10 {
+		t.Errorf("after another change: %+v", now)
+	}
+	if r := doc.Role(doc.Layouts()[0], control.Key(30)); r.Kind != RoleKnob || r.Knob.Name != "zeta" {
+		t.Errorf("KEY_A = %+v, want the knob by its own name", r)
+	}
+	if err := doc.LabelKnob("zeta", ""); err != nil {
+		t.Fatal(err)
+	}
+	if now, _ := doc.knob("zeta"); now.Title() != "zeta" || strings.Contains(string(doc.Text()), "Filter") {
+		t.Errorf("the name is still there: %+v", now)
 	}
 }

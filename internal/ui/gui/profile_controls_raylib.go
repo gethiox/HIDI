@@ -95,7 +95,7 @@ func (w *window) pointAt(e *editor, at Spot, r rl.Rectangle, roundness float32) 
 		e.at, e.chosen = at, true
 		switch {
 		case at.With != "" || e.doc.ReadOnly || !e.doc.CanToRule(e.layout, at.Code):
-			e.message = "There is nothing to give back to the profile's rule here: no line of its own, or no rule for it."
+			e.message = "No custom mapping to reset, or no automatic mapping available."
 		default:
 			e.try(e.doc.ToRule(e.layout, at.Code))
 		}
@@ -372,11 +372,11 @@ func (w *window) editCombos(e *editor, device *ipc.Instrument, pad bool, now liv
 		}
 		// Beside the button, on its line: a line of its own would come
 		// and go above what follows.
-		line := "Ctrl + right click on one takes it out"
+		line := "Ctrl + right-click to remove"
 		if len(combos) == 0 {
-			line = "keys pressed together, bound as one"
+			line = "key combinations with their own action"
 			if pad {
-				line = "buttons pressed together, bound as one"
+				line = "button combinations with their own action"
 			}
 		}
 		hx := cx + bw + 12
@@ -405,7 +405,7 @@ func (w *window) editCombos(e *editor, device *ipc.Instrument, pad bool, now liv
 	bx += tag.Width + 10
 	add, end := w.dimButton("Add", ok, bx, y)
 	cancel, end := w.button("Cancel", end+6, y)
-	if clear, _ := w.dimButton("Start over", len(e.parts) > 0, end+6, y); clear {
+	if clear, _ := w.dimButton("Clear", len(e.parts) > 0, end+6, y); clear {
 		e.parts = nil
 	}
 	switch {
@@ -423,9 +423,9 @@ func (w *window) editCombos(e *editor, device *ipc.Instrument, pad bool, now liv
 		e.building, e.parts = false, nil
 	}
 	y += 30
-	line := "Click the keys above, or press them on the device, in any order; the last one that is not Ctrl, Shift, Alt or Win is the key pressed with the others held."
+	line := "Click the keys above or press them on the device. The last key other than Ctrl, Shift, Alt or Win triggers the combination; the rest are held."
 	if pad {
-		line = "Click the buttons above, or press them on the device, in any order; the last one picked is the button pressed while the others are held."
+		line = "Click the buttons above or press them on the device. The last button triggers the combination; the rest are held."
 	}
 	for _, l := range Wrap(line, inner, func(s string) float32 { return width(w.sans, s, sizeText-1) }) {
 		w.text(w.sans, l, x, y, sizeText-1, col(colFaint))
@@ -513,7 +513,7 @@ func (w *window) editControls(e *editor, device *ipc.Instrument, now live, x, y,
 	if e.doc.Profile.Generate.Any() && (device == nil || !device.Complete) {
 		// What the rule makes depends on the device, and none is here
 		// to ask.
-		line := "A controller's other buttons and axes play by their numbers. Connect one to see them here."
+		line := "Connect a controller to see its other buttons and axes. They are mapped automatically."
 		w.text(w.sans, fit(w.sans, line, sizeText, inner), x, y, sizeText, col(colFaint))
 		y += 24
 	}
@@ -531,7 +531,7 @@ func (w *window) editControls(e *editor, device *ipc.Instrument, now live, x, y,
 	if len(buttons) > 0 {
 		if e.doc.Profile.Generate.Any() {
 			// What the chips that are hollow mean.
-			note := "hollow: given by the profile's rule, by number; \"Back to the rule\" gives it back to a control"
+			note := "outlined: automatic mapping; use \"Restore automatic mapping\" to reset a control"
 			hx := x + width(w.sans, "Buttons", sizeText-1) + 14
 			w.text(w.sans, fit(w.sans, note, sizeText-2, x+inner-hx), hx, y+1, sizeText-2, col(colFaint))
 		}
@@ -619,7 +619,7 @@ func (w *window) detectResting(e *editor, now live, axes []control.Code, x, y, i
 	case delta != 0:
 		e.window = int(stepTo(float64(e.window), delta, 5, 5, 45))
 	}
-	note := "of the middle,"
+	note := "of centre,"
 	w.text(w.sans, note, end+8, y+5, sizeText-1, col(colFaint))
 	end += 8 + width(w.sans, note, sizeText-1) + 10
 	reverse := "reverse if needed"
@@ -633,7 +633,7 @@ func (w *window) detectResting(e *editor, now live, axes []control.Code, x, y, i
 		yes, changed, err := e.doc.SetRests(e.layout, rests)
 		e.try(err)
 		if err == nil {
-			e.message = fmt.Sprintf("%d of %d axes stand near their middle and are taken to rest there; %d changed.", yes, len(rests), changed)
+			e.message = fmt.Sprintf("%d of %d axes detected as centered; %d changed.", yes, len(rests), changed)
 		}
 	}
 	return y + 34
@@ -729,8 +729,8 @@ func (w *window) editChosen(e *editor, device *ipc.Instrument, x, y, inner float
 		r := rl.NewRectangle(x, y, inner, end-y-12)
 		rl.DrawRectangleRounded(r, 0.04, 8, colA(colPanel, 120))
 		rl.DrawRectangleRoundedLinesEx(r, 0.04, 8, w.hair(), col(colPanelEdge))
-		head := "No control is chosen"
-		line := fit(w.sans, "Click a control above, or press it on the device, to see and change what it does.", sizeText, inner-24)
+		head := "No control selected"
+		line := fit(w.sans, "Click a control above or press it on the device to edit it.", sizeText, inner-24)
 		mid := y + r.Height/2
 		w.text(w.bold, head, x+(inner-width(w.bold, head, sizeName))/2, mid-26, sizeName, col(colFaint))
 		w.text(w.sans, line, x+(inner-width(w.sans, line, sizeText))/2, mid+4, sizeText, col(colFaint))
@@ -748,21 +748,28 @@ func (w *window) editChosen(e *editor, device *ipc.Instrument, x, y, inner float
 	case RoleController:
 		does = fmt.Sprintf("sends controller %d", role.Controller)
 	case RoleBend:
-		does = "bends the pitch"
-	case RoleOther:
-		does = "sends " + role.Text + " (change that in the file)"
+		does = "pitch bend"
+	case RoleProgram:
+		does = "program change: " + role.Text + " (editable only in the file)"
 	case RolePass:
-		does = "is left to the system: it types, also while HIDI is on"
+		does = "passed through to the system"
 	case RoleKnob:
-		does = knobDoes(role.Knob)
+		title := role.Knob.Name
+		if k, ok := e.doc.knob(title); ok {
+			title = k.Title()
+		}
+		does = knobDoes(role.Knob, title)
+	}
+	if role.Channel != 0 && role.Plays() {
+		does += fmt.Sprintf(", on channel %d", role.Channel)
 	}
 	switch {
 	case role.Kind == RoleNone && role.Split:
-		does = "is bound by its two halves"
+		does = "each half is mapped separately"
 	case role.Generated:
-		does += ", given by the profile's rule, by its number"
+		does += " (automatic mapping)"
 	case role.Kind != RoleNone && role.Section.Layout == "":
-		does += ", in every layout and while HIDI is off"
+		does += " (global: all layouts, also while HIDI is off)"
 	}
 	// The number the window shows it by, and the name profiles write.
 	name := at.Key()
@@ -778,9 +785,9 @@ func (w *window) editChosen(e *editor, device *ipc.Instrument, x, y, inner float
 	if axis && at.Half == engine.RangeWhole && role.Split {
 		// The halves are what is changed; the axis as a whole can be
 		// had back.
-		w.text(w.sans, "Click one of its halves above to change it.", x, y+5, sizeText, col(colFaint))
+		w.text(w.sans, "Select one of the halves above to edit it.", x, y+5, sizeText, col(colFaint))
 		if !e.isHat(at.Code) {
-			if hit, _ := w.button("Join the halves", x+width(w.sans, "Click one of its halves above to change it.", sizeText)+14, y); hit {
+			if hit, _ := w.button("Join the halves", x+width(w.sans, "Select one of the halves above to edit it.", sizeText)+14, y); hit {
 				e.try(e.doc.Join(e.layout, at.Code))
 			}
 		}
@@ -863,11 +870,21 @@ func (w *window) editChosen(e *editor, device *ipc.Instrument, x, y, inner float
 		// The pitch bend, which only something with a position sends.
 		bx += 16
 		if role.Kind == RoleBend {
-			w.text(w.mono, "bends the pitch", bx, y+6, sizeMono, col(colText))
-		} else if hit, _ := w.button("Bend the pitch", bx, y); hit {
+			w.text(w.mono, "pitch bend", bx, y+6, sizeMono, col(colText))
+		} else if hit, _ := w.button("Pitch bend", bx, y); hit {
 			e.try(e.doc.SetBendAt(e.layout, at, role.Shape))
 		}
 	}
+	y += 36
+
+	// The channel of what is sent; greyed out while nothing is.
+	w.text(w.sans, "channel", x, y+5, sizeText, col(colFaint))
+	bx = x + w.chosenIndent()
+	done := w.grey(!role.Plays())
+	if channel, ok := w.channelChoice("channel "+e.layout+" "+at.Key(), role.Channel, e.doc.PlaysOn(role.Channel, role.Offset), bx, y); ok && role.Plays() {
+		e.try(e.doc.SetChannelAt(e.layout, at, channel))
+	}
+	done(rl.NewRectangle(bx, y-1, x+inner-bx, 26))
 	y += 36
 
 	// A command.
@@ -886,7 +903,7 @@ func (w *window) editChosen(e *editor, device *ipc.Instrument, x, y, inner float
 	w.editKnobKey(e, at, role, x, y, inner)
 	y += slots.knobs
 
-	if axis && role.Kind != RoleNone && role.Kind != RoleOther {
+	if axis && role.Kind != RoleNone {
 		w.editShape(e, at, role, x, y, inner)
 	}
 	y += slots.shape
@@ -895,7 +912,7 @@ func (w *window) editChosen(e *editor, device *ipc.Instrument, x, y, inner float
 	// Only a key alone can be left to the system: a combination is HIDI's
 	// or does nothing.
 	if !axis && role.Kind != RolePass && at.With == "" {
-		hit, end := w.capButton("Leave it to the system", w.caps().pass, bx, y)
+		hit, end := w.capButton("Pass through to system", w.caps().pass, bx, y)
 		if hit {
 			e.try(e.doc.SetPassthrough(e.layout, at.Code))
 		}
@@ -929,7 +946,7 @@ func (w *window) editChosen(e *editor, device *ipc.Instrument, x, y, inner float
 		bx = end + 8
 	}
 	if at.With != "" {
-		hit, end := w.button("Take the combination out", bx, y)
+		hit, end := w.button("Remove combination", bx, y)
 		if hit {
 			e.removeCombo(at)
 		}
@@ -938,7 +955,7 @@ func (w *window) editChosen(e *editor, device *ipc.Instrument, x, y, inner float
 	// What the profile's rule gives the control, by its number, in
 	// place of what its own lines say.
 	if !e.doc.ReadOnly && at.With == "" && e.doc.CanToRule(e.layout, at.Code) {
-		if hit, _ := w.button("Back to the rule", bx, y); hit {
+		if hit, _ := w.button("Restore automatic mapping", bx, y); hit {
 			e.try(e.doc.ToRule(e.layout, at.Code))
 		}
 	}
@@ -954,8 +971,8 @@ func (w *window) editChosen(e *editor, device *ipc.Instrument, x, y, inner float
 // splitHelp says what splitting an axis does, below the buttons of an
 // axis.
 var splitHelp = []string{
-	"Split: each half of the axis is bound by itself, from the middle outwards. A controller becomes two,",
-	"one for each direction, and a stick at rest sends 0 on both instead of 64 on one.",
+	"Split: maps each direction of the axis separately. A controller is split into two,",
+	"both sending 0 at rest instead of one sending 64.",
 }
 
 // chosenRows are the heights of the rows of editChosen that change: each
@@ -965,10 +982,10 @@ type chosenRows struct {
 }
 
 // total is the height editChosen takes: what changes and what does not,
-// the line that names the control, the rows of a note and a controller,
-// and the buttons.
+// the line that names the control, the rows of a note, a controller and
+// the channel, and the buttons.
 func (r chosenRows) total() float32 {
-	return 32 + 36 + 36 + r.commands + r.knobs + r.shape + 32 + r.split
+	return 32 + 36 + 36 + 36 + r.commands + r.knobs + r.shape + 32 + r.split
 }
 
 // chosenSlots measures the rows of editChosen for the page as it is. The
@@ -992,7 +1009,7 @@ func (w *window) chosenSlots(e *editor, inner float32) chosenRows {
 	// every way to step and turn it, and setting both its values.
 	var knobs []float32
 	for _, k := range e.doc.Knobs() {
-		knobs = append(knobs, w.chipWidth(k.Name))
+		knobs = append(knobs, w.chipWidth(k.Title()))
 	}
 	knobs = append(knobs, w.buttonWidth(newKnobLabel))
 	// The control types as one row, then how it grips, then the values
@@ -1034,7 +1051,7 @@ func (w *window) editShape(e *editor, at Spot, role Role, x, y, inner float32) f
 		px += 64
 	}
 	if follows && at.Half == engine.RangeWhole {
-		toggle("rests in the middle", &shape.Centered)
+		toggle("centered", &shape.Centered)
 	}
 	toggle("reversed", &shape.Invert)
 	if follows {
@@ -1052,7 +1069,7 @@ func (w *window) editShape(e *editor, at Spot, role Role, x, y, inner float32) f
 				again()
 			}
 		} else {
-			w.text(w.mono, percentOf(shape.Deadzone)+", the profile's", px, y+3, sizeMono, col(colFaint))
+			w.text(w.mono, percentOf(shape.Deadzone)+" (profile default)", px, y+3, sizeMono, col(colFaint))
 		}
 	} else {
 		// Where the axis counts as pressed, in steps of a twentieth.
@@ -1073,7 +1090,7 @@ func (w *window) editShape(e *editor, at Spot, role Role, x, y, inner float32) f
 	}
 	y += 34
 	if follows && at.Half == engine.RangeWhole {
-		line := "Rests in the middle: for a stick. A dead zone is then around the middle, the pitch bends both ways from there, and a controller counts 64 as its rest."
+		line := "Centered: for sticks. The dead zone applies around the centre, pitch bend works in both directions, and a controller rests at 64."
 		w.text(w.sans, fit(w.sans, line, sizeText-1, inner), x, y, sizeText-1, col(colFaint))
 		y += 22
 	}
@@ -1082,9 +1099,9 @@ func (w *window) editShape(e *editor, at Spot, role Role, x, y, inner float32) f
 
 // mouseHelp lists what the mouse does on the profile page, at its foot.
 var mouseHelp = []string{
-	"Click: choose a control, or press it on the device. Drag onto another: the two swap what they do; with Ctrl held, the other gets a copy.",
-	"Right click: it does nothing. Ctrl + right click: a key alone is left to the system, a combination is taken out. Alt + right click: back to what the profile's rule gives it.",
-	"+ Combination: click keys or buttons to pick them, again to take them out; Add makes the combination of them, which does nothing until it is told what to.",
+	"Click: select a control (or press it on the device). Drag: swap two controls. Ctrl + drag: copy.",
+	"Right-click: make it do nothing. Ctrl + right-click: pass key through to the system, or remove a combination. Alt + right-click: restore automatic mapping.",
+	"+ Combination: click keys or buttons to select or deselect them, then Add. Assign an action afterwards.",
 }
 
 // editHelp draws mouseHelp below a line across the page, after what the
@@ -1096,7 +1113,7 @@ func (w *window) editHelp(e *editor, x, y, inner float32) float32 {
 	rl.DrawRectangleRec(rl.NewRectangle(x, y, inner, 1), col(colPanelEdge))
 	y += 10
 	if len(e.doubled) > 0 {
-		line := "Ringed in yellow: more than one control sends this controller or bends the pitch. They overwrite each other."
+		line := "Yellow outline: several controls send the same controller or pitch bend and override each other."
 		w.text(w.sans, fit(w.sans, line, sizeText-1, inner), x, y, sizeText-1, col(colUnsaved))
 		y += 20
 	}
@@ -1120,5 +1137,5 @@ func (e *editor) removeCombo(at Spot) {
 	if e.at == at {
 		e.chosen = false
 	}
-	e.message = at.Key() + " is taken out, in every layout. Undo brings it back."
+	e.message = at.Key() + " removed from all layouts. Use Undo to restore."
 }

@@ -7,11 +7,13 @@
 package instrument
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
 	"maps"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -170,8 +172,11 @@ type Manager struct {
 	// pointer joins the pointing devices to the instruments that grip a
 	// knob.
 	pointer *pointerHub
-	done    sync.WaitGroup
-	quit    chan struct{} // closed when Run ends
+	// pacer shares out what the MIDI connections carry among the
+	// instruments.
+	pacer *pacer
+	done  sync.WaitGroup
+	quit  chan struct{} // closed when Run ends
 }
 
 // NewManager returns a manager with no instruments.
@@ -189,7 +194,7 @@ func NewManager(opts Options) *Manager {
 	return &Manager{
 		opts: opts, log: log, profiles: opts.Profiles,
 		running: map[*runner]struct{}{}, active: !opts.StartInactive,
-		prefs: prefs, pointer: newPointerHub(), quit: make(chan struct{}),
+		prefs: prefs, pointer: newPointerHub(), pacer: newPacer(), quit: make(chan struct{}),
 	}
 }
 
@@ -221,9 +226,9 @@ func (m *Manager) setActive(active bool) {
 		r.setWanted(m.wants(r))
 	}
 	if active {
-		m.log.Debug("HIDI is on")
+		m.log.Debug("HIDI turned on")
 	} else {
-		m.log.Debug("HIDI is off; devices are released")
+		m.log.Debug("HIDI turned off; devices released")
 	}
 	m.changed()
 }
@@ -242,7 +247,7 @@ func (m *Manager) Toggle() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.away {
-		m.log.Debug("the toggle is not taken while the session is away")
+		m.log.Debug("toggle ignored: session inactive")
 		return
 	}
 	m.setActive(!m.active)
@@ -396,7 +401,7 @@ func (m *Manager) setDeviceOn(key string, on bool) {
 	for r := range m.running {
 		if r.key == key {
 			r.setWanted(m.wants(r))
-			r.log.Debug("device turned on or off by itself", "on", on)
+			r.log.Debug("device toggled individually", "on", on)
 		}
 	}
 	m.changed()
@@ -442,9 +447,9 @@ func (m *Manager) setLearning(on bool) {
 		r.setLearning(on, m.opts.LearnThreshold)
 	}
 	if on {
-		m.log.Debug("learning mode is on: axes stand still until they are moved far")
+		m.log.Debug("learning mode enabled; small axis movements are ignored")
 	} else {
-		m.log.Debug("learning mode is off")
+		m.log.Debug("learning mode disabled")
 	}
 	m.changed()
 }
@@ -648,11 +653,11 @@ func (m *Manager) choose(info control.DeviceInfo, has []control.Input, log *slog
 		return assignment{}
 	}
 	if profile.Generate.Any() && len(has) == 0 {
-		log.Debug("the device does not say what it has; only what the profile names plays", "profile", profile.Name)
+		log.Debug("device does not report its controls; using only those defined in the profile", "profile", profile.Name)
 	}
 	eng, err := engine.New(profile.For(has))
 	if err != nil {
-		log.Error("profile cannot be used", "profile", profile.Name, "source", profile.Source, "error", err)
+		log.Error("invalid profile", "profile", profile.Name, "source", profile.Source, "error", err)
 		return assignment{}
 	}
 	return assignment{profile: profile, engine: eng}
@@ -702,7 +707,8 @@ func (m *Manager) add(dev input.Device) {
 		changed:  m.changed,
 		logMIDI:  m.opts.LogMIDI,
 		hub:      m.pointer,
-		pointing: info.Type == control.DeviceMouse,
+		pace:     m.pacer.join(),
+		pointing: info.Type == control.DeviceMouse || isCombined(dev),
 		turns:    turns{ready: make(chan struct{}, 1)},
 	}
 	r.onDeviceToggle = func() { m.toggleRunner(r) }
@@ -730,6 +736,12 @@ func (m *Manager) add(dev input.Device) {
 		delete(m.names, r.endpointName)
 		m.mu.Unlock()
 	})
+}
+
+// isCombined reports whether a device is a keyboard and a mouse in one.
+func isCombined(dev input.Device) bool {
+	c, ok := dev.(input.Combined)
+	return ok && c.HasPointer()
 }
 
 // TapHold is how long the key of a tapped toggle may be held and still
@@ -838,7 +850,7 @@ func sameKeys(a, b []control.Code) bool {
 func (m *Manager) rule(r *runner, profile *config.Profile) {
 	rules := m.rulesFor(r.info, profile)
 	if was := r.rules.Load(); rules.left && (was == nil || !was.left) {
-		r.log.Warn("this keyboard keeps typing while it plays: its profile has no "+engine.GlobalToggleName+" or "+engine.DeviceToggleName+" and the settings name no toggle, so nothing on it could turn it off again",
+		r.log.Warn("keyboard input not blocked: no toggle key defined in the profile or settings",
 			"profile", profile.Name)
 	}
 	r.rules.Store(rules)
@@ -929,6 +941,9 @@ type Status struct {
 	// for what it does not name: most of what the device plays is made
 	// for this device by that rule.
 	Generated bool
+	// Layouts are the names of the profile's layouts, in their order. They
+	// must not be changed.
+	Layouts []string
 	// State is the current state of the instrument.
 	State engine.State
 	// Input is what the device itself reports, before any profile is
@@ -962,6 +977,9 @@ type Status struct {
 	// LightNote why they are not lit where they are to be.
 	LightMode LightMode
 	LightNote string
+	// RawPort is the Virtual Raw MIDI port the user chose for the device;
+	// see [Prefs.RawPort].
+	RawPort int
 	// Toggle is the key, or the keys pressed together, that turn HIDI
 	// off and on from this device, and DeviceToggle those that turn the
 	// device alone; none if it has no way to.
@@ -998,22 +1016,57 @@ func (m *Manager) SetLights(key string, mode LightMode) {
 	m.changed()
 }
 
+// SetRawPort sets which Virtual Raw MIDI port a device has, named by
+// [DeviceKey], whether or not it is connected; see [Prefs.RawPort]. It is
+// kept like [Manager.SetDeviceOn]. The router that gives out the ports asks
+// for it with [Manager.RawWishes], at its next look.
+func (m *Manager) SetRawPort(key string, port int) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.prefs[key].RawPort == port {
+		return
+	}
+	m.setPrefs(key, func(p *Prefs) { p.RawPort = port })
+	m.changed()
+}
+
+// RawWishes says which device each MIDI device is of, by the MIDI device's
+// name without [EndpointPrefix], and which Virtual Raw MIDI port the user
+// chose for it: what [output.Router.FollowRaw] asks for. The device is
+// named with where it is connected, also where the choice is one for its
+// model.
+func (m *Manager) RawWishes() map[string]output.RawWish {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := make(map[string]output.RawWish, len(m.running))
+	for r := range m.running {
+		out[strings.TrimPrefix(r.endpointName, EndpointPrefix)] = output.RawWish{
+			Device: output.RawDevice{Name: r.info.Name, Type: r.info.Type.String(), Location: r.info.Location},
+			Port:   m.prefs[r.key].RawPort,
+		}
+	}
+	return out
+}
+
 // maxCommands is how many commands may wait for one instrument; more are
 // dropped, as a key pressed that often in a moment would be lost to the
 // system's own buffer.
 const maxCommands = 64
 
-// Command carries out one command on the instruments of a device, named
-// by [DeviceKey], as a key of its own would, except that it holds
-// nothing: a key holding the opposite command does not make the two a
-// reset. An instrument that does not play ignores it. It reports whether
-// a device of that name is connected.
-func (m *Manager) Command(key string, c engine.Command) bool {
+// Command carries out one command on an instrument, named by its MIDI
+// device ([Status.MIDIName]), as a key of its own would, except that it
+// holds nothing: a key holding the opposite command does not make the two
+// a reset. The name of a device ([DeviceKey]) stands for every instrument
+// that shares it: those of one model, where that is what they are
+// remembered by, and those nothing tells apart. An instrument that does not
+// play ignores the command. Command reports whether there is an instrument
+// of that name.
+func (m *Manager) Command(name string, c engine.Command) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	found := false
 	for r := range m.running {
-		if r.key != key {
+		if r.endpointName != name && r.key != name {
 			continue
 		}
 		found = true
@@ -1046,7 +1099,9 @@ func (m *Manager) KeyboardsHeld() (names []string, held bool) {
 	return names, held
 }
 
-// Status returns the running instruments, in no particular order.
+// Status returns the running instruments in the order of their MIDI names,
+// which no two share: the order of two devices that nothing else tells
+// apart is the same every time.
 func (m *Manager) Status() []Status {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -1057,10 +1112,12 @@ func (m *Manager) Status() []Status {
 				status.Toggle, status.DeviceToggle = rules.toggles[toggleGlobal].keys, rules.toggles[toggleDevice].keys
 				status.Left = rules.left
 			}
-			status.Off, status.Key, status.MIDIName = m.prefs[r.key].Off, r.key, r.endpointName
+			prefs := m.prefs[r.key]
+			status.Off, status.RawPort, status.Key, status.MIDIName = prefs.Off, prefs.RawPort, r.key, r.endpointName
 			out = append(out, status)
 		}
 	}
+	slices.SortFunc(out, func(a, b Status) int { return cmp.Compare(a.MIDIName, b.MIDIName) })
 	return out
 }
 
@@ -1149,7 +1206,9 @@ type runner struct {
 	// movement of the pointer for this instrument while it grips.
 	hub      *pointerHub
 	pointing bool
-	turns    turns
+	// pace is the instrument's share of the MIDI connection it sends on.
+	pace  *paced
+	turns turns
 	// seen and sent count the events of the device and the MIDI messages
 	// of the instrument since the start; measured is where they stood
 	// when the rates were last worked out.
@@ -1434,15 +1493,15 @@ func (r *runner) publish(eng *engine.Engine, last *engine.State) {
 	r.stage.state = &now
 	r.flush()
 	if changed {
-		r.log.Debug("instrument changed",
+		r.log.Debug("instrument state changed",
 			"octave", now.Octave, "transpose", now.Transpose,
 			"channel", now.Channel+1, "velocity", now.Velocity, "layout", now.Layout)
 	}
 	switch {
 	case chord && now.Chord == "":
-		r.log.Debug("chord forgotten")
+		r.log.Debug("chord cleared")
 	case chord:
-		r.log.Debug("chord remembered", "intervals", now.Chord)
+		r.log.Debug("chord stored", "intervals", now.Chord)
 	}
 }
 
@@ -1457,9 +1516,10 @@ func (r *runner) send(endpoint output.Endpoint, msgs []midi.Message) bool {
 		}
 	}
 	if err := endpoint.Send(msgs); err != nil {
-		r.log.Error("sending MIDI failed; the MIDI device is created anew", "error", err)
+		r.log.Error("failed to send MIDI; recreating MIDI device", "error", err)
 		return false
 	}
 	r.sent.Add(uint64(len(msgs)))
+	r.pace.sent(msgs)
 	return true
 }

@@ -24,13 +24,13 @@ func cmdGui(ctx context.Context, args []string, stderr io.Writer) int {
 	fs := pflag.NewFlagSet("gui", pflag.ContinueOnError)
 	socket := socketFlag(fs)
 	var opts gui.Options
-	fs.IntVar(&opts.FPS, "fps", 0, "draw at most this many times a second; 0 keeps to the monitor's refresh rate")
-	fs.IntVar(&opts.BackgroundFPS, "background-fps", 0, "draw at most this many times a second while another window has the focus; 0 sets no limit of its own")
-	fs.IntVar(&opts.LogHeight, "log-height", 0, "open the window with the log pulled up this many pixels")
-	fs.StringVar(&opts.Screenshot, "screenshot", "", "save a picture of the window to this `file` after a moment, then close it")
-	fs.BoolVar(&opts.ShowSettings, "settings", false, "open the window with the settings showing")
-	fs.BoolVar(&opts.ShowAll, "show-all", false, "draw the input and the notes of every instrument, whatever the settings say")
-	fs.StringVar(&opts.EditProfile, "edit", "", "open the window with this profile `file`, ready to be changed")
+	fs.IntVar(&opts.FPS, "fps", 0, "frame rate limit; 0 uses the refresh rate of the monitor")
+	fs.IntVar(&opts.BackgroundFPS, "background-fps", 0, "frame rate limit while the window is not focused; 0 disables this limit")
+	fs.IntVar(&opts.LogHeight, "log-height", 0, "open the window with a log of this height in pixels")
+	fs.StringVar(&opts.Screenshot, "screenshot", "", "save a screenshot of the window to this `file` and exit")
+	fs.BoolVar(&opts.ShowSettings, "settings", false, "open the window with the settings page")
+	fs.BoolVar(&opts.ShowAll, "show-all", false, "show the input and output of every instrument (overrides settings)")
+	fs.StringVar(&opts.EditProfile, "edit", "", "open the window with this profile `file` in the editor")
 	root := configFlag(fs)
 	if ok, code := parseFlags(fs, args, stderr); !ok {
 		return code

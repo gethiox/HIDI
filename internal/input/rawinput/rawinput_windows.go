@@ -378,7 +378,7 @@ func (w *Watcher) run(ready chan<- error) {
 	requests := []rawInputDevice{{usagePage: usagePageDesktop, usage: usageKeyboard, flags: ridevInputSink | ridevDevNotify, target: hwnd}}
 	if r, _, err := procRegisterRawInputDevices.Call(uintptr(unsafe.Pointer(&requests[0])), uintptr(len(requests)), unsafe.Sizeof(requests[0])); r == 0 {
 		procDestroyWindow.Call(hwnd)
-		fail("asking Windows for the input of keyboards", err)
+		fail("registering for keyboard input", err)
 		return
 	}
 	// Windows announces keyboards that come and go. Game controllers
@@ -657,9 +657,10 @@ var containerIDKey = devPropKey{
 // machine and has no container of its own.
 var noContainer = windows.GUID{Data4: [8]byte{0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff}}
 
-// container returns the identifier of the piece of hardware an interface
-// belongs to, or an empty string where Windows does not tell.
-func container(path string) string {
+// Container returns the identifier of the piece of hardware an interface
+// belongs to, by the path of the interface, or an empty string where
+// Windows does not tell. A keyboard has it as its location.
+func Container(path string) string {
 	id := instanceID(path)
 	if id == "" {
 		return ""
@@ -756,27 +757,54 @@ type follower struct {
 	stop windows.Handle
 }
 
+// readAgain is how long follow waits before it reads an interface again
+// after a read failed: the watcher ends the reading before that where the
+// device is gone.
+const readAgain = 2 * time.Second
+
 // follow reads the reports of one interface, of a game controller or of
 // a keyboard's media keys, from the device itself, until the device is
 // gone or stop is set, and hands each to deliver. It runs on a goroutine
 // of its own. The reports are the same that Raw Input would deliver, the
 // number of the report first.
+//
+// Where a read fails, the device is usually gone, and the next look
+// through the list of devices, asked for at once, sets stop. Where it is
+// still there, as it may be after the system slept, it is opened and read
+// again.
 func (w *Watcher) follow(path string, deliver func(report []byte), stop windows.Handle, name string) {
 	defer windows.CloseHandle(stop)
-	problem := func(err error) {
-		if w.opts.Problem != nil {
-			w.opts.Problem(name, fmt.Errorf("its input cannot be read: %w", err))
+	for again := false; ; again = true {
+		began, err := readReports(path, deliver, stop)
+		if err == nil {
+			return // told to stop
+		}
+		if !began && !again {
+			// It cannot be read at all.
+			if w.opts.Problem != nil {
+				w.opts.Problem(name, fmt.Errorf("failed to read input: %w", err))
+			}
+			return
+		}
+		procPostMessage.Call(w.hwnd, wmTimer, scanTimer, 0)
+		if which, err := windows.WaitForSingleObject(stop, uint32(readAgain/time.Millisecond)); err != nil || which != uint32(windows.WAIT_TIMEOUT) {
+			return
 		}
 	}
+}
+
+// readReports opens an interface and hands each report to deliver until
+// stop is set, when it returns no error, or a read fails. began says
+// whether it came to reading.
+func readReports(path string, deliver func(report []byte), stop windows.Handle) (began bool, err error) {
 	p, err := windows.UTF16PtrFromString(path)
 	if err != nil {
-		return
+		return false, err
 	}
 	share := uint32(windows.FILE_SHARE_READ | windows.FILE_SHARE_WRITE)
 	h, err := windows.CreateFile(p, windows.GENERIC_READ, share, nil, windows.OPEN_EXISTING, windows.FILE_FLAG_OVERLAPPED, 0)
 	if err != nil {
-		problem(err)
-		return
+		return false, err
 	}
 	defer windows.CloseHandle(h)
 	// A report has the length the device declares.
@@ -785,13 +813,11 @@ func (w *Watcher) follow(path string, deliver func(report []byte), stop windows.
 		length = int(caps.inputReportLength)
 	}
 	if length <= 0 {
-		problem(errors.New("the device does not say how long its reports are"))
-		return
+		return false, errors.New("device does not report its report size")
 	}
 	arrived, err := windows.CreateEvent(nil, 1, 0, nil)
 	if err != nil {
-		problem(err)
-		return
+		return false, err
 	}
 	defer windows.CloseHandle(arrived)
 	// What Windows writes into while a read is under way must stay where
@@ -812,15 +838,12 @@ func (w *Watcher) follow(path string, deliver func(report []byte), stop windows.
 				// for, since Windows may still write into the buffer.
 				windows.CancelIoEx(h, &state.overlapped)
 				windows.GetOverlappedResult(h, &state.overlapped, &n, true)
-				return
+				return true, nil
 			}
 			err = windows.GetOverlappedResult(h, &state.overlapped, &n, false)
 		}
 		if err != nil {
-			// The device is gone; the next look through the list of
-			// devices, asked for now, lets go of it.
-			procPostMessage.Call(w.hwnd, wmTimer, scanTimer, 0)
-			return
+			return true, err
 		}
 		if n == 0 {
 			continue
@@ -859,7 +882,7 @@ func (w *Watcher) take(handle uintptr) verdict {
 	}
 	// The interfaces of one piece of hardware share its container; where
 	// Windows names none, what the path says has to do.
-	if c := container(path); c != "" {
+	if c := Container(path); c != "" {
 		id.group = c
 	}
 	kind, typ, group := "Keyboard", control.DeviceKeyboard, id.group
@@ -1168,11 +1191,11 @@ func preparsedData(handle uintptr) ([]byte, error) {
 	var n uint32
 	procGetRawInputDeviceInfo.Call(handle, ridiPreparsedData, 0, uintptr(unsafe.Pointer(&n)))
 	if n == 0 {
-		return nil, errors.New("the interface has no description")
+		return nil, errors.New("interface has no descriptor")
 	}
 	buf := make([]byte, n)
 	if got, _, err := procGetRawInputDeviceInfo.Call(handle, ridiPreparsedData, uintptr(unsafe.Pointer(&buf[0])), uintptr(unsafe.Pointer(&n))); int32(got) <= 0 {
-		return nil, fmt.Errorf("reading the description of the interface: %w", err)
+		return nil, fmt.Errorf("reading the interface descriptor: %w", err)
 	}
 	return buf, nil
 }
@@ -1227,14 +1250,14 @@ func newPadReader(handle uintptr, l layout, joystick bool) (*padReader, error) {
 	r := &padReader{preparsed: preparsed, pad: newPad(l, joystick), usages: make([]uint16, 256), byIndex: map[uint16]int{}}
 	var caps hidpCaps
 	if status, _, _ := procHidGetCaps.Call(r.data(), uintptr(unsafe.Pointer(&caps))); uint32(status) != hidpStatusSuccess {
-		return nil, errors.New("the controller's description was not understood")
+		return nil, errors.New("unsupported controller descriptor")
 	}
 	if caps.inputValueCaps > 0 {
 		values := make([]hidpValueCaps, caps.inputValueCaps)
 		count := caps.inputValueCaps
 		status, _, _ := procHidGetValueCaps.Call(hidpInput, uintptr(unsafe.Pointer(&values[0])), uintptr(unsafe.Pointer(&count)), r.data())
 		if uint32(status) != hidpStatusSuccess {
-			return nil, errors.New("the controller's axes could not be listed")
+			return nil, errors.New("failed to list controller axes")
 		}
 		values = values[:min(int(count), len(values))]
 		// Windows lists the values backwards. In the order of their
@@ -1475,7 +1498,7 @@ func (d *Device) unshare() {
 func (d *Device) Type(key control.Code, down bool) error {
 	scan, e0, ok := scanCode(key.Num)
 	if key.Kind != control.KindKey || !ok {
-		return fmt.Errorf("%v cannot be typed", key)
+		return fmt.Errorf("%v cannot be sent as a key press", key)
 	}
 	in := keyInput{typ: inputKeyboard, scan: scan, flags: keyEventScanCode}
 	if e0 {
@@ -1624,7 +1647,7 @@ func openCaps(h windows.Handle) (hidpCaps, bool) {
 func (w *Watcher) steamCommand(path string, commands [][]byte) {
 	fail := func(err error) {
 		if w.opts.Problem != nil {
-			w.opts.Problem("Steam Controller", fmt.Errorf("it could not be told to stop being a mouse and keyboard, or to be one again: %w", err))
+			w.opts.Problem("Steam Controller", fmt.Errorf("failed to switch mouse and keyboard emulation: %w", err))
 		}
 	}
 	p, err := windows.UTF16PtrFromString(path)

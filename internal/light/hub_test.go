@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -378,30 +379,58 @@ func TestMatches(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, "uevent"), []byte("DRIVER=hid-generic\nHID_ID=0003:000005AC:0000024F\nHID_NAME=Keychron K8\nHID_PHYS=usb-0000:00:14.0-2/input1\n"), 0o644)
 
 	keyboard := control.DeviceInfo{Hardware: control.HardwareID{Vendor: 0x05ac, Product: 0x024f}, Location: "usb-0000:00:14.0-2"}
-	if !Matches("HID: /dev/hidraw3", keyboard) {
+	if !Matches("HID: /dev/hidraw3", keyboard, nil) {
 		t.Error("the keyboard does not match its raw HID device")
 	}
 	twin := keyboard
 	twin.Location = "usb-0000:00:14.0-5"
-	if Matches("HID: /dev/hidraw3", twin) {
+	if Matches("HID: /dev/hidraw3", twin, nil) {
 		t.Error("a keyboard of the same model on another port matches")
 	}
 	otherModel := keyboard
 	otherModel.Hardware.Product = 1
-	if Matches("HID: /dev/hidraw3", otherModel) {
+	if Matches("HID: /dev/hidraw3", otherModel, nil) {
 		t.Error("another model matches")
 	}
-	if Matches("HID: /dev/hidraw9", keyboard) {
+	if Matches("HID: /dev/hidraw9", keyboard, nil) {
 		t.Error("a raw HID device that is not there matches")
 	}
 
 	// Windows names the device by a path with the model in it.
 	path := `HID: \\?\hid#vid_05ac&pid_024f&mi_01#7&1a2b3c4d&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}`
-	if !Matches(path, keyboard) || Matches(path, otherModel) {
+	if !Matches(path, keyboard, nil) || Matches(path, otherModel, nil) {
 		t.Error("matching by the model in a Windows path is wrong")
 	}
-	if Matches("I2C: /dev/i2c-1, address 0x49", keyboard) || Matches(path, control.DeviceInfo{}) {
+	if Matches("I2C: /dev/i2c-1, address 0x49", keyboard, nil) || Matches(path, control.DeviceInfo{}, nil) {
 		t.Error("a location without a model, or a device without one, matches")
+	}
+}
+
+// Two keyboards of one model on Windows: each has the lights of its own
+// hardware, as far as Windows tells which that is.
+func TestMatchesTwinsOnWindows(t *testing.T) {
+	const (
+		first  = `\\?\hid#vid_05ac&pid_024f&mi_01#7&1a2b3c4d&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}`
+		second = `\\?\hid#vid_05ac&pid_024f&mi_01#7&99999999&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}`
+	)
+	container := func(path string) string {
+		return map[string]string{first: "{AAAA}", second: "{BBBB}"}[path]
+	}
+	model := control.HardwareID{Vendor: 0x05ac, Product: 0x024f}
+	a, b := control.DeviceInfo{Hardware: model, Location: "{AAAA}"}, control.DeviceInfo{Hardware: model, Location: "{BBBB}"}
+	if !Matches("HID: "+first, a, container) || !Matches("HID: "+second, b, container) {
+		t.Error("a keyboard does not match its own lights")
+	}
+	if Matches("HID: "+first, b, container) || Matches("HID: "+second, a, container) {
+		t.Error("a keyboard matches the lights of its twin")
+	}
+	// Where one side is not known, the model has to do.
+	a.Location = `HID#VID_05AC&PID_024F#7&1A2B3C4D&0`
+	if !Matches("HID: "+first, a, container) {
+		t.Error("a keyboard without a container does not match by its model")
+	}
+	if !Matches("HID: "+strings.Replace(first, "1a2b3c4d", "0", 1), b, container) {
+		t.Error("lights without a container do not match by their model")
 	}
 }
 
@@ -568,7 +597,7 @@ func TestHubSaysWhy(t *testing.T) {
 	lamp := hub.Attach(control.DeviceInfo{Name: "Kbd"})
 	other := hub.Attach(control.DeviceInfo{Name: "No lights"})
 	shown := hub.Preview(control.DeviceInfo{Name: "Kbd"})
-	if got := lamp.Why(); got != "OpenRGB is off in the settings" {
+	if got := lamp.Why(); got != "OpenRGB is disabled in settings" {
 		t.Errorf("turned off: %q", got)
 	}
 	hub.SetEnabled(true)

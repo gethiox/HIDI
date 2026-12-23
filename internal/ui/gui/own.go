@@ -17,7 +17,7 @@ import (
 )
 
 // ErrFactory is what a change to a factory profile is answered with.
-var ErrFactory = errors.New("this profile comes with HIDI and is kept as it is; \"Customise\" makes a copy of your own that can be changed")
+var ErrFactory = errors.New("factory profiles are read-only; use \"Customise\" to create an editable copy")
 
 // Customise gives the user a profile of their own to change: a copy of
 // the factory profile file in the directory of the user's profiles, under

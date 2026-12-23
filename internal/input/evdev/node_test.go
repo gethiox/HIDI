@@ -3,10 +3,12 @@
 package evdev
 
 import (
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/gethiox/HIDI/internal/control"
+	"github.com/gethiox/HIDI/internal/input/evdev/uinput"
 )
 
 // rawEvent builds a struct input_event the way the kernel lays it out on
@@ -33,6 +35,36 @@ func TestRawEventSize(t *testing.T) {
 	// 24 bytes on 64-bit kernels, 16 bytes on 32-bit ones.
 	if want := map[int]int{8: 24, 4: 16}[wordSize]; rawEventSize != want {
 		t.Errorf("rawEventSize = %d, want %d", rawEventSize, want)
+	}
+}
+
+// What a node reports as a pointer is gathered as it was sent, packet by
+// packet, wheels included; keys, repeats and empty packets are not in it.
+func TestMoves(t *testing.T) {
+	n := testNode()
+	n.carries = true
+	const keyA, wheel, wheelHiRes = 30, 0x08, 0x0b
+	for _, ev := range []uinput.Event{
+		{Type: evRel, Code: relX, Value: 3}, {Type: evRel, Code: relY, Value: -2}, {Type: evSyn},
+		{Type: evKey, Code: keyA, Value: 1}, {Type: evSyn},
+		{Type: evRel, Code: wheel, Value: 1}, {Type: evRel, Code: wheelHiRes, Value: 120}, {Type: evSyn},
+		{Type: evKey, Code: btnLeft, Value: 1}, {Type: evSyn},
+		{Type: evKey, Code: btnLeft, Value: 1}, {Type: evSyn}, // as it was
+	} {
+		n.translate(rawEvent(ev.Type, ev.Code, ev.Value), nil)
+	}
+	want := []uinput.Event{
+		{Type: evRel, Code: relX, Value: 3}, {Type: evRel, Code: relY, Value: -2}, {Type: evSyn},
+		{Type: evRel, Code: wheel, Value: 1}, {Type: evRel, Code: wheelHiRes, Value: 120}, {Type: evSyn},
+		{Type: evKey, Code: btnLeft, Value: 1}, {Type: evSyn},
+	}
+	if got := n.Moves(); !slices.Equal(got, want) {
+		t.Errorf("gathered %v, want %v", got, want)
+	}
+	n = testNode()
+	n.translate(rawEvent(evRel, relX, 3), nil)
+	if len(n.Moves()) > 0 {
+		t.Error("a node that does not carry a pointer gathered its movement")
 	}
 }
 

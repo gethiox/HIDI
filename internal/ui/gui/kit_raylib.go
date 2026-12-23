@@ -58,6 +58,9 @@ type kit struct {
 	// answer; see confirm. asking is that question.
 	blocked bool
 	asking  *question
+	// menu is the list that is open for something to be chosen from, if
+	// any; it blocks like a question. See openMenu.
+	menu *menu
 	// typings are the states of the text fields, by their names; see
 	// typingOf.
 	typings map[string]*typing
@@ -143,7 +146,7 @@ func (k *kit) begin() (wide, high float32) {
 	// Whatever lies under the pointer may ask for another cursor.
 	k.cursor = rl.MouseCursorDefault
 	k.deaf, k.moving, k.clips = false, false, k.clips[:0]
-	k.blocked = k.asking != nil
+	k.blocked = k.covered()
 	k.wide, k.high = float32(rl.GetScreenWidth())/k.scale, float32(rl.GetScreenHeight())/k.scale
 	return k.wide, k.high
 }
@@ -151,6 +154,7 @@ func (k *kit) begin() (wide, high float32) {
 // end ends a frame: what lies over everything is drawn, and the frame
 // shown. The fields that were not drawn in it are typed in no longer.
 func (k *kit) end() {
+	k.drawMenu()
 	k.drawQuestion()
 	k.drawHint(time.Now())
 	rl.EndDrawing()

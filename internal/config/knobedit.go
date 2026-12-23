@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -19,9 +20,14 @@ type knobEntry struct{ key, value string }
 // what is as a knob has it without a word: a start of 0, a release that
 // stays, no glide, an absolute output. How the values of an XY knob move
 // and let go is written for the knob as a whole where both are alike, and
-// with each value where not. An absolute pointer input is said last.
+// with each value where not. What the user calls the knob is said first, and
+// an absolute pointer input last.
 func knobLines(k engine.Knob) []knobEntry {
-	out := knobValueLines(k)
+	var out []knobEntry
+	if k.Label != "" {
+		out = append(out, knobEntry{"name", basicString(k.Label)})
+	}
+	out = append(out, knobValueLines(k)...)
 	if k.PointerInput != engine.PointerRelative {
 		out = append(out, knobEntry{"pointer_input", strconv.Quote(k.PointerInput.String())})
 	}
@@ -62,6 +68,9 @@ func axisText(a engine.KnobAxis, send bool, sep string) string {
 		parts = append(parts, "pitch_bend = true")
 	} else {
 		parts = append(parts, fmt.Sprintf("cc = %d", a.Controller))
+	}
+	if a.Channel != 0 {
+		parts = append(parts, fmt.Sprintf("channel = %d", a.Channel))
 	}
 	if a.ChannelOffset != 0 {
 		parts = append(parts, fmt.Sprintf("channel_offset = %d", a.ChannelOffset))
@@ -106,7 +115,7 @@ func sendParts(a engine.KnobAxis) []string {
 // becomes the pitch bend loses its start.
 func PutKnob(text []byte, k engine.Knob) ([]byte, error) {
 	if !engine.ValidKnobName(k.Name) {
-		return nil, fmt.Errorf("a knob's name is letters, digits and _, not %q", k.Name)
+		return nil, fmt.Errorf("invalid knob ID %q; only letters, digits and _ are allowed", k.Name)
 	}
 	lines := strings.SplitAfter(string(text), "\n")
 	ending := lineEnding(text)
@@ -132,7 +141,7 @@ func PutKnob(text []byte, k engine.Knob) ([]byte, error) {
 		return checked(insert(lines, at, ending, added...))
 	}
 	if subTable(lines, k.Name) {
-		return nil, fmt.Errorf("knob %q has tables of its own for its values: %w", k.Name, ErrNotEditable)
+		return nil, fmt.Errorf("knob %q uses nested tables: %w", k.Name, ErrNotEditable)
 	}
 	written := map[string]bool{}
 	last := start // where a new line goes: behind the last setting
@@ -166,6 +175,11 @@ func PutKnob(text []byte, k engine.Knob) ([]byte, error) {
 		}
 	}
 	out = insert(out, last, ending, missing...)
+	if len(missing) > 0 && entries[0].key == "name" && !written["name"] {
+		// The name goes on top, where it is looked for.
+		name := missing[0]
+		out = slices.Insert(slices.Delete(out, last, last+1), start, name)
+	}
 	out = append(out, lines[end:]...)
 	return checked(out)
 }
@@ -240,6 +254,31 @@ func endOfSettings(lines []string, start, end int) int {
 	return at
 }
 
+// LabelKnob writes what the user calls a knob, or takes it out where label
+// is empty, and touches nothing else: the name of the knob's table, which
+// is what its keys go by, stays.
+func LabelKnob(text []byte, name, label string) ([]byte, error) {
+	if !engine.ValidKnobLabel(label) {
+		return nil, fmt.Errorf("knob name must be a single line of up to %d characters, without leading or trailing spaces, not %q", engine.MaxKnobLabel, label)
+	}
+	section := knobSection(name)
+	lines := strings.SplitAfter(string(text), "\n")
+	start, _, err := findSection(lines, section)
+	if err != nil {
+		return nil, err
+	}
+	if label == "" {
+		return Remove(text, section, "name")
+	}
+	if _, there, err := Get(text, section, "name"); err != nil {
+		return nil, err
+	} else if there {
+		return Set(text, section, "name", basicString(label))
+	}
+	ending := lineEnding(text)
+	return checked(insert(lines, start, ending, "name = "+basicString(label)+ending))
+}
+
 // RemoveKnob takes the table of a knob out of the profile, with the note
 // that stands directly above it. Keys bound to the knob are to be bound
 // otherwise first: a binding of a knob that is not there is no profile.
@@ -253,7 +292,7 @@ func RemoveKnob(text []byte, name string) ([]byte, error) {
 		return nil, err
 	}
 	if subTable(lines, name) {
-		return nil, fmt.Errorf("knob %q has tables of its own for its values: %w", name, ErrNotEditable)
+		return nil, fmt.Errorf("knob %q uses nested tables: %w", name, ErrNotEditable)
 	}
 	from := start - 1
 	for from > 0 && strings.HasPrefix(strings.TrimSpace(lines[from-1]), "#") {

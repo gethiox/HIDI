@@ -16,6 +16,7 @@ import (
 
 	"github.com/gethiox/HIDI/internal/control"
 	"github.com/gethiox/HIDI/internal/input"
+	"github.com/gethiox/HIDI/internal/input/evdev/uinput"
 )
 
 // Event types and codes from linux/input-event-codes.h.
@@ -33,6 +34,7 @@ const (
 
 	keyCount = 0x300 // KEY_CNT
 	absCount = 0x40  // ABS_CNT
+	relCount = 0x10  // REL_CNT
 
 	absInfoSize = 24 // sizeof(struct input_absinfo)
 )
@@ -68,8 +70,9 @@ type Info struct {
 	// range is a step to either side of the middle.
 	Hats []control.Code
 	// Relative reports whether the device has relative axes, as a mouse
-	// does.
+	// does, and Rels are their codes.
 	Relative bool
+	Rels     []uint16
 }
 
 // axisRange is the range of raw values an absolute axis reports.
@@ -105,6 +108,10 @@ type Node struct {
 	// resyncWanted asks the reader to read the state back from the
 	// device between two reads; see [Node.Resync].
 	resyncWanted atomic.Bool
+	// carries says that what the node reports as a pointer is gathered
+	// in moves for the reader, as the device sent it: see [Node.Moves].
+	carries bool
+	moves   []uinput.Event
 
 	// mu guards the key state and the grab state, which Grab and Release
 	// touch from other goroutines than the one reading.
@@ -249,7 +256,11 @@ func (n *Node) describe() error {
 				n.absValue[a] = value
 			}
 		case evRel:
-			n.info.Relative = true
+			rels, err := n.bits(evRel, relCount)
+			if err != nil {
+				return fmt.Errorf("reading the supported relative axes: %w", err)
+			}
+			n.info.Relative, n.info.Rels = true, rels
 		}
 	}
 	// Keys that are already down when the node is opened are recorded;
@@ -352,8 +363,26 @@ func (n *Node) Resync() {
 // ErrDisconnected is returned by [Node.Read] when the device was unplugged.
 var ErrDisconnected = errors.New("input device disconnected")
 
+// Moves returns what the last Read got from the node as a pointer, every
+// relative axis and mouse button as the device sent it, with an event of
+// type evSyn behind each packet: the wheels too, which Read reports no
+// events for. They are gathered only for a node that carries them, and
+// are for the goroutine that reads, until its next Read.
+func (n *Node) Moves() []uinput.Event { return n.moves }
+
+// move gathers an event for Moves.
+func (n *Node) move(typ, code uint16, value int32) {
+	switch {
+	case !n.carries:
+	case typ == evSyn && (len(n.moves) == 0 || n.moves[len(n.moves)-1].Type == evSyn):
+		// The end of a packet that had none.
+	default:
+		n.moves = append(n.moves, uinput.Event{Type: typ, Code: code, Value: value})
+	}
+}
+
 // Read waits for input and appends the resulting events to dst. It returns
-// at least one event or an error: [ErrDisconnected] when the device is
+// at least one event, there or in [Node.Moves], or an error: [ErrDisconnected] when the device is
 // gone, and an error wrapping [os.ErrClosed] after Close.
 //
 // Key repeat reports are dropped. Of the relative axes, the movement of a
@@ -361,14 +390,15 @@ var ErrDisconnected = errors.New("input device disconnected")
 // dropped.
 func (n *Node) Read(dst []control.Event) ([]control.Event, error) {
 	start := len(dst)
-	for len(dst) == start {
+	n.moves = n.moves[:0]
+	for len(dst) == start && len(n.moves) == 0 {
 		if n.resyncWanted.Swap(false) {
 			// Between two reads: everything read so far is applied,
 			// and the state read back is newer than all of it.
 			n.mu.Lock()
 			dst = n.resync(dst)
 			n.mu.Unlock()
-			if len(dst) > start {
+			if len(dst) > start || len(n.moves) > 0 {
 				break
 			}
 		}
@@ -421,8 +451,11 @@ func (n *Node) translate(raw []byte, dst []control.Event) []control.Event {
 
 	switch typ {
 	case evSyn:
-		if code == synDropped {
+		switch code {
+		case synDropped:
 			n.dropped = true
+		case synReport:
+			n.move(evSyn, synReport, 0)
 		}
 	case evKey:
 		if value == 2 || code >= keyCount { // 2 is key repeat
@@ -433,8 +466,12 @@ func (n *Node) translate(raw []byte, dst []control.Event) []control.Event {
 			return dst
 		}
 		n.setKeyDown(code, down)
+		if mouseButton(code) {
+			n.move(evKey, code, value)
+		}
 		dst = append(dst, keyEvent(code, down, eventTime(raw)))
 	case evRel:
+		n.move(evRel, code, value)
 		if code == relX || code == relY {
 			dst = append(dst, control.Event{Code: control.Relative(code), Value: float64(value), Time: eventTime(raw)})
 		}
@@ -482,9 +519,14 @@ func (n *Node) resync(dst []control.Event) []control.Event {
 			isDown := down[code/8]&(1<<(code%8)) != 0
 			if n.keyDown(code) != isDown {
 				n.setKeyDown(code, isDown)
-				dst = append(dst, keyEvent(code, isDown, now))
+				ev := keyEvent(code, isDown, now)
+				dst = append(dst, ev)
+				if mouseButton(code) {
+					n.move(evKey, code, int32(ev.Value))
+				}
 			}
 		}
+		n.move(evSyn, synReport, 0)
 	}
 	for _, axis := range n.info.Axes {
 		code := axis.Num

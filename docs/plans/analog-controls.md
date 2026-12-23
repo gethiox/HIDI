@@ -2,15 +2,18 @@
 
 Plan for gethiox/HIDI#59: controllers and pitch bend that move smoothly
 from keys and the pointer, for players without hardware knobs (a laptop on
-the go). Agreed with the maintainer on 2026-12-09. Phases 1 to 3 are built
-(see "Status" at the end).
-Each phase is one or more commits on `claude/issue-59-analog-controls`,
-written as before (what, why, what was tried). No pull request until the
-maintainer asks.
+the go). Agreed with the maintainer on 2026-12-09.
 
-Later changes (see `maintenance.md`, "Simpler knobs"): swelling keys and
-Shift's fine pointer movement were removed, and the old `turn`, a step on
-a tap and on while held, became two roles: `step` and `turn`.
+**Done, and released in 2.1.0.** This is the record of how it came to be,
+kept for the reasons behind it; it is not kept up to date. The plan comes
+first as it was agreed, then "Status" with what was changed on the way, the
+names in the files among it: read the last sections for how things ended up.
+What HIDI does now is in the [guide](../guide.md#virtual-knobs) and the
+[configuration reference](../configuration.md#virtual-knobs).
+
+Among the later changes (see "The maintainer's third look"): swelling keys
+and Shift's fine pointer movement were removed, and the old `turn`, a step
+on a tap and on while held, became two roles: `step` and `turn`.
 
 ## What exists
 
@@ -587,3 +590,15 @@ Then the knobs themselves took the window's name for them, virtual knob,
 what the window says. The snapshot the window reads from the service
 still calls a key's role "knob": it is no file, and both ends are built
 together.
+
+### After 2.1.0
+
+- Knobs have a `name` of the user's beside the key of their table, shown as
+  `vknob1:"Filter"`, and stand in the order of the file; "Rename" and ▲ ▼ on
+  the profile page change both without touching a binding.
+- A value of a knob, like a note, a controller, a pitch bend or a program
+  change, can play on a fixed `channel`.
+- A knob takes the room on the page that its mode needs, single value or XY.
+  "endless" cannot be chosen while the pointer input type is "absolute".
+- The pointer of a keyboard and a mouse in one device (Linux) turns knobs,
+  and is passed on to the system otherwise.

@@ -139,7 +139,7 @@ func Connect(address, name string) (*Client, error) {
 		c.version = 0
 	default:
 		conn.Close()
-		return nil, fmt.Errorf("asking the OpenRGB server for its version: %w", err)
+		return nil, fmt.Errorf("requesting the OpenRGB protocol version: %w", err)
 	}
 	if err := c.send(0, packetSetClientName, append([]byte(name), 0)); err != nil {
 		conn.Close()
@@ -153,7 +153,7 @@ func (c *Client) Close() error { return c.conn.Close() }
 
 // ErrNoAnswer is the error of a question the server did not answer in
 // time. The connection still stands.
-var ErrNoAnswer = errors.New("the OpenRGB server did not answer in time")
+var ErrNoAnswer = errors.New("OpenRGB server timed out")
 
 // send writes one packet.
 func (c *Client) send(device uint32, id uint32, data []byte) error {
@@ -193,12 +193,12 @@ func (c *Client) read() {
 			return
 		}
 		if string(header[:4]) != "ORGB" {
-			err = errors.New("what answered is not an OpenRGB server")
+			err = errors.New("invalid response; not an OpenRGB server")
 			return
 		}
 		size := binary.LittleEndian.Uint32(header[12:])
 		if size > maxPacket {
-			err = fmt.Errorf("the OpenRGB server sent a packet of %d bytes", size)
+			err = fmt.Errorf("invalid packet size from the OpenRGB server: %d bytes", size)
 			return
 		}
 		body := make([]byte, size)
@@ -319,11 +319,11 @@ func (c *Client) Controllers() ([]Controller, error) {
 		return nil, err
 	}
 	if len(reply) < 4 {
-		return nil, errors.New("the OpenRGB server sent a short answer")
+		return nil, errors.New("incomplete response from the OpenRGB server")
 	}
 	count := binary.LittleEndian.Uint32(reply)
 	if count > 1024 {
-		return nil, fmt.Errorf("the OpenRGB server claims %d controllers", count)
+		return nil, fmt.Errorf("invalid number of controllers reported by the OpenRGB server: %d", count)
 	}
 	controllers := make([]Controller, 0, count)
 	for i := range count {
@@ -386,7 +386,7 @@ func (r *reader) take(n int) []byte {
 		return nil
 	}
 	if n < 0 || n > len(r.data) {
-		r.err = errors.New("the description of the controller ends too early")
+		r.err = errors.New("incomplete controller description")
 		return nil
 	}
 	out := r.data[:n]

@@ -44,9 +44,16 @@ type session struct {
 	limit   *limiter
 	due     []control.Event
 	release <-chan time.Time
+	// queued are the positions of axes that wait for their turn on the
+	// MIDI connection, the newest of each.
+	queued map[axisKey]control.Event
 	// tick fires while the engine has something that moves with time: a
-	// glide, or a knob a held key turns.
-	tick <-chan time.Time
+	// glide, or a knob a held key turns. ticking says that it fired and
+	// waits for its turn on the MIDI connection.
+	tick    <-chan time.Time
+	ticking bool
+	// turning says that movement of the pointer waits for its turn.
+	turning bool
 	// steady drops the trembling of resting axes.
 	steady *steadier
 
@@ -80,9 +87,16 @@ type session struct {
 	// those the grab lets through now, and passed those of the layout,
 	// worked out anew only for another engine or layout.
 	shared, passed []control.Code
-	passedFor      *engine.Engine
-	passedLayout   string
-	cannotShare    bool
+	// combined is the device, if it is a keyboard and a mouse in one.
+	// keeping says that its pointer is kept from the system, buttons are
+	// the mouse buttons that are because the selected layout binds them,
+	// and prepared that the pointer can be passed on at once.
+	combined          input.Combined
+	keeping, prepared bool
+	buttons           []control.Code
+	passedFor         *engine.Engine
+	passedLayout      string
+	cannotShare       bool
 
 	// The tapped toggles, by kind.
 	taps [toggleKinds]tapState
@@ -139,6 +153,7 @@ func newSession(r *runner) *session {
 		runner: r,
 		events: r.device.Events(),
 		limit:  newLimiter(0),
+		queued: map[axisKey]control.Event{},
 		steady: newSteadier(0),
 		held:   [toggleKinds]map[control.Code]bool{{}, {}},
 		rule:   r.rules.Load(),
@@ -146,6 +161,9 @@ func newSession(r *runner) *session {
 	s.passer, _ = r.device.(input.Passer)
 	if r.pointing {
 		s.follower, _ = r.device.(input.Follower)
+	}
+	if isCombined(r.device) {
+		s.combined = r.device.(input.Combined)
 	}
 	return s
 }
@@ -195,8 +213,9 @@ func (s *session) fail() {
 	if s.endpoint != nil {
 		go s.endpoint.Close() // may wait for a service that is gone
 		s.endpoint = nil
+		s.pace.use(nil)
 	}
-	s.limit.drop()
+	s.dropAxes()
 	// A toggle key that is being held, and passed on to the system,
 	// is let go of there; and what other programs sent to the device
 	// that is gone does not stay lit.
@@ -213,14 +232,16 @@ func (s *session) fail() {
 // the system where that is asked for, and free otherwise.
 func (s *session) regrab() {
 	want := holdFree
-	var share []control.Code
+	var share, buttons []control.Code
 	switch {
 	case s.eng == nil || !s.rule.grab || s.failed:
 	case s.active:
 		want = holdGrabbed
 		if s.passedFor != s.eng || s.passedLayout != s.state.Layout {
 			s.passed, s.passedFor, s.passedLayout = s.eng.Passed(), s.eng, s.state.Layout
+			s.buttons = s.eng.MouseButtons()
 		}
+		buttons = s.buttons
 		if s.passer != nil && !s.cannotShare {
 			share = s.passed
 		}
@@ -228,9 +249,39 @@ func (s *session) regrab() {
 		want = holdPassing
 	}
 	s.follow()
-	if want == holdFree && s.following && !s.rule.playing.FreePointer {
-		// The pointer turns a knob, and stays where it is meanwhile.
+	// The pointer that turns a knob stays where it is meanwhile, unless it
+	// is to be free.
+	keep := s.following && !s.rule.playing.FreePointer
+	typing := false // held for its pointer alone, and still typing
+	switch {
+	case s.combined != nil:
+		// A keyboard and a mouse in one is held as the keyboard it is, and
+		// its pointer is kept beside that. Where the keyboard is free, it
+		// goes on typing while the pointer is kept.
+		if !keep {
+			// Last: not before the system has the device back.
+			defer s.keepPointer(false, buttons)
+			break
+		}
+		s.keepPointer(true, buttons)
+		if want == holdGrabbed {
+			break
+		}
+		if typed := s.typing(want == holdPassing); s.shareTyping(typed) {
+			want, share, typing = holdGrabbed, typed, true
+		} else {
+			s.keepPointer(false, buttons) // it is the system's as before
+		}
+	case keep && want == holdFree:
 		want = holdGrabbed
+	}
+	if s.combined != nil && !s.prepared && s.eng != nil && s.rule.grab {
+		// Ready before the device is first held, so that the pointer does
+		// not stand still then. Where it fails, so will that, which says so.
+		s.prepared = true
+		if err := s.combined.PreparePointer(); err != nil {
+			s.log.Debug("failed to pass through pointer input", "error", err)
+		}
 	}
 	if want == s.hold && slices.Equal(share, s.shared) {
 		return
@@ -238,7 +289,7 @@ func (s *session) regrab() {
 	if want == holdPassing {
 		if err := s.passer.Pass(s.rule.hidden()); err != nil {
 			s.cannotPass = true
-			s.log.Warn("the toggle key cannot be hidden from the system on this device", "error", err)
+			s.log.Warn("failed to block the toggle key from the system", "error", err)
 			want = holdFree
 			if s.hold == holdFree {
 				return
@@ -247,30 +298,86 @@ func (s *session) regrab() {
 	}
 	switch want {
 	case holdGrabbed:
+		if typing {
+			break // done above
+		}
 		if len(share) > 0 {
 			err := s.passer.Share(share)
 			if err == nil {
 				break
 			}
 			s.cannotShare, share = true, nil
-			s.log.Warn("the keys the profile leaves to the system cannot be passed on from this device; they do nothing while HIDI is on", "error", err)
+			s.log.Warn("failed to pass through system keys; they will not work while HIDI is on", "error", err)
 		}
 		if err := s.device.Grab(); errors.Is(err, input.ErrGrabbedElsewhere) {
 			// Not a fault: the user runs a program that takes the
 			// device and passes its input on through one of its own.
-			s.log.Info("another program has this device to itself, such as an input remapper; its input reaches HIDI through that program's device", "error", err)
+			s.log.Info("device is grabbed by another application (e.g. an input remapper); using that application's virtual device instead", "error", err)
 		} else if err != nil {
-			s.log.Warn("the device cannot be grabbed; it stays usable by other programs", "error", err)
+			s.log.Warn("failed to grab device; other applications will still receive its input", "error", err)
 		}
 	case holdFree:
 		if err := s.device.Release(); err != nil {
-			s.log.Warn("the device cannot be released", "error", err)
+			s.log.Warn("failed to release device", "error", err)
 		}
 	}
 	s.hold, s.shared = want, share
-	if kept := want == holdGrabbed; s.kept.Swap(kept) != kept {
+	if kept := want == holdGrabbed && !typing; s.kept.Swap(kept) != kept {
 		s.changed() // what KeyboardsHeld says may be another
 	}
+}
+
+// keepPointer keeps the pointer of a keyboard and a mouse in one from the
+// system while the device is held, or lets it go on to the system but for
+// the buttons the layout binds.
+func (s *session) keepPointer(keep bool, buttons []control.Code) {
+	s.keeping = keep
+	s.combined.KeepPointer(keep, buttons)
+}
+
+// shareTyping holds a keyboard and a mouse in one with its keys typing on,
+// and reports whether it could. The keyboard is not taken from its owner
+// where it could not.
+func (s *session) shareTyping(keys []control.Code) bool {
+	if s.passer == nil || s.cannotShare || len(keys) == 0 {
+		return false
+	}
+	err := s.passer.Share(keys)
+	if err != nil {
+		s.cannotShare = true
+		s.hold, s.shared = holdFree, nil // as a failed Share leaves it
+		s.log.Warn("failed to lock the pointer while turning a virtual knob", "error", err)
+	}
+	return err == nil
+}
+
+// typing returns the keys that a keyboard that plays nothing goes on typing
+// while it is held for the sake of its pointer: all of them, but with
+// hiding for those of the toggles, which are kept from the system anyway.
+func (s *session) typing(hiding bool) []control.Code {
+	d, ok := s.device.(input.Describer)
+	if !ok {
+		return nil
+	}
+	var hidden, out []control.Code
+	if hiding {
+		hidden = s.rule.hidden()
+	}
+	for _, c := range d.Controls() {
+		if c.Code.Kind == control.KindKey && !slices.Contains(hidden, c.Code) {
+			out = append(out, c.Code)
+		}
+	}
+	return out
+}
+
+// pointerHeld reports whether the pointer of the device is kept from the
+// system, and the buttons with it.
+func (s *session) pointerHeld() bool {
+	if s.combined != nil {
+		return s.keeping
+	}
+	return s.hold == holdGrabbed
 }
 
 // ungrab turns the instrument off and gives the device back.
@@ -531,7 +638,7 @@ func (s *session) reassign() {
 	}
 	if a.engine == nil {
 		if s.eng == nil {
-			s.log.Debug("device not used", "type", s.info.Type.String(), "hardware", s.info.Hardware.String())
+			s.log.Debug("device ignored", "type", s.info.Type.String(), "hardware", s.info.Hardware.String())
 			return
 		}
 		// A toggle key passed on to the system is let go of there: the
@@ -541,15 +648,16 @@ func (s *session) reassign() {
 		if s.active {
 			s.ungrab()
 		}
-		s.limit.drop()
+		s.dropAxes()
 		if err := s.endpoint.Close(); err != nil {
-			s.log.Warn("closing the MIDI device failed", "error", err)
+			s.log.Warn("failed to close MIDI device", "error", err)
 		}
 		s.dark()
 		s.eng, s.endpoint, s.profile = nil, nil, nil
+		s.pace.use(nil)
 		s.clearHeld()
 		s.setStatus(Status{}, false)
-		s.log.Info("instrument stopped", "reason", "no profile selects the device any more")
+		s.log.Info("instrument stopped", "reason", "no matching profile")
 		return
 	}
 	if s.endpoint == nil {
@@ -564,10 +672,10 @@ func (s *session) reassign() {
 			// Tried again, like for a MIDI device that broke: the
 			// MIDI service of the system may only be starting.
 			if a != s.openFailed {
-				s.log.Error("MIDI device cannot be created; trying again", "error", err)
+				s.log.Error("failed to create MIDI device; retrying", "error", err)
 				s.openFailed, s.retryWait = a, RetryOutput
 			} else {
-				s.log.Debug("the MIDI device cannot be created yet", "error", err)
+				s.log.Debug("MIDI device still unavailable; retrying", "error", err)
 				s.retryWait = min(s.retryWait*2, maxRetryOutput)
 			}
 			s.retry = time.After(s.retryWait)
@@ -578,6 +686,7 @@ func (s *session) reassign() {
 		// device is there.
 		s.openFailed, s.retry = nil, nil
 		s.endpoint = e
+		s.pace.use(e)
 		s.health = time.After(healthPeriod)
 		s.attachLight()
 		if receiver, ok := e.(output.Receiver); ok {
@@ -593,6 +702,7 @@ func (s *session) reassign() {
 		a.engine.Carry(s.eng)
 	}
 	s.eng, s.profile = a.engine, a.profile
+	s.dropAxes()
 	s.limit = newLimiter(s.profile.AxisRate)
 	s.steady = newSteadier(s.profile.AxisThreshold)
 	s.state = s.eng.State()
@@ -602,12 +712,22 @@ func (s *session) reassign() {
 		// for it, written nowhere.
 		Generated:        s.profile.Kind == config.KindFactory && s.profile.Generate.Any(),
 		ProfileForDevice: s.profile.Kind == config.KindUser && s.profile.Match.Specific(),
+		Layouts:          layoutNames(s.profile),
 		State:            s.state,
 		// With the rest, so that nobody sees the instrument without them.
 		Controllers: s.eng.Controllers(),
 	}, true)
 	s.roles()
 	s.replay() // where the axes stand, for the new profile
+}
+
+// layoutNames returns the names of a profile's layouts.
+func layoutNames(p *config.Profile) []string {
+	out := make([]string, len(p.Engine.Layouts))
+	for i, l := range p.Engine.Layouts {
+		out[i] = l.Name
+	}
+	return out
 }
 
 // apply brings the device to the state the manager wants.
@@ -648,7 +768,7 @@ func (s *session) apply() {
 			if s.hold == holdPassing {
 				// The keys to hide may be others now.
 				if err := s.device.Release(); err != nil {
-					s.log.Warn("the device cannot be released", "error", err)
+					s.log.Warn("failed to release device", "error", err)
 				}
 				s.hold = holdFree
 			}
@@ -681,7 +801,7 @@ func (s *session) apply() {
 	// sending must not keep a keyboard from its owner. The pitch bend
 	// and the controllers go back to rest as far as the settings say;
 	// what stays is as it was last sent.
-	s.limit.drop() // a position from before must not arrive after
+	s.dropAxes() // a position from before must not arrive after
 	s.regrab()
 	if !s.send(s.endpoint, s.eng.Silence(s.rule.playing.Rest, s.out[:0])) {
 		s.fail()
@@ -700,7 +820,7 @@ func (s *session) commanded() {
 		return
 	}
 	if s.eng == nil || !s.active || s.failed {
-		s.log.Debug("commands for an instrument that does not play are dropped", "count", len(commands))
+		s.log.Debug("commands discarded: instrument not running", "count", len(commands))
 		return
 	}
 	for _, c := range commands {
@@ -757,7 +877,7 @@ const tickRate = 120
 // moves with time, as often as the profile passes the positions of axes
 // on.
 func (s *session) schedule() {
-	if s.tick != nil || s.eng == nil || !s.eng.Moving() {
+	if s.tick != nil || s.ticking || s.eng == nil || !s.eng.Moving() {
 		return
 	}
 	rate := s.profile.AxisRate
@@ -770,7 +890,7 @@ func (s *session) schedule() {
 // moveOn moves the engine on to now: glides, and knobs held keys turn.
 func (s *session) moveOn() {
 	defer s.begin()() // the window sees all of it at once
-	s.tick = nil
+	s.tick, s.ticking = nil, false
 	if s.eng == nil || !s.active || s.failed {
 		return
 	}
@@ -809,6 +929,7 @@ func (s *session) grip() {
 // that gathered, or lets go of them where the right button asked.
 func (s *session) turn() {
 	defer s.begin()() // the window sees all of it at once
+	s.turning = false
 	dx, dy, touch, touched, letGo := s.takeTurn()
 	if s.eng == nil || !s.active || s.failed || !s.gripped.any() {
 		return
@@ -863,7 +984,7 @@ func (s *session) follow() {
 	}
 	if s.follower != nil {
 		if err := s.follower.Follow(want); err != nil {
-			s.log.Warn("the movement of the pointer cannot be followed", "error", err)
+			s.log.Warn("failed to track pointer movement", "error", err)
 		}
 	}
 }
@@ -903,7 +1024,7 @@ func (s *session) pointed(ev control.Event) bool {
 	}
 	travel := s.rule.playing.travel()
 	switch {
-	case ev.Code == btnRight && ev.Part == "" && (s.hushing || s.hold == holdGrabbed && s.rule.playing.RightButtonReleases):
+	case ev.Code == btnRight && ev.Part == "" && (s.hushing || s.pointerHeld() && s.rule.playing.RightButtonReleases):
 		// The right button gives the pointer back to the system: every
 		// knob is let go of, and the device stays held until the button
 		// is up, which the system does not see either.
@@ -928,7 +1049,7 @@ func (s *session) pointed(ev control.Event) bool {
 			s.hub.move(0, -ev.Value/travel)
 		}
 		return true
-	case ev.Part != "":
+	case ev.Part != "" || s.combined != nil: // no touchpad of the pointer's
 	case ev.Code == btnTouch:
 		s.touchKnown = [2]bool{} // a finger put down anywhere moves nothing
 		if ev.Value == 0 {
@@ -975,8 +1096,65 @@ func (s *session) replay() {
 		if s.failed {
 			return
 		}
-		s.play(control.Event{Code: a.Code, Part: a.Part, Value: a.Value, Time: now})
+		s.pass(control.Event{Code: a.Code, Part: a.Part, Value: a.Value, Time: now})
 	}
+}
+
+// pass plays an event of the device. The position of an axis that something
+// follows waits for its turn while the MIDI connection has no room, and the
+// newest position there is then goes out. Everything else is played at once:
+// a key, and an axis that acts as one.
+func (s *session) pass(ev control.Event) {
+	if ev.Code.Kind == control.KindAxis {
+		sig := signal{axis: axisKey{ev.Code, ev.Part}}
+		if s.eng.Follows(ev) {
+			s.queued[sig.axis] = ev
+			s.whenRoom(sig)
+			return
+		}
+		delete(s.queued, sig.axis) // it is not there any more
+	}
+	if s.turning {
+		s.turn() // it may be the end of a grip: the pointer moved before
+	}
+	s.play(ev)
+}
+
+// whenRoom has a signal passed on when its turn comes, which may be now.
+func (s *session) whenRoom(sig signal) {
+	if s.pace.ask(sig) {
+		s.passOn(sig)
+	}
+}
+
+// takeTurns passes on the signals whose turn has come.
+func (s *session) takeTurns() {
+	for _, sig := range s.pace.take() {
+		s.passOn(sig)
+	}
+}
+
+// passOn sends what a signal has to say, whose turn it is.
+func (s *session) passOn(sig signal) {
+	defer s.pace.finish(sig)
+	switch sig.kind {
+	case signalTime:
+		s.moveOn()
+	case signalPointer:
+		s.turn()
+	default:
+		ev, waits := s.queued[sig.axis]
+		delete(s.queued, sig.axis)
+		if waits && s.eng != nil && s.active && !s.failed {
+			s.play(ev)
+		}
+	}
+}
+
+// dropAxes forgets every position that was held back.
+func (s *session) dropAxes() {
+	s.limit.drop()
+	clear(s.queued)
 }
 
 // flush plays the axis events the limiter held back long enough, and
@@ -988,7 +1166,7 @@ func (s *session) flush() {
 		if s.failed {
 			break
 		}
-		s.play(ev)
+		s.pass(ev)
 	}
 	s.release = nil
 	if wait > 0 {
@@ -1090,11 +1268,24 @@ loop:
 				}
 				continue
 			}
-			s.play(ev)
+			s.pass(ev)
+		case <-s.pace.ready:
+			select { // as before an event of the device
+			case <-s.wake:
+				s.apply()
+			default:
+			}
+			s.takeTurns()
 		case <-s.tick:
-			s.moveOn()
+			s.tick, s.ticking = nil, true
+			s.whenRoom(signal{kind: signalTime})
 		case <-s.turns.ready:
-			s.turn()
+			if s.turns.urgent() {
+				s.turn() // the pointer goes back to the system at once
+				break
+			}
+			s.turning = true
+			s.whenRoom(signal{kind: signalPointer})
 		case <-s.taps[toggleGlobal].timer:
 			s.tapHeld(toggleGlobal)
 		case <-s.taps[toggleDevice].timer:
@@ -1112,7 +1303,7 @@ loop:
 			}
 			if checker, ok := s.endpoint.(output.Checker); ok {
 				if err := checker.Check(); err != nil {
-					s.log.Error("the MIDI device was lost; it is created anew", "error", err)
+					s.log.Error("MIDI device lost; recreating", "error", err)
 					s.fail()
 					break
 				}
@@ -1125,12 +1316,13 @@ loop:
 			}
 			e, err := s.open(s.endpointName)
 			if err != nil {
-				s.log.Debug("the MIDI device cannot be created yet", "error", err)
+				s.log.Debug("MIDI device still unavailable; retrying", "error", err)
 				s.retryWait = min(s.retryWait*2, maxRetryOutput)
 				s.retry = time.After(s.retryWait)
 				break
 			}
 			s.endpoint, s.failed = e, false
+			s.pace.use(e)
 			s.health = time.After(healthPeriod)
 			if receiver, ok := e.(output.Receiver); ok {
 				go s.listen(receiver)
@@ -1138,7 +1330,7 @@ loop:
 			// Whatever was held when the old device broke is forgotten.
 			s.eng.Reset(s.out[:0])
 			s.clearHeld()
-			s.log.Info("the MIDI device is back")
+			s.log.Info("MIDI device restored")
 			// What the manager asked for meanwhile first: HIDI may have
 			// been turned off, and the device is then not taken again
 			// for a moment, nor anything played.
@@ -1152,12 +1344,13 @@ loop:
 		}
 	}
 
+	s.pace.leave()
 	s.endTaps()
 	if s.following && s.follower != nil {
 		s.follower.Follow(false)
 	}
 	if s.eng == nil {
-		s.log.Debug("unused device gone", "reason", s.device.Err())
+		s.log.Debug("ignored device disconnected", "reason", s.device.Err())
 		return
 	}
 	if !s.failed && s.active {
@@ -1166,7 +1359,7 @@ loop:
 	}
 	if s.endpoint != nil {
 		if err := s.endpoint.Close(); err != nil {
-			s.log.Warn("closing the MIDI device failed", "error", err)
+			s.log.Warn("failed to close MIDI device", "error", err)
 		}
 	}
 	s.dark()

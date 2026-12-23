@@ -517,6 +517,68 @@ func TestDuplexEndpoint(t *testing.T) {
 	}
 }
 
+// More MIDI than the sequencer keeps arrives before it is read, and the
+// kernel throws it away: the ends of notes may have been in it, so that
+// every note ends. What comes after that is received as ever.
+func TestReceivingTooMuchEndsAllNotes(t *testing.T) {
+	requireSequencer(t)
+
+	ep, err := OpenDuplex("HIDI test flooded")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ep.Close()
+	daw, err := Open("HIDI test flood")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer daw.Close()
+	if _, err := daw.Connect(formatAddr(ep.port)); err != nil {
+		t.Fatalf("connecting the sender: %v", err)
+	}
+	// Nobody receives meanwhile.
+	for i := range 3000 {
+		if err := daw.Send([]midi.Message{midi.NoteOn(3, midi.Note(i%128), midi.From7(90))}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sounding := map[[2]uint8]bool{}
+	ended := map[uint8]bool{}
+	receive := func(until func() bool) {
+		t.Helper()
+		for deadline := time.Now().Add(5 * time.Second); !until(); {
+			if time.Now().After(deadline) {
+				t.Fatal("waited in vain")
+			}
+			got, err := ep.Receive(nil)
+			if err != nil {
+				t.Fatalf("Receive: %v", err)
+			}
+			for _, m := range got {
+				switch {
+				case m.Kind == midi.KindNoteOn:
+					sounding[[2]uint8{m.Channel, m.Index}] = true
+				case m.Kind == midi.KindControlChange && m.Index == ccAllNotesOff:
+					ended[m.Channel] = true
+					for n := range sounding {
+						if n[0] == m.Channel {
+							delete(sounding, n)
+						}
+					}
+				}
+			}
+		}
+	}
+	receive(func() bool { return len(ended) == 16 })
+	if len(sounding) != 0 {
+		t.Errorf("%d notes still sound", len(sounding))
+	}
+	if err := daw.Send([]midi.Message{midi.NoteOn(5, 60, midi.From7(90))}); err != nil {
+		t.Fatal(err)
+	}
+	receive(func() bool { return sounding[[2]uint8{5, 60}] })
+}
+
 // A program that listens and stops reading, a DAW frozen while it loads a
 // project for instance, fills up. Sending must go on for everyone else,
 // and the instrument must not take that for its own failure.

@@ -11,7 +11,7 @@ import (
 func TestKnobWatch(t *testing.T) {
 	// Knobs of one value a to e, at 0 to 4, and the XY pads p and q.
 	snapshot := func(held ...string) *ipc.Snapshot {
-		in := ipc.Instrument{ID: "k", Controllers: []ipc.Controller{{Number: 64, Value: 127, Known: true}}}
+		in := ipc.Instrument{MIDIName: "HIDI K", Controllers: []ipc.Controller{{Number: 64, Value: 127, Known: true}}}
 		for i, name := range []string{"a", "b", "c", "d", "e"} {
 			in.Controllers = append(in.Controllers, ipc.Controller{Number: 20 + i, Value: i, Known: true, Knob: name, Held: slices.Contains(held, name)})
 		}
@@ -72,5 +72,26 @@ func TestKnobWatch(t *testing.T) {
 	bend := &ipc.Snapshot{Instruments: []ipc.Instrument{{ID: "k", Controllers: []ipc.Controller{{Bend: true, Value: 8191, Known: true, Knob: "bend", Held: true}}}}}
 	if m := w.update(bend); m.Keys[0] != (icon.Level{On: true, Bend: true, At: 1}) {
 		t.Errorf("a bend: %+v", m)
+	}
+}
+
+// Two devices that share an ID, as two keyboards of one model do that are
+// remembered by their model, have a knob of the same name each: the icon
+// shows the one that is held, whichever is listed first.
+func TestKnobWatchTwins(t *testing.T) {
+	one := func(name string, value int, held bool) ipc.Instrument {
+		return ipc.Instrument{ID: "K | keyboard", MIDIName: name, Controllers: []ipc.Controller{{Number: 20, Value: value, Known: true, Knob: "a", Held: held}}}
+	}
+	still, held := one("HIDI K", 0, false), one("HIDI K 2", 100, true)
+	for _, order := range [][]ipc.Instrument{{still, held}, {held, still}} {
+		var w knobWatch
+		if m := w.update(&ipc.Snapshot{Active: true, Instruments: order}); m.Keys[0] != (icon.Level{On: true, At: 100.0 / 127}) || m.Keys[1].On {
+			t.Errorf("%s listed first: %+v", order[0].MIDIName, m.Keys)
+		}
+	}
+	still.Controllers[0].Held = true
+	var w knobWatch
+	if m := w.update(&ipc.Snapshot{Active: true, Instruments: []ipc.Instrument{still, held}}); !m.Keys[0].On || !m.Keys[1].On {
+		t.Errorf("both held: %+v", m.Keys)
 	}
 }

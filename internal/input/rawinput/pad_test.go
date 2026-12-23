@@ -2,7 +2,6 @@ package rawinput
 
 import (
 	"slices"
-	"sort"
 	"testing"
 	"time"
 
@@ -129,7 +128,6 @@ func describe(events []control.Event) []string {
 	for _, ev := range events {
 		out = append(out, ev.Code.String()+"="+map[float64]string{0: "0", 0.5: "0.5", 1: "1"}[ev.Value])
 	}
-	sort.Strings(out)
 	return out
 }
 
@@ -142,11 +140,30 @@ func TestPadButtons(t *testing.T) {
 	if got := p.buttons([]uint16{5, 1}, at); len(got) != 0 {
 		t.Errorf("an unchanged report made events: %v", got)
 	}
-	if got, want := describe(p.buttons([]uint16{5, 2}, at)), []string{"BTN_EAST=1", "BTN_SOUTH=0"}; !slices.Equal(got, want) {
+	if got, want := describe(p.buttons([]uint16{5, 2}, at)), []string{"BTN_SOUTH=0", "BTN_EAST=1"}; !slices.Equal(got, want) {
 		t.Errorf("third report: %v, want %v", got, want)
 	}
 	if got, want := describe(p.buttons(nil, at)), []string{"BTN_EAST=0", "BTN_TL=0"}; !slices.Equal(got, want) {
 		t.Errorf("release: %v, want %v", got, want)
+	}
+}
+
+// Of buttons that change in one report, those let go of come first and those
+// pressed as the controller reports them, every time: the first can be the
+// modifier of the second.
+func TestPadButtonsInOrder(t *testing.T) {
+	down, up := []uint16{1, 2, 4, 5, 9}, []uint16{3, 6}
+	want := [][]string{
+		{"BTN_SOUTH=1", "BTN_EAST=1", "BTN_WEST=1", "BTN_TL=1", "BTN_THUMBL=1"},
+		{"BTN_SOUTH=0", "BTN_EAST=0", "BTN_WEST=0", "BTN_TL=0", "BTN_THUMBL=0", "BTN_NORTH=1", "BTN_TR=1"},
+	}
+	for range 200 {
+		p := newPad(layoutXbox, false)
+		for i, report := range [][]uint16{down, up} {
+			if got := describe(p.buttons(report, time.Time{})); !slices.Equal(got, want[i]) {
+				t.Fatalf("report %d: %v, want %v", i+1, got, want[i])
+			}
+		}
 	}
 }
 

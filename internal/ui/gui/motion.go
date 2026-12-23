@@ -34,6 +34,10 @@ func (g *glide) Step(dt time.Duration) bool {
 	return true
 }
 
+// Jump moves the position and its target by some way at once, for a page
+// whose content moved by as much, so that what is in view stays there.
+func (g *glide) Jump(by float32) { g.Target, g.At = g.Target+by, g.At+by }
+
 // Clamp holds the target, and with it the position in the end, between 0
 // and most.
 func (g *glide) Clamp(most float32) {

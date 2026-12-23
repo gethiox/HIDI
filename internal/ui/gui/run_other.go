@@ -12,7 +12,7 @@ var noWindow = func() string {
 	if (runtime.GOOS == "linux" || runtime.GOOS == "windows") && (runtime.GOARCH == "amd64" || runtime.GOARCH == "arm64") {
 		return "this build of HIDI has no window: it was built with cgo turned on; build it with CGO_ENABLED=0"
 	}
-	return "HIDI has no window on this system; it needs 64-bit Linux or Windows"
+	return "the window is not supported on this system; 64-bit Linux or Windows is required"
 }()
 
 // Run reports that this build of HIDI has no window. The window is drawn

@@ -178,7 +178,7 @@ func handle(ctx context.Context, conn net.Conn, host Host) {
 		snapshot()
 	case "learn":
 		if host.SetLearning == nil {
-			out.Encode(response{Error: "this HIDI has no learning mode"})
+			out.Encode(response{Error: notSupported})
 			return
 		}
 		if host.ToggleLearning != nil {
@@ -189,7 +189,7 @@ func handle(ctx context.Context, conn net.Conn, host Host) {
 		snapshot()
 	case "settings":
 		if host.TrySettings == nil {
-			out.Encode(response{Error: "this HIDI takes no settings"})
+			out.Encode(response{Error: notSupported})
 			return
 		}
 		if err := host.TrySettings(req.Text); err != nil {
@@ -199,20 +199,20 @@ func handle(ctx context.Context, conn net.Conn, host Host) {
 		snapshot()
 	case "current_settings":
 		if host.Settings == nil {
-			out.Encode(response{Error: "this HIDI has no settings to tell"})
+			out.Encode(response{Error: notSupported})
 			return
 		}
 		out.Encode(response{Settings: host.Settings()})
 	case "reload":
 		if host.Reload == nil {
-			out.Encode(response{Error: "this HIDI reads its profiles once"})
+			out.Encode(response{Error: notSupported})
 			return
 		}
 		host.Reload()
 		snapshot()
 	case "device_lights":
 		if host.SetLights == nil {
-			out.Encode(response{Error: "this HIDI does not light keys"})
+			out.Encode(response{Error: notSupported})
 			return
 		}
 		if err := host.SetLights(req.ID, req.Mode); err != nil {
@@ -220,16 +220,26 @@ func handle(ctx context.Context, conn net.Conn, host Host) {
 			return
 		}
 		snapshot()
+	case "device_raw_midi":
+		if host.SetRawPort == nil {
+			out.Encode(response{Error: notSupported})
+			return
+		}
+		if err := host.SetRawPort(req.ID, req.Port); err != nil {
+			out.Encode(response{Error: err.Error()})
+			return
+		}
+		snapshot()
 	case "device_toggle":
 		if host.ToggleDevice == nil {
-			out.Encode(response{Error: "this HIDI cannot turn devices off and on by themselves"})
+			out.Encode(response{Error: notSupported})
 			return
 		}
 		host.ToggleDevice(req.ID)
 		snapshot()
 	case "device_command":
 		if host.DeviceCommand == nil {
-			out.Encode(response{Error: "this HIDI takes no commands for devices"})
+			out.Encode(response{Error: notSupported})
 			return
 		}
 		if err := host.DeviceCommand(req.ID, req.Command); err != nil {
@@ -239,7 +249,7 @@ func handle(ctx context.Context, conn net.Conn, host Host) {
 		snapshot()
 	case "preview":
 		if host.Preview == nil {
-			out.Encode(response{Error: "this HIDI cannot try profiles"})
+			out.Encode(response{Error: notSupported})
 			return
 		}
 		if err := host.Preview(req.File, req.Text); err != nil {
@@ -253,6 +263,9 @@ func handle(ctx context.Context, conn net.Conn, host Host) {
 		out.Encode(response{Error: fmt.Sprintf("unknown operation %q", req.Op)})
 	}
 }
+
+// notSupported answers an operation the running HIDI does not offer.
+const notSupported = "operation not supported by the running HIDI instance"
 
 // watch sends snapshots and log lines until the client goes away.
 func watch(ctx context.Context, conn net.Conn, out *json.Encoder, host Host, logs int, pace time.Duration) {

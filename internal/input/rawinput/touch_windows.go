@@ -50,16 +50,16 @@ func newTouchReader(handle uintptr) (*touchReader, error) {
 	r := &touchReader{preparsed: preparsed, usages: make([]uint16, 64)}
 	var caps hidpCaps
 	if status, _, _ := procHidGetCaps.Call(r.data(), uintptr(unsafe.Pointer(&caps))); uint32(status) != hidpStatusSuccess {
-		return nil, errors.New("the touchpad's description was not understood")
+		return nil, errors.New("unsupported touchpad descriptor")
 	}
 	if caps.inputValueCaps == 0 {
-		return nil, errors.New("the touchpad reports no place")
+		return nil, errors.New("touchpad does not report finger position")
 	}
 	values := make([]hidpValueCaps, caps.inputValueCaps)
 	count := caps.inputValueCaps
 	status, _, _ := procHidGetValueCaps.Call(hidpInput, uintptr(unsafe.Pointer(&values[0])), uintptr(unsafe.Pointer(&count)), r.data())
 	if uint32(status) != hidpStatusSuccess {
-		return nil, errors.New("the touchpad's values could not be listed")
+		return nil, errors.New("failed to list touchpad values")
 	}
 	byLink := map[uint16]*fingerCaps{}
 	for _, v := range values[:min(int(count), len(values))] {
@@ -89,7 +89,7 @@ func newTouchReader(handle uintptr) (*touchReader, error) {
 		}
 	}
 	if len(r.fingers) == 0 {
-		return nil, errors.New("the touchpad declares no finger")
+		return nil, errors.New("touchpad does not report contacts")
 	}
 	slices.SortFunc(r.fingers, func(a, b fingerCaps) int { return int(a.link) - int(b.link) })
 	return r, nil

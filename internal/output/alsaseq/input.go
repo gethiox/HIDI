@@ -67,21 +67,20 @@ func (in *Input) Connect(sourceID string) (already bool, err error) {
 // After [Input.Close] it returns [ErrClosed]. Read must not be called from
 // several goroutines at once.
 func (in *Input) Read(out []midi.Message) ([]midi.Message, error) {
-	for {
-		n, err := in.file.Read(in.buf)
-		if errors.Is(err, unix.ENOSPC) {
-			// More arrived than the kernel kept for this client; it has
-			// thrown the lot away and goes on from here.
-			continue
-		}
-		if err != nil {
-			if errors.Is(err, os.ErrClosed) {
-				return out, ErrClosed
-			}
-			return out, fmt.Errorf("reading from the ALSA sequencer: %w", err)
-		}
-		return decodeAll(in.buf[:n], out), nil
+	n, err := in.file.Read(in.buf)
+	if errors.Is(err, unix.ENOSPC) {
+		// More arrived than the kernel kept for this client; it has
+		// thrown the lot away and goes on from here. See
+		// [Endpoint.Receive].
+		return allNotesOff(out), nil
 	}
+	if err != nil {
+		if errors.Is(err, os.ErrClosed) {
+			return out, ErrClosed
+		}
+		return out, fmt.Errorf("reading from the ALSA sequencer: %w", err)
+	}
+	return decodeAll(in.buf[:n], out), nil
 }
 
 // The two bits of an event's flags that say how long it is, and their

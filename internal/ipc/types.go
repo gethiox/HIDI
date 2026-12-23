@@ -33,6 +33,18 @@ type Snapshot struct {
 	// "connected", or "failed", with OpenRGBProblem saying why.
 	OpenRGB        string `json:"openrgb,omitempty"`
 	OpenRGBProblem string `json:"openrgb_problem,omitempty"`
+	// RawMIDI is about the Virtual Raw MIDI ports; nil while the settings
+	// do not use them.
+	RawMIDI *RawMIDI `json:"raw_midi,omitempty"`
+}
+
+// RawMIDI is how the instruments come by Virtual Raw MIDI ports.
+type RawMIDI struct {
+	// Manual says that only instruments the user chose a port for have
+	// one. Otherwise HIDI gives one to the others.
+	Manual bool `json:"manual,omitempty"`
+	// Ports names the ports there are, in the order that numbers them.
+	Ports []string `json:"ports"`
 }
 
 // Device is a keyboard, a game controller or another device that a
@@ -111,13 +123,26 @@ type Instrument struct {
 	// "device_toggle": it is what HIDI knows the device by, not to be
 	// shown.
 	ID string `json:"id"`
+	// MIDIName is the name of the instrument's MIDI device, which no two
+	// instruments share. Devices of one model may share the ID, where
+	// HIDI remembers them by their model or nothing tells them apart.
+	MIDIName string `json:"midi_name,omitempty"`
+	// Twin counts the instruments listed before this one whose devices
+	// agree with this one's in name, type and location: 0 but for devices
+	// nothing tells apart.
+	Twin int `json:"twin,omitempty"`
 	// Name is the name of the input device, which is also the name of the
-	// instrument's MIDI device without its prefix.
+	// instrument's MIDI device without its prefix, and without the number
+	// behind it where there are several of the name.
 	Name string `json:"name"`
 	// RawMIDI names the Virtual Raw MIDI port the instrument also sends
 	// to, where the settings give each one (output.raw_midi); empty
 	// otherwise.
 	RawMIDI string `json:"raw_midi,omitempty"`
+	// RawPort is the port the user chose for the instrument, as its
+	// number in [RawMIDI.Ports], from 1; 0 where nothing is chosen, and
+	// -1 where it is to have none.
+	RawPort int `json:"raw_midi_port,omitempty"`
 	// Type is the kind of device: "keyboard", "gamepad" and so on.
 	Type string `json:"type"`
 	// Hardware is the device's identifier as bus:vendor:product:version.
@@ -143,9 +168,12 @@ type Instrument struct {
 	Octave    int `json:"octave"`
 	Transpose int `json:"transpose"`
 	// Channel is the MIDI channel, 1 to 16.
-	Channel  int    `json:"channel"`
-	Velocity int    `json:"velocity"`
-	Layout   string `json:"layout"`
+	Channel  int `json:"channel"`
+	Velocity int `json:"velocity"`
+	// Layout is the name of the selected layout, and Layouts are those of
+	// all layouts of the profile, in their order.
+	Layout  string   `json:"layout"`
+	Layouts []string `json:"layouts,omitempty"`
 	// Chord is the remembered chord as its intervals above the note
 	// played, such as "+4 +7"; empty when there is none.
 	Chord string `json:"chord,omitempty"`
@@ -274,14 +302,17 @@ type request struct {
 	// Text ends that.
 	File string `json:"file,omitempty"`
 	Text string `json:"text,omitempty"`
-	// ID, for "device_toggle" and "device_lights", is the
-	// [Instrument.ID] of a device, and Mode, for "device_lights", what
-	// is to be done with its lights: "on", "off" or "simulated".
+	// ID, for the requests about one device, is its [Instrument.ID], and
+	// Mode, for "device_lights", what is to be done with its lights:
+	// "on", "off" or "simulated".
 	ID   string `json:"id,omitempty"`
 	Mode string `json:"mode,omitempty"`
 	// Command, for "device_command", is what the device named by ID is
 	// to do, named as in a profile: "octave_up" and so on.
 	Command string `json:"command,omitempty"`
+	// Port, for "device_raw_midi", is the Virtual Raw MIDI port the
+	// device is to have, as in [Instrument.RawPort].
+	Port int `json:"port,omitempty"`
 }
 
 // previewHead is how a preview request begins, byte for byte: such a
@@ -319,12 +350,17 @@ type Host struct {
 	// named by its [Instrument.ID]: "on", "off" or "simulated". Nil for
 	// a host that cannot.
 	SetLights func(id, mode string) error
+	// SetRawPort chooses the Virtual Raw MIDI port of one device, named
+	// by its [Instrument.ID], as [Instrument.RawPort] has it. Nil for a
+	// host that cannot.
+	SetRawPort func(id string, port int) error
 	// ToggleDevice turns one device over by itself, named by its
 	// [Instrument.ID], in one step like Toggle. Nil for a host that
 	// cannot.
 	ToggleDevice func(id string)
-	// DeviceCommand makes one device, named by its [Instrument.ID], carry
-	// out a command named as in a profile, as a key of its own would. A
+	// DeviceCommand makes one device, named by its [Instrument.MIDIName],
+	// carry out a command named as in a profile, as a key of its own
+	// would; the [Instrument.ID] names every device that shares it. A
 	// device that does not play ignores it. Nil for a host that cannot.
 	DeviceCommand func(id, command string) error
 	// Reload makes HIDI look at its profile files now, where it would

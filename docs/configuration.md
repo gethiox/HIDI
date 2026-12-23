@@ -16,12 +16,14 @@ HIDI/
 ```
 
 What HIDI notes for itself is not in this directory: which files it wrote
-there (`written.json`), which devices are turned off and what HIDI does
-with their lights (`devices.json`), which Virtual Raw MIDI port each
-instrument had (`rawmidi.json`), and how the window was left: its place,
-size and whether it was maximized, and which instruments show their input
-and output (`window.json`). That is
-state, not something you set, and it stays on the machine:
+there (`written.json`), which devices are turned off, what HIDI does with
+their lights and which raw MIDI port you chose for them (`devices.json`),
+which Virtual Raw MIDI port each instrument had last (`rawmidi.json`), and
+how the window was left (`window.json`): its place, its size and whether it
+was maximized, which instruments show their input and output, whether
+"Auto select on activity" is off, and whether the warning about keyboards
+treated as one was hidden. That is state, not something you set, and it stays
+on the machine:
 
 | System | Directory |
 |---|---|
@@ -30,8 +32,8 @@ state, not something you set, and it stays on the machine:
 
 A directory named with `--config` that is not the usual one keeps its state
 in a directory `.state` inside itself. HIDI keeps no list of the devices it
-has met beyond those turned off: the settings offer the devices seen since
-it started.
+has met beyond what these files say of some: the settings offer the devices
+seen since it started.
 
 `hidi config` prints these places. The `--config DIR` option of the commands
 that read the directory (`hidi`, `hidi run`, `gui`, `devices`, `profiles`
@@ -114,6 +116,7 @@ by_model = []
 [output]
 connect = []
 raw_midi = false
+raw_midi_ports = "automatic"
 reset_pitch_bend = true
 reset_controllers = false
 
@@ -157,9 +160,9 @@ remember_place = true
 | `input.stay_off_after_lock` | HIDI is off while you are away from your session: its screen is locked, another user has the screen, or the system sleeps. Coming back, it is on again if it was on, unless this keeps it off; a prompt of the User Account Control alone does not. See "Turning HIDI off and on" in the [guide](guide.md#turning-hidi-off-and-on). | |
 | `input.toggle_tap` | Pass a toggle of one key through to the system when it is held: a tap toggles and is hidden, held longer the key does what it normally does. Off, the key toggles as it is pressed and is HIDI's alone. See below. | `--toggle-tap` |
 | `input.learn_threshold` | How far an axis has to move to get through in learning mode, in hundredths of the longest way it can go from where it stood, 1 to 75; 50 as HIDI comes. See the `learn` command. | |
-| `devices.mode` | How `devices.list` is read: with `"blacklist"` (shown as "all except ticked") every keyboard and game controller plays except the listed ones, with `"whitelist"` ("only ticked") only the listed ones do. | |
+| `devices.mode` | How `devices.list` is read: with `"blacklist"` (shown as "all except selected") every keyboard and game controller plays except the listed ones, with `"whitelist"` ("only selected") only the listed ones do. | |
 | `devices.list` | Names of devices, as HIDI shows them. Two devices of one name are treated alike. | |
-| `devices.by_model` | The kinds of device, `"keyboard"` and `"gamepad"`, that HIDI remembers by their model rather than by the port they are plugged into: whether one is turned off by itself, and what is done with its lights. Such a device keeps that in any port, and every device of one model shares it: two keyboards of one model are turned off and on together. Empty as HIDI comes. | |
+| `devices.by_model` | The kinds of device, `"keyboard"` and `"gamepad"`, that HIDI remembers by their model rather than by the port they are plugged into: whether one is turned off by itself, what is done with its lights, and which raw MIDI port you chose for it. Such a device keeps that in any port, and every device of one model shares it: two keyboards of one model are turned off and on together. Empty as HIDI comes. | |
 | `input.hysteresis` | The hysteresis of an axis that acts as a button, in hundredths of its travel, 0 to 100; 2 as HIDI comes. An axis that plays a note or runs a command has to pass its trigger point by half of this to count as pressed, and to come back behind the point by half of this to count as let go, so that an axis resting near the point does not trigger over and over. Neither goes past the ends of the travel: with the point at 50 % and a hysteresis of 100, the axis is pressed at its far end and let go at rest. 0 turns it off. | |
 | `input.velocity_step` | How far `velocity_up` and `velocity_down` move the velocity, 1 to 127 ("Velocity step" in the window). The velocity goes along the values this far apart from the velocity the profile starts with, and stops at 127 and 1; the step back from either end goes to the value before, so the velocity of the profile is always reached again. With 16, as HIDI comes, and a profile at 64: 80, 96, 112, 127 up, and 48, 32, 16, 1 down. | |
 | `vknobs.step_size` | How far a press of a stepping key moves a knob, in steps of a controller, 1 to 64; 8 as HIDI comes, a sixteenth of the way ("Step size" in the window). See "Virtual knobs". | |
@@ -170,6 +173,7 @@ remember_place = true
 | `vknobs.anchor_pointer` | `true` keeps what the pointer moves a knob past an end while a key grips it: having gone 100 counts past the top, the pointer comes back those 100 before the knob turns down, as a slider stuck at its end would. `false`, as HIDI comes, turns the knob back at once, however far the pointer went past. A new grip starts afresh. | |
 | `output.connect` | Existing MIDI ports every instrument also sends to. | `--connect` |
 | `output.raw_midi` | Give every instrument a Virtual Raw MIDI port of its own too (made by the kernel module `snd-virmidi`), for programs such as Bitwig Studio that read raw MIDI devices only. Linux only. `false` as HIDI comes. | `--raw-midi` |
+| `output.raw_midi_ports` | Who chooses which of those ports an instrument has. `"automatic"`, as HIDI comes: HIDI gives every instrument one, the same at every start, unless you chose another for it on its card in the window. `"manual"`: only the instruments you chose one for have one. | |
 | `output.reset_pitch_bend` | Turning HIDI off puts the pitch bend back to no bend. `true` as HIDI comes. | |
 | `output.reset_controllers` | Turning HIDI off puts every controller back to its rest. `false` as HIDI comes: a controller stays as it was last sent, and is not sent again on turning on while its axis is where it was. | |
 | `lights.openrgb` | Light the keys of keyboards through an OpenRGB server. | `--openrgb` |
@@ -237,8 +241,8 @@ on. The key plays nothing, and the tap is hidden from the rest of the
 system: Caps Lock does not switch capitals. Hold it longer and it does not
 toggle; it is passed through to the system and does what it normally does.
 
-With `toggle_tap = false` ("Toggle on tap only" off in the window) the key turns HIDI off and on as it is pressed,
-and is HIDI's alone: the system never sees it, tapped or held, with HIDI on
+With `toggle_tap = false` ("Toggle on tap only" off in the window) the key
+turns HIDI off and on as it is pressed, and is HIDI's alone: the system never sees it, tapped or held, with HIDI on
 or off.
 
 Another key is another line in a profile of your own, and several keys
@@ -458,6 +462,15 @@ a throttle lever driving volume, you choose:
 report a thousand times a second. The last position always arrives. Keys are
 never delayed.
 
+Whatever the rate, HIDI sends no more than a MIDI 1.0 connection carries,
+which is about a thousand controller messages a second. One axis with
+`axis_rate = 0` may use all of it. When several axes together have more to
+say than that, each gets the same number of updates, and so do virtual
+knobs that turn or glide. Notes go first and never wait. Every instrument
+has a connection to itself, except that instruments sending to the same
+existing port share its one. With the default of 120 a controller with six
+axes is far below the limit.
+
 `axis_threshold` keeps a lever that is left alone quiet. Few axes report one
 steady position at rest: they waver between two neighbouring ones, and each
 waver would be sent as a controller message, without end. So HIDI takes the
@@ -566,8 +579,8 @@ KEY_F7 = "nothing"      # do nothing
 ```
 
 **`"nothing"`** makes a control do nothing where something else would give
-it a part: in a profile with a `[generate]` rule. A control without any line needs no such
-line.
+it a part: in a profile with a `[generate]` rule. A control without any
+line does nothing in a profile that has no such rule.
 
 **`"passthrough"`** leaves a key to the rest of the system. It plays nothing,
 and it types what it always types, also while HIDI is on and the other keys
@@ -612,13 +625,15 @@ ABS_RZ = { note = "C1", touch = true }
 A control that is only on or off has no such time; with `touch` it plays as
 without. How finely the time is measured depends on how often the axis is
 passed on: with the default `axis_rate` of 120 the steps are about 8 ms, and
-`axis_rate = 0` passes on everything the device reports.
+`axis_rate = 0` passes on everything the device reports. A note never waits
+for the controllers of other axes.
 
-and any of these options:
+The table can have these options beside:
 
 | Option | Meaning |
 |---|---|
-| `channel_offset` | Added to the current channel, 0 to 15, wrapping around after channel 16. It lets one layout play several channels that move together with the channel commands. |
+| `channel` | Always plays on this channel, 1 to 16, whatever channel the instrument is on; the channel commands leave it alone. "Channel" of a control in the window: the instrument's, or a fixed one. |
+| `channel_offset` | Instead of `channel`: added to the current channel, 0 to 15, wrapping around after channel 16. It lets one layout play several channels that move together with the channel commands. It is set in the file; the window keeps it until a fixed channel takes its place. |
 | `centered` | Set to `true` for an axis that rests in the middle of its travel, such as a stick. The dead zone is then placed around the middle, pitch bend treats the middle as no bend and bends both ways from there, and a controller counts 64 as its rest, to which it returns when a change of channel or layout takes the axis away. Without a dead zone a controller sends the same values either way. Not needed with the `+` and `-` forms. |
 | `invert` | Set to `true` to reverse the direction of the control. |
 | `deadzone` | The fraction of travel next to the rest position to ignore, from 0 up to 1, for this binding alone. Left out, the axis has the dead zone of the profile (`deadzone` in `[defaults]`). |
@@ -660,6 +675,7 @@ under `[vknobs]`, and its keys name it.
 
 ```toml
 [vknobs.cutoff]
+name = "Filter"          # shown behind its own name: cutoff:"Filter"
 cc = 74                  # or pitch_bend = true
 starts_at = 64           # where it starts and rests, 0 to 127
 on_release = "returns"   # back to rest when the last key is released
@@ -698,7 +714,8 @@ them:
 | Setting | Meaning |
 |---|---|
 | `cc`, `pitch_bend` | What it sends: a controller, 0 to 127, or the pitch bend (`pitch_bend = true`). |
-| `channel_offset` | Added to the current channel, as for a binding. |
+| `channel` | Always sends on this channel, 1 to 16, whatever channel the instrument is on, as for a binding. |
+| `channel_offset` | Instead of `channel`: added to the current channel, as for a binding. |
 | `starts_at` | Where a controller starts, and where it rests, 0 to 127; 0 unless set. A pitch bend starts and rests in the middle, which is no bend. |
 | `centered` | `true` starts and rests a controller in the middle, at 64. |
 | `on_release` | What happens on release, when the last key that holds the knob is let go or its grip ends (a toggled grip turned off, the right button, a finger lifted from a touchpad that places the knob): `"stays"`, the knob stays where it is, or `"returns"`, it goes back to its rest. `"stays"` unless set. |
@@ -706,6 +723,12 @@ them:
 | `output` | `"absolute"`, the knob sends where it stands, or `"endless"`: it sends how far it turned, as an endless encoder does. See below. |
 | `pointer_input` | How the pointer moves the knob while a key grips it ("pointer input type" in the window): `"relative"`, as HIDI comes, the mouse and a finger moving on a touchpad turn it; or `"absolute"`, a touchpad places it where the finger is, and a mouse does not move it. `"absolute"` is for an XY knob whose values are not endless, and needs a touchpad that tells where the finger is; see below. Written for the knob as a whole. |
 | `encoding` | For `output = "endless"`: how a turn is written, `"offset"` (64 and the change: 65 is one step up, 63 one down), `"twos"` (two's complement: 1 up, 127 down) or `"signed"` (1 up, 65 down). `"offset"` unless set. |
+
+Beside these a knob can have a `name`, up to 32 characters of your own,
+which is only shown, behind the knob's own: `cutoff:"Filter"`. The keys of
+the profile name the knob as its table does, so that a change of `name`
+never touches them. The knobs are listed in the order they have in the
+file, which means nothing else.
 
 An XY knob writes `x` and `y` as tables with these settings each: each
 value sends, starts, lets go and glides as it says, and one may be endless
@@ -793,6 +816,18 @@ knob is gripped, once none of its buttons is down. On Windows the pointer
 is followed only while a knob is gripped, through Raw Input, and held by
 confining it to the pixel it is on.
 
+**A keyboard and a mouse in one.** Some hardware is both in a single device
+on Linux: wireless keyboards with a touchpad, such as Logitech's K400, and
+some wireless mice. Linux gives such a device to one program whole or not
+at all, so while HIDI holds the keyboard, it passes the movement, the
+wheels and the buttons on through a mouse of its own, named after yours
+with "pointer (through HIDI)". The pointer thus works while the keyboard
+plays, but for mouse buttons the selected layout binds, and turns knobs
+like any other. That needs write access to `/dev/uinput`, which the udev
+rule that comes with HIDI gives; without it HIDI does not take the device
+from the system at all, so the keyboard goes on typing while it plays, and
+the log says so. Windows keeps keyboards and mice apart by itself.
+
 **Seeing a knob.** On the card a controller that a knob sends is lettered
 in yellow, with a small dial in front of its name and a line at its level;
 the two values of an XY knob are marked X and Y. A knob's keys are lit in
@@ -811,8 +846,8 @@ and the middle show too.
 
 **On the page of a profile** in the window, a control that is chosen has a
 row of the profile's knobs: clicking one binds the control to it, and "New
-knob" makes one, on the first controller the profile does not send yet,
-and binds the control to that. A control bound to a knob has its "control
+virtual knob" makes one, on the first controller the profile does not send
+yet, and binds the control to that. A control bound to a knob has its "control
 type": with the pointer (it grips it, "while held" or "toggle"), stepping
 it one way, turning it one way, or setting it to a value, which is typed or
 stepped beside. Below the
@@ -833,9 +868,11 @@ is where the knob starts. A knob that changes takes its controls along: a
 value they set stays where it was on the knob's travel, a way of stepping
 or turning the knob no longer has becomes one it has, and the controls of
 an endless knob lose their own `on_release` and `glide`. "Remove" takes a
-knob out together with the lines that bind controls to it. A knob is
-renamed, and `on_release` and `glide` of a key of its own are changed, in the
-file; the page keeps them as they are when the key is changed otherwise.
+knob out together with the lines that bind controls to it. "Rename" gives
+it a `name`, and the arrows beside move it up and down among the knobs:
+neither changes what any control does. `on_release` and `glide` of a key of
+its own are changed in the file; the page keeps them as they are when the
+key is changed otherwise.
 A knob whose `x` and `y` are written as tables of their own
 (`[vknobs.pad.x]`), or that a control of another part of the device moves,
 is changed in the file too.
@@ -844,7 +881,7 @@ is changed in the file too.
 than where it stands, as the "relative" controller modes of many programs
 expect: a parameter changed in the program with the mouse then never jumps
 when the knob turns. Such a knob has no ends and nothing to rest at, so its
-keys turn it and do nothing else, without a glide. Its controller is not
+keys grip, step or turn it, without a glide, and none sets it to a value. Its controller is not
 shown on the card, since it has no place to show.
 
 ### Commands
@@ -854,7 +891,7 @@ shown on the card, since it has no place to show.
 | `octave_up`, `octave_down` | Shift all notes by an octave. |
 | `transpose_up`, `transpose_down` | Shift all notes by a semitone. |
 | `channel_up`, `channel_down` | Change the MIDI channel. |
-| `layout_next`, `layout_previous` | Switch layout. |
+| `layout_next`, `layout_previous` | Switch to the next or the previous layout, up to the last and the first. |
 | `velocity_up`, `velocity_down` | Change the velocity of the notes that name none of their own, by the step of the settings (`input.velocity_step`). Pressed together, back to the profile's velocity. |
 | `panic` | Silence everything on every channel the instrument has played on. |
 | `chord` | Remember a chord, or forget it. See below. |
@@ -864,6 +901,9 @@ shown on the card, since it has no place to show.
 
 Holding both commands of an up/down pair at once resets that value to its
 default.
+
+The − and + on an instrument's card in the window run the first five pairs
+of these commands.
 
 **`chord`** turns one key into a chord. Hold two or more notes and press the
 command: HIDI remembers how far the notes are above the lowest of them, and

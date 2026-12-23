@@ -5,6 +5,8 @@ package evdev
 import (
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"sync"
 
 	"github.com/gethiox/HIDI/internal/control"
@@ -23,9 +25,11 @@ const PassPhys = "hidi/pass"
 // device is grabbed, and what the system should see is typed again on a
 // keyboard of HIDI's own.
 //
-// Only nodes that have nothing but keys are treated so. A node with axes,
-// such as the volume wheel or the pointer some keyboards have, stays with
-// the system, because movements cannot be passed on this way.
+// Only nodes that have nothing but keys are treated so while only some keys
+// are hidden. A node with axes, such as the volume wheel or the pointer some
+// keyboards have, stays with the system then. While the whole device is held
+// but for some keys, those of a node that is a pointer as well are passed on
+// too, beside the pointer itself (see [carrying]).
 type passing struct {
 	mu     sync.Mutex
 	on     bool
@@ -55,20 +59,21 @@ func (d *Device) Pass(hidden []control.Code) error {
 	if p.closed {
 		return ErrClosed
 	}
-	nodes, keys, have := d.keyNodes()
+	nodes, have := d.keyNodes(false)
 	set := map[uint16]bool{}
 	for _, k := range hidden {
 		if k.Kind != control.KindKey || !have[k.Num] {
-			return fmt.Errorf("%v is not among the keys of the device that can be held back", k)
+			return fmt.Errorf("%v is not one of the device's keys", k)
 		}
 		set[k.Num] = true
 	}
-	if err := d.passKeyboard(keys); err != nil {
+	if err := d.passKeyboard(); err != nil {
 		return err
 	}
 	if err := d.hold(func(n *Node) bool { return nodes[n] }); err != nil {
 		return err
 	}
+	d.carry.stop() // its nodes are the system's
 	p.begin(set, nil, nodes)
 	return nil
 }
@@ -89,6 +94,7 @@ func (d *Device) hold(grab func(*Node) bool) error {
 			for _, undone := range d.nodes[:i+1] {
 				undone.Release()
 			}
+			d.carry.stop()
 			return err
 		}
 	}
@@ -117,43 +123,46 @@ func (p *passing) passes(code uint16) bool {
 	return !p.hidden[code] && (p.only == nil || p.only[code])
 }
 
-// keyNodes returns the nodes that have nothing but keys, whose keys can
-// be typed again, and those keys.
-func (d *Device) keyNodes() (nodes map[*Node]bool, keys []uint16, have map[uint16]bool) {
+// keyNodes returns the nodes whose keys can be typed again, and those
+// keys: the nodes that have nothing but keys, and with pointers also those
+// that are a pointer as well, without the buttons of the mouse.
+func (d *Device) keyNodes(pointers bool) (nodes map[*Node]bool, have map[uint16]bool) {
 	nodes, have = map[*Node]bool{}, map[uint16]bool{}
 	for _, n := range d.nodes {
 		info := n.Info()
-		if len(info.Axes) > 0 || info.Relative || len(info.Keys) == 0 {
+		carried := pointers && slices.Contains(d.carry.nodes, n)
+		if (len(info.Axes) > 0 || info.Relative) && !carried || len(info.Keys) == 0 {
 			continue
 		}
 		nodes[n] = true
 		for _, k := range info.Keys {
-			if !have[k.Num] {
+			if !carried || !mouseButton(k.Num) {
 				have[k.Num] = true
-				keys = append(keys, k.Num)
 			}
 		}
 	}
-	return nodes, keys, have
+	return nodes, have
 }
 
 // passKeyboard makes the keyboard the keys are typed again on, if it is
-// not there yet. The caller holds d.pass.mu.
-func (d *Device) passKeyboard(keys []uint16) error {
+// not there yet: with every key it may ever be used for. The caller holds
+// d.pass.mu.
+func (d *Device) passKeyboard() error {
 	p := &d.pass
 	if p.out != nil {
 		return nil
 	}
+	_, have := d.keyNodes(true)
 	out, err := uinput.Create(uinput.Spec{
 		Name:    d.info.Name + " (through HIDI)",
 		Phys:    PassPhys,
 		Vendor:  d.info.Hardware.Vendor,
 		Product: d.info.Hardware.Product,
 		Version: d.info.Hardware.Version,
-		Keys:    keys,
+		Keys:    slices.Sorted(maps.Keys(have)),
 	})
 	if err != nil {
-		return fmt.Errorf("making a keyboard to pass the keys on: %w", err)
+		return fmt.Errorf("creating virtual keyboard: %w", err)
 	}
 	p.out = out
 	return nil
@@ -171,7 +180,7 @@ func (d *Device) Share(open []control.Code) error {
 	if p.closed {
 		return ErrClosed
 	}
-	nodes, keys, have := d.keyNodes()
+	nodes, have := d.keyNodes(true)
 	set := map[uint16]bool{}
 	for _, k := range open {
 		// A key the device does not have, or has on a node whose keys
@@ -180,9 +189,13 @@ func (d *Device) Share(open []control.Code) error {
 			set[k.Num] = true
 		}
 	}
-	if err := d.passKeyboard(keys); err != nil {
+	if err := d.passKeyboard(); err != nil {
 		return err
 	}
+	if err := d.carryPointer(); err != nil {
+		return err
+	}
+	d.carry.start()
 	if err := d.hold(func(*Node) bool { return true }); err != nil {
 		return err
 	}
@@ -196,10 +209,10 @@ func (d *Device) Type(key control.Code, down bool) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.out == nil {
-		return errors.New("there is no keyboard to type on; the device was never passed on")
+		return errors.New("virtual keyboard not available")
 	}
 	if key.Kind != control.KindKey {
-		return fmt.Errorf("%v cannot be typed", key)
+		return fmt.Errorf("%v cannot be sent as a key press", key)
 	}
 	return p.out.Key(key.Num, down)
 }

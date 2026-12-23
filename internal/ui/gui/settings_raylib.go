@@ -128,7 +128,7 @@ func (w *window) drawGear(sw float32) {
 
 func (w *window) open(path string) {
 	if err := openPath(path); err != nil {
-		w.settings.message = fmt.Sprintf("%s could not be opened: %v", path, err)
+		w.settings.message = fmt.Sprintf("Failed to open %s: %v", path, err)
 	} else {
 		w.settings.message = ""
 	}
@@ -415,15 +415,15 @@ func (w *window) drawSettings(state *ipc.Snapshot, area rl.Rectangle) {
 	w.text(w.bold, "Settings", sh.x, sh.y, sizeName, col(colText))
 	sh.y += 26
 	if p.Root == "" {
-		w.text(w.sans, "HIDI has no directory for settings here and uses what it comes with.", sh.x, sh.y, sizeText, col(colFaint))
+		w.text(w.sans, "No settings directory available. Using built-in defaults.", sh.x, sh.y, sizeText, col(colFaint))
 		return
 	}
 	if !v.exists {
-		w.text(w.sans, "HIDI's directory is not in use yet. HIDI creates it on its first start.", sh.x, sh.y, sizeText, col(colFaint))
+		w.text(w.sans, "Settings directory does not exist yet. It is created on first start.", sh.x, sh.y, sizeText, col(colFaint))
 		sh.y += 30
 	}
 	if v.problem != "" {
-		for line := range strings.SplitSeq("settings.toml has mistakes; the defaults are shown:\n"+v.problem, "\n") {
+		for line := range strings.SplitSeq("settings.toml is invalid. Showing defaults:\n"+v.problem, "\n") {
 			w.text(w.sans, line, sh.x, sh.y, sizeText, col(AnsiColour(91)))
 			sh.y += 18
 		}
@@ -433,7 +433,7 @@ func (w *window) drawSettings(state *ipc.Snapshot, area rl.Rectangle) {
 	// there, so that nothing below moves when it appears.
 	message := v.message
 	if message == "" && v.edit.Dirty() && v.exists {
-		message = "Unsaved changes are already in use. Save to keep them, or Revert."
+		message = "Changes are active but not saved."
 	}
 	w.fitText(w.sans, message, sh.x, sh.y, sizeText, sh.right-sh.x-130, col(AnsiColour(93)))
 	sh.y += 28
@@ -463,7 +463,7 @@ func (sh *sheet) general(state *ipc.Snapshot) {
 	}
 	if state == nil && v.capture != nil {
 		// HIDI went away; what was pressed so far is not a combination.
-		v.capture, v.message = nil, "HIDI stopped; the combination was not changed."
+		v.capture, v.message = nil, "HIDI is not running. Toggle key not changed."
 	}
 	switch {
 	case v.capture != nil:
@@ -480,7 +480,7 @@ func (sh *sheet) general(state *ipc.Snapshot) {
 			sh.changed()
 			break
 		}
-		pressed := "Press the keys together, then let go"
+		pressed := "Press the key combination, then release"
 		if len(v.capture.keys) > 0 {
 			names := make([]string, len(v.capture.keys))
 			for i, name := range v.capture.keys {
@@ -494,7 +494,7 @@ func (sh *sheet) general(state *ipc.Snapshot) {
 		}
 	case state == nil:
 		w.text(w.mono, combination, vx, sh.y+3, sizeMono, col(colText))
-		w.text(w.sans, "start HIDI to change it here", vx+width(w.mono, combination, sizeMono)+14, sh.y+3, sizeText-2, col(colFaint))
+		w.text(w.sans, "HIDI must be running to change this", vx+width(w.mono, combination, sizeMono)+14, sh.y+3, sizeText-2, col(colFaint))
 	default:
 		w.text(w.mono, combination, vx, sh.y+3, sizeMono, col(colText))
 		label := "Set…"
@@ -515,7 +515,7 @@ func (sh *sheet) general(state *ipc.Snapshot) {
 	}
 	sh.y += 48
 	sh.switches(
-		toggleItem{"Toggle on tap only", "holding the key passes it to the system", &sh.s.Input.ToggleTap, ""},
+		toggleItem{"Toggle on tap only", "hold to pass the key to the system", &sh.s.Input.ToggleTap, ""},
 		toggleItem{"Turn on at startup", "", &sh.s.Input.StartOn, ""},
 		toggleItem{"Stay off after screen lock", "", &sh.s.Input.StayOffAfterLock, ""},
 		toggleItem{"Reset pitch bend when turned off", "", &sh.s.Output.ResetPitchBend, ""},
@@ -528,7 +528,7 @@ func (sh *sheet) devices(state *ipc.Snapshot) {
 	w := sh.window
 	sh.section("Devices")
 	sh.switches(
-		toggleItem{"Block keyboard typing", "keyboards without a toggle key keep typing", &sh.s.Input.GrabKeyboards, ""},
+		toggleItem{"Block keyboard typing", "not applied to keyboards without a toggle key", &sh.s.Input.GrabKeyboards, ""},
 		toggleItem{"Exclusive game controller access", "Linux only", &sh.s.Input.GrabGamepads, "linux"},
 	)
 	sh.y = w.drawDeviceList(state, sh.s, sh.editable, sh.x, sh.y, sh.right)
@@ -573,9 +573,9 @@ func (sh *sheet) devices(state *ipc.Snapshot) {
 			&sh.s.Input.VelocityStep, numberSpec{lo: 1, hi: 127, whole: true}, slideSpec{lo: 1, hi: 64}},
 		{"knob step", "Step size", "",
 			&sh.s.Knobs.StepSize, numberSpec{lo: 1, hi: settings.MaxKnobStep, whole: true}, slideSpec{lo: 1, hi: 32}},
-		{"knob turn time", "Turn time", "end to end duration",
+		{"knob turn time", "Turn time", "time for full range",
 			&sh.s.Knobs.TurnTime, numberSpec{lo: settings.MinKnobTime, hi: settings.MaxKnobTime, whole: true, unit: "ms"}, slideSpec{lo: 100, hi: 3000, log: true}},
-		{"knob travel", "Pointer travel per turn", "in mouse counts; a touchpad's width is 600",
+		{"knob travel", "Pointer travel per turn", "in mouse counts; full touchpad width = 600",
 			&sh.s.Knobs.PointerTravel, numberSpec{lo: settings.MinTravel, hi: settings.MaxTravel, whole: true}, slideSpec{lo: 100, hi: 3000, log: true}},
 	} {
 		if n.name == "knob step" {
@@ -599,8 +599,8 @@ func (sh *sheet) devices(state *ipc.Snapshot) {
 	}
 	sh.switches(
 		toggleItem{"Lock pointer while turning", "", &sh.s.Knobs.LockPointer, ""},
-		toggleItem{"Anchor pointer at knob ends", "overshoot must be undone first", &sh.s.Knobs.AnchorPointer, ""},
-		toggleItem{"Right mouse button releases the pointer", "a right click gives the pointer back to the system while a virtual knob holds it", &sh.s.Knobs.RightButtonReleases, ""},
+		toggleItem{"Anchor pointer at knob ends", "movement past the end must be reversed first", &sh.s.Knobs.AnchorPointer, ""},
+		toggleItem{"Right mouse button releases the pointer", "right-click to release the pointer from a virtual knob", &sh.s.Knobs.RightButtonReleases, ""},
 	)
 }
 
@@ -621,7 +621,7 @@ func (sh *sheet) midi() {
 			sh.s.Output.Connect, still = togglePort(sh.s.Output.Connect, port)
 			if still != "" {
 				// Nothing to change: the entry may select other ports too.
-				v.message = fmt.Sprintf("%q in settings.toml selects this port, and maybe others; change it there.", still)
+				v.message = fmt.Sprintf("This port is matched by %q in settings.toml. Edit the file to change it.", still)
 			} else {
 				sh.changed()
 			}
@@ -635,7 +635,7 @@ func (sh *sheet) midi() {
 		absent = sh.s.Output.Connect
 	}
 	for _, pattern := range absent {
-		label := pattern + " (not there now)"
+		label := pattern + " (unavailable)"
 		if v.portsErr != "" {
 			label = pattern
 		}
@@ -658,8 +658,20 @@ func (sh *sheet) midi() {
 	}
 	sh.y = max(py+chipH+26, sh.y+46)
 	sh.switches(toggleItem{"Virtual raw MIDI ports",
-		"for Bitwig; needs snd-virmidi",
+		"for apps that require raw MIDI (e.g. Bitwig); requires snd-virmidi",
 		&sh.s.Output.RawMIDI, "linux"})
+	if runtime.GOOS != "linux" {
+		return
+	}
+	done := w.grey(!sh.s.Output.RawMIDI)
+	vx = sh.row("Raw MIDI port assignment", "manual: select a port on each device card")
+	modes := []string{settings.RawAutomatic, settings.RawManual}
+	if picked, hit := sh.choices(vx, slices.Index(modes, sh.s.Output.RawMIDIPorts), []int{0, 1}, func(i int) string { return modes[i] }); hit {
+		sh.s.Output.RawMIDIPorts = modes[picked]
+		sh.changed()
+	}
+	done(rl.NewRectangle(sh.x, sh.y-2, sh.right-sh.x, 40))
+	sh.y += 46
 }
 
 // lights draws the settings of the lights.
@@ -767,7 +779,7 @@ func (sh *sheet) profiles() {
 	w.text(w.sans, "Your profiles", sh.x, sh.y, sizeText, col(colText))
 	sh.y += 26
 	if len(own) == 0 {
-		w.text(w.sans, "None yet. \"Customise\" makes one of a factory profile.", sh.x, sh.y, sizeText, col(colFaint))
+		w.text(w.sans, "No custom profiles. Use \"Customise\" to copy a factory profile.", sh.x, sh.y, sizeText, col(colFaint))
 		sh.y += 26
 	}
 	for i, profile := range own {
@@ -783,7 +795,7 @@ func (sh *sheet) profiles() {
 		if w.pillIn(profile.Enabled, lit, sh.x, sh.y+2) {
 			switch {
 			case w.unsaved(profile.Source):
-				v.message = "This profile has changes that are not saved; save or drop them first."
+				v.message = "This profile has unsaved changes. Save or revert them first."
 			default:
 				if err := SetProfileEnabled(profile.Source, !profile.Enabled); err != nil {
 					v.message = strings.ReplaceAll(err.Error(), "\n", " ")
@@ -821,7 +833,7 @@ func (sh *sheet) profiles() {
 	w.text(w.sans, "Factory profiles", sh.x, sh.y, sizeText, col(colText))
 	sh.y += 26
 	if len(factory) == 0 {
-		w.text(w.sans, "None. HIDI writes them when it starts.", sh.x, sh.y, sizeText, col(colFaint))
+		w.text(w.sans, "No factory profiles found. They are created when HIDI starts.", sh.x, sh.y, sizeText, col(colFaint))
 		sh.y += 26
 	}
 	for _, profile := range factory {
@@ -832,7 +844,7 @@ func (sh *sheet) profiles() {
 		}
 		label := "Customise"
 		if mine[filepath.Base(profile.Source)] {
-			label = "Edit yours"
+			label = "Edit custom profile"
 		}
 		hit, end := w.button(label, end+6, sh.y)
 		if hit {
@@ -846,7 +858,7 @@ func (sh *sheet) profiles() {
 		if hit {
 			w.show(problem.File)
 		}
-		w.text(w.sans, filepath.Base(problem.File)+" cannot be used:", end+12, sh.y+5, sizeText, col(AnsiColour(91)))
+		w.text(w.sans, filepath.Base(problem.File)+" is invalid:", end+12, sh.y+5, sizeText, col(AnsiColour(91)))
 		sh.y += 28
 		for line := range strings.SplitSeq(problem.Err.Error(), "\n") {
 			w.text(w.mono, line, end+12, sh.y, sizeMono, col(AnsiColour(91)))
@@ -860,11 +872,11 @@ func (sh *sheet) profiles() {
 // and removes its file when the answer is yes.
 func (w *window) deleteProfile(profile *config.Profile) {
 	file := profile.Source
-	question := fmt.Sprintf("Delete your profile %q?\n\nIts file, %s, is removed. This cannot be taken back. Devices that played by it play by the next profile that fits them.",
+	question := fmt.Sprintf("Delete profile %q?\n\nThe file %s will be permanently deleted. Affected devices will use the next matching profile.",
 		profile.Name, filepath.Base(file))
 	w.confirm(question, "Delete", func() {
 		if err := os.Remove(file); err != nil {
-			w.settings.message = fmt.Sprintf("%s could not be removed: %v", file, err)
+			w.settings.message = fmt.Sprintf("Failed to delete %s: %v", file, err)
 			return
 		}
 		// What was being changed in it goes with it, also for the
@@ -885,7 +897,7 @@ func (w *window) deleteProfile(profile *config.Profile) {
 // show shows a file in the file manager.
 func (w *window) show(path string) {
 	if err := showInFolder(path); err != nil {
-		w.settings.message = fmt.Sprintf("%s could not be shown: %v", path, err)
+		w.settings.message = fmt.Sprintf("Failed to show %s: %v", path, err)
 	} else {
 		w.settings.message = ""
 	}
@@ -915,8 +927,8 @@ func (w *window) drawDeviceList(state *ipc.Snapshot, s *settings.Settings, edita
 	w.text(w.sans, "Active devices", x, y+2, sizeText, col(colText))
 	modes := []string{settings.Blacklist, settings.Whitelist}
 	items := []segment{
-		{label: "all except ticked", on: s.Devices.Mode == settings.Blacklist},
-		{label: "only ticked", on: s.Devices.Mode == settings.Whitelist},
+		{label: "all except selected", on: s.Devices.Mode == settings.Blacklist},
+		{label: "only selected", on: s.Devices.Mode == settings.Whitelist},
 	}
 	if i, _ := w.segments(items, mainChoice, x+w.valueX, y); i >= 0 && editable && !items[i].on {
 		s.Devices.Mode = modes[i]
@@ -936,9 +948,9 @@ func (w *window) drawDeviceList(state *ipc.Snapshot, s *settings.Settings, edita
 	entries := deviceRows(seen, s.Devices.List)
 	vx := x + w.valueX
 	if len(entries) == 0 {
-		hint := "no devices yet"
+		hint := "no devices detected"
 		if state == nil {
-			hint = "start HIDI to see the devices"
+			hint = "HIDI must be running to list devices"
 		}
 		w.text(w.mono, hint, vx, y+3, sizeMono, col(colFaint))
 		return y + 34
@@ -966,7 +978,7 @@ func (w *window) drawDeviceList(state *ipc.Snapshot, s *settings.Settings, edita
 func (w *window) drawLights(state *ipc.Snapshot, s *settings.Settings, editable bool, x, y, right float32) float32 {
 	v := &w.settings
 	w.text(w.sans, "Key lighting (OpenRGB)", x, y+2, sizeText, col(colText))
-	w.text(w.sans, "needs the OpenRGB SDK server", x, y+20, sizeText-2, col(colFaint))
+	w.text(w.sans, "requires the OpenRGB SDK server", x, y+20, sizeText-2, col(colFaint))
 	vx := x + w.valueX
 	if w.pill(s.Lights.OpenRGB, vx, y) && editable {
 		s.Lights.OpenRGB = !s.Lights.OpenRGB
@@ -979,7 +991,7 @@ func (w *window) drawLights(state *ipc.Snapshot, s *settings.Settings, editable 
 	// talking to a server is not sent elsewhere letter by letter.
 	w.text(w.sans, "OpenRGB address", x, y+2, sizeText, col(colText))
 	if s.Lights.OpenRGB {
-		w.text(w.sans, "turn key lighting off to edit", x, y+20, sizeText-2, col(colFaint))
+		w.text(w.sans, "disable key lighting to edit", x, y+20, sizeText-2, col(colFaint))
 	}
 	// What is typed is taken as it is; whether it is an address is
 	// said when it is to be used.
@@ -1062,7 +1074,7 @@ func (w *window) drawLights(state *ipc.Snapshot, s *settings.Settings, editable 
 		defaults := light.DefaultColours()
 		for _, d := range defaults.Named() {
 			if d.Name == n.Name && *d.Colour != *n.Colour {
-				if hit, _ := w.button("Back to the default", vx, y+2); hit && editable {
+				if hit, _ := w.button("Reset to default", vx, y+2); hit && editable {
 					*n.Colour = *d.Colour
 					w.useSettings()
 				}
@@ -1100,12 +1112,12 @@ func (w *window) connectionMark(state *ipc.Snapshot, on bool, r rl.Rectangle) {
 		// A tick, as a box that is ticked has one.
 		rl.DrawLineEx(rl.NewVector2(r.X+6, r.Y+12.5), rl.NewVector2(r.X+10.5, r.Y+17), 2.5, col(colText))
 		rl.DrawLineEx(rl.NewVector2(r.X+10.5, r.Y+17), rl.NewVector2(r.X+18, r.Y+7), 2.5, col(colText))
-		says = "connected to the OpenRGB server"
+		says = "Connected to the OpenRGB server"
 	case "failed":
 		rl.DrawRectangleRounded(r, 0.3, 4, col(colDeadzone))
 		rl.DrawLineEx(rl.NewVector2(r.X+7, r.Y+7), rl.NewVector2(r.X+17, r.Y+17), 2.5, col(colText))
 		rl.DrawLineEx(rl.NewVector2(r.X+17, r.Y+7), rl.NewVector2(r.X+7, r.Y+17), 2.5, col(colText))
-		says = "the OpenRGB server cannot be reached; HIDI tries again every few seconds"
+		says = "OpenRGB server unavailable. Retrying every few seconds."
 		if state.OpenRGBProblem != "" {
 			says += "\n" + state.OpenRGBProblem
 		}
@@ -1113,9 +1125,9 @@ func (w *window) connectionMark(state *ipc.Snapshot, on bool, r rl.Rectangle) {
 		rl.DrawRectangleRoundedLinesEx(r, 0.3, 4, 1.5, col(colOff))
 		switch {
 		case !on:
-			says = "the lights are off"
+			says = "Key lighting is disabled"
 		case how == "waiting":
-			says = "HIDI reaches for the server once a keyboard is to be lit"
+			says = "Connects when a supported keyboard is active"
 		}
 	}
 	w.hint(r, says)

@@ -141,7 +141,7 @@ func Run(ctx context.Context, hidi Controller, host Host, log *slog.Logger, opts
 			turn = timer.C
 		}
 		if err := host.Show(v); err != nil {
-			log.Warn("the icon could not be updated", "error", err)
+			log.Warn("failed to update tray icon", "error", err)
 		}
 	}
 	for {
@@ -178,7 +178,7 @@ func Run(ctx context.Context, hidi Controller, host Host, log *slog.Logger, opts
 				_, err := hidi.ToggleLearning(askCtx)
 				done()
 				if err != nil && ctx.Err() == nil {
-					log.Warn("learning mode could not be turned on or off", "error", err)
+					log.Warn("failed to toggle learning mode", "error", err)
 				}
 			case ActionToggle:
 				if !running {
@@ -188,7 +188,7 @@ func Run(ctx context.Context, hidi Controller, host Host, log *slog.Logger, opts
 				_, err := hidi.Toggle(askCtx)
 				done()
 				if err != nil && ctx.Err() == nil {
-					log.Warn("HIDI could not be turned on or off", "error", err)
+					log.Warn("failed to toggle HIDI", "error", err)
 				}
 			}
 		}

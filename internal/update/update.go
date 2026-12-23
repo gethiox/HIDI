@@ -67,7 +67,7 @@ func Check(ctx context.Context, client *http.Client, url, current string) (Resul
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return Result{}, fmt.Errorf("GitHub answered %s", resp.Status)
+		return Result{}, fmt.Errorf("GitHub returned %s", resp.Status)
 	}
 	// One release, as Latest answers, or a list of them, as Releases
 	// does: of a list, the newest by its version.
@@ -79,7 +79,7 @@ func Check(ctx context.Context, client *http.Client, url, current string) (Resul
 	if trimmed := strings.TrimSpace(string(body)); strings.HasPrefix(trimmed, "[") {
 		var all []release
 		if err := json.Unmarshal(body, &all); err != nil {
-			return Result{}, fmt.Errorf("the answer of GitHub could not be read: %w", err)
+			return Result{}, fmt.Errorf("invalid response from GitHub: %w", err)
 		}
 		for _, r := range all {
 			tag := strings.TrimPrefix(r.Tag, "v")
@@ -91,14 +91,14 @@ func Check(ctx context.Context, client *http.Client, url, current string) (Resul
 			}
 		}
 		if newestRelease.Tag == "" {
-			return Result{}, fmt.Errorf("GitHub lists no release with a version")
+			return Result{}, fmt.Errorf("no release found on GitHub")
 		}
 	} else if err := json.Unmarshal(body, &newestRelease); err != nil {
-		return Result{}, fmt.Errorf("the answer of GitHub could not be read: %w", err)
+		return Result{}, fmt.Errorf("invalid response from GitHub: %w", err)
 	}
 	newest := strings.TrimPrefix(newestRelease.Tag, "v")
 	if _, ok := parse(newest); !ok {
-		return Result{}, fmt.Errorf("the newest release is called %q, which is not a version", newestRelease.Tag)
+		return Result{}, fmt.Errorf("latest release has an invalid version: %q", newestRelease.Tag)
 	}
 	// Only a page of the project is passed on to be opened.
 	page := newestRelease.Page

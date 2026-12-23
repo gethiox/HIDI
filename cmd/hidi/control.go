@@ -25,6 +25,7 @@ import (
 	"github.com/gethiox/HIDI/internal/light"
 	"github.com/gethiox/HIDI/internal/logging"
 	"github.com/gethiox/HIDI/internal/midi"
+	"github.com/gethiox/HIDI/internal/output"
 	"github.com/gethiox/HIDI/internal/settings"
 )
 
@@ -38,10 +39,10 @@ func socketFlag(fs *pflag.FlagSet) *string {
 }
 
 // controlHost is the running HIDI as the control interface sees it.
-func controlHost(manager *instrument.Manager, rawPort func(midiName string) string, logs *logging.Log, changes *ipc.Notifier, seen *seenDevices) ipc.Host {
+func controlHost(manager *instrument.Manager, router *output.Router, logs *logging.Log, changes *ipc.Notifier, seen *seenDevices) ipc.Host {
 	return ipc.Host{
 		Snapshot: func() ipc.Snapshot {
-			s := withDevices(snapshot(manager, rawPort), manager, seen)
+			s := withDevices(snapshot(manager, router), manager, seen)
 			s.HeldAsOne = heldAsOne(runtime.GOOS, manager)
 			s.Touchpad = manager.Touchpad()
 			return s
@@ -53,9 +54,19 @@ func controlHost(manager *instrument.Manager, rawPort func(midiName string) stri
 		SetLights: func(id, mode string) error {
 			m, ok := instrument.ParseLightMode(mode)
 			if !ok {
-				return fmt.Errorf("no light mode %q; it is on, off or simulated", mode)
+				return fmt.Errorf("unknown light mode %q; use on, off or simulated", mode)
 			}
 			manager.SetLights(id, m)
+			return nil
+		},
+		SetRawPort: func(id string, port int) error {
+			if port < output.RawNone {
+				return fmt.Errorf("invalid raw MIDI port %d; use a port number from 1, 0 for automatic or -1 for none", port)
+			}
+			manager.SetRawPort(id, port)
+			if router != nil {
+				router.Sync()
+			}
 			return nil
 		},
 		ToggleDevice: manager.ToggleDevice,
@@ -65,7 +76,7 @@ func controlHost(manager *instrument.Manager, rawPort func(midiName string) stri
 				return err
 			}
 			if !manager.Command(id, c) {
-				return fmt.Errorf("no device %q is connected", id)
+				return fmt.Errorf("device %q is not connected", id)
 			}
 			return nil
 		},
@@ -152,8 +163,16 @@ func keyRole(action engine.Action) (role string, note int) {
 	return "program", 0
 }
 
-func snapshot(manager *instrument.Manager, rawPort func(midiName string) string) ipc.Snapshot {
+func snapshot(manager *instrument.Manager, router *output.Router) ipc.Snapshot {
 	s := ipc.Snapshot{Version: buildinfo.Get().String(), Active: manager.Active(), Learning: manager.Learning(), Instruments: []ipc.Instrument{}}
+	if router != nil {
+		if mode, ports := router.RawPorts(); mode != output.RawOff {
+			s.RawMIDI = &ipc.RawMIDI{Manual: mode == output.RawManual, Ports: make([]string, len(ports))}
+			for i, p := range ports {
+				s.RawMIDI.Ports[i] = rawPortName(p)
+			}
+		}
+	}
 	for _, st := range manager.Status() {
 		buttons := make([]ipc.Button, len(st.Input.Buttons))
 		for i, b := range st.Input.Buttons {
@@ -203,10 +222,8 @@ func snapshot(manager *instrument.Manager, rawPort func(midiName string) string)
 			slices.SortFunc(lights, func(a, b ipc.KeyLight) int { return cmp.Compare(a.Name, b.Name) })
 		}
 		raw := ""
-		if rawPort != nil {
-			// The client's name, "Virtual Raw MIDI 2-0", is the closest to what
-			// programs that read raw MIDI devices list.
-			raw, _, _ = strings.Cut(rawPort(st.MIDIName), ": ")
+		if router != nil {
+			raw = rawPortName(router.RawPort(strings.TrimPrefix(st.MIDIName, instrument.EndpointPrefix)))
 		}
 		s.Instruments = append(s.Instruments, ipc.Instrument{
 			Trail: &ipc.Trail{
@@ -224,8 +241,10 @@ func snapshot(manager *instrument.Manager, rawPort func(midiName string) string)
 			Buttons:          buttons,
 			Axes:             axes,
 			ID:               st.Key,
+			MIDIName:         st.MIDIName,
 			Name:             logging.Printable(st.Device.Name),
 			RawMIDI:          raw,
+			RawPort:          st.RawPort,
 			Type:             st.Device.Type.String(),
 			Hardware:         st.Device.Hardware.String(),
 			Location:         logging.Printable(st.Device.Location),
@@ -239,6 +258,7 @@ func snapshot(manager *instrument.Manager, rawPort func(midiName string) string)
 			Channel:          int(st.State.Channel) + 1,
 			Velocity:         int(st.State.Velocity),
 			Layout:           st.State.Layout,
+			Layouts:          st.Layouts,
 			Chord:            st.State.Chord,
 			Learning:         st.State.Learning,
 			Sounding:         st.State.Sounding,
@@ -255,12 +275,28 @@ func snapshot(manager *instrument.Manager, rawPort func(midiName string) string)
 	// Two devices of the same model have the same name; where they are
 	// plugged in keeps their order steady. One piece of hardware can be
 	// two devices in one place, a joystick that is also a keyboard; their
-	// kind tells those apart.
-	slices.SortFunc(s.Instruments, func(a, b ipc.Instrument) int {
+	// kind tells those apart. Two that agree in all of it, such as two pads
+	// of one model over Bluetooth, stay in the order Status has them in;
+	// otherwise they would change places from one snapshot to the next.
+	slices.SortStableFunc(s.Instruments, func(a, b ipc.Instrument) int {
 		return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.Location, b.Location),
 			cmp.Compare(a.Type, b.Type), cmp.Compare(a.Hardware, b.Hardware))
 	})
+	for i := 1; i < len(s.Instruments); i++ {
+		in, before := &s.Instruments[i], &s.Instruments[i-1]
+		if in.Name == before.Name && in.Location == before.Location && in.Type == before.Type {
+			in.Twin = before.Twin + 1
+		}
+	}
 	return s
+}
+
+// rawPortName is what a raw MIDI port is called: the name of its client,
+// "Virtual Raw MIDI 2-0", which is the closest to what programs that read
+// raw MIDI devices list.
+func rawPortName(port string) string {
+	name, _, _ := strings.Cut(port, ": ")
+	return name
 }
 
 // describe writes a snapshot as text: a line for HIDI, and for each
@@ -291,7 +327,7 @@ func describe(w io.Writer, s ipc.Snapshot) {
 			fmt.Fprintf(w, "  chord %s\n", in.Chord)
 		}
 		if in.Learning {
-			fmt.Fprintln(w, "  learning: axes stand still until they are moved far")
+			fmt.Fprintln(w, "  learning mode: small axis movements are ignored")
 		}
 	}
 }
@@ -299,7 +335,7 @@ func describe(w io.Writer, s ipc.Snapshot) {
 // controlError explains why the running HIDI could not be reached.
 func controlError(stderr io.Writer, command string, err error) int {
 	if errors.Is(err, ipc.ErrNotRunning) {
-		fmt.Fprintf(stderr, "hidi %s: HIDI is not running; start it with \"hidi\"\n", command)
+		fmt.Fprintf(stderr, "hidi %s: HIDI is not running. Start it with \"hidi\".\n", command)
 	} else {
 		fmt.Fprintf(stderr, "hidi %s: %v\n", command, err)
 	}
@@ -342,7 +378,7 @@ const monitorLogLines = 12
 func cmdMonitor(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	fs := pflag.NewFlagSet("monitor", pflag.ContinueOnError)
 	socket := socketFlag(fs)
-	verbose := fs.BoolP("verbose", "v", false, "also show the details HIDI logs, such as every ignored device")
+	verbose := fs.BoolP("verbose", "v", false, "include debug messages")
 	if ok, code := parseFlags(fs, args, stderr); !ok {
 		return code
 	}
@@ -423,7 +459,7 @@ func (v *monitorView) draw() {
 			b.WriteString(line + "\x1b[0m\n")
 		}
 	}
-	b.WriteString("\nCtrl+C closes this view; HIDI keeps running.\n")
+	b.WriteString("\nPress Ctrl+C to exit. HIDI keeps running.\n")
 	io.WriteString(v.out, b.String())
 }
 

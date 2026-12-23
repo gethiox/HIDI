@@ -13,7 +13,7 @@ import (
 // the device for itself. Such a program, an input remapper for one,
 // usually passes the input on through a device of its own; the device it
 // took then reports nothing to anyone else.
-var ErrGrabbedElsewhere = errors.New("another program has the device to itself")
+var ErrGrabbedElsewhere = errors.New("device is in use by another application")
 
 // Device is one connected piece of input hardware: a keyboard, a game
 // controller. Hardware that the operating system presents in several pieces
@@ -66,6 +66,25 @@ type Passer interface {
 	// Type presses or releases a key for the rest of the system, as if on
 	// this device.
 	Type(key control.Code, down bool) error
+}
+
+// Combined is a [Device] that may be a keyboard and a mouse in one, which
+// the system can only be given or denied as a whole. HasPointer says
+// whether it is one, and nothing else here means anything where it is not.
+//
+// The pointer of such a device is not lost to a grab: while the device is
+// grabbed or shared, its movement, wheels and buttons still reach the
+// system, and HIDI as well. KeepPointer changes that: with keep the
+// pointer is HIDI's alone while the device is held, and otherwise only the
+// buttons given are. A button the system saw pressed it also sees come up.
+//
+// PreparePointer has ready what passing the pointer on takes. Where it
+// fails, so do Grab and Share, and the device stays the system's: the
+// pointer is never taken away without anything in its place.
+type Combined interface {
+	HasPointer() bool
+	PreparePointer() error
+	KeepPointer(keep bool, buttons []control.Code)
 }
 
 // Follower is a [Device] that moves the pointer and reports its movement

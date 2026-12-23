@@ -3,7 +3,7 @@
 //
 //	go run ./internal/assets/icon/render DIRECTORY [SIZE...]
 //
-// writes hidi-SIZE.png for every size into the directory; without sizes,
+// writes HIDI-SIZE.png for every size into the directory; without sizes,
 // those an icon of a Windows program has.
 package main
 
@@ -40,7 +40,7 @@ func main() {
 		os.Exit(1)
 	}
 	for _, size := range sizes {
-		if err := write(filepath.Join(dir, fmt.Sprintf("hidi-%d.png", size)), size); err != nil {
+		if err := write(filepath.Join(dir, fmt.Sprintf("HIDI-%d.png", size)), size); err != nil {
 			fmt.Fprintln(os.Stderr, "render:", err)
 			os.Exit(1)
 		}

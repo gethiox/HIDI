@@ -182,9 +182,9 @@ const (
 	RoleNone RoleKind = iota
 	RoleNote
 	RoleCommand
-	// RoleOther: something the window shows and does not change, a
-	// program change for one.
-	RoleOther
+	// RoleProgram: the control changes the program. Which one is changed
+	// in the file.
+	RoleProgram
 	// RoleController: the control sends a controller.
 	RoleController
 	// RoleBend: the control bends the pitch.
@@ -299,6 +299,12 @@ type Role struct {
 	Command engine.Command
 	// Controller is the number of the controller sent.
 	Controller uint8
+	// Program is the program changed to.
+	Program uint8
+	// Channel is the channel of its own that a note, a controller, a
+	// pitch bend or a program change plays on, 1 to 16, or 0 for one
+	// that follows the instrument; see [Role.Plays].
+	Channel uint8
 	// Shape is how the position of an axis is read.
 	Shape Shape
 	// What the window does not show and must keep when it writes the
@@ -447,12 +453,12 @@ func (r *Role) take(action engine.Action, knobs []engine.Knob) {
 	switch a := action.(type) {
 	case engine.Note:
 		r.Kind, r.Note, r.Text = RoleNote, a.Note, a.Note.String()
-		r.Offset, r.Velocity, r.Touch = a.ChannelOffset, a.Velocity, a.Touch
+		r.Channel, r.Offset, r.Velocity, r.Touch = a.Channel, a.ChannelOffset, a.Velocity, a.Touch
 	case engine.Command:
 		r.Kind, r.Command, r.Text = RoleCommand, a, a.String()
 	case engine.ControlChange:
 		r.Kind, r.Controller, r.Text = RoleController, a.Controller, fmt.Sprintf("cc %d", a.Controller)
-		r.Offset = a.ChannelOffset
+		r.Channel, r.Offset = a.Channel, a.ChannelOffset
 		if a.Latch {
 			r.More += ", latch = true"
 		}
@@ -461,10 +467,11 @@ func (r *Role) take(action engine.Action, knobs []engine.Knob) {
 		}
 		r.More += glideText(a.Glide)
 	case engine.ProgramChange:
-		r.Kind, r.Text = RoleOther, fmt.Sprintf("program %d", a.Program)
+		r.Kind, r.Program, r.Text = RoleProgram, a.Program, fmt.Sprintf("program %d", a.Program)
+		r.Channel, r.Offset = a.Channel, a.ChannelOffset
 	case engine.PitchBend:
 		r.Kind, r.Text = RoleBend, "pitch bend"
-		r.Offset, r.Down = a.ChannelOffset, a.Down
+		r.Channel, r.Offset, r.Down = a.Channel, a.ChannelOffset, a.Down
 		r.More = glideText(a.Glide)
 	case engine.KnobAction:
 		r.Kind = RoleKnob
@@ -528,11 +535,28 @@ func (r Role) Short() string {
 // no line at all.
 func (r Role) lined() bool { return !r.Generated && (r.Kind != RoleNone || r.Silent) }
 
+// Plays reports whether the control sends something on a channel, which
+// can then be one of its own. A knob's key sends nothing itself: the
+// channel is the knob's.
+func (r Role) Plays() bool {
+	switch r.Kind {
+	case RoleNote, RoleController, RoleBend, RoleProgram:
+		return true
+	}
+	return false
+}
+
 // become makes the role one of another kind: what only the old kind had
-// is dropped, how the position is read stays.
+// is dropped, how the position is read stays, and so does the channel it
+// plays on where both kinds have one.
 func (r *Role) become(kind RoleKind) {
-	if r.Kind != kind {
-		*r = Role{Kind: kind, Shape: r.Shape, Section: r.Section}
+	if r.Kind == kind {
+		return
+	}
+	was := *r
+	*r = Role{Kind: kind, Shape: was.Shape, Section: was.Section}
+	if r.Plays() {
+		r.Channel = was.Channel
 	}
 }
 
@@ -549,7 +573,10 @@ func (r Role) value(at Spot) (string, error) {
 		shape.Centered = false
 	}
 	moved := ""
-	if r.Offset != 0 {
+	switch {
+	case r.Channel != 0:
+		moved = fmt.Sprintf(", channel = %d", r.Channel)
+	case r.Offset != 0:
 		moved = fmt.Sprintf(", channel_offset = %d", r.Offset)
 	}
 	// short writes what can be said in a word that way, and as a table
@@ -574,6 +601,8 @@ func (r Role) value(at Spot) (string, error) {
 		return short("command", strconv.Quote(r.Command.String()), shape.text(true)), nil
 	case RoleController:
 		return fmt.Sprintf("{ cc = %d%s%s%s }", r.Controller, moved, r.More, shape.text(false)), nil
+	case RoleProgram:
+		return fmt.Sprintf("{ program = %d%s%s }", r.Program, moved, shape.text(true)), nil
 	case RoleBend:
 		way := "true"
 		if r.Down {
@@ -587,7 +616,7 @@ func (r Role) value(at Spot) (string, error) {
 	case RoleNone:
 		return strconv.Quote(engine.NothingName), nil
 	}
-	return "", fmt.Errorf("what %s does is changed in the file; %w", at.Key(), config.ErrNotEditable)
+	return "", fmt.Errorf("%s can only be edited in the profile file; %w", at.Key(), config.ErrNotEditable)
 }
 
 // find looks for the binding of a spot: the layout's own, or else the one
@@ -747,6 +776,23 @@ func (d *ProfileDoc) SetNoteAt(layout string, at Spot, note midi.Note) error {
 	return d.PutAt(layout, at, func(r *Role) { r.become(RoleNote); r.Note = note })
 }
 
+// SetChannelAt gives what a spot plays a channel of its own, 1 to 16, or
+// lets it follow the instrument, with 0.
+func (d *ProfileDoc) SetChannelAt(layout string, at Spot, channel uint8) error {
+	return d.PutAt(layout, at, func(r *Role) {
+		if r.Plays() && r.Channel != channel {
+			r.Channel, r.Offset = channel, 0
+		}
+	})
+}
+
+// PlaysOn returns the channel, 1 to 16, on which something plays that has
+// a channel of its own or an offset, while an instrument is on the channel
+// the profile starts it on.
+func (d *ProfileDoc) PlaysOn(own, offset uint8) uint8 {
+	return engine.ChannelFor(d.Profile.Engine.Defaults.Channel, own, offset) + 1
+}
+
 // SetCommandAt makes a spot run a command in a layout. The commands that
 // turn HIDI, and the device, off and on are each one of its kind and work
 // the same in every layout and while they are off, so they are written in
@@ -757,7 +803,7 @@ func (d *ProfileDoc) SetCommandAt(layout string, at Spot, command engine.Command
 		return d.PutAt(layout, at, func(r *Role) { r.become(RoleCommand); r.Command = command })
 	}
 	if at.Half != engine.RangeWhole || at.Code.Kind != control.KindKey {
-		return fmt.Errorf("%s is for a key or a button", command)
+		return fmt.Errorf("%s can only be assigned to a key or a button", command)
 	}
 	return d.change(func(text []byte) ([]byte, error) {
 		out := text
@@ -783,7 +829,7 @@ func (d *ProfileDoc) SetCommandAt(layout string, at Spot, command engine.Command
 // read as shape says, and a key 127 while it is held.
 func (d *ProfileDoc) SetControllerAt(layout string, at Spot, controller uint8, shape Shape) error {
 	if controller > 127 {
-		return fmt.Errorf("there is no controller %d; they go from 0 to 127", controller)
+		return fmt.Errorf("controller number must be between 0 and 127, not %d", controller)
 	}
 	return d.PutAt(layout, at, func(r *Role) { r.become(RoleController); r.Controller, r.Shape = controller, shape })
 }
@@ -881,16 +927,17 @@ func (d *ProfileDoc) Doubled(layout string, spots []Spot) map[Spot]bool {
 	type sent struct {
 		bend       bool
 		controller uint8
+		channel    uint8 // its own
 		offset     uint8
 	}
 	by := map[sent][]Spot{}
 	for _, at := range spots {
 		switch role := d.RoleAt(layout, at); role.Kind {
 		case RoleController:
-			key := sent{controller: role.Controller, offset: role.Offset}
+			key := sent{controller: role.Controller, channel: role.Channel, offset: role.Offset}
 			by[key] = append(by[key], at)
 		case RoleBend:
-			key := sent{bend: true, offset: role.Offset}
+			key := sent{bend: true, channel: role.Channel, offset: role.Offset}
 			by[key] = append(by[key], at)
 		}
 	}
@@ -913,7 +960,7 @@ func (d *ProfileDoc) Doubled(layout string, spots []Spot) map[Spot]bool {
 // what it always types, also while HIDI is on.
 func (d *ProfileDoc) SetPassthrough(layout string, code control.Code) error {
 	if code.Kind != control.KindKey {
-		return fmt.Errorf("%s is not a key; only a key can be left to the system", code)
+		return fmt.Errorf("%s is not a key; only keys can be passed through to the system", code)
 	}
 	return d.PutAt(layout, Whole(code), func(r *Role) { r.become(RolePass) })
 }
@@ -946,7 +993,7 @@ func (d *ProfileDoc) Combos() []Spot {
 // layout has already stays as it is.
 func (d *ProfileDoc) DefineCombo(layout string, at Spot) error {
 	if at.With == "" {
-		return fmt.Errorf("%s is no combination", at.Key())
+		return fmt.Errorf("%s is not a combination", at.Key())
 	}
 	if d.RoleAt(layout, at).lined() {
 		return nil
@@ -961,7 +1008,7 @@ func (d *ProfileDoc) DefineCombo(layout string, at Spot) error {
 // are held.
 func (d *ProfileDoc) RemoveCombo(at Spot) error {
 	if at.With == "" {
-		return fmt.Errorf("%s is no combination", at.Key())
+		return fmt.Errorf("%s is not a combination", at.Key())
 	}
 	return d.change(func(text []byte) ([]byte, error) {
 		out := text
@@ -1025,7 +1072,7 @@ func (d *ProfileDoc) ClearAt(layout string, at Spot) error {
 		role := d.RoleAt(layout, at)
 		out, err := d.silence(text, layout, role.Section, at)
 		if err == nil && bytes.Equal(out, text) && !role.Silent {
-			return nil, fmt.Errorf("the line of %s was not found; %w", at.Key(), config.ErrNotEditable)
+			return nil, fmt.Errorf("no line found for %s; %w", at.Key(), config.ErrNotEditable)
 		}
 		return out, err
 	})
@@ -1044,7 +1091,7 @@ func (d *ProfileDoc) CarryAt(layout string, from, to Spot, move bool) error {
 	}
 	if role := d.RoleAt(layout, from); role.Section == config.Global {
 		if !move {
-			return fmt.Errorf("a profile has one %s; it can be moved to another key, not copied", role.Command)
+			return fmt.Errorf("%s can only be assigned once; move it instead of copying", role.Command)
 		}
 		return d.SetCommandAt(layout, to, role.Command)
 	}
@@ -1055,7 +1102,7 @@ func (d *ProfileDoc) CarryAt(layout string, from, to Spot, move bool) error {
 			return nil, err
 		}
 		if !found {
-			return nil, fmt.Errorf("%s does nothing; there is nothing to give to %s", from.Key(), to.Key())
+			return nil, fmt.Errorf("%s does nothing; nothing to copy to %s", from.Key(), to.Key())
 		}
 		// The target gets its line in the layout; where it was the
 		// toggle, it is the toggle no more.
@@ -1090,7 +1137,7 @@ func (d *ProfileDoc) written(text []byte, layout string, at Spot) (string, bool,
 		found = err == nil
 	}
 	if !found && role.Kind != RoleNone {
-		return "", false, fmt.Errorf("the line of %s was not found; %w", at.Key(), config.ErrNotEditable)
+		return "", false, fmt.Errorf("no line found for %s; %w", at.Key(), config.ErrNotEditable)
 	}
 	return value, found, nil
 }
@@ -1251,8 +1298,8 @@ func (d *ProfileDoc) Split(layout string, code control.Code) error {
 		case RoleBend:
 			lower = upper
 			upper.Down, lower.Down = false, true
-		case RoleOther, RolePass:
-			return nil, fmt.Errorf("what %s does is changed in the file; %w", code, config.ErrNotEditable)
+		case RolePass:
+			return nil, fmt.Errorf("%s can only be edited in the profile file; %w", code, config.ErrNotEditable)
 		}
 		if whole.Shape.Invert {
 			// Reversed as a whole is the two halves the other way
@@ -1321,8 +1368,8 @@ func (d *ProfileDoc) Join(layout string, code control.Code) error {
 		case RoleController, RoleBend:
 			whole.Shape.Centered, whole.Down = true, false
 			whole.Shape.Invert = reversed
-		case RoleOther, RolePass:
-			return nil, fmt.Errorf("what %s does is changed in the file; %w", code, config.ErrNotEditable)
+		case RolePass:
+			return nil, fmt.Errorf("%s can only be edited in the profile file; %w", code, config.ErrNotEditable)
 		case RoleNone:
 			// Nothing to carry over: the axis is as a profile without
 			// a line for it has it, the rule's where there is one.
@@ -1359,7 +1406,7 @@ func (d *ProfileDoc) Reload() (bool, error) {
 	}
 	p, err := config.Parse(fresh)
 	if err != nil {
-		return false, fmt.Errorf("the file was changed meanwhile and has mistakes now:\n%w", err)
+		return false, fmt.Errorf("the file was modified externally and is now invalid:\n%w", err)
 	}
 	p.Source = d.Path
 	d.text, d.saved, d.Profile, d.was = fresh, fresh, p, p

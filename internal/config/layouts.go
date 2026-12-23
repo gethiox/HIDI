@@ -132,7 +132,7 @@ func insert(lines []string, at int, ending string, added ...string) []string {
 func checked(lines []string) ([]byte, error) {
 	out := []byte(strings.Join(lines, ""))
 	if _, err := Parse(out); err != nil {
-		return nil, fmt.Errorf("the change would not leave a valid profile:\n%w", err)
+		return nil, fmt.Errorf("the change would make the profile invalid:\n%w", err)
 	}
 	return out, nil
 }
@@ -140,13 +140,13 @@ func checked(lines []string) ([]byte, error) {
 // AddLayout adds an empty layout behind the last one.
 func AddLayout(text []byte, name string) ([]byte, error) {
 	if strings.TrimSpace(name) == "" || strings.ContainsAny(name, "\n\r") {
-		return nil, fmt.Errorf("a layout needs a name of one line")
+		return nil, fmt.Errorf("layout name must be a single non-empty line")
 	}
 	lines := strings.SplitAfter(string(text), "\n")
 	blocks := layoutBlocks(lines)
 	for _, b := range blocks {
 		if b.name == name {
-			return nil, fmt.Errorf("there is a layout %q already", name)
+			return nil, fmt.Errorf("layout %q already exists", name)
 		}
 	}
 	ending := lineEnding(text)
@@ -172,7 +172,7 @@ func RemoveLayout(text []byte, name string) ([]byte, error) {
 			return checked(append(lines[:b.start:b.start], lines[b.end:]...))
 		}
 	}
-	return nil, fmt.Errorf("layout %q was not found; %w", name, ErrNotEditable)
+	return nil, fmt.Errorf("layout %q not found; %w", name, ErrNotEditable)
 }
 
 // MoveLayout moves a layout one place towards the start of the profile
@@ -188,7 +188,7 @@ func MoveLayout(text []byte, name string, by int) ([]byte, error) {
 		}
 	}
 	if at < 0 {
-		return nil, fmt.Errorf("layout %q was not found; %w", name, ErrNotEditable)
+		return nil, fmt.Errorf("layout %q not found; %w", name, ErrNotEditable)
 	}
 	other := at + by
 	if by != 1 && by != -1 || other < 0 || other >= len(blocks) {

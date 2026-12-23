@@ -23,6 +23,7 @@ import (
 const (
 	keyTyping     = 0x100 // codes below this are keyboard keys
 	btnLeft       = 0x110 // the primary mouse button
+	btnMouseEnd   = 0x120 // behind the last mouse button
 	btnJoystick   = 0x120 // start of the joystick and gamepad buttons
 	btnDigi       = 0x140 // end of the joystick and gamepad buttons
 	btnToolFinger = 0x145 // a finger on a touchpad
@@ -262,6 +263,15 @@ func splitByKind(infos []Info) [][]int {
 		out = append(out, extra)
 	}
 	return out
+}
+
+// mouseButton reports whether a key code is a button of a mouse.
+func mouseButton(code uint16) bool { return code >= btnLeft && code < btnMouseEnd }
+
+// pointer reports whether a node moves the pointer as a mouse does: it
+// tells how far it moved, both ways, and has a button to click.
+func pointer(info Info) bool {
+	return slices.Contains(info.Rels, relX) && slices.Contains(info.Rels, relY) && slices.Contains(info.Keys, control.Key(btnLeft))
 }
 
 // touchpad reports whether a node is a touchpad: a surface a finger moves

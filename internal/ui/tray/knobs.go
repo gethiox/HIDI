@@ -12,7 +12,8 @@ import (
 // one. The icon changes at most every meterPace. A variable for the tests.
 var meterPace = 100 * time.Millisecond
 
-// knobID names a knob of one instrument.
+// knobID names a knob of one instrument, the instrument by its MIDI device:
+// two devices of one model may share an ID.
 type knobID struct{ instrument, knob string }
 
 // knobSeen is what a snapshot says of a knob.
@@ -49,7 +50,7 @@ func (w *knobWatch) update(s *ipc.Snapshot) (meter icon.Meter) {
 			if c.Knob == "" {
 				continue
 			}
-			id := knobID{in.ID, c.Knob}
+			id := knobID{in.MIDIName, c.Knob}
 			k, seen := now[id]
 			if !seen {
 				order = append(order, id)

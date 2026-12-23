@@ -64,9 +64,22 @@ func (c *Client) send(ctx context.Context, req request) (Snapshot, error) {
 		return Snapshot{}, err
 	}
 	if resp.Snapshot == nil {
-		return Snapshot{}, errors.New("HIDI's answer has no state in it")
+		return Snapshot{}, errors.New("invalid response from HIDI: missing state")
 	}
-	return *resp.Snapshot, nil
+	return named(*resp.Snapshot), nil
+}
+
+// named gives the instruments of a HIDI that does not tell their
+// [Instrument.MIDIName], one of 2.1.0 that still runs while its successor's
+// window is opened, their [Instrument.ID] for it, which that HIDI knows
+// them by.
+func named(s Snapshot) Snapshot {
+	for i := range s.Instruments {
+		if in := &s.Instruments[i]; in.MIDIName == "" {
+			in.MIDIName = in.ID
+		}
+	}
+	return s
 }
 
 // exchange makes one request, which write puts on the connection, and
@@ -79,14 +92,14 @@ func (c *Client) exchange(ctx context.Context, write func(io.Writer) error) (res
 	defer conn.Close()
 	defer bound(ctx, conn)()
 	if err := write(conn); err != nil {
-		return response{}, fmt.Errorf("asking HIDI: %w", err)
+		return response{}, fmt.Errorf("sending request to HIDI: %w", err)
 	}
 	var resp response
 	if err := json.NewDecoder(conn).Decode(&resp); err != nil {
-		return response{}, fmt.Errorf("reading HIDI's answer: %w", err)
+		return response{}, fmt.Errorf("reading response from HIDI: %w", err)
 	}
 	if resp.Error != "" {
-		return response{}, errors.New("HIDI answered: " + resp.Error)
+		return response{}, errors.New("HIDI returned an error: " + resp.Error)
 	}
 	return resp, nil
 }
@@ -154,6 +167,14 @@ func (c *Client) SetLights(ctx context.Context, id, mode string) error {
 	return err
 }
 
+// SetRawPort chooses the Virtual Raw MIDI port of one device, named by its
+// [Instrument.ID]: the number of one in [RawMIDI.Ports], from 1, 0 to leave
+// it to HIDI, or -1 for none.
+func (c *Client) SetRawPort(ctx context.Context, id string, port int) error {
+	_, err := c.send(ctx, request{Op: "device_raw_midi", ID: id, Port: port})
+	return err
+}
+
 // ToggleDevice turns one device off if it is on by itself and on if it is
 // off, and returns the state afterwards. The device is named by its
 // [Instrument.ID]; it may be one that is not connected.
@@ -161,9 +182,10 @@ func (c *Client) ToggleDevice(ctx context.Context, id string) (Snapshot, error) 
 	return c.send(ctx, request{Op: "device_toggle", ID: id})
 }
 
-// DeviceCommand makes one device, named by its [Instrument.ID], carry out
-// a command named as in a profile, such as "octave_up", as a key of its
-// own would. A device that does not play ignores it.
+// DeviceCommand makes one device, named by its [Instrument.MIDIName],
+// carry out a command named as in a profile, such as "octave_up", as a key
+// of its own would. The [Instrument.ID] names every device that shares it.
+// A device that does not play ignores it.
 func (c *Client) DeviceCommand(ctx context.Context, id, command string) error {
 	_, err := c.send(ctx, request{Op: "device_command", ID: id, Command: command})
 	return err
@@ -199,7 +221,7 @@ func (c *Client) Watch(ctx context.Context, logs int, onSnapshot func(Snapshot),
 	defer stop()
 
 	if err := json.NewEncoder(conn).Encode(request{Op: "watch", Logs: logs, EveryMS: int(c.SnapshotEvery / time.Millisecond)}); err != nil {
-		return fmt.Errorf("asking HIDI: %w", err)
+		return fmt.Errorf("sending request to HIDI: %w", err)
 	}
 	in := json.NewDecoder(bufio.NewReader(conn))
 	for {
@@ -215,9 +237,9 @@ func (c *Client) Watch(ctx context.Context, logs int, onSnapshot func(Snapshot),
 		}
 		switch {
 		case resp.Error != "":
-			return errors.New("HIDI answered: " + resp.Error)
+			return errors.New("HIDI returned an error: " + resp.Error)
 		case resp.Snapshot != nil && onSnapshot != nil:
-			onSnapshot(*resp.Snapshot)
+			onSnapshot(named(*resp.Snapshot))
 		case resp.Log != nil && onLog != nil:
 			onLog(*resp.Log)
 		}

@@ -124,21 +124,21 @@ func (c *Colours) Named() []struct {
 		Name, Label, About string
 		Colour             *RGB
 	}{
-		{"white", "white notes", "keys that play white keys", &c.White},
-		{"black", "black notes", "keys that play black keys", &c.Black},
-		{"c", "C notes", "keys that play a C", &c.C},
-		{"unbound", "unassigned", "keys that do nothing", &c.Unbound},
-		{"playing", "active", "a key whose note sounds, or that sends while held", &c.Playing},
-		{"external", "incoming notes", "a note another program sent", &c.External},
-		{"command", "commands", "command keys, at their brightest", &c.Command},
-		{"panic", "panic", "the panic key", &c.Panic},
-		{"learn", "learning mode", "the learning key, at its brightest", &c.Learn},
-		{"velocity", "velocity", "the velocity keys, at their brightest", &c.Velocity},
-		{"vknob", "virtual knobs", "the keys of a virtual knob in the window; on the keyboard its X lights red and its Y green", &c.Knob},
-		{"other", "other", "keys that send something else", &c.Other},
-		{"passthrough", "system keys", "keys left to the system", &c.Passthrough},
-		{"idle", "HIDI off", "every key while HIDI is off", &c.Idle},
-		{"pressed", "held while off", "a key held while HIDI is off, or one left to the system", &c.Pressed},
+		{"white", "white notes", "White notes", &c.White},
+		{"black", "black notes", "Black notes", &c.Black},
+		{"c", "C notes", "C notes", &c.C},
+		{"unbound", "unassigned", "Keys that do nothing", &c.Unbound},
+		{"playing", "active", "Currently active keys", &c.Playing},
+		{"external", "incoming notes", "Notes received from other applications", &c.External},
+		{"command", "commands", "Command keys (maximum brightness)", &c.Command},
+		{"panic", "panic", "Panic key", &c.Panic},
+		{"learn", "learning mode", "Learning mode key (maximum brightness)", &c.Learn},
+		{"velocity", "velocity", "Velocity keys (maximum brightness)", &c.Velocity},
+		{"vknob", "virtual knobs", "Virtual knob keys. On the keyboard, X is red and Y is green.", &c.Knob},
+		{"other", "other", "Keys with other MIDI functions", &c.Other},
+		{"passthrough", "system keys", "Keys passed through to the system", &c.Passthrough},
+		{"idle", "HIDI off", "All keys while HIDI is off", &c.Idle},
+		{"pressed", "held while off", "Keys pressed while HIDI is off, and pressed system keys", &c.Pressed},
 	}
 }
 
@@ -298,7 +298,7 @@ func paintNote(s Scene, c Colours, a engine.Note) RGB {
 	}
 	// Notes from outside show in the colour of their channel; those on
 	// the channel this key plays on stand out.
-	own := (s.State.Channel + a.ChannelOffset) % 16
+	own := engine.ChannelFor(s.State.Channel, a.Channel, a.ChannelOffset)
 	for channel := 15; channel >= 0; channel-- {
 		if has(s.External[channel], note) {
 			colour = ChannelColour(uint8(channel))

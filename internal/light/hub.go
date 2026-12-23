@@ -35,6 +35,11 @@ type Options struct {
 	// Matches says whether the hardware at an OpenRGB location is a given
 	// input device. Nil means [Matches].
 	Matches func(location string, info control.DeviceInfo) bool
+	// Container, for [Matches], returns the identifier of the piece of
+	// hardware the device at a path belongs to, the one an input device
+	// has as its location, or an empty string where it is not known.
+	// Only Windows needs it.
+	Container func(path string) string
 	// Colours are the colours to use. The zero value means
 	// [DefaultColours].
 	Colours Colours
@@ -206,7 +211,9 @@ type ledKey struct {
 // NewHub returns a hub. [Hub.Run] makes it work.
 func NewHub(opts Options) *Hub {
 	if opts.Matches == nil {
-		opts.Matches = Matches
+		opts.Matches = func(location string, info control.DeviceInfo) bool {
+			return Matches(location, info, opts.Container)
+		}
 	}
 	if opts.Colours == (Colours{}) {
 		opts.Colours = DefaultColours()
@@ -332,7 +339,7 @@ func (l *Lamp) Why() string {
 	case lit, preview:
 		return ""
 	case l.hub.disabled.Load():
-		return "OpenRGB is off in the settings"
+		return "OpenRGB is disabled in settings"
 	case !l.hub.connected.Load():
 		return "no OpenRGB server"
 	case absent:
@@ -380,7 +387,7 @@ func (h *Hub) Run(ctx context.Context) {
 		announced bool // that the server cannot be reached
 	)
 	drop := func(err error) {
-		h.log.Warn("the connection to OpenRGB is lost; the lights stay as they are", "error", err)
+		h.log.Warn("OpenRGB connection lost", "error", err)
 		server.Close()
 		server = nil
 		h.connected.Store(false)
@@ -461,7 +468,7 @@ func (h *Hub) Run(ctx context.Context) {
 				server.Close()
 				server = nil
 				h.connected.Store(false)
-				h.log.Info("the connection to OpenRGB is closed")
+				h.log.Info("disconnected from OpenRGB")
 			}
 			// What was wrong with the server before says nothing of the
 			// next one.
@@ -487,7 +494,7 @@ func (h *Hub) Run(ctx context.Context) {
 				h.failed(err)
 				if !announced {
 					announced = true
-					h.log.Info("no OpenRGB server yet; the lights follow when one runs", "error", err)
+					h.log.Info("OpenRGB server not available; waiting for it", "error", err)
 				}
 				continue
 			}
@@ -631,7 +638,7 @@ func (h *Hub) bind(server Server, lamps []*Lamp) error {
 			l.dirty, l.absent = true, false
 			l.mu.Unlock()
 			taken[c.Index] = true
-			h.log.Info("lighting the keys", "device", l.info.Name, "openrgb", c.Name, "lights", len(c.LEDs), "keys", keys)
+			h.log.Info("key lighting active", "device", l.info.Name, "openrgb", c.Name, "lights", len(c.LEDs), "keys", keys)
 			break
 		}
 		if !l.bound && !l.missed {
@@ -647,7 +654,7 @@ func (h *Hub) bind(server Server, lamps []*Lamp) error {
 					offered = append(offered, c.Name+" at "+c.Location)
 				}
 			}
-			h.log.Info("OpenRGB has no lights for this device", "device", l.info.Name, "keyboards", strings.Join(offered, "; "))
+			h.log.Info("device not found in OpenRGB", "device", l.info.Name, "keyboards", strings.Join(offered, "; "))
 		}
 	}
 	return nil
@@ -713,7 +720,7 @@ func (h *Hub) send(server Server, l *Lamp, now time.Time) error {
 func (h *Hub) sync(server Server, l *Lamp) error {
 	err := server.Sync(l.index)
 	if errors.Is(err, openrgb.ErrNoAnswer) {
-		h.log.Debug("OpenRGB is slow to take the lights", "device", l.info.Name)
+		h.log.Debug("OpenRGB is responding slowly", "device", l.info.Name)
 		return nil
 	}
 	return err

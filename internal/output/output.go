@@ -33,9 +33,26 @@ type Receiver interface {
 	// Receive waits for MIDI sent to the endpoint and appends the
 	// messages to out. It returns an error once the endpoint is closed,
 	// and at once for an endpoint of a type that can receive but was
-	// opened to send only. It must be called from one goroutine at a time, and be kept
-	// called: what is not read piles up.
+	// opened to send only. Where messages were lost, because more came
+	// than was kept, it returns the end of all notes on every channel. It
+	// must be called from one goroutine at a time, and be kept called:
+	// what is not read piles up.
 	Receive(out []midi.Message) ([]midi.Message, error)
+}
+
+// Line stands for one MIDI connection: what several endpoints send on the
+// same line shares what a MIDI 1.0 connection carries.
+type Line struct{ _ byte } // not empty, for every line to have its own address
+
+// NewLine returns a line of its own.
+func NewLine() *Line { return new(Line) }
+
+// Shared is an endpoint that knows which line it sends on. Which it is can
+// change, as when endpoints are connected to the same port. Line must
+// return at once: it is asked while notes are being sent.
+type Shared interface {
+	Endpoint
+	Line() *Line
 }
 
 // Port is a MIDI destination that already exists on the system: the input

@@ -76,8 +76,8 @@ func TestParse(t *testing.T) {
 		{"negative schema", "schema = -1\n", "schema -1"},
 		{"unknown setting", "schema = 1\n[input]\ngrab = true\n", `unknown setting "input.grab"`},
 		{"unknown table", "schema = 1\n[colours]\nx = 1\n", "unknown setting"},
-		{"bad key", "schema = 1\n[input]\ntoggle = [\"KEY_NOPE\"]\n", `"KEY_NOPE" is not the name of a key`},
-		{"axis as key", "schema = 1\n[input]\ntoggle = [\"ABS_X\"]\n", "not the name of a key"},
+		{"bad key", "schema = 1\n[input]\ntoggle = [\"KEY_NOPE\"]\n", `unknown key "KEY_NOPE"`},
+		{"axis as key", "schema = 1\n[input]\ntoggle = [\"ABS_X\"]\n", "unknown key"},
 		{"negative", "schema = 1\n[window]\nfps = -1\n", "cannot be negative"},
 		{"not TOML", "schema = \n", "toml"},
 	} {
@@ -692,5 +692,21 @@ func TestByModel(t *testing.T) {
 	}
 	if _, err := Parse([]byte("schema = 1\n[devices]\nby_model = [\"mouse\"]\n")); err == nil || !strings.Contains(err.Error(), "by_model") {
 		t.Errorf("a mouse: %v", err)
+	}
+}
+
+// Who gives out the raw MIDI ports: HIDI, unless the file says otherwise,
+// also in a file written before there was a choice.
+func TestRawMIDIPorts(t *testing.T) {
+	old, err := Parse([]byte("schema = 1\n[output]\nraw_midi = true\n"))
+	if err != nil || !old.Output.RawMIDI || old.Output.RawMIDIPorts != RawAutomatic {
+		t.Errorf("a file without it: %+v, %v", old.Output, err)
+	}
+	old.Output.RawMIDIPorts = RawManual
+	if got, err := Parse(old.Text()); err != nil || got.Output.RawMIDIPorts != RawManual {
+		t.Errorf("written and read again: %+v, %v", got.Output, err)
+	}
+	if _, err := Parse([]byte("schema = 1\n[output]\nraw_midi_ports = \"random\"\n")); err == nil {
+		t.Error("anything is taken")
 	}
 }

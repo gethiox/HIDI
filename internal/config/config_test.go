@@ -177,15 +177,15 @@ func TestParseErrors(t *testing.T) {
 		{"syntax", "schema = ", "line 1"},
 		{"no schema", "name = \"x\"", `missing "schema"`},
 		{"schema type", "schema = \"1\"", "whole number"},
-		{"schema zero", "schema = 0", "this HIDI reads schema 1"},
-		{"schema newer", "schema = 99", "update HIDI"},
+		{"schema zero", "schema = 0", "unsupported schema 0; supported: 1"},
+		{"schema newer", "schema = 99", "requires a newer HIDI"},
 		{"unknown top-level", "schema = 1\nbogus = 1\n[[layout]]\nname = \"L\"", `unknown setting "bogus"`},
 		{"unknown default", "schema = 1\n[defaults]\nsemitone = 1\n[[layout]]\nname = \"L\"", `unknown setting "semitone"`},
 		{"no layouts", "schema = 1", "no layouts"},
 		{"layout not list", "schema = 1\n[layout]\nname = \"L\"", "[[layout]]"},
 		{"match type", "schema = 1\n[match]\ntype = \"toaster\"\n[[layout]]\nname = \"L\"", "toaster"},
-		{"match id range", "schema = 1\n[match]\nvendor = 70000\n[[layout]]\nname = \"L\"", "vendor is 70000"},
-		{"channel range", "schema = 1\n[defaults]\nchannel = 0\n[[layout]]\nname = \"L\"", "channel is 0; it must be from 1 to 16"},
+		{"match id range", "schema = 1\n[match]\nvendor = 70000\n[[layout]]\nname = \"L\"", "not 70000"},
+		{"channel range", "schema = 1\n[defaults]\nchannel = 0\n[[layout]]\nname = \"L\"", "channel must be between 1 and 16, not 0"},
 		{"velocity type", "schema = 1\n[defaults]\nvelocity = \"loud\"\n[[layout]]\nname = \"L\"", "velocity must be a whole number"},
 		{"collision", "schema = 1\n[defaults]\ncollision = \"interrupt\"\n[[layout]]\nname = \"L\"", `unknown setting "collision"`},
 		{"axis mode", "schema = 1\n[defaults]\naxis_on_change = \"drop\"\n[[layout]]\nname = \"L\"", "use keep or rest"},
@@ -193,19 +193,19 @@ func TestParseErrors(t *testing.T) {
 		{"axis threshold", "schema = 1\n[defaults]\naxis_threshold = 0.9\n[[layout]]\nname = \"L\"", "axis_threshold"},
 		{"default layout", "schema = 1\n[defaults]\nlayout = \"Nope\"\n[[layout]]\nname = \"L\"", `default layout "Nope"`},
 		{"unknown control", layout(`KEY_NOPE = "C1"`), `layout "L", KEY_NOPE: unknown control`},
-		{"bad note", layout(`KEY_A = "H9"`), "neither a command, a note,"},
+		{"bad note", layout(`KEY_A = "H9"`), "is not a command, a note,"},
 		{"note number range", layout(`KEY_A = 200`), "outside 0-127"},
 		{"wrong value type", layout(`KEY_A = true`), "must be a note, a command or a table"},
 		{"no action", layout(`KEY_A = { deadzone = 0.1 }`), "exactly one of"},
 		{"two actions", layout(`KEY_A = { note = "C1", cc = 1 }`), "exactly one of"},
 		{"unknown option", layout(`KEY_A = { cc = 1, wobble = true }`), `unknown setting "wobble"`},
 		{"velocity on cc", layout(`KEY_A = { cc = 1, velocity = 5 }`), `unknown setting "velocity"`},
-		{"cc range", layout(`KEY_A = { cc = 128 }`), "cc is 128"},
+		{"cc range", layout(`KEY_A = { cc = 128 }`), "cc must be between 0 and 127, not 128"},
 		{"pitch bend value", layout(`KEY_A = { pitch_bend = "sideways" }`), "pitch_bend must be"},
 		{"bad command", layout(`KEY_A = { command = "dance" }`), `unknown command "dance"`},
 		{"dead zone", layout(`ABS_X = { cc = 1, deadzone = 1.5 }`), "dead zone"},
-		{"key half", layout(`"KEY_A+" = "C1"`), "no upper or lower half"},
-		{"axis modifier", layout(`"ABS_X+KEY_A" = "C1"`), "cannot be held"},
+		{"key half", layout(`"KEY_A+" = "C1"`), "cannot be split"},
+		{"axis modifier", layout(`"ABS_X+KEY_A" = "C1"`), "cannot be used as a modifier"},
 		{"empty part", layout(`":KEY_A" = "C1"`), "part name"},
 		{"duplicate alias", layout("BTN_A = \"C1\"\nBTN_SOUTH = \"D1\""), "same control"},
 	}
@@ -225,7 +225,7 @@ func TestParseReportsAllProblems(t *testing.T) {
 	if err == nil {
 		t.Fatal("want an error")
 	}
-	for _, want := range []string{"channel is 20", "KEY_A", "KEY_NOPE"} {
+	for _, want := range []string{"not 20", "KEY_A", "KEY_NOPE"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("error does not mention %q:\n%v", want, err)
 		}
@@ -269,8 +269,8 @@ func TestSchema(t *testing.T) {
 	for text, want := range map[string]string{
 		"name = \"P\"\n":                 "missing \"schema\"",
 		"schema = \"1\"\nname = \"P\"\n": "must be a whole number",
-		"schema = 2\nname = \"P\"\n":     "written for schema 2, by a newer HIDI",
-		"schema = 0\nname = \"P\"\n":     "written for schema 0",
+		"schema = 2\nname = \"P\"\n":     "newer HIDI version (schema 2",
+		"schema = 0\nname = \"P\"\n":     "unsupported schema 0",
 	} {
 		if _, err := Parse([]byte(text + "[[layout]]\nname = \"main\"\n")); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%q: %v, want %q", text, err, want)
@@ -281,7 +281,7 @@ func TestSchema(t *testing.T) {
 // [global] holds the toggles and nothing else.
 func TestGlobalHoldsOnlyTheToggles(t *testing.T) {
 	_, err := Parse([]byte("schema = 1\nname = \"P\"\n[global]\nKEY_CAPSLOCK = \"hidi_global_toggle\"\nKEY_F1 = \"octave_up\"\nKEY_F2 = \"C3\"\n[[layout]]\nname = \"main\"\n"))
-	if err == nil || strings.Count(err.Error(), "only hidi_global_toggle and hidi_device_toggle belong in [global]") != 2 {
+	if err == nil || strings.Count(err.Error(), "only hidi_global_toggle and hidi_device_toggle are allowed in [global]") != 2 {
 		t.Errorf("Parse: %v", err)
 	}
 }

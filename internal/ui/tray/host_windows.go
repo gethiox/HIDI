@@ -144,7 +144,7 @@ func NewHost() (Host, error) {
 	currentMu.Lock()
 	if current != nil {
 		currentMu.Unlock()
-		return nil, errors.New("the program has an icon already")
+		return nil, errors.New("tray icon already exists")
 	}
 	current = h
 	currentMu.Unlock()

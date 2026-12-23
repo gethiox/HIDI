@@ -1,6 +1,7 @@
 package instrument
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -110,5 +111,27 @@ func TestLimiterUnlimitedAndDrop(t *testing.T) {
 	l.drop()
 	if out, wait := l.due(now.Add(time.Second), nil); len(out) != 0 || wait != 0 {
 		t.Errorf("after drop: %+v, %v", out, wait)
+	}
+}
+
+// What was held back is passed on in the order it came, every time.
+func TestLimiterOrder(t *testing.T) {
+	for range 100 {
+		l := newLimiter(100)
+		now := time.Unix(1000, 0)
+		want := []uint16{4, 1, 3, 0, 2}
+		for range 2 {
+			for _, n := range want {
+				l.admit(control.Event{Code: control.Axis(n)}, now)
+			}
+		}
+		out, _ := l.due(now.Add(time.Second), nil)
+		var got []uint16
+		for _, ev := range out {
+			got = append(got, ev.Code.Num)
+		}
+		if !slices.Equal(got, want) {
+			t.Fatalf("passed on in the order %v, want %v", got, want)
+		}
 	}
 }

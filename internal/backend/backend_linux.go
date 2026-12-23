@@ -61,8 +61,8 @@ func CheckInput(w io.Writer) bool {
 		return true
 	}
 	fmt.Fprintf(w, "  the others fail with: %v\n", why)
-	fmt.Fprintln(w, "  To let the person logged in at this machine read them, install the udev")
-	fmt.Fprintln(w, "  rule 70-hidi.rules that comes with HIDI; the file says how. Or add your")
+	fmt.Fprintln(w, "  To grant access to the logged-in user, install the udev")
+	fmt.Fprintln(w, "  rule 70-HIDI.rules (instructions are in the file), or add your")
 	fmt.Fprintln(w, "  user to the input group: sudo usermod -aG input \"$USER\", then log in again.")
 	return readable > 0
 }
@@ -94,3 +94,7 @@ func OpenTraced(w io.Writer, name string) (output.Endpoint, error) {
 	fmt.Fprintf(w, "Creating the MIDI device %q\n", name)
 	return alsaseq.Open(name)
 }
+
+// Container is for Windows, where the path of a device does not tell which
+// piece of hardware it belongs to; here it returns an empty string.
+func Container(path string) string { return "" }

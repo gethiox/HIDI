@@ -849,7 +849,7 @@ func TestKnobValuesOfTheirOwn(t *testing.T) {
 	// A key that sets the knob is no key of it: an endless value has no
 	// value to be set to.
 	bad := knobProfile(knobs, key(keyB, KnobAction{Knob: "pad", Role: KnobSet}))
-	if _, err := New(bad); err == nil || !strings.Contains(err.Error(), "no value to be set to") {
+	if _, err := New(bad); err == nil || !strings.Contains(err.Error(), "set is not supported") {
 		t.Errorf("set: %v", err)
 	}
 }
@@ -931,4 +931,32 @@ func TestKnobPlacedNeedsTwoValues(t *testing.T) {
 	if _, err := New(knobProfile([]Knob{{Name: "k", X: KnobAxis{Controller: 1}}}, key(keyA, KnobAction{Knob: "k", Role: KnobStep, Toggle: true}))); err == nil {
 		t.Error("a stepping key toggles")
 	}
+}
+
+// While a key turns a knob, the knob is sent as often as the engine is
+// moved on, and not with every position of an axis or movement of the
+// pointer as well: those come a thousand times a second each. A key still
+// finds the knob where it is by then.
+func TestTurningKnobIsSentAtItsOwnPace(t *testing.T) {
+	stick := control.Axis(0)
+	r := newRig(t, knobProfile([]Knob{{Name: "k", X: KnobAxis{Controller: 1}}, {Name: "g", X: KnobAxis{Controller: 2}}},
+		key(keyUp, KnobAction{Knob: "k", Role: KnobTurn}),
+		key(keyDown, KnobAction{Knob: "g", Role: KnobGrip}),
+		Binding{Source: Source{Code: stick}, Action: ControlChange{Controller: 7}}))
+	r.e.SetPace(Pace{Turn: time.Second})
+	r.at(ms(0), keyUp, 1, "")
+	r.at(ms(0), keyDown, 1, "")
+	for n := 1; n <= 90; n++ {
+		for _, m := range r.e.Handle(control.Event{Code: stick, Value: float64(n) / 100, Time: ms(n)}, nil) {
+			if m.Index == 1 {
+				t.Fatalf("after %d ms the position of an axis sent the knob: %v", n, m)
+			}
+		}
+		for _, m := range r.e.Turn(ms(n), 0, 0.01, nil) {
+			if m.Index == 1 {
+				t.Fatalf("after %d ms the pointer sent the knob: %v", n, m)
+			}
+		}
+	}
+	r.at(ms(90), keyUp, 0, cc(1, 0.09))
 }

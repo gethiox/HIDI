@@ -103,6 +103,8 @@ type window struct {
 	// heldAsOne the keyboards Windows keeps from typing as one.
 	active    bool
 	heldAsOne []string
+	// rawMIDI is about the Virtual Raw MIDI ports, if they are in use.
+	rawMIDI *ipc.RawMIDI
 	// touchpad says that a touchpad which tells where the finger is is
 	// connected.
 	touchpad bool
@@ -174,7 +176,7 @@ func Run(ctx context.Context, hidi Controller, opts Options) error {
 	rl.SetConfigFlags(rl.FlagVsyncHint | rl.FlagWindowResizable | rl.FlagWindowHighdpi | rl.FlagMsaa4xHint | rl.FlagWindowHidden)
 	rl.InitWindow(windowW, windowH, "HIDI")
 	if !rl.IsWindowReady() {
-		return fmt.Errorf("the window could not be opened; HIDI needs a display with OpenGL 3.3")
+		return fmt.Errorf("failed to open the window; a display with OpenGL 3.3 is required")
 	}
 	defer rl.CloseWindow()
 	shown := LoadState(opts.Paths.Window())
@@ -318,7 +320,7 @@ func Run(ctx context.Context, hidi Controller, opts Options) error {
 		version := model.Version()
 		// While the settings are open the gear turns, and the page follows
 		// the files on disk.
-		if version != seen || w.gear.open || w.dragging || w.moving || userActive() || rl.IsWindowResized() || rl.IsWindowFocused() != focused {
+		if version != seen || w.gear.open || w.menu != nil || w.dragging || w.moving || userActive() || rl.IsWindowResized() || rl.IsWindowFocused() != focused {
 			seen, focused, settle = version, rl.IsWindowFocused(), 3
 		}
 		shoot := opts.Screenshot != "" && time.Since(started) > screenshotDelay
@@ -771,7 +773,7 @@ func (w *window) drawInstruments(state *ipc.Snapshot, area rl.Rectangle) {
 		w.text(w.sans, "No instruments. Connect a keyboard or a game controller.", margin, area.Y+8, sizeText, col(colFaint))
 		return
 	}
-	w.active = state.Active
+	w.active, w.rawMIDI = state.Active, state.RawMIDI
 	cardW := area.Width - 2*margin
 	heights := make([]float32, len(state.Instruments))
 	total := float32(margin) - cardGap
@@ -835,10 +837,14 @@ func profileColour(in ipc.Instrument) RGB {
 	return colProfileFactory
 }
 
+// legendInk is how strong the text of the legend below the cards is, out
+// of 255: it is there to be looked up, and does not ask to be read.
+const legendInk = 165
+
 // drawProfileLegend draws, from x, y down, what the colours of the
 // profiles' names on the cards say.
 func (w *window) drawProfileLegend(x, y float32) {
-	w.text(w.sans, "Profile colour meaning:", x, y, sizeText, col(colFaint))
+	w.text(w.sans, "Profile colours:", x, y, sizeText, colA(colFaint, legendInk))
 	for i, kind := range []struct {
 		label string
 		ink   RGB
@@ -847,7 +853,7 @@ func (w *window) drawProfileLegend(x, y float32) {
 		{"customised factory profile", colProfileOwn},
 		{"customised device profile", colProfileDevice},
 	} {
-		w.text(w.sans, kind.label, x+14, y+float32(i+1)*lineH, sizeText, col(kind.ink))
+		w.text(w.sans, kind.label, x+14, y+float32(i+1)*lineH, sizeText, colA(kind.ink, legendInk))
 	}
 }
 
@@ -919,6 +925,13 @@ func (w *window) drawCard(in ipc.Instrument, r rl.Rectangle) {
 	right -= width(w.sans, "show", sizeText) + 8
 	w.text(w.sans, "show", right, r.Y+13, sizeText, col(colFaint))
 	right -= 8
+	if w.rawMIDI != nil {
+		// Where programs that read raw MIDI devices find it.
+		label := RawPortLabel(in, r.Width < 780)
+		right -= w.chipWidth(label)
+		w.drawRawPort(in, label, right, r.Y+11)
+		right -= 8
+	}
 	if isKeyboard(in) {
 		w.drawSign(in, right-12, r.Y+10)
 		right -= 12 + 18
@@ -937,13 +950,6 @@ func (w *window) drawCard(in ipc.Instrument, r rl.Rectangle) {
 			text string
 			ink  RGB
 		}{{in.Type + " · profile ", colFaint}, {profile, profileColour(in)}}
-		if in.RawMIDI != "" {
-			// Where programs that read raw MIDI devices find it.
-			parts = append(parts, struct {
-				text string
-				ink  RGB
-			}{" · " + in.RawMIDI, colFaint})
-		}
 		ax := x + width(w.bold, name, sizeName) + 12
 		at := ax
 		for _, part := range parts {
@@ -960,7 +966,7 @@ func (w *window) drawCard(in ipc.Instrument, r rl.Rectangle) {
 		}
 		if left -= at - ax + 12; in.Typing && left > 60 {
 			// A keyboard HIDI does not take from the system, and why.
-			note := fit(w.sans, "types while it plays: its profile has no toggle", sizeText, left)
+			note := fit(w.sans, "typing not blocked: no toggle key", sizeText, left)
 			w.text(w.sans, note, at+12, y+3, sizeText, col(colUnsaved))
 		}
 	}
@@ -972,30 +978,30 @@ func (w *window) drawCard(in ipc.Instrument, r rl.Rectangle) {
 	// line does not fit, the labels are shortened and the notes left
 	// out; where even that does not fit, the card's edge cuts it.
 	y += 30
+	playing := w.active && !in.Off
 	steps := []stepField{
-		{statusField{"octave", "oct", fmt.Sprintf("%+3d", in.Octave), nil, false}, "octave_down", "octave_up"},
-		{statusField{"transpose", "tr", fmt.Sprintf("%+4d", in.Transpose), nil, false}, "transpose_down", "transpose_up"},
-		{statusField{"channel", "ch", fmt.Sprintf("%2d", in.Channel), nil, false}, "channel_down", "channel_up"},
-		{statusField{"velocity", "vel", fmt.Sprintf("%3d", in.Velocity), nil, false}, "velocity_down", "velocity_up"},
+		{statusField{"octave", "oct", fmt.Sprintf("%+3d", in.Octave), nil, false}, "octave_down", "octave_up", 0, playing},
+		{statusField{"transpose", "tr", fmt.Sprintf("%+4d", in.Transpose), nil, false}, "transpose_down", "transpose_up", 0, playing},
+		{statusField{"channel", "ch", fmt.Sprintf("%2d", in.Channel), nil, false}, "channel_down", "channel_up", 0, playing},
+		{statusField{"velocity", "vel", fmt.Sprintf("%3d", in.Velocity), nil, false}, "velocity_down", "velocity_up", 0, playing},
+		{statusField{"layout", "", in.Layout, nil, false}, "layout_previous", "layout_next", w.layoutRoom(in), playing && len(in.Layouts) != 1},
 	}
 	fields := []statusField{
 		{"notes", "", fmt.Sprintf("%2d", in.Sounding), nil, true},
 		{"input", "in", fmt.Sprintf("%4d/s", in.InputRate), tint(in.InputRate, &colInputText), false},
 		{"output", "out", fmt.Sprintf("%4d/s", in.MIDIRate), tint(in.MIDIRate, &colMIDIText), false},
-		{"layout", "", in.Layout, nil, false},
 		{"chord", "chord", in.Chord, nil, false},
 	}
 	room = r.X + r.Width - cardPad - x
 	short := w.stepsWidth(steps, false)+w.statusWidth(fields, false) > room
-	playing := w.active && !in.Off
 	w.clip(rl.NewRectangle(r.X, y-6, r.Width-cardPad+6, 32))
 	for _, s := range steps {
-		down, up, end := w.stepGroup(s.statusField, short, playing, x, y)
+		down, up, end := w.stepGroup(s, short, x, y)
 		switch {
 		case down:
-			w.command(in.ID, s.down)
+			w.command(in.MIDIName, s.down)
 		case up:
-			w.command(in.ID, s.up)
+			w.command(in.MIDIName, s.up)
 		}
 		x = end + stepGap
 	}
@@ -1065,10 +1071,37 @@ func (w *window) statusWidth(fields []statusField, short bool) float32 {
 }
 
 // stepField is a field of the line of an instrument's state that the
-// card's buttons step, by the commands down and up.
+// card's buttons step, by the commands down and up. room is the width kept
+// for the value where that is not as wide as the value itself, and on says
+// that the buttons act.
 type stepField struct {
 	statusField
 	down, up string
+	room     float32
+	on       bool
+}
+
+// valueWidth is the width the value has in its frame.
+func (s stepField) valueWidth(w *window) float32 {
+	if s.room > 0 {
+		return s.room
+	}
+	return width(w.mono, s.value, sizeMono)
+}
+
+// maxLayoutRoom is the most room the name of a layout gets on a card; a
+// longer one is cut.
+const maxLayoutRoom = 150
+
+// layoutRoom is the width kept for the name of an instrument's layout: that
+// of the longest name the profile has, so that the buttons beside it stay
+// under the pointer as they are clicked.
+func (w *window) layoutRoom(in ipc.Instrument) float32 {
+	room := width(w.mono, in.Layout, sizeMono)
+	for _, name := range in.Layouts {
+		room = max(room, width(w.mono, name, sizeMono))
+	}
+	return min(room, maxLayoutRoom)
 }
 
 // The frame of a stepped field, and its buttons.
@@ -1083,39 +1116,52 @@ const (
 func (w *window) stepsWidth(steps []stepField, short bool) float32 {
 	total := float32(6)
 	for _, s := range steps {
-		total += w.stepGroupWidth(s.statusField, short) + stepGap
+		total += w.stepGroupWidth(s, short) + stepGap
 	}
 	return total
 }
 
-func (w *window) stepGroupWidth(f statusField, short bool) float32 {
-	label := f.label
+func (w *window) stepGroupWidth(s stepField, short bool) float32 {
+	return w.stepLabelWidth(s, short) + stepButton + 5 + s.valueWidth(w) + 5 + stepButton + 3
+}
+
+// stepLabelWidth is how far the first button is from the frame's edge.
+func (w *window) stepLabelWidth(s stepField, short bool) float32 {
+	label := s.label
 	if short {
-		label = f.short
+		label = s.short
 	}
-	return 8 + width(w.sans, label, sizeText) + 6 + stepButton + 5 + width(w.mono, f.value, sizeMono) + 5 + stepButton + 3
+	if label == "" {
+		return 3
+	}
+	return 8 + width(w.sans, label, sizeText) + 6
 }
 
 // stepGroup draws a field the buttons step, in its frame at x, with the
-// text on the line at y: "label [−] value [+]". The buttons act where on
-// says so and repeat while held. It reports the clicks, and where the
+// text on the line at y: "label [−] value [+]". The buttons act where the
+// field says so and repeat while held. It reports the clicks, and where the
 // frame ends.
-func (w *window) stepGroup(f statusField, short, on bool, x, y float32) (down, up bool, right float32) {
-	label := f.label
+func (w *window) stepGroup(s stepField, short bool, x, y float32) (down, up bool, right float32) {
+	label := s.label
 	if short {
-		label = f.short
+		label = s.short
 	}
-	frame := rl.NewRectangle(x, y-5, w.stepGroupWidth(f, short), stepHigh)
+	frame := rl.NewRectangle(x, y-5, w.stepGroupWidth(s, short), stepHigh)
 	rl.DrawRectangleRoundedLinesEx(frame, 0.35, 6, w.hair(), col(colPanelEdge))
-	x += 8
-	w.text(w.sans, label, x, y, sizeText, col(colFaint))
-	x += width(w.sans, label, sizeText) + 6
+	w.text(w.sans, label, x+8, y, sizeText, col(colFaint))
+	x += w.stepLabelWidth(s, short)
 	by := y - 2
-	down = w.stepPush("−", rl.NewRectangle(x, by, stepButton, stepButton), on)
+	down = w.stepPush("−", rl.NewRectangle(x, by, stepButton, stepButton), s.on)
 	x += stepButton + 5
-	w.text(w.mono, f.value, x, y+1, sizeMono, col(colText))
-	x += width(w.mono, f.value, sizeMono) + 5
-	up = w.stepPush("+", rl.NewRectangle(x, by, stepButton, stepButton), on)
+	room := s.valueWidth(w)
+	value := fit(w.mono, s.value, sizeMono, room)
+	// A value narrower than its room stands in the middle of it.
+	w.text(w.mono, value, x+(room-width(w.mono, value, sizeMono))/2, y+1, sizeMono, col(colText))
+	if value != s.value {
+		w.hint(rl.NewRectangle(x, frame.Y, room, frame.Height), s.value)
+	}
+	x += room + 5
+	up = w.stepPush("+", rl.NewRectangle(x, by, stepButton, stepButton), s.on)
 	return down, up, frame.X + frame.Width
 }
 
@@ -1141,15 +1187,17 @@ func (w *window) stepPush(glyph string, r rl.Rectangle, on bool) bool {
 	return fire
 }
 
-// deviceCommand is a command a card's button asks of a device.
-type deviceCommand struct{ id, command string }
+// deviceCommand is a command a card's button asks of an instrument, named
+// by its MIDI device: the ID may be that of two.
+type deviceCommand struct{ instrument, command string }
 
-// command asks HIDI to have a device carry out a command. The commands
+// command asks HIDI to have an instrument, named by its MIDI device, carry
+// out a command. The commands
 // go in the order they were asked for, one after another; while too many
 // wait, as when HIDI does not answer, more are dropped.
-func (w *window) command(id, command string) {
+func (w *window) command(instrument, command string) {
 	select {
-	case w.commands <- deviceCommand{id, command}:
+	case w.commands <- deviceCommand{instrument, command}:
 	default:
 	}
 }
@@ -1163,7 +1211,7 @@ func (w *window) sendCommands() {
 			return
 		case c := <-w.commands:
 			ctx, cancel := context.WithTimeout(w.ctx, 2*time.Second)
-			w.hidi.DeviceCommand(ctx, c.id, c.command)
+			w.hidi.DeviceCommand(ctx, c.instrument, c.command)
 			cancel()
 		}
 	}
@@ -1216,6 +1264,39 @@ func (w *window) drawSign(in ipc.Instrument, right, y float32) {
 		w.ask(func(ctx context.Context) { w.hidi.SetLights(ctx, id, mode) })
 	}
 	rl.DrawTexturePro(picture, rl.NewRectangle(0, 0, float32(picture.Width), float32(picture.Height)), area, rl.NewVector2(0, 0), 0, rl.NewColor(255, 255, 255, strength))
+}
+
+// drawRawPort draws the button of an instrument's Virtual Raw MIDI port,
+// lit while it has one, which opens the list to choose it from.
+func (w *window) drawRawPort(in ipc.Instrument, label string, x, y float32) {
+	r := rl.NewRectangle(x, y, w.chipWidth(label), chipH)
+	lit := colSubAccent
+	on := in.RawMIDI != ""
+	if RawPortMissing(in) {
+		on, lit = true, Mix(colUnsaved, colBackground, 0.55)
+	}
+	w.hint(r, RawPortNote(in, *w.rawMIDI))
+	if !w.litChip(label, on, lit, colText, x, y) {
+		return
+	}
+	id, name := in.ID, in.MIDIName
+	choices := func() []RawPortChoice {
+		s, _ := w.model.SnapshotAt()
+		return RawPortChoices(s, name)
+	}
+	// What a click chooses is what was drawn, whatever came in since.
+	var drawn []RawPortChoice
+	w.openMenu(r, "Raw MIDI port of "+in.Name, func() []menuItem {
+		drawn = choices()
+		items := make([]menuItem, len(drawn))
+		for i, c := range drawn {
+			items[i] = menuItem{label: c.Label, note: c.Note, on: c.On}
+		}
+		return items
+	}, func(i int) {
+		port := drawn[i].Port
+		w.ask(func(ctx context.Context) { w.hidi.SetRawPort(ctx, id, port) })
+	})
 }
 
 // tint returns the colour for a rate that is not zero, and nil for one
@@ -1471,7 +1552,7 @@ func (w *window) drawInput(in ipc.Instrument, x, y, inner float32) {
 		return
 	}
 	if len(in.Buttons) == 0 && len(in.Axes) == 0 {
-		w.text(w.sans, "Press a button or move a stick to see it here.", x, y+2, sizeText, col(colFaint))
+		w.text(w.sans, "Press a button or move a stick to display it.", x, y+2, sizeText, col(colFaint))
 		return
 	}
 	// The buttons, one after another.
@@ -1793,11 +1874,11 @@ func (n *newest) words() (label string, news bool, page string) {
 	case n.result != nil && update.Known(n.result.Current):
 		return "up to date", false, n.result.Page
 	case n.result != nil:
-		return "newest release: " + n.result.Newest, false, n.result.Page
+		return "latest release: " + n.result.Newest, false, n.result.Page
 	case n.problem != "":
-		return "no word of updates", false, update.Project + "/releases"
+		return "update check failed", false, update.Project + "/releases"
 	}
-	return "looking for updates", false, update.Project + "/releases"
+	return "checking for updates", false, update.Project + "/releases"
 }
 
 // drawUpdate draws what is known of newer releases at the right end of
@@ -1824,7 +1905,7 @@ func (w *window) drawUpdate(bar rl.Rectangle, right float32) float32 {
 		}
 		if rl.IsMouseButtonPressed(rl.MouseButtonLeft) {
 			if err := openPath(page); err != nil {
-				w.settings.message = fmt.Sprintf("%s could not be opened: %v", page, err)
+				w.settings.message = fmt.Sprintf("Failed to open %s: %v", page, err)
 			}
 		}
 	}
@@ -1872,7 +1953,7 @@ func (w *window) warningsNow() []warning {
 		out = append(out, warning{
 			kind:  "settings",
 			label: "unsaved settings",
-			about: "The settings were changed here and are in use, but not saved: HIDI goes back to the settings file when it starts again. Save them on the settings page, with the disk in its corner, or take them back with Revert.\n\nClick to open the settings.",
+			about: "Settings have unsaved changes, which will be lost when HIDI restarts.\n\nClick to open settings, then save or revert.",
 			click: func() { w.gear.set(true, time.Now()) },
 		})
 	}
@@ -1896,17 +1977,17 @@ func (w *window) warningsNow() []warning {
 		out = append(out, warning{
 			kind:  "profiles",
 			label: label,
-			about: "Changed here and played with, but not saved: " + strings.Join(names, ", ") + ". HIDI goes back to the files when the window closes. Save each on its page, with the disk in its corner, or take the changes back with Revert.\n\nClick to open " + names[0] + ".",
+			about: "Unsaved profile changes: " + strings.Join(names, ", ") + ". They will be lost when the window closes.\n\nClick to open " + names[0] + ", then save or revert.",
 			click: func() { w.editProfile(first, "") },
 		})
 	}
 	if len(w.heldAsOne) >= 2 && !w.shown.HeldAsOneSeen {
 		out = append(out, warning{
 			kind:  "held as one",
-			label: fmt.Sprintf("%d keyboards held as one", len(w.heldAsOne)),
-			about: "Windows cannot tell keyboards apart while HIDI holds them: none of them " +
-				"types, and every key plays on the one typed on last. Turn off \"Block keyboard " +
-				"typing\" in the settings to use them apart.\n\nRight-click to hide this for good.",
+			label: fmt.Sprintf("%d keyboards treated as one", len(w.heldAsOne)),
+			about: "Windows cannot distinguish keyboards while typing is blocked, so all keys " +
+				"play on the last used keyboard. Turn off \"Block keyboard typing\" to use " +
+				"them separately.\n\nRight-click to hide permanently.",
 			hide: func() {
 				w.shown.HeldAsOneSeen = true
 				w.saveShown()
@@ -2019,7 +2100,7 @@ func (w *window) drawLog(area rl.Rectangle) {
 		}
 		w.drawLine(last, margin, area.Y+9, area.Width-2*margin-taken, 120)
 	} else {
-		w.text(w.mono, "no log yet", margin, area.Y+9, sizeMono, colA(colFaint, 120))
+		w.text(w.mono, "log is empty", margin, area.Y+9, sizeMono, colA(colFaint, 120))
 	}
 	if !open {
 		return
@@ -2047,7 +2128,7 @@ func (w *window) drawLog(area rl.Rectangle) {
 		y -= lineH
 	}
 	if len(lines) == 0 {
-		w.text(w.mono, "nothing at this level yet", margin, body.Y+8, sizeMono, col(colFaint))
+		w.text(w.mono, "no entries at this level", margin, body.Y+8, sizeMono, col(colFaint))
 	}
 }
 
@@ -2071,7 +2152,7 @@ func (w *window) drawFilter(bar rl.Rectangle) {
 	chosen := w.model.MinLevel()
 	levelColours := []RGB{AnsiColour(90), AnsiColour(32), AnsiColour(33), AnsiColour(91)}
 	buttons := w.filterButtons(bar)
-	label := "show from"
+	label := "level"
 	w.text(w.sans, label, buttons[0].X-width(w.sans, label, sizeText)-10, bar.Y+9, sizeText, col(colFaint))
 	for i, b := range buttons {
 		if w.clicked(b) {

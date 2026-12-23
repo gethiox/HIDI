@@ -11,6 +11,10 @@ type Prefs struct {
 	Off bool `json:"off,omitempty"`
 	// Lights is what HIDI does with the lights of the keyboard.
 	Lights LightMode `json:"lights,omitempty"`
+	// RawPort is the Virtual Raw MIDI port the instrument has, where they
+	// are in use: the number of one, from 1, [output.RawByMode] for one
+	// HIDI gives it, or [output.RawNone].
+	RawPort int `json:"raw_midi_port,omitempty"`
 }
 
 // LightMode is what HIDI does with the lights of a keyboard.

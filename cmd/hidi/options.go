@@ -7,6 +7,7 @@ import (
 	"github.com/spf13/pflag"
 
 	"github.com/gethiox/HIDI/internal/control"
+	"github.com/gethiox/HIDI/internal/output"
 	"github.com/gethiox/HIDI/internal/settings"
 )
 
@@ -34,6 +35,9 @@ type runOptions struct {
 	// rawMIDI says that each also gets a raw MIDI port of its own.
 	connect []string
 	rawMIDI bool
+	// rawMode is that together with who gives the ports out, by the
+	// settings.
+	rawMode output.RawMode
 	// lightsOn says that the keys are lit through the OpenRGB server at
 	// lightsAddress.
 	lightsOn      bool
@@ -60,25 +64,25 @@ func parseRunOptions(args []string, stderr io.Writer, app bool) (o runOptions, c
 	o.headless = !app
 	if app {
 		fs.BoolVar(&o.headless, "headless", false, "run the instruments only, without the icon in the tray and the window")
-		fs.BoolVar(&o.showWindow, "window", false, "open the window at once, whatever the settings say")
+		fs.BoolVar(&o.showWindow, "window", false, "open the window at startup (overrides settings)")
 	}
-	fs.BoolVarP(&o.verbose, "verbose", "v", false, "also log details, such as every ignored device")
-	fs.BoolVar(&o.logMIDI, "log-midi", false, "also log every MIDI message sent, for finding faults; implies -v")
-	fs.BoolVar(&o.noStatus, "no-status", false, "write the log only, without the lines about HIDI's state at the bottom of the terminal")
+	fs.BoolVarP(&o.verbose, "verbose", "v", false, "enable debug logging")
+	fs.BoolVar(&o.logMIDI, "log-midi", false, "log every MIDI message sent (for debugging); implies -v")
+	fs.BoolVar(&o.noStatus, "no-status", false, "do not show the status lines at the bottom of the terminal")
 	toggle := fs.String("toggle", "",
-		"`keys` that, pressed together, turn HIDI off and on from every device, such as KEY_SCROLLLOCK\nor KEY_LEFTCTRL+KEY_RIGHTCTRL; empty leaves it to the profiles (hidi_global_toggle)")
-	fs.BoolVar(&o.toggleTap, "toggle-tap", false, "a toggle of one key works by a tap and is passed through to the system when held\nfor longer than half a second; otherwise it toggles as it is pressed and is HIDI's alone")
-	noGrab := fs.Bool("no-grab", false, "leave keyboards usable by the rest of the system while HIDI is on")
-	fs.BoolVar(&o.grabGamepads, "grab-gamepads", false, "also take game controllers away from the rest of the system")
+		"global toggle `keys` for all devices, e.g. KEY_SCROLLLOCK or KEY_LEFTCTRL+KEY_RIGHTCTRL;\nempty uses the toggle defined in each profile (hidi_global_toggle)")
+	fs.BoolVar(&o.toggleTap, "toggle-tap", false, "toggle on tap; holding a single toggle key for more than half a second passes it\nthrough to the system")
+	noGrab := fs.Bool("no-grab", false, "do not block keyboard typing while HIDI is on")
+	fs.BoolVar(&o.grabGamepads, "grab-gamepads", false, "block game controller input for other applications")
 	fs.BoolVar(&o.noColour, "no-color", false, "write the log without colours")
 	fs.BoolVar(&o.noPony, "no-pony", false, "oh my... You can disable me if you want to, I.. I don't really mind. I'm fine")
 	root, profilesDir := placeFlags(fs)
 	var connect listFlag
 	fs.Var(&connect, "connect", "also send to the existing MIDI `port` with this name or ID, as listed by \"hidi ports\"; may be repeated")
-	fs.BoolVar(&o.rawMIDI, "raw-midi", false, "give every instrument a Virtual Raw MIDI port of its own too (snd-virmidi), for programs such as Bitwig that read raw MIDI devices only")
+	fs.BoolVar(&o.rawMIDI, "raw-midi", false, "also connect every instrument to a virtual raw MIDI port (snd-virmidi), for apps that require raw MIDI (e.g. Bitwig)")
 	lights := fs.String("openrgb", "", "light the keys through the OpenRGB server at this `address`, such as "+settings.DefaultOpenRGBAddress)
-	fs.BoolVar(&o.startOff, "off", false, "start turned off; the toggle turns HIDI on")
-	startOn := fs.Bool("on", false, "start turned on, whatever the settings say")
+	fs.BoolVar(&o.startOff, "off", false, "start with HIDI turned off")
+	startOn := fs.Bool("on", false, "start with HIDI turned on (overrides settings)")
 	socket := socketFlag(fs)
 	if ok, code := parseFlags(fs, args, stderr); !ok {
 		return o, code, false
@@ -109,7 +113,7 @@ func parseRunOptions(args []string, stderr io.Writer, app bool) (o runOptions, c
 	}
 	switch {
 	case *startOn && o.given["off"] && o.startOff:
-		return fail("--on and --off contradict each other")
+		return fail("--on and --off cannot be combined")
 	case *startOn:
 		o.startOff = false
 	}
@@ -120,6 +124,7 @@ func parseRunOptions(args []string, stderr io.Writer, app bool) (o runOptions, c
 	if !o.given["raw-midi"] {
 		o.rawMIDI = s.Output.RawMIDI
 	}
+	o.rawMode = rawMode(o.rawMIDI, s)
 	o.lightsOn, o.lightsAddress = s.Lights.OpenRGB, s.Lights.Endpoint()
 	if o.given["openrgb"] {
 		o.lightsOn, o.lightsAddress = true, *lights
