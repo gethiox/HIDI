@@ -195,6 +195,7 @@ func (d *Device) Share(open []control.Code) error {
 	if err := d.carryPointer(); err != nil {
 		return err
 	}
+	d.carry.start()
 	if err := d.hold(func(*Node) bool { return true }); err != nil {
 		return err
 	}

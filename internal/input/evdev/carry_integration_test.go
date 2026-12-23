@@ -194,6 +194,12 @@ func TestCombinedPointer(t *testing.T) {
 	through.wantNothing(t, "free again")
 	drain(3)
 
+	// A click read while the device was still held, and passed on only now,
+	// would stay pressed: its end goes to the system by itself.
+	late := &Node{carries: true, heldBefore: true, moves: []uinput.Event{button(left, 1), {Type: evSyn}}}
+	d.carry.forward(late)
+	through.wantNothing(t, "a click that comes after the release")
+
 	// HIDI's own mouse never became a device of the watcher.
 	select {
 	case other := <-w.Devices():

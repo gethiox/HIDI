@@ -29,6 +29,8 @@ type carrying struct {
 
 	mu  sync.Mutex
 	out *uinput.Device
+	// on says that the device is held, or is to be once its keys are up.
+	on bool
 	// keep says that the pointer is kept from the system, and buttons
 	// which mouse buttons are in any case.
 	keep    bool
@@ -107,6 +109,13 @@ func (d *Device) carryPointer() error {
 	return nil
 }
 
+// start lets what the nodes do be passed on, from when they are held.
+func (c *carrying) start() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.on = true
+}
+
 // forward passes on what the pointer of a node did, as of its last Read.
 func (c *carrying) forward(node *Node) {
 	moves := node.Moves()
@@ -116,8 +125,9 @@ func (c *carrying) forward(node *Node) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	// As for the keys: what came before the grab was in place, the system
-	// got by itself.
-	if c.out == nil || !node.HeldBefore() {
+	// got by itself. And what was read just before the device was let go of
+	// comes too late: nothing would take back a button pressed now.
+	if !c.on || c.out == nil || !node.HeldBefore() {
 		return
 	}
 	c.packet = c.packet[:0]
@@ -153,11 +163,12 @@ func (c *carrying) flush() {
 	}
 }
 
-// stop has the system see every button that was passed on as pressed come
-// up: the device is the system's again.
+// stop ends the passing on, and has the system see every button that was
+// passed on as pressed come up: the device is the system's again.
 func (c *carrying) stop() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.on = false
 	for code := range c.down {
 		c.out.Key(code, false)
 		delete(c.down, code)

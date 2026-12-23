@@ -199,6 +199,7 @@ func (d *Device) Grab() error {
 		return err
 	}
 	d.pass.stop()
+	d.carry.start()
 	return d.hold(func(*Node) bool { return true })
 }
 
