@@ -1,6 +1,8 @@
 package rawinput
 
 import (
+	"cmp"
+	"slices"
 	"time"
 
 	"github.com/gethiox/HIDI/internal/control"
@@ -349,14 +351,19 @@ func (p *pad) buttons(pressed []uint16, at time.Time) []control.Event {
 			now[code] = true
 		}
 	}
+	// What was let go of comes first, in the order of the codes, and what
+	// was pressed in the order the controller reports it, as on Linux: of
+	// two buttons pressed in one report the first can be the modifier of
+	// the second, and has to be so every time.
 	for code := range p.down {
 		if !now[code] {
 			delete(p.down, code)
 			events = append(events, control.Event{Code: control.Key(code), Value: 0, Time: at})
 		}
 	}
-	for code := range now {
-		if !p.down[code] {
+	slices.SortFunc(events, func(a, b control.Event) int { return cmp.Compare(a.Code.Num, b.Code.Num) })
+	for _, n := range pressed {
+		if code, ok := p.layout.button(n, p.joystick); ok && !p.down[code] {
 			p.down[code] = true
 			events = append(events, control.Event{Code: control.Key(code), Value: 1, Time: at})
 		}

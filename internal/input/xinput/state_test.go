@@ -3,7 +3,6 @@ package xinput
 import (
 	"fmt"
 	"slices"
-	"sort"
 	"testing"
 	"time"
 
@@ -15,17 +14,15 @@ func describe(events []control.Event) []string {
 	for _, ev := range events {
 		out = append(out, fmt.Sprintf("%s=%.2f", ev.Code, ev.Value))
 	}
-	sort.Strings(out)
 	return out
 }
 
 func TestFirstState(t *testing.T) {
 	got := describe(changes(state{}, state{buttons: 0x1000}, true, time.Now()))
 	want := []string{
-		"ABS_HAT0X=0.50", "ABS_HAT0Y=0.50",
-		"ABS_RX=0.50", "ABS_RY=0.50", "ABS_RZ=0.00",
-		"ABS_X=0.50", "ABS_Y=0.50", "ABS_Z=0.00",
 		"BTN_SOUTH=1.00",
+		"ABS_X=0.50", "ABS_Y=0.50", "ABS_RX=0.50", "ABS_RY=0.50",
+		"ABS_Z=0.00", "ABS_RZ=0.00", "ABS_HAT0X=0.50", "ABS_HAT0Y=0.50",
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("first state:\n got %v\nwant %v", got, want)
@@ -40,11 +37,11 @@ func TestChanges(t *testing.T) {
 		want      []string
 	}{
 		{"nothing", state{buttons: 0x1000, leftX: 5}, state{buttons: 0x1000, leftX: 5}, nil},
-		{"press and release", state{buttons: 0x1000}, state{buttons: 0x2000}, []string{"BTN_EAST=1.00", "BTN_SOUTH=0.00"}},
+		{"press and release", state{buttons: 0x1000}, state{buttons: 0x2000}, []string{"BTN_SOUTH=0.00", "BTN_EAST=1.00"}},
 		{"X and Y as on Linux", state{}, state{buttons: 0x4000 | 0x8000}, []string{"BTN_NORTH=1.00", "BTN_WEST=1.00"}},
-		{"shoulders and sticks", state{}, state{buttons: 0x0100 | 0x0200 | 0x0040 | 0x0080}, []string{"BTN_THUMBL=1.00", "BTN_THUMBR=1.00", "BTN_TL=1.00", "BTN_TR=1.00"}},
-		{"back, start, guide", state{}, state{buttons: 0x0020 | 0x0010 | 0x0400}, []string{"BTN_MODE=1.00", "BTN_SELECT=1.00", "BTN_START=1.00"}},
-		{"both triggers at once", state{}, state{leftTrigger: 255, rightTrigger: 255}, []string{"ABS_RZ=1.00", "ABS_Z=1.00"}},
+		{"shoulders and sticks", state{}, state{buttons: 0x0100 | 0x0200 | 0x0040 | 0x0080}, []string{"BTN_TL=1.00", "BTN_TR=1.00", "BTN_THUMBL=1.00", "BTN_THUMBR=1.00"}},
+		{"back, start, guide", state{}, state{buttons: 0x0020 | 0x0010 | 0x0400}, []string{"BTN_SELECT=1.00", "BTN_START=1.00", "BTN_MODE=1.00"}},
+		{"both triggers at once", state{}, state{leftTrigger: 255, rightTrigger: 255}, []string{"ABS_Z=1.00", "ABS_RZ=1.00"}},
 		{"stick right", state{}, state{leftX: 32767}, []string{"ABS_X=1.00"}},
 		{"stick left", state{}, state{leftX: -32768}, []string{"ABS_X=0.00"}},
 		{"stick up reads low", state{}, state{leftY: 32767}, []string{"ABS_Y=0.00"}},

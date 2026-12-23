@@ -19,8 +19,9 @@ import (
 type limiter struct {
 	interval time.Duration
 	axes     map[axisKey]*axisState
-	// waiting counts the axes that hold an event back.
-	waiting int
+	// waiting are the axes that hold an event back, in the order they
+	// began to: they are passed on in that order, the same every time.
+	waiting []*axisState
 }
 
 type axisKey struct {
@@ -62,7 +63,7 @@ func (l *limiter) admit(ev control.Event, now time.Time) bool {
 	}
 	if !st.holding {
 		st.holding = true
-		l.waiting++
+		l.waiting = append(l.waiting, st)
 	}
 	st.held = ev
 	return false
@@ -71,31 +72,27 @@ func (l *limiter) admit(ev control.Event, now time.Time) bool {
 // due appends to out the held events whose interval is over at now, and
 // returns how long until the next one is, or zero if none is held.
 func (l *limiter) due(now time.Time, out []control.Event) (events []control.Event, wait time.Duration) {
-	if l.waiting == 0 {
-		return out, 0
-	}
-	for _, st := range l.axes {
-		if !st.holding {
-			continue
-		}
+	kept := l.waiting[:0]
+	for _, st := range l.waiting {
 		if remaining := l.interval - now.Sub(st.passed); remaining > 0 {
 			if wait == 0 || remaining < wait {
 				wait = remaining
 			}
+			kept = append(kept, st)
 			continue
 		}
 		out = append(out, st.held)
 		st.holding, st.passed = false, now
-		l.waiting--
 	}
+	l.waiting = kept
 	return out, wait
 }
 
 // drop forgets every held event, for when the instrument is turned off or
 // gets another profile: a position from before must not arrive after.
 func (l *limiter) drop() {
-	for _, st := range l.axes {
+	for _, st := range l.waiting {
 		st.holding = false
 	}
-	l.waiting = 0
+	l.waiting = l.waiting[:0]
 }
