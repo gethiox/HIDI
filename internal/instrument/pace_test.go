@@ -241,28 +241,31 @@ func (c *cable) full(t *testing.T, what string, long time.Duration) {
 func TestAxesShareTheConnection(t *testing.T) {
 	for _, rate := range []int{0, 1000, 500, 120} {
 		for _, axes := range []int{1, 2, 3, 5, 8, 13, 24, 40} {
-			what := fmt.Sprintf("%d axes at a rate of %d", axes, rate)
-			c := (*cable)(nil)
-			onWire(t, axisProfile(t, axes, rate, "", ""), func(string) *cable { c = newCable(); return c }, func(s *wiredStage) {
-				d := s.plug("Pad")
-				const long = 2 * time.Second
-				began := time.Now()
-				report(d, axes, time.Millisecond, long, 1)
-				time.Sleep(time.Second)
-				even(t, what, c.counts(began, began.Add(long)), axes, 0.02)
-				c.within(t, what, 0)
-				each := 1000
-				if rate > 0 {
-					each = min(each, rate)
-				}
-				if axes*each >= 1100 {
-					c.full(t, what, long)
-				}
-				for name, value := range c.last() {
-					if value != 127 {
-						t.Errorf("%s: %s ended at %d, want 127", what, name, value)
+			t.Run(fmt.Sprintf("%d axes at %d", axes, rate), func(t *testing.T) {
+				t.Parallel()
+				what := fmt.Sprintf("%d axes at a rate of %d", axes, rate)
+				c := (*cable)(nil)
+				onWire(t, axisProfile(t, axes, rate, "", ""), func(string) *cable { c = newCable(); return c }, func(s *wiredStage) {
+					d := s.plug("Pad")
+					const long = 2 * time.Second
+					began := time.Now()
+					report(d, axes, time.Millisecond, long, 1)
+					time.Sleep(time.Second)
+					even(t, what, c.counts(began, began.Add(long)), axes, 0.02)
+					c.within(t, what, 0)
+					each := 1000
+					if rate > 0 {
+						each = min(each, rate)
 					}
-				}
+					if axes*each >= 1100 {
+						c.full(t, what, long)
+					}
+					for name, value := range c.last() {
+						if value != 127 {
+							t.Errorf("%s: %s ended at %d, want 127", what, name, value)
+						}
+					}
+				})
 			})
 		}
 	}
@@ -305,36 +308,39 @@ func TestFastAndSlowAxes(t *testing.T) {
 // own have it to themselves.
 func TestInstrumentsShareTheConnection(t *testing.T) {
 	for _, sizes := range [][]int{{1, 1}, {1, 6}, {6, 6, 6}, {1, 2, 3, 8}, {8, 8, 8, 8, 8, 8}} {
-		what := fmt.Sprintf("instruments with %v axes on one port", sizes)
-		c := (*cable)(nil)
-		all := 0
-		onWire(t, axisProfile(t, 8, 0, "", ""), func(string) *cable {
-			if c == nil {
-				c = newCable()
-			}
-			return c
-		}, func(s *wiredStage) {
-			const long = 3 * time.Second
-			var devices []*fakeDevice
-			for i := range sizes {
-				devices = append(devices, s.plug(fmt.Sprintf("Pad %c", 'A'+i)))
-			}
-			began := time.Now()
-			var wg sync.WaitGroup
-			for i, d := range devices {
-				all += sizes[i]
-				wg.Go(func() { report(d, sizes[i], time.Millisecond, long, 1) })
-			}
-			wg.Wait()
-			time.Sleep(time.Second)
-			even(t, what, c.counts(began, began.Add(long)), all, 0.02)
-			c.within(t, what, 0)
-			c.full(t, what, long)
-			for name, value := range c.last() {
-				if value != 127 {
-					t.Errorf("%s: %s ended at %d, want 127", what, name, value)
+		t.Run(fmt.Sprint(sizes), func(t *testing.T) {
+			t.Parallel()
+			what := fmt.Sprintf("instruments with %v axes on one port", sizes)
+			c := (*cable)(nil)
+			all := 0
+			onWire(t, axisProfile(t, 8, 0, "", ""), func(string) *cable {
+				if c == nil {
+					c = newCable()
 				}
-			}
+				return c
+			}, func(s *wiredStage) {
+				const long = 3 * time.Second
+				var devices []*fakeDevice
+				for i := range sizes {
+					devices = append(devices, s.plug(fmt.Sprintf("Pad %c", 'A'+i)))
+				}
+				began := time.Now()
+				var wg sync.WaitGroup
+				for i, d := range devices {
+					all += sizes[i]
+					wg.Go(func() { report(d, sizes[i], time.Millisecond, long, 1) })
+				}
+				wg.Wait()
+				time.Sleep(time.Second)
+				even(t, what, c.counts(began, began.Add(long)), all, 0.02)
+				c.within(t, what, 0)
+				c.full(t, what, long)
+				for name, value := range c.last() {
+					if value != 127 {
+						t.Errorf("%s: %s ended at %d, want 127", what, name, value)
+					}
+				}
+			})
 		})
 	}
 
@@ -464,96 +470,99 @@ BTN_WEST = { vknob = "b" }
 // end where their axes stand.
 func TestPacingFuzz(t *testing.T) {
 	for seed := range int64(40) {
-		rnd := rand.New(rand.NewSource(seed))
-		ports := make([]*cable, 1+rnd.Intn(3))
-		at := map[string]int{}
-		onWire(t, axisProfile(t, 10, []int{0, 60, 120, 1000}[rnd.Intn(4)], "BTN_SOUTH = \"C3\"\n", ""), func(name string) *cable {
-			i := at[name]
-			if ports[i] == nil {
-				ports[i] = newCable()
-			}
-			return ports[i]
-		}, func(s *wiredStage) {
-			type player struct {
-				d     *fakeDevice
-				axes  int
-				every time.Duration
-				gone  bool
-			}
-			var players []*player
-			for i := range 1 + rnd.Intn(6) {
-				name := fmt.Sprintf("Pad %c", 'A'+i)
-				at[EndpointPrefix+name] = rnd.Intn(len(ports))
-				players = append(players, &player{d: s.plug(name), axes: 1 + rnd.Intn(10), every: time.Duration(500+rnd.Intn(2500)) * time.Microsecond})
-			}
-			const long = time.Second
-			var wg sync.WaitGroup
-			for _, p := range players {
-				wg.Go(func() { report(p.d, p.axes, p.every, long, 1) })
-			}
-			disturb := rnd.Intn(4)
-			time.Sleep(long / 2)
-			middle := time.Now()
-			switch disturb {
-			case 1:
-				s.manager.SetActive(false)
-				time.Sleep(20 * time.Millisecond)
-				s.manager.SetActive(true)
-			case 2:
-				s.manager.SetProfiles([]*config.Profile{axisProfile(t, 10, 0, "", "")})
-			}
-			wg.Wait()
-			if disturb == 3 {
-				players[0].gone = true
-				players[0].d.stop(errUnplugged)
-			}
-			time.Sleep(time.Second)
-			for i, c := range ports {
-				if c == nil {
-					continue
+		t.Run(fmt.Sprint(seed), func(t *testing.T) {
+			t.Parallel()
+			rnd := rand.New(rand.NewSource(seed))
+			ports := make([]*cable, 1+rnd.Intn(3))
+			at := map[string]int{}
+			onWire(t, axisProfile(t, 10, []int{0, 60, 120, 1000}[rnd.Intn(4)], "BTN_SOUTH = \"C3\"\n", ""), func(name string) *cable {
+				i := at[name]
+				if ports[i] == nil {
+					ports[i] = newCable()
 				}
-				what := fmt.Sprintf("seed %d, port %d, disturbed by %d", seed, i, disturb)
-				switch disturb {
-				case 1: // turning off and on is not measured here
-				case 3:
-					// An instrument that ends returns its controllers
-					// to rest at once: it is gone afterwards.
-					c.within(t, what, time.Duration(players[0].axes)*updateTime)
-				default:
-					c.within(t, what, 6*updateTime)
+				return ports[i]
+			}, func(s *wiredStage) {
+				type player struct {
+					d     *fakeDevice
+					axes  int
+					every time.Duration
+					gone  bool
 				}
-				last := c.last()
+				var players []*player
+				for i := range 1 + rnd.Intn(6) {
+					name := fmt.Sprintf("Pad %c", 'A'+i)
+					at[EndpointPrefix+name] = rnd.Intn(len(ports))
+					players = append(players, &player{d: s.plug(name), axes: 1 + rnd.Intn(10), every: time.Duration(500+rnd.Intn(2500)) * time.Microsecond})
+				}
+				const long = time.Second
+				var wg sync.WaitGroup
 				for _, p := range players {
-					if at[EndpointPrefix+p.d.info.Name] != i || p.gone {
+					wg.Go(func() { report(p.d, p.axes, p.every, long, 1) })
+				}
+				disturb := rnd.Intn(4)
+				time.Sleep(long / 2)
+				middle := time.Now()
+				switch disturb {
+				case 1:
+					s.manager.SetActive(false)
+					time.Sleep(20 * time.Millisecond)
+					s.manager.SetActive(true)
+				case 2:
+					s.manager.SetProfiles([]*config.Profile{axisProfile(t, 10, 0, "", "")})
+				}
+				wg.Wait()
+				if disturb == 3 {
+					players[0].gone = true
+					players[0].d.stop(errUnplugged)
+				}
+				time.Sleep(time.Second)
+				for i, c := range ports {
+					if c == nil {
 						continue
 					}
-					for n := range p.axes {
-						if name := fmt.Sprintf("%s cc%d", p.d.info.Name, n+1); last[name] != 127 {
-							t.Errorf("%s: %s ended at %d, want 127", what, name, last[name])
-						}
+					what := fmt.Sprintf("seed %d, port %d, disturbed by %d", seed, i, disturb)
+					switch disturb {
+					case 1: // turning off and on is not measured here
+					case 3:
+						// An instrument that ends returns its controllers
+						// to rest at once: it is gone afterwards.
+						c.within(t, what, time.Duration(players[0].axes)*updateTime)
+					default:
+						c.within(t, what, 6*updateTime)
 					}
-				}
-				if disturb == 0 {
-					// Of one device all axes report alike.
-					counts := c.counts(middle.Add(-long/4), middle.Add(long/4))
+					last := c.last()
 					for _, p := range players {
-						mine := map[string]int{}
-						for name, n := range counts {
-							if strings.HasPrefix(name, p.d.info.Name+" ") {
-								mine[name] = n
+						if at[EndpointPrefix+p.d.info.Name] != i || p.gone {
+							continue
+						}
+						for n := range p.axes {
+							if name := fmt.Sprintf("%s cc%d", p.d.info.Name, n+1); last[name] != 127 {
+								t.Errorf("%s: %s ended at %d, want 127", what, name, last[name])
 							}
 						}
-						if at[EndpointPrefix+p.d.info.Name] == i {
-							even(t, what+", "+p.d.info.Name, mine, p.axes, 0.05)
+					}
+					if disturb == 0 {
+						// Of one device all axes report alike.
+						counts := c.counts(middle.Add(-long/4), middle.Add(long/4))
+						for _, p := range players {
+							mine := map[string]int{}
+							for name, n := range counts {
+								if strings.HasPrefix(name, p.d.info.Name+" ") {
+									mine[name] = n
+								}
+							}
+							if at[EndpointPrefix+p.d.info.Name] == i {
+								even(t, what+", "+p.d.info.Name, mine, p.axes, 0.05)
+							}
 						}
 					}
 				}
-			}
-			s.manager.pacer.mu.Lock()
-			defer s.manager.pacer.mu.Unlock()
-			if n := len(s.manager.pacer.waiting); n != 0 {
-				t.Errorf("seed %d: %d signals still wait", seed, n)
-			}
+				s.manager.pacer.mu.Lock()
+				defer s.manager.pacer.mu.Unlock()
+				if n := len(s.manager.pacer.waiting); n != 0 {
+					t.Errorf("seed %d: %d signals still wait", seed, n)
+				}
+			})
 		})
 	}
 }
