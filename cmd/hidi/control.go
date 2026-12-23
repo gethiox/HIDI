@@ -241,6 +241,7 @@ func snapshot(manager *instrument.Manager, router *output.Router) ipc.Snapshot {
 			Buttons:          buttons,
 			Axes:             axes,
 			ID:               st.Key,
+			MIDIName:         st.MIDIName,
 			Name:             logging.Printable(st.Device.Name),
 			RawMIDI:          raw,
 			RawPort:          st.RawPort,
@@ -281,6 +282,12 @@ func snapshot(manager *instrument.Manager, router *output.Router) ipc.Snapshot {
 		return cmp.Or(cmp.Compare(a.Name, b.Name), cmp.Compare(a.Location, b.Location),
 			cmp.Compare(a.Type, b.Type), cmp.Compare(a.Hardware, b.Hardware))
 	})
+	for i := 1; i < len(s.Instruments); i++ {
+		in, before := &s.Instruments[i], &s.Instruments[i-1]
+		if in.Name == before.Name && in.Location == before.Location && in.Type == before.Type {
+			in.Twin = before.Twin + 1
+		}
+	}
 	return s
 }
 

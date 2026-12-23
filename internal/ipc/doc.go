@@ -17,7 +17,9 @@
 //	                           one device the other way; a snapshot
 //	{"op":"device_command","id":"...","command":"octave_up"}
 //	                           a command as a key of the device would
-//	                           run it; a snapshot
+//	                           run it; id is the midi_name of one
+//	                           instrument, or the id of all that share
+//	                           it; a snapshot
 //	{"op":"device_lights","id":"...","mode":"off"}
 //	                           what is done with a keyboard's lights:
 //	                           "on", "off" or "simulated"; a snapshot

@@ -70,9 +70,9 @@ type RawPortChoice struct {
 	On bool
 }
 
-// RawPortChoices are the items of that menu for the instrument with an ID;
-// none if it is not there or no raw MIDI ports are used.
-func RawPortChoices(s *ipc.Snapshot, id string) []RawPortChoice {
+// RawPortChoices are the items of that menu for one instrument, named by
+// its MIDI device; none if it is not there or no raw MIDI ports are used.
+func RawPortChoices(s *ipc.Snapshot, name string) []RawPortChoice {
 	if s == nil || s.RawMIDI == nil {
 		return nil
 	}
@@ -80,7 +80,7 @@ func RawPortChoices(s *ipc.Snapshot, id string) []RawPortChoice {
 	has := map[string][]string{}
 	for i := range s.Instruments {
 		o := &s.Instruments[i]
-		if o.ID == id && in == nil {
+		if o.MIDIName == name {
 			in = o
 			continue
 		}

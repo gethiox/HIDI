@@ -123,8 +123,17 @@ type Instrument struct {
 	// "device_toggle": it is what HIDI knows the device by, not to be
 	// shown.
 	ID string `json:"id"`
+	// MIDIName is the name of the instrument's MIDI device, which no two
+	// instruments share. Devices of one model may share the ID, where
+	// HIDI remembers them by their model or nothing tells them apart.
+	MIDIName string `json:"midi_name,omitempty"`
+	// Twin counts the instruments listed before this one whose devices
+	// agree with this one's in name, type and location: 0 but for devices
+	// nothing tells apart.
+	Twin int `json:"twin,omitempty"`
 	// Name is the name of the input device, which is also the name of the
-	// instrument's MIDI device without its prefix.
+	// instrument's MIDI device without its prefix, and without the number
+	// behind it where there are several of the name.
 	Name string `json:"name"`
 	// RawMIDI names the Virtual Raw MIDI port the instrument also sends
 	// to, where the settings give each one (output.raw_midi); empty
@@ -349,8 +358,9 @@ type Host struct {
 	// [Instrument.ID], in one step like Toggle. Nil for a host that
 	// cannot.
 	ToggleDevice func(id string)
-	// DeviceCommand makes one device, named by its [Instrument.ID], carry
-	// out a command named as in a profile, as a key of its own would. A
+	// DeviceCommand makes one device, named by its [Instrument.MIDIName],
+	// carry out a command named as in a profile, as a key of its own
+	// would; the [Instrument.ID] names every device that shares it. A
 	// device that does not play ignores it. Nil for a host that cannot.
 	DeviceCommand func(id, command string) error
 	// Reload makes HIDI look at its profile files now, where it would

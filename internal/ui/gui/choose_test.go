@@ -54,10 +54,12 @@ func TestKeysDown(t *testing.T) {
 	state := &ipc.Snapshot{Instruments: []ipc.Instrument{
 		{Name: "K", Location: "usb-1", Type: "keyboard", Buttons: []ipc.Button{{Name: "KEY_A", Down: true}, {Name: "KEY_B"}, {Name: "KEY_F", Part: "Extra", Down: true}}},
 		{Name: "K", Location: "usb-2", Type: "keyboard", Buttons: []ipc.Button{{Name: "KEY_A", Down: true}, {Name: "KEY_C", Down: true}}},
+		// Of two that nothing tells apart, each has its own keys.
+		{Name: "K", Location: "usb-2", Type: "keyboard", Twin: 1, Buttons: []ipc.Button{{Name: "KEY_D", Down: true}}},
 		{Name: "Pad", Type: "gamepad", Buttons: []ipc.Button{{Name: "BTN_SOUTH", Down: true}}},
 	}}
 	got := keysDown(state)
-	if len(got) != 2 || !slices.Equal(got["K\x00usb-1"], []string{"KEY_A"}) || !slices.Equal(got["K\x00usb-2"], []string{"KEY_A", "KEY_C"}) {
+	if len(got) != 3 || !slices.Equal(got["K | keyboard | usb-2 | 2"], []string{"KEY_D"}) || !slices.Equal(got["K | keyboard | usb-1"], []string{"KEY_A"}) || !slices.Equal(got["K | keyboard | usb-2"], []string{"KEY_A", "KEY_C"}) {
 		t.Errorf("keysDown = %q", got)
 	}
 	if got := keysDown(nil); len(got) != 0 {

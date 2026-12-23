@@ -1049,17 +1049,20 @@ func (m *Manager) RawWishes() map[string]output.RawWish {
 // system's own buffer.
 const maxCommands = 64
 
-// Command carries out one command on the instruments of a device, named
-// by [DeviceKey], as a key of its own would, except that it holds
-// nothing: a key holding the opposite command does not make the two a
-// reset. An instrument that does not play ignores it. It reports whether
-// a device of that name is connected.
-func (m *Manager) Command(key string, c engine.Command) bool {
+// Command carries out one command on an instrument, named by its MIDI
+// device ([Status.MIDIName]), as a key of its own would, except that it
+// holds nothing: a key holding the opposite command does not make the two
+// a reset. The name of a device ([DeviceKey]) stands for every instrument
+// that shares it: those of one model, where that is what they are
+// remembered by, and those nothing tells apart. An instrument that does not
+// play ignores the command. Command reports whether there is an instrument
+// of that name.
+func (m *Manager) Command(name string, c engine.Command) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	found := false
 	for r := range m.running {
-		if r.key != key {
+		if r.endpointName != name && r.key != name {
 			continue
 		}
 		found = true

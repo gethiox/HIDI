@@ -14,6 +14,7 @@ import (
 
 	"github.com/gethiox/HIDI/internal/config"
 	"github.com/gethiox/HIDI/internal/control"
+	"github.com/gethiox/HIDI/internal/engine"
 	"github.com/gethiox/HIDI/internal/input"
 	"github.com/gethiox/HIDI/internal/light"
 	"github.com/gethiox/HIDI/internal/midi"
@@ -1592,4 +1593,44 @@ func TestKeyboardWithoutToggleIsLeft(t *testing.T) {
 	}
 	r.manager.SetInput(nil, GrabKeyboards)
 	eventually(t, "the keyboard to be let go of", func() bool { return !kbd.isGrabbed() })
+}
+
+// A command for one of two devices nothing tells apart, or of one model
+// where devices are remembered by it, is for that one; the name they share
+// is for both.
+func TestCommandOneOfTwoAlike(t *testing.T) {
+	for _, byModel := range []bool{false, true} {
+		r := newRigWith(t, Options{ByModel: func(control.DeviceType) bool { return byModel }})
+		for i := range 2 {
+			d := newFakeDevice("Keyboard", control.DeviceKeyboard)
+			d.info.Location = "aa:bb"
+			if byModel {
+				d.info.Location = fmt.Sprintf("usb-%d", i)
+			}
+			r.devices <- d
+		}
+		octaves := func() (out []int) {
+			for _, st := range r.manager.Status() {
+				out = append(out, st.State.Octave)
+			}
+			return out
+		}
+		eventually(t, "both to play", func() bool { return len(octaves()) == 2 })
+		all := r.manager.Status()
+		if all[0].Key != all[1].Key || all[0].MIDIName == all[1].MIDIName {
+			t.Fatalf("by model %v: keys %q, %q, names %q, %q", byModel, all[0].Key, all[1].Key, all[0].MIDIName, all[1].MIDIName)
+		}
+		start := octaves()
+		if !r.manager.Command(all[1].MIDIName, engine.CommandOctaveUp) {
+			t.Fatal("no such instrument")
+		}
+		want := []int{start[0], start[1] + 1}
+		eventually(t, "one to go up", func() bool { return octaves()[1] == want[1] })
+		if got := octaves(); !slices.Equal(got, want) {
+			t.Errorf("by model %v: one of two asked, octaves %v, want %v", byModel, got, want)
+		}
+		r.manager.Command(all[0].Key, engine.CommandOctaveUp)
+		eventually(t, "both to go up", func() bool { return slices.Equal(octaves(), []int{want[0] + 1, want[1] + 1}) })
+		r.stop()
+	}
 }

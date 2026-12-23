@@ -999,9 +999,9 @@ func (w *window) drawCard(in ipc.Instrument, r rl.Rectangle) {
 		down, up, end := w.stepGroup(s, short, x, y)
 		switch {
 		case down:
-			w.command(in.ID, s.down)
+			w.command(in.MIDIName, s.down)
 		case up:
-			w.command(in.ID, s.up)
+			w.command(in.MIDIName, s.up)
 		}
 		x = end + stepGap
 	}
@@ -1187,15 +1187,17 @@ func (w *window) stepPush(glyph string, r rl.Rectangle, on bool) bool {
 	return fire
 }
 
-// deviceCommand is a command a card's button asks of a device.
-type deviceCommand struct{ id, command string }
+// deviceCommand is a command a card's button asks of an instrument, named
+// by its MIDI device: the ID may be that of two.
+type deviceCommand struct{ instrument, command string }
 
-// command asks HIDI to have a device carry out a command. The commands
+// command asks HIDI to have an instrument, named by its MIDI device, carry
+// out a command. The commands
 // go in the order they were asked for, one after another; while too many
 // wait, as when HIDI does not answer, more are dropped.
-func (w *window) command(id, command string) {
+func (w *window) command(instrument, command string) {
 	select {
-	case w.commands <- deviceCommand{id, command}:
+	case w.commands <- deviceCommand{instrument, command}:
 	default:
 	}
 }
@@ -1209,7 +1211,7 @@ func (w *window) sendCommands() {
 			return
 		case c := <-w.commands:
 			ctx, cancel := context.WithTimeout(w.ctx, 2*time.Second)
-			w.hidi.DeviceCommand(ctx, c.id, c.command)
+			w.hidi.DeviceCommand(ctx, c.instrument, c.command)
 			cancel()
 		}
 	}
@@ -1277,10 +1279,10 @@ func (w *window) drawRawPort(in ipc.Instrument, label string, x, y float32) {
 	if !w.litChip(label, on, lit, colText, x, y) {
 		return
 	}
-	id := in.ID
+	id, name := in.ID, in.MIDIName
 	choices := func() []RawPortChoice {
 		s, _ := w.model.SnapshotAt()
-		return RawPortChoices(s, id)
+		return RawPortChoices(s, name)
 	}
 	// What a click chooses is what was drawn, whatever came in since.
 	var drawn []RawPortChoice

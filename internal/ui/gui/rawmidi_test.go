@@ -52,8 +52,8 @@ func TestRawPortNote(t *testing.T) {
 func TestRawPortChoices(t *testing.T) {
 	names := []string{"Virtual Raw MIDI 2-0", "Virtual Raw MIDI 2-1"}
 	s := &ipc.Snapshot{RawMIDI: &ipc.RawMIDI{Ports: names}, Instruments: []ipc.Instrument{
-		{ID: "a", Name: "Pad", RawMIDI: names[0]},
-		{ID: "b", Name: "Keyboard", RawMIDI: names[1], RawPort: 2},
+		{MIDIName: "a", Name: "Pad", RawMIDI: names[0]},
+		{MIDIName: "b", Name: "Keyboard", RawMIDI: names[1], RawPort: 2},
 	}}
 	want := []RawPortChoice{
 		{0, "Automatic", names[0], true}, {-1, "None", "", false},
@@ -86,5 +86,34 @@ func TestRawPortChoices(t *testing.T) {
 	s.RawMIDI = nil
 	if got := RawPortChoices(s, "a"); got != nil {
 		t.Errorf("no raw MIDI ports in use: %+v", got)
+	}
+}
+
+// The menu of the second of two devices that share an ID is its own.
+func TestRawPortChoicesTwins(t *testing.T) {
+	names := []string{"Virtual Raw MIDI 2-0", "Virtual Raw MIDI 2-1"}
+	s := &ipc.Snapshot{RawMIDI: &ipc.RawMIDI{Ports: names}, Instruments: []ipc.Instrument{
+		{ID: "K", MIDIName: "HIDI K", Name: "K", RawMIDI: names[0]},
+		{ID: "K", MIDIName: "HIDI K 2", Name: "K", RawMIDI: names[1]},
+	}}
+	for i, name := range []string{"HIDI K", "HIDI K 2"} {
+		if got := RawPortChoices(s, name); len(got) == 0 || got[0].Note != names[i] {
+			t.Errorf("%s: %+v, want its port %s", name, got, names[i])
+		}
+	}
+}
+
+func TestEntryKeyTwins(t *testing.T) {
+	keys := map[string]bool{}
+	for _, in := range []ipc.Instrument{
+		{Name: "K", Type: "keyboard", Location: "x"}, {Name: "K", Type: "keyboard", Location: "x", Twin: 1},
+		{Name: "K", Type: "keyboard", Location: "x", Twin: 2}, {Name: "K", Type: "keyboard", Location: "y"},
+		{Name: "K", Type: "gamepad", Location: "x"},
+	} {
+		if key := EntryKey(in); keys[key] {
+			t.Errorf("%+v has the key %q of another", in, key)
+		} else {
+			keys[key] = true
+		}
 	}
 }

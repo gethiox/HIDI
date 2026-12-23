@@ -103,10 +103,14 @@ func CutStart(s string, most int) string {
 
 // entryID tells the instruments of a snapshot apart: two devices of one
 // name, or the keyboard and the game controller one device is, differ by
-// their kind and by where they are plugged in.
-type entryID struct{ name, kind, location string }
+// their kind and by where they are plugged in, and those that agree in all
+// of it by their order.
+type entryID struct {
+	name, kind, location string
+	twin                 int
+}
 
-func idOf(in ipc.Instrument) entryID { return entryID{in.Name, in.Type, in.Location} }
+func idOf(in ipc.Instrument) entryID { return entryID{in.Name, in.Type, in.Location, in.Twin} }
 
 // ButtonLabel is what stands on button i of an instrument, and AxisLabel
 // what stands before axis i. Where the device has said what it has, its
@@ -294,8 +298,13 @@ func controlName(part, name string) string {
 // EntryKey names one instrument among those shown, for what the window
 // remembers of it: two devices of one name, or the keyboard and the game
 // controller one device is, are apart by their kind and by where they are
-// plugged in.
+// plugged in. Devices that agree in all of it, such as the keyboards
+// input-remapper makes of two of one model, are counted.
 func EntryKey(in ipc.Instrument) string {
 	id := idOf(in)
-	return id.name + " | " + id.kind + " | " + id.location
+	key := id.name + " | " + id.kind + " | " + id.location
+	if id.twin > 0 {
+		key += " | " + strconv.Itoa(id.twin+1)
+	}
+	return key
 }
