@@ -50,7 +50,7 @@ func footerLines(s ipc.Snapshot, toggle string, colour bool) []string {
 		lines = append(lines, line)
 	}
 	if more := len(s.Instruments) - len(shown); more > 0 {
-		lines = append(lines, faint(fmt.Sprintf("and %d more; \"hidi status\" lists them all", more)))
+		lines = append(lines, faint(fmt.Sprintf("and %d more (see \"hidi status\")", more)))
 	}
 	return lines
 }

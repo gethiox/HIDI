@@ -43,7 +43,7 @@ func loadPrefs(path string, log *slog.Logger) map[string]instrument.Prefs {
 		err = json.Unmarshal(data, &saved)
 	}
 	if err != nil {
-		log.Warn("what was chosen for single devices cannot be read; they start as HIDI comes", "file", path, "error", err)
+		log.Warn("failed to load per-device settings; using defaults", "file", path, "error", err)
 		return out
 	}
 	for _, d := range saved {
@@ -93,7 +93,7 @@ func (w *prefsWriter) write() {
 		}
 		w.mu.Unlock()
 		if err := settings.WriteNote(w.path, encodePrefs(prefs)); err != nil {
-			w.log.Warn("what was chosen for a device cannot be kept for the next start", "file", w.path, "error", err)
+			w.log.Warn("failed to save per-device settings", "file", w.path, "error", err)
 		}
 	}
 }
@@ -148,7 +148,7 @@ func loadRawPorts(path string, log *slog.Logger) []output.RawMemory {
 		}
 	}
 	if err != nil {
-		log.Warn("which raw MIDI port each instrument had is forgotten", "file", path, "error", err)
+		log.Warn("failed to load raw MIDI port assignments", "file", path, "error", err)
 		return nil
 	}
 	return ports
@@ -169,6 +169,6 @@ func saveRawPorts(path string, ports []output.RawMemory, log *slog.Logger) {
 		err = settings.WriteNote(path, append(data, '\n'))
 	}
 	if err != nil {
-		log.Warn("which raw MIDI port each instrument has cannot be kept for the next start", "file", path, "error", err)
+		log.Warn("failed to save raw MIDI port assignments", "file", path, "error", err)
 	}
 }

@@ -23,10 +23,10 @@ const doctorDevice = "HIDI test device"
 // copied into a bug report.
 func cmdDoctor(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	fs := pflag.NewFlagSet("doctor", pflag.ContinueOnError)
-	seconds := fs.Int("seconds", 0, "how long to keep the test device and play on it; 0 means until Ctrl+C")
-	devices := fs.Int("devices", 3, "how many MIDI devices to create in all, as HIDI makes one for each instrument")
-	removal := fs.String("removal", "session", "on Windows, how devices are given up: session, disconnect, release,\nor none, which leaves them to the end of the program")
-	wait := fs.Duration("wait", -1, "on Windows, how long a device is left alone before it is removed,\nsuch as 500ms or 2s; normally not at all")
+	seconds := fs.Int("seconds", 0, "test duration; 0 runs until Ctrl+C")
+	devices := fs.Int("devices", 3, "number of MIDI devices to create")
+	removal := fs.String("removal", "session", "on Windows, how devices are removed: session, disconnect, release or none")
+	wait := fs.Duration("wait", -1, "on Windows, delay before a device is removed, e.g. 500ms or 2s")
 	if ok, code := parseFlags(fs, args, stderr); !ok {
 		return code
 	}
@@ -59,7 +59,7 @@ func cmdDoctor(ctx context.Context, args []string, stdout, stderr io.Writer) int
 	for n := 2; n <= *devices; n++ {
 		e, err := backend.OpenTraced(stdout, fmt.Sprintf("%s %d", doctorDevice, n))
 		if err != nil {
-			fmt.Fprintf(stdout, "\nA further MIDI device cannot be created: %v\n", err)
+			fmt.Fprintf(stdout, "\nFailed to create another MIDI device: %v\n", err)
 			return 1
 		}
 		more = append(more, e)
@@ -124,7 +124,7 @@ func cmdDoctor(ctx context.Context, args []string, stdout, stderr io.Writer) int
 	fmt.Fprintln(stdout, "\nAfter the removal:")
 	again, err := backend.OpenTraced(stdout, doctorDevice+" again")
 	if err != nil {
-		fmt.Fprintf(stdout, "\nMIDI output works, but after devices were removed no new one can be created: %v\n", err)
+		fmt.Fprintf(stdout, "\nMIDI output works, but no new device can be created after removing others: %v\n", err)
 		return 1
 	}
 	fmt.Fprintln(stdout, "Removing it:")
@@ -132,6 +132,6 @@ func cmdDoctor(ctx context.Context, args []string, stdout, stderr io.Writer) int
 		fmt.Fprintf(stdout, "\nMIDI output works, but %v\n", err)
 		return 1
 	}
-	fmt.Fprintln(stdout, "\nMIDI output works, with several devices, and removing them leaves it working.")
+	fmt.Fprintln(stdout, "\nMIDI output works, including creating and removing several devices.")
 	return 0
 }

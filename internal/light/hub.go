@@ -339,7 +339,7 @@ func (l *Lamp) Why() string {
 	case lit, preview:
 		return ""
 	case l.hub.disabled.Load():
-		return "OpenRGB is off in the settings"
+		return "OpenRGB is disabled in settings"
 	case !l.hub.connected.Load():
 		return "no OpenRGB server"
 	case absent:
@@ -387,7 +387,7 @@ func (h *Hub) Run(ctx context.Context) {
 		announced bool // that the server cannot be reached
 	)
 	drop := func(err error) {
-		h.log.Warn("the connection to OpenRGB is lost; the lights stay as they are", "error", err)
+		h.log.Warn("OpenRGB connection lost", "error", err)
 		server.Close()
 		server = nil
 		h.connected.Store(false)
@@ -468,7 +468,7 @@ func (h *Hub) Run(ctx context.Context) {
 				server.Close()
 				server = nil
 				h.connected.Store(false)
-				h.log.Info("the connection to OpenRGB is closed")
+				h.log.Info("disconnected from OpenRGB")
 			}
 			// What was wrong with the server before says nothing of the
 			// next one.
@@ -494,7 +494,7 @@ func (h *Hub) Run(ctx context.Context) {
 				h.failed(err)
 				if !announced {
 					announced = true
-					h.log.Info("no OpenRGB server yet; the lights follow when one runs", "error", err)
+					h.log.Info("OpenRGB server not available; waiting for it", "error", err)
 				}
 				continue
 			}
@@ -638,7 +638,7 @@ func (h *Hub) bind(server Server, lamps []*Lamp) error {
 			l.dirty, l.absent = true, false
 			l.mu.Unlock()
 			taken[c.Index] = true
-			h.log.Info("lighting the keys", "device", l.info.Name, "openrgb", c.Name, "lights", len(c.LEDs), "keys", keys)
+			h.log.Info("key lighting active", "device", l.info.Name, "openrgb", c.Name, "lights", len(c.LEDs), "keys", keys)
 			break
 		}
 		if !l.bound && !l.missed {
@@ -654,7 +654,7 @@ func (h *Hub) bind(server Server, lamps []*Lamp) error {
 					offered = append(offered, c.Name+" at "+c.Location)
 				}
 			}
-			h.log.Info("OpenRGB has no lights for this device", "device", l.info.Name, "keyboards", strings.Join(offered, "; "))
+			h.log.Info("device not found in OpenRGB", "device", l.info.Name, "keyboards", strings.Join(offered, "; "))
 		}
 	}
 	return nil
@@ -720,7 +720,7 @@ func (h *Hub) send(server Server, l *Lamp, now time.Time) error {
 func (h *Hub) sync(server Server, l *Lamp) error {
 	err := server.Sync(l.index)
 	if errors.Is(err, openrgb.ErrNoAnswer) {
-		h.log.Debug("OpenRGB is slow to take the lights", "device", l.info.Name)
+		h.log.Debug("OpenRGB is responding slowly", "device", l.info.Name)
 		return nil
 	}
 	return err

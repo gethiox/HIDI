@@ -98,7 +98,7 @@ func Prepare(p Paths, profiles map[string][]byte) (Report, error) {
 			return report, err
 		}
 		if to != "" {
-			report.MovedAside = append(report.MovedAside, Aside{From: p.State, To: to, Why: "it holds files HIDI 2 does not keep there"})
+			report.MovedAside = append(report.MovedAside, Aside{From: p.State, To: to, Why: "unrecognised files"})
 		}
 	}
 	entries, err := os.ReadDir(p.Root)
@@ -121,7 +121,7 @@ func Prepare(p Paths, profiles map[string][]byte) (Report, error) {
 			}
 			to, err := MoveAside(p.Root)
 			if err != nil {
-				return report, fmt.Errorf("%s holds what HIDI did not make (%s), and cannot be moved aside: %w", p.Root, what, err)
+				return report, fmt.Errorf("failed to move aside %s with unrecognised files (%s): %w", p.Root, what, err)
 			}
 			report.MovedAside = append(report.MovedAside, Aside{From: p.Root, To: to, Why: what})
 			report.Created = true
@@ -233,18 +233,18 @@ func unknown(p Paths, entries []os.DirEntry) string {
 		case name == "profiles" && entry.IsDir():
 			files, err := os.ReadDir(p.Profiles)
 			if err != nil {
-				return "profiles cannot be read"
+				return "failed to read profiles"
 			}
 			for _, f := range files {
 				switch {
 				case f.IsDir() && (f.Name() == "factory" || f.Name() == "user"):
 				case strings.HasPrefix(f.Name(), ".tmp-") && !f.IsDir():
 				default:
-					return fmt.Sprintf("%q is nothing HIDI 2 keeps in profiles", f.Name())
+					return fmt.Sprintf("unrecognised file in profiles: %q", f.Name())
 				}
 			}
 		default:
-			return fmt.Sprintf("%q is nothing HIDI 2 keeps there", name)
+			return fmt.Sprintf("unrecognised file: %q", name)
 		}
 	}
 	return ""

@@ -226,9 +226,9 @@ func (m *Manager) setActive(active bool) {
 		r.setWanted(m.wants(r))
 	}
 	if active {
-		m.log.Debug("HIDI is on")
+		m.log.Debug("HIDI turned on")
 	} else {
-		m.log.Debug("HIDI is off; devices are released")
+		m.log.Debug("HIDI turned off; devices released")
 	}
 	m.changed()
 }
@@ -247,7 +247,7 @@ func (m *Manager) Toggle() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.away {
-		m.log.Debug("the toggle is not taken while the session is away")
+		m.log.Debug("toggle ignored: session inactive")
 		return
 	}
 	m.setActive(!m.active)
@@ -401,7 +401,7 @@ func (m *Manager) setDeviceOn(key string, on bool) {
 	for r := range m.running {
 		if r.key == key {
 			r.setWanted(m.wants(r))
-			r.log.Debug("device turned on or off by itself", "on", on)
+			r.log.Debug("device toggled individually", "on", on)
 		}
 	}
 	m.changed()
@@ -447,9 +447,9 @@ func (m *Manager) setLearning(on bool) {
 		r.setLearning(on, m.opts.LearnThreshold)
 	}
 	if on {
-		m.log.Debug("learning mode is on: axes stand still until they are moved far")
+		m.log.Debug("learning mode enabled; small axis movements are ignored")
 	} else {
-		m.log.Debug("learning mode is off")
+		m.log.Debug("learning mode disabled")
 	}
 	m.changed()
 }
@@ -653,11 +653,11 @@ func (m *Manager) choose(info control.DeviceInfo, has []control.Input, log *slog
 		return assignment{}
 	}
 	if profile.Generate.Any() && len(has) == 0 {
-		log.Debug("the device does not say what it has; only what the profile names plays", "profile", profile.Name)
+		log.Debug("device does not report its controls; using only those defined in the profile", "profile", profile.Name)
 	}
 	eng, err := engine.New(profile.For(has))
 	if err != nil {
-		log.Error("profile cannot be used", "profile", profile.Name, "source", profile.Source, "error", err)
+		log.Error("invalid profile", "profile", profile.Name, "source", profile.Source, "error", err)
 		return assignment{}
 	}
 	return assignment{profile: profile, engine: eng}
@@ -850,7 +850,7 @@ func sameKeys(a, b []control.Code) bool {
 func (m *Manager) rule(r *runner, profile *config.Profile) {
 	rules := m.rulesFor(r.info, profile)
 	if was := r.rules.Load(); rules.left && (was == nil || !was.left) {
-		r.log.Warn("this keyboard keeps typing while it plays: its profile has no "+engine.GlobalToggleName+" or "+engine.DeviceToggleName+" and the settings name no toggle, so nothing on it could turn it off again",
+		r.log.Warn("keyboard input not blocked: no toggle key defined in the profile or settings",
 			"profile", profile.Name)
 	}
 	r.rules.Store(rules)
@@ -1493,15 +1493,15 @@ func (r *runner) publish(eng *engine.Engine, last *engine.State) {
 	r.stage.state = &now
 	r.flush()
 	if changed {
-		r.log.Debug("instrument changed",
+		r.log.Debug("instrument state changed",
 			"octave", now.Octave, "transpose", now.Transpose,
 			"channel", now.Channel+1, "velocity", now.Velocity, "layout", now.Layout)
 	}
 	switch {
 	case chord && now.Chord == "":
-		r.log.Debug("chord forgotten")
+		r.log.Debug("chord cleared")
 	case chord:
-		r.log.Debug("chord remembered", "intervals", now.Chord)
+		r.log.Debug("chord stored", "intervals", now.Chord)
 	}
 }
 
@@ -1516,7 +1516,7 @@ func (r *runner) send(endpoint output.Endpoint, msgs []midi.Message) bool {
 		}
 	}
 	if err := endpoint.Send(msgs); err != nil {
-		r.log.Error("sending MIDI failed; the MIDI device is created anew", "error", err)
+		r.log.Error("failed to send MIDI; recreating MIDI device", "error", err)
 		return false
 	}
 	r.sent.Add(uint64(len(msgs)))

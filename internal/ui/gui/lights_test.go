@@ -17,7 +17,7 @@ func TestLightStates(t *testing.T) {
 		{ipc.Instrument{Lit: true}, "Enabled", "Disabled", LightsOff},
 		{ipc.Instrument{LightNote: "unsupported device"}, "Disabled (unsupported device)", "Simulated", LightsSimulated},
 		{ipc.Instrument{LightNote: "no OpenRGB server"}, "Disabled (no OpenRGB server)", "Simulated", LightsSimulated},
-		{ipc.Instrument{}, "Disabled (looking for the keyboard)", "Simulated", LightsSimulated},
+		{ipc.Instrument{}, "Disabled (detecting keyboard)", "Simulated", LightsSimulated},
 		{ipc.Instrument{LightMode: LightsOff}, "Disabled", "Simulated", LightsSimulated},
 		{ipc.Instrument{LightMode: LightsSimulated, Simulated: true}, "Simulated", "Enabled", "on"},
 	} {

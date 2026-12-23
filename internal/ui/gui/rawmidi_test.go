@@ -35,12 +35,12 @@ func TestRawPortNote(t *testing.T) {
 		raw  ipc.RawMIDI
 		want string
 	}{
-		{ipc.Instrument{RawMIDI: ports.Ports[0]}, ports, "given by HIDI"},
-		{ipc.Instrument{RawMIDI: ports.Ports[0], RawPort: 1}, ports, "chosen by you"},
-		{ipc.Instrument{RawPort: 7}, ports, "number 7, is not there"},
-		{ipc.Instrument{RawPort: RawPortNone}, ports, "no Virtual Raw MIDI port, chosen by you"},
-		{ipc.Instrument{}, ports, "is free"},
-		{ipc.Instrument{}, manual, "is chosen for this device"},
+		{ipc.Instrument{RawMIDI: ports.Ports[0]}, ports, "(automatic)"},
+		{ipc.Instrument{RawMIDI: ports.Ports[0], RawPort: 1}, ports, "(manual)"},
+		{ipc.Instrument{RawPort: 7}, ports, "port 7 is not available"},
+		{ipc.Instrument{RawPort: RawPortNone}, ports, "Raw MIDI disabled for this device"},
+		{ipc.Instrument{}, ports, "No free raw MIDI port"},
+		{ipc.Instrument{}, manual, "No raw MIDI port selected"},
 		{ipc.Instrument{}, ipc.RawMIDI{}, "snd-virmidi"},
 	} {
 		if got := RawPortNote(c.in, c.raw); !strings.Contains(got, c.want) {
@@ -75,7 +75,7 @@ func TestRawPortChoices(t *testing.T) {
 	s.Instruments[0].RawPort, s.Instruments[0].RawMIDI = 5, ""
 	want = []RawPortChoice{
 		{0, "None", "", false}, {1, "1  " + names[0], "", false},
-		{2, "2  " + names[1], "Keyboard", false}, {5, "5", "not there now", true},
+		{2, "2  " + names[1], "Keyboard", false}, {5, "5", "unavailable", true},
 	}
 	if got := RawPortChoices(s, "a"); !slices.Equal(got, want) {
 		t.Errorf("by hand:\n%+v, want\n%+v", got, want)

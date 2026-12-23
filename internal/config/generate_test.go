@@ -320,10 +320,10 @@ func TestProfileToggle(t *testing.T) {
 		t.Errorf("a combination: %v, want %v", p.Toggle, want)
 	}
 	for text, want := range map[string]string{
-		head + layout + "KEY_F1 = \"hidi_global_toggle\"\n":                                            "belongs in [global]",
-		head + "[global]\nKEY_F1 = \"hidi_global_toggle\"\nKEY_F2 = \"hidi_global_toggle\"\n" + layout: "has one hidi_global_toggle",
-		head + "[global]\nABS_X = \"hidi_global_toggle\"\n" + layout:                                   "a key or a button",
-		head + "[global]\n\"Touchpad:BTN_LEFT\" = \"hidi_global_toggle\"\n" + layout:                   "a key or a button",
+		head + layout + "KEY_F1 = \"hidi_global_toggle\"\n":                                            "must be defined in [global]",
+		head + "[global]\nKEY_F1 = \"hidi_global_toggle\"\nKEY_F2 = \"hidi_global_toggle\"\n" + layout: "duplicate hidi_global_toggle",
+		head + "[global]\nABS_X = \"hidi_global_toggle\"\n" + layout:                                   "must be bound to a key",
+		head + "[global]\n\"Touchpad:BTN_LEFT\" = \"hidi_global_toggle\"\n" + layout:                   "must be bound to a key",
 	} {
 		if _, err := Parse([]byte(text)); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("error %v, want one that mentions %q, for\n%s", err, want, text)

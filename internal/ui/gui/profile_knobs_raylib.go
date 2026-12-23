@@ -22,19 +22,19 @@ import (
 func knobDoes(k KnobKey, title string) string {
 	switch k.Role {
 	case engine.KnobStep:
-		return fmt.Sprintf("steps virtual knob %s %s: one step a press", title, k.Direction)
+		return fmt.Sprintf("virtual knob %s: one step %s per press", title, k.Direction)
 	case engine.KnobTurn:
-		return fmt.Sprintf("turns virtual knob %s %s while held", title, k.Direction)
+		return fmt.Sprintf("virtual knob %s: turn %s while held", title, k.Direction)
 	case engine.KnobSet:
 		if k.XY {
-			return fmt.Sprintf("sets virtual knob %s to %d, %d", title, k.Set[0], k.Set[1])
+			return fmt.Sprintf("virtual knob %s: set to %d, %d", title, k.Set[0], k.Set[1])
 		}
-		return fmt.Sprintf("sets virtual knob %s to %d", title, k.Set[0])
+		return fmt.Sprintf("virtual knob %s: set to %d", title, k.Set[0])
 	}
 	if k.Toggle {
-		return fmt.Sprintf("grips virtual knob %s: the pointer turns it from one press to the next", title)
+		return fmt.Sprintf("virtual knob %s: pointer control (toggle)", title)
 	}
-	return fmt.Sprintf("grips virtual knob %s: the pointer turns it while held", title)
+	return fmt.Sprintf("virtual knob %s: pointer control (while held)", title)
 }
 
 // newKnobLabel is the button that adds a knob to the profile.
@@ -181,7 +181,7 @@ func (w *window) editKnobKey(e *editor, at Spot, role Role, x, y, inner float32)
 		}
 	}
 	y = row.y + chipH + 10
-	line := "The virtual knob's own settings, and every control it is controlled by, are under Virtual Knobs below."
+	line := "Virtual knob settings are in the Virtual Knobs section below."
 	w.text(w.sans, fit(w.sans, line, sizeText-1, inner), x, y, sizeText-1, col(colFaint))
 	return y + 24
 }
@@ -200,9 +200,9 @@ func (w *window) editKnobs(e *editor, device *ipc.Instrument, x, y, inner float3
 	y += 12
 	const head = "Virtual Knobs"
 	w.text(w.bold, head, x, y, sizeName, col(colText))
-	about := "HIDI keeps them: keys step, turn and set them, the pointer turns one while a key grips it."
+	about := "Controllers or pitch bend operated by keys or by the mouse/touchpad."
 	if len(knobs) == 0 {
-		about = "None yet. A virtual knob is a controller or the pitch bend HIDI keeps: keys step, turn and set it, the pointer turns it while a key grips it."
+		about = "No virtual knobs. A virtual knob is a controller or pitch bend operated by keys or by the mouse/touchpad."
 	}
 	ax := x + width(w.bold, head, sizeName) + 14
 	if hit, _ := w.button(newKnobLabel, x+inner-w.buttonWidth(newKnobLabel), y-2); hit {
@@ -257,7 +257,7 @@ func (w *window) editKnobTitle(e *editor, k engine.Knob, x, y float32) float32 {
 	done := rl.NewRectangle(r.X+r.Width+6, r.Y, w.buttonWidth("Done"), 24)
 	valid := func(s string) bool { return engine.ValidKnobLabel(strings.TrimSpace(s)) }
 	typed := k.Label
-	look := fieldLook{hint: "a name of yours, or none", rules: fieldRules{most: engine.MaxKnobLabel}, valid: valid, with: []rl.Rectangle{done}}
+	look := fieldLook{hint: "optional name", rules: fieldRules{most: engine.MaxKnobLabel}, valid: valid, with: []rl.Rectangle{done}}
 	_, ended := w.field(name, r, &typed, look)
 	if hit, _ := w.button("Done", done.X, done.Y); hit && name.on && valid(name.text()) {
 		typed, ended = name.text(), accepted
@@ -416,7 +416,7 @@ func (w *window) editKnob(e *editor, k engine.Knob, up, down bool, device *ipc.I
 		w.drawLevelMark(c, start, cx+labelW, y, cell-labelW-8-valueW, valueW, colKnob)
 	}
 	if !live {
-		about := "where it starts: no device plays with this profile"
+		about := "start value (no device is using this profile)"
 		ax := x + knobRowX + float32(len(now))*(cell+20)
 		w.text(w.sans, fit(w.sans, about, sizeText-1, x+inner-ax), ax, y+3, sizeText-1, col(colFaint))
 	}
@@ -429,7 +429,7 @@ func (w *window) editKnob(e *editor, k engine.Knob, up, down bool, device *ipc.I
 	w.text(w.sans, "controlled by", x+knobLabelX, y+3, sizeText, col(colFaint))
 	row = newFlow(x+knobRowX, x+inner, y, chipH+6, 6)
 	if len(uses) == 0 {
-		w.text(w.sans, "no control yet: choose one above, and this virtual knob in its vknob row", x+knobRowX, y+3, sizeText, col(colFaint))
+		w.text(w.sans, "not assigned: select a control above and choose this knob in its vknob row", x+knobRowX, y+3, sizeText, col(colFaint))
 	}
 	for _, u := range uses {
 		where := u.Layout
@@ -446,23 +446,23 @@ func (w *window) editKnob(e *editor, k engine.Knob, up, down bool, device *ipc.I
 // touchHints say what the ways the pointer moves a knob do, for the
 // pointer resting on them.
 var touchHints = map[engine.PointerInput]string{
-	engine.PointerRelative: "Relative: moving the mouse or a finger turns the knob.",
-	engine.PointerAbsolute: "Absolute: the finger's place on a touchpad sets the knob. Touchpads only.",
+	engine.PointerRelative: "Relative: mouse or finger movement turns the knob.",
+	engine.PointerAbsolute: "Absolute: finger position on the touchpad sets the value. Touchpads only.",
 }
 
 // sendHints say what the choices of a knob's value do, for the pointer
 // resting on them.
 var sendHints = map[string]string{
-	"absolute": "Absolute: the virtual knob sends where it stands, 0 to 127, or the pitch bend's place. It has two ends and stops at them.",
-	"endless":  "Endless: the virtual knob sends how far it was turned, as an endless encoder does, not where it stands: it has no ends. For a synthesizer whose controller takes relative turns; written as one of the three ways beside.",
-	"offset":   "Offset (binary offset): 64 is no turn; 65 is one step up, 63 one down, and so on. The most common way.",
-	"twos":     "Two's complement: 0 is no turn; 1 is one step up, 127 one down, 126 two down, and so on.",
-	"signed":   "Signed bit: 0 is no turn; 1 is one step up, 65 one down, 66 two down: the top bit says down.",
+	"absolute": "Absolute: sends the current value (0 to 127, or the pitch bend position).",
+	"endless":  "Endless: sends relative changes, like an endless encoder. For synthesizers that support relative controllers. Select the encoding on the right.",
+	"offset":   "Binary offset: 64 = no change, 65 = +1, 63 = −1. Most common.",
+	"twos":     "Two's complement: 0 = no change, 1 = +1, 127 = −1, 126 = −2.",
+	"signed":   "Signed bit: 0 = no change, 1 = +1, 65 = −1, 66 = −2.",
 }
 
 // notEndless is the hint of "endless" while the finger on a touchpad sets
 // the values.
-const notEndless = "Endless is not for a virtual knob whose pointer input type is absolute: the finger's place says where it stands, not how far it was turned. Choose relative first."
+const notEndless = "Endless is not available with absolute pointer input. Select relative input first."
 
 // editSend draws the three rows of one value of a knob, at x, y: what it
 // sends, the pitch bend or a controller, and where a controller starts;
@@ -562,7 +562,7 @@ func (w *window) editSend(e *editor, k engine.Knob, axis int, x, y float32, put 
 	}
 	switch {
 	case bend:
-		kinds[1].hint = "Endless is not for the pitch bend, which has an end on both sides."
+		kinds[1].hint = "Endless is not available for pitch bend."
 	case placed:
 		kinds[1].hint = notEndless
 	}
@@ -630,8 +630,8 @@ func (w *window) editSend(e *editor, k engine.Knob, axis int, x, y float32, put 
 // channelHints say what the choices of a channel do, for the pointer
 // resting on them.
 var channelHints = [2]string{
-	"Instrument's: sent on the channel the instrument is on, and moves with it as the channel is changed.",
-	"Fixed: always sent on this channel, whatever channel the instrument is on.",
+	"Instrument's: uses the instrument's current channel.",
+	"Fixed: always uses this channel.",
 }
 
 // channelChoice draws the choice between the instrument's channel and a

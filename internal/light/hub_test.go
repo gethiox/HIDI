@@ -597,7 +597,7 @@ func TestHubSaysWhy(t *testing.T) {
 	lamp := hub.Attach(control.DeviceInfo{Name: "Kbd"})
 	other := hub.Attach(control.DeviceInfo{Name: "No lights"})
 	shown := hub.Preview(control.DeviceInfo{Name: "Kbd"})
-	if got := lamp.Why(); got != "OpenRGB is off in the settings" {
+	if got := lamp.Why(); got != "OpenRGB is disabled in settings" {
 		t.Errorf("turned off: %q", got)
 	}
 	hub.SetEnabled(true)

@@ -34,7 +34,7 @@ func TestRun(t *testing.T) {
 		{"devices with an argument", []string{"devices", "extra"}, 2, "", `unexpected argument "extra"`},
 		{"profiles with an argument", []string{"profiles", "extra"}, 2, "", `unexpected argument "extra"`},
 		{"built-in profiles only", []string{"profiles", "--config", ""}, 0, `"Default keyboard"`, ""},
-		{"export without a directory", []string{"profiles", "--config", "", "--export"}, 2, "", "-export needs a directory"},
+		{"export without a directory", []string{"profiles", "--config", "", "--export"}, 2, "", "-export requires a directory"},
 		{"ports with an argument", []string{"ports", "extra"}, 2, "", `unexpected argument "extra"`},
 		{"empty connect", []string{"run", "--connect", " "}, 2, "", "must not be empty"},
 		{"the window reads no profiles of its own", []string{"gui", "--profiles", "x"}, 2, "", "unknown flag: --profiles"},
@@ -42,7 +42,7 @@ func TestRun(t *testing.T) {
 		{"doctor with an argument", []string{"doctor", "extra"}, 2, "", `unexpected argument "extra"`},
 		{"bad toggle key", []string{"run", "--toggle", "KEY_NOPE"}, 2, "", "unknown control"},
 		{"toggle with an axis", []string{"run", "--toggle", "ABS_X"}, 2, "", "not a key"},
-		{"on and off", []string{"run", "--on", "--off"}, 2, "", "contradict each other"},
+		{"on and off", []string{"run", "--on", "--off"}, 2, "", "cannot be combined"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -154,7 +154,7 @@ func TestConfigDirectory(t *testing.T) {
 	}
 
 	code, stdout, stderr := hidi("config")
-	if code != 0 || stderr != "" || !strings.Contains(stdout, root) || !strings.Contains(stdout, "not in use yet") {
+	if code != 0 || stderr != "" || !strings.Contains(stdout, root) || !strings.Contains(stdout, "not initialised yet") {
 		t.Fatalf("config before the first start: code %d, stdout %q, stderr %q", code, stdout, stderr)
 	}
 	if _, err := os.Stat(root); err == nil {
@@ -180,7 +180,7 @@ func TestConfigDirectory(t *testing.T) {
 	}
 
 	code, stdout, _ = hidi("config")
-	if code != 0 || !strings.Contains(stdout, "is in use") {
+	if code != 0 || !strings.Contains(stdout, "is active") {
 		t.Errorf("config afterwards: code %d, stdout %q", code, stdout)
 	}
 	keyboard := filepath.Join(root, "profiles", "factory", "keyboard.toml")
@@ -210,7 +210,7 @@ func TestConfigDirectory(t *testing.T) {
 	os.Chmod(keyboard, 0o644)
 	os.WriteFile(keyboard, []byte("schema = 1\n"), 0o644)
 	pl = findPlace(root, "", true)
-	if now, _ := os.ReadFile(keyboard); !bytes.Equal(now, text) || len(pl.notes) != 1 || !strings.Contains(pl.notes[0], "brought up to date") {
+	if now, _ := os.ReadFile(keyboard); !bytes.Equal(now, text) || len(pl.notes) != 1 || !strings.Contains(pl.notes[0], "factory profile updated") {
 		t.Errorf("a changed factory profile: notes %v", pl.notes)
 	}
 
@@ -225,7 +225,7 @@ func TestConfigDirectory(t *testing.T) {
 	other := filepath.Join(t.TempDir(), "HIDI")
 	os.MkdirAll(filepath.Join(other, "factory"), 0o755)
 	pl = findPlace(other, "", true)
-	if pl.managed || len(pl.problems) != 1 || !strings.Contains(pl.problems[0], "left alone") {
+	if pl.managed || len(pl.problems) != 1 || !strings.Contains(pl.problems[0], "not a HIDI 2 directory") {
 		t.Errorf("a directory of something else: %+v", pl)
 	}
 	if entries, _ := os.ReadDir(other); len(entries) != 1 {

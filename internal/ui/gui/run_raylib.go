@@ -176,7 +176,7 @@ func Run(ctx context.Context, hidi Controller, opts Options) error {
 	rl.SetConfigFlags(rl.FlagVsyncHint | rl.FlagWindowResizable | rl.FlagWindowHighdpi | rl.FlagMsaa4xHint | rl.FlagWindowHidden)
 	rl.InitWindow(windowW, windowH, "HIDI")
 	if !rl.IsWindowReady() {
-		return fmt.Errorf("the window could not be opened; HIDI needs a display with OpenGL 3.3")
+		return fmt.Errorf("failed to open the window; a display with OpenGL 3.3 is required")
 	}
 	defer rl.CloseWindow()
 	shown := LoadState(opts.Paths.Window())
@@ -844,7 +844,7 @@ const legendInk = 165
 // drawProfileLegend draws, from x, y down, what the colours of the
 // profiles' names on the cards say.
 func (w *window) drawProfileLegend(x, y float32) {
-	w.text(w.sans, "Profile colour meaning:", x, y, sizeText, colA(colFaint, legendInk))
+	w.text(w.sans, "Profile colours:", x, y, sizeText, colA(colFaint, legendInk))
 	for i, kind := range []struct {
 		label string
 		ink   RGB
@@ -966,7 +966,7 @@ func (w *window) drawCard(in ipc.Instrument, r rl.Rectangle) {
 		}
 		if left -= at - ax + 12; in.Typing && left > 60 {
 			// A keyboard HIDI does not take from the system, and why.
-			note := fit(w.sans, "types while it plays: its profile has no toggle", sizeText, left)
+			note := fit(w.sans, "typing not blocked: no toggle key", sizeText, left)
 			w.text(w.sans, note, at+12, y+3, sizeText, col(colUnsaved))
 		}
 	}
@@ -1552,7 +1552,7 @@ func (w *window) drawInput(in ipc.Instrument, x, y, inner float32) {
 		return
 	}
 	if len(in.Buttons) == 0 && len(in.Axes) == 0 {
-		w.text(w.sans, "Press a button or move a stick to see it here.", x, y+2, sizeText, col(colFaint))
+		w.text(w.sans, "Press a button or move a stick to display it.", x, y+2, sizeText, col(colFaint))
 		return
 	}
 	// The buttons, one after another.
@@ -1874,11 +1874,11 @@ func (n *newest) words() (label string, news bool, page string) {
 	case n.result != nil && update.Known(n.result.Current):
 		return "up to date", false, n.result.Page
 	case n.result != nil:
-		return "newest release: " + n.result.Newest, false, n.result.Page
+		return "latest release: " + n.result.Newest, false, n.result.Page
 	case n.problem != "":
-		return "no word of updates", false, update.Project + "/releases"
+		return "update check failed", false, update.Project + "/releases"
 	}
-	return "looking for updates", false, update.Project + "/releases"
+	return "checking for updates", false, update.Project + "/releases"
 }
 
 // drawUpdate draws what is known of newer releases at the right end of
@@ -1905,7 +1905,7 @@ func (w *window) drawUpdate(bar rl.Rectangle, right float32) float32 {
 		}
 		if rl.IsMouseButtonPressed(rl.MouseButtonLeft) {
 			if err := openPath(page); err != nil {
-				w.settings.message = fmt.Sprintf("%s could not be opened: %v", page, err)
+				w.settings.message = fmt.Sprintf("Failed to open %s: %v", page, err)
 			}
 		}
 	}
@@ -1953,7 +1953,7 @@ func (w *window) warningsNow() []warning {
 		out = append(out, warning{
 			kind:  "settings",
 			label: "unsaved settings",
-			about: "The settings were changed here and are in use, but not saved: HIDI goes back to the settings file when it starts again. Save them on the settings page, with the disk in its corner, or take them back with Revert.\n\nClick to open the settings.",
+			about: "Settings have unsaved changes, which will be lost when HIDI restarts.\n\nClick to open settings, then save or revert.",
 			click: func() { w.gear.set(true, time.Now()) },
 		})
 	}
@@ -1977,17 +1977,17 @@ func (w *window) warningsNow() []warning {
 		out = append(out, warning{
 			kind:  "profiles",
 			label: label,
-			about: "Changed here and played with, but not saved: " + strings.Join(names, ", ") + ". HIDI goes back to the files when the window closes. Save each on its page, with the disk in its corner, or take the changes back with Revert.\n\nClick to open " + names[0] + ".",
+			about: "Unsaved profile changes: " + strings.Join(names, ", ") + ". They will be lost when the window closes.\n\nClick to open " + names[0] + ", then save or revert.",
 			click: func() { w.editProfile(first, "") },
 		})
 	}
 	if len(w.heldAsOne) >= 2 && !w.shown.HeldAsOneSeen {
 		out = append(out, warning{
 			kind:  "held as one",
-			label: fmt.Sprintf("%d keyboards held as one", len(w.heldAsOne)),
-			about: "Windows cannot tell keyboards apart while HIDI holds them: none of them " +
-				"types, and every key plays on the one typed on last. Turn off \"Block keyboard " +
-				"typing\" in the settings to use them apart.\n\nRight-click to hide this for good.",
+			label: fmt.Sprintf("%d keyboards treated as one", len(w.heldAsOne)),
+			about: "Windows cannot distinguish keyboards while typing is blocked, so all keys " +
+				"play on the last used keyboard. Turn off \"Block keyboard typing\" to use " +
+				"them separately.\n\nRight-click to hide permanently.",
 			hide: func() {
 				w.shown.HeldAsOneSeen = true
 				w.saveShown()
@@ -2100,7 +2100,7 @@ func (w *window) drawLog(area rl.Rectangle) {
 		}
 		w.drawLine(last, margin, area.Y+9, area.Width-2*margin-taken, 120)
 	} else {
-		w.text(w.mono, "no log yet", margin, area.Y+9, sizeMono, colA(colFaint, 120))
+		w.text(w.mono, "log is empty", margin, area.Y+9, sizeMono, colA(colFaint, 120))
 	}
 	if !open {
 		return
@@ -2128,7 +2128,7 @@ func (w *window) drawLog(area rl.Rectangle) {
 		y -= lineH
 	}
 	if len(lines) == 0 {
-		w.text(w.mono, "nothing at this level yet", margin, body.Y+8, sizeMono, col(colFaint))
+		w.text(w.mono, "no entries at this level", margin, body.Y+8, sizeMono, col(colFaint))
 	}
 }
 
@@ -2152,7 +2152,7 @@ func (w *window) drawFilter(bar rl.Rectangle) {
 	chosen := w.model.MinLevel()
 	levelColours := []RGB{AnsiColour(90), AnsiColour(32), AnsiColour(33), AnsiColour(91)}
 	buttons := w.filterButtons(bar)
-	label := "show from"
+	label := "level"
 	w.text(w.sans, label, buttons[0].X-width(w.sans, label, sizeText)-10, bar.Y+9, sizeText, col(colFaint))
 	for i, b := range buttons {
 		if w.clicked(b) {

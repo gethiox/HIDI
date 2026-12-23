@@ -41,22 +41,22 @@ func RawPortMissing(in ipc.Instrument) bool { return in.RawPort > 0 && in.RawMID
 
 // RawPortNote is the note on that button: what the instrument has, and why.
 func RawPortNote(in ipc.Instrument, raw ipc.RawMIDI) string {
-	const click = "\nclick to choose"
+	const click = "\nClick to change"
 	switch {
 	case RawPortMissing(in):
-		return fmt.Sprintf("the port chosen for this device, number %d, is not there", in.RawPort) + click
+		return fmt.Sprintf("Selected port %d is not available", in.RawPort) + click
 	case len(raw.Ports) == 0:
-		return "there are no Virtual Raw MIDI ports: the kernel module snd-virmidi makes them"
+		return "No virtual raw MIDI ports found. Load the snd-virmidi kernel module."
 	case in.RawMIDI != "" && in.RawPort > 0:
-		return in.RawMIDI + ", chosen by you" + click
+		return in.RawMIDI + " (manual)" + click
 	case in.RawMIDI != "":
-		return in.RawMIDI + ", given by HIDI" + click
+		return in.RawMIDI + " (automatic)" + click
 	case in.RawPort == RawPortNone:
-		return "no Virtual Raw MIDI port, chosen by you" + click
+		return "Raw MIDI disabled for this device" + click
 	case raw.Manual:
-		return "no Virtual Raw MIDI port is chosen for this device" + click
+		return "No raw MIDI port selected" + click
 	}
-	return "no Virtual Raw MIDI port is free for this device" + click
+	return "No free raw MIDI port" + click
 }
 
 // RawPortChoice is an item of the menu for the raw MIDI port of an
@@ -108,7 +108,7 @@ func RawPortChoices(s *ipc.Snapshot, name string) []RawPortChoice {
 			Note: strings.Join(has[name], ", "), On: in.RawPort == i+1})
 	}
 	if in.RawPort > len(s.RawMIDI.Ports) {
-		out = append(out, RawPortChoice{Port: in.RawPort, Label: fmt.Sprintf("%d", in.RawPort), Note: "not there now", On: true})
+		out = append(out, RawPortChoice{Port: in.RawPort, Label: fmt.Sprintf("%d", in.RawPort), Note: "unavailable", On: true})
 	}
 	return out
 }

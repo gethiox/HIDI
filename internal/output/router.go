@@ -118,7 +118,7 @@ func (r *Router) Add(name string, e Endpoint) Endpoint {
 		none := r.none
 		r.mu.Unlock()
 		if !none {
-			r.log.Warn("this kind of MIDI device cannot be connected to existing ports", "instrument", name)
+			r.log.Warn("MIDI device does not support connections to existing ports", "instrument", name)
 		}
 		return e
 	}
@@ -192,7 +192,7 @@ func (r *Router) sync(wishes map[string]RawWish) (remembered []RawMemory, moved 
 	if err != nil {
 		if r.listErr != err.Error() {
 			r.listErr = err.Error()
-			r.log.Warn("MIDI ports cannot be listed", "error", err)
+			r.log.Warn("failed to list MIDI ports", "error", err)
 		}
 		return nil, false
 	}
@@ -216,7 +216,7 @@ func (r *Router) sync(wishes map[string]RawWish) (remembered []RawMemory, moved 
 			}
 			if !there[id] {
 				delete(e.connected, id)
-				r.log.Info("MIDI port is gone", "instrument", e.name, "port", name)
+				r.log.Info("MIDI port no longer available", "instrument", e.name, "port", name)
 				continue
 			}
 			// The port is there and no longer chosen. One that cannot be
@@ -225,7 +225,7 @@ func (r *Router) sync(wishes map[string]RawWish) (remembered []RawMemory, moved 
 			// with nobody to know.
 			if d, ok := e.Connector.(Disconnector); ok {
 				if err := d.Disconnect(id); err != nil {
-					r.log.Warn("disconnecting from the MIDI port failed; trying again", "instrument", e.name, "port", name, "error", err)
+					r.log.Warn("failed to disconnect from MIDI port; retrying", "instrument", e.name, "port", name, "error", err)
 					continue
 				}
 			}
@@ -243,7 +243,7 @@ func (r *Router) sync(wishes map[string]RawWish) (remembered []RawMemory, moved 
 			case err != nil:
 				if !e.failed[id] {
 					e.failed[id] = true
-					r.log.Warn("connecting to the MIDI port failed", "instrument", e.name, "port", name, "error", err)
+					r.log.Warn("failed to connect to MIDI port", "instrument", e.name, "port", name, "error", err)
 				}
 			case e.connected[id] != name:
 				// Also after a connection someone removed by hand:

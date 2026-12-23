@@ -46,8 +46,8 @@ Usage:
 Commands:
   run       the same as "hidi --headless"
   devices   list the connected input devices and the profile each would use
-  status    show what the running HIDI is doing
-  monitor   keep showing it, with the log, until interrupted
+  status    show the status of the running HIDI
+  monitor   show live status and log
   on, off, toggle
             turn the running HIDI on or off
   gui       open the window of the running HIDI: the instruments, what is
@@ -56,7 +56,7 @@ Commands:
   ports     list the MIDI ports an instrument can be connected to
   config    show where HIDI keeps its settings and profiles
   profiles  list the profiles, check them, or write the built-in ones out
-  doctor    check that this system can do what HIDI needs, step by step
+  doctor    check system requirements
   version   print version information
   help      show this help
 
@@ -98,7 +98,7 @@ func guarded(ctx context.Context, args []string) (code int) {
 		// moved aside before anything is written into it.
 		var aside string
 		if aside, err = settings.ClaimState(dir); aside != "" {
-			note := fmt.Sprintf("%s held files HIDI 2 does not keep there; it was moved to %s, and HIDI made a new one", dir, aside)
+			note := fmt.Sprintf("%s contained unrecognised files; moved to %s and recreated", dir, aside)
 			fmt.Fprintln(os.Stderr, note)
 			ctx = context.WithValue(ctx, startNote{}, note)
 		}
@@ -106,11 +106,11 @@ func guarded(ctx context.Context, args []string) (code int) {
 	if err == nil {
 		var previous string
 		if previous, err = crashlog.Start(dir); previous != "" {
-			fmt.Fprintf(os.Stderr, "HIDI did not end properly the last time it ran. What happened is in\n  %s\nPlease include that file if you report it.\n\n", previous)
+			fmt.Fprintf(os.Stderr, "HIDI crashed during its last run. Please attach this crash report when reporting the issue:\n  %s\n\n", previous)
 		}
 	}
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "hidi: crashes will not be recorded: %v\n", err)
+		fmt.Fprintf(os.Stderr, "hidi: crash reporting unavailable: %v\n", err)
 		return run(ctx, args, os.Stdout, os.Stderr)
 	}
 	// This catches a failure in the command itself. One in another part
@@ -296,21 +296,21 @@ func cmdRun(ctx context.Context, args []string, stderr io.Writer, app bool) int 
 			log.Error("HIDI is already running; see \"hidi status\"", "socket", o.socket)
 			return 1
 		case err != nil:
-			log.Warn("no control socket; \"hidi status\" and the like will not reach this HIDI", "error", err)
+			log.Warn("control socket unavailable; commands such as \"hidi status\" will not work", "error", err)
 		default:
 			defer server.Close() // for every way out before it is served
 		}
 	}
 	if !o.headless {
 		if err := placeShortcut(); err != nil {
-			log.Debug("the desktop entry beside HIDI could not be brought up to date", "error", err)
+			log.Debug("failed to update desktop entry", "error", err)
 		}
 	}
 
 	configLog := logs.Logger("config")
 	reportProblems := func(problems []config.Problem) {
 		for _, p := range problems {
-			configLog.Error("profile cannot be used", "file", p.File, "error", p.Err)
+			configLog.Error("invalid profile", "file", p.File, "error", p.Err)
 		}
 	}
 	// Now HIDI's directory is made ready: filled on the first start.
@@ -326,7 +326,7 @@ func cmdRun(ctx context.Context, args []string, stderr io.Writer, app bool) int 
 	}
 	profiles, problems, err := pl.load()
 	if err != nil {
-		configLog.Error("loading the built-in profiles failed", "error", err)
+		configLog.Error("failed to load built-in profiles", "error", err)
 		return 1
 	}
 	reportProblems(problems)
@@ -334,10 +334,10 @@ func cmdRun(ctx context.Context, args []string, stderr io.Writer, app bool) int 
 		configLog.Info("profiles loaded", "directory", pl.profiles, "profiles", len(profiles))
 	}
 	source, err := backend.Devices(func(what string, err error) {
-		inputLog.Warn("device cannot be used", "device", what, "error", err)
+		inputLog.Warn("input device unavailable", "device", what, "error", err)
 	})
 	if err != nil {
-		log.Error("watching for input devices failed", "error", err)
+		log.Error("failed to monitor input devices", "error", err)
 		return 1
 	}
 	defer source.Close()
@@ -347,19 +347,19 @@ func cmdRun(ctx context.Context, args []string, stderr io.Writer, app bool) int 
 	log.Info("HIDI started; press Ctrl+C to stop", "version", buildinfo.Get().String())
 	switch {
 	case len(o.toggle) == 0:
-		log.Info("the toggle that turns HIDI off and on is each profile's own (" + engine.GlobalToggleName + "); the keyboard profile HIDI comes with has it on Caps Lock")
+		log.Info("toggle key is defined per profile (" + engine.GlobalToggleName + "); default keyboard profile: Caps Lock")
 	case o.toggleTap && len(o.toggle) == 1:
-		log.Info("tap the toggle key to turn HIDI off and on", "key", formatToggle(o.toggle))
+		log.Info("global toggle key (tap)", "key", formatToggle(o.toggle))
 	default:
-		log.Info("press the toggle combination to turn HIDI off and on", "keys", formatToggle(o.toggle))
+		log.Info("global toggle key", "keys", formatToggle(o.toggle))
 	}
 	if o.grabKeyboards {
-		log.Info("keyboards do not type while HIDI is on; turn it off to get them back")
+		log.Info("keyboard typing is blocked while HIDI is on")
 	}
 	if o.startOff {
 		// Said, because a HIDI that plays nothing looks broken: without
 		// a window nothing else tells.
-		log.Info("HIDI starts turned off; turn it on with the toggle, with \"hidi on\", or start it with --on")
+		log.Info("HIDI is off; use the toggle key, \"hidi on\" or the --on option to turn it on")
 	}
 	// Lighting the keys: a hub that talks to OpenRGB, and MIDI devices
 	// that other programs can send to, so that their notes show too.
@@ -389,7 +389,7 @@ func cmdRun(ctx context.Context, args []string, stderr io.Writer, app bool) int 
 		return hub.Attach(info)
 	}
 	if lightsOn {
-		log.Info("keys are lit through OpenRGB", "address", lightsAddress)
+		log.Info("key lighting enabled (OpenRGB)", "address", lightsAddress)
 	}
 	// The ports every instrument also sends to. A port that is not there
 	// yet is connected when it appears, so a MIDI interface can be
@@ -410,13 +410,13 @@ func cmdRun(ctx context.Context, args []string, stderr io.Writer, app bool) int 
 		return router.Add(strings.TrimPrefix(name, instrument.EndpointPrefix), e), nil
 	}
 	if len(o.connect) > 0 {
-		log.Info("instruments also send to the MIDI ports matching", "ports", strings.Join(o.connect, ", "))
+		log.Info("additional MIDI outputs enabled", "ports", strings.Join(o.connect, ", "))
 	}
 	switch o.rawMode {
 	case output.RawAutomatic:
-		log.Info("every instrument is a Virtual Raw MIDI device too, where snd-virmidi has a port free for it")
+		log.Info("virtual raw MIDI ports enabled (automatic assignment)")
 	case output.RawManual:
-		log.Info("instruments a Virtual Raw MIDI port is chosen for in the window are such a device too")
+		log.Info("virtual raw MIDI ports enabled (manual assignment)")
 	}
 	// What was chosen for single devices, kept between runs in the
 	// state directory.
@@ -512,9 +512,9 @@ func cmdRun(ctx context.Context, args []string, stderr io.Writer, app bool) int 
 			return err
 		}
 		if text == "" {
-			configLog.Debug("a profile is no longer tried; its file counts again", "file", file)
+			configLog.Debug("profile preview ended; using saved file", "file", file)
 		} else {
-			configLog.Debug("trying a profile that is not saved", "file", file)
+			configLog.Debug("previewing unsaved profile", "file", file)
 		}
 		return nil
 	}
@@ -543,7 +543,7 @@ func cmdRun(ctx context.Context, args []string, stderr io.Writer, app bool) int 
 	}
 	if pl.profiles != "" {
 		go config.Watch(ctx, pl.profiles, time.Second, look, pl.load, func(profiles []*config.Profile, problems []config.Problem) {
-			configLog.Info("profiles changed; loading them again", "profiles", len(profiles))
+			configLog.Info("profiles changed; reloading", "profiles", len(profiles))
 			reportProblems(problems)
 			tried.loaded(profiles) // and in use
 		})
@@ -552,7 +552,7 @@ func cmdRun(ctx context.Context, args []string, stderr io.Writer, app bool) int 
 		settingsFile := pl.settingsFile
 		go settings.Watch(ctx, settingsFile, time.Second, func(s settings.Settings, err error) {
 			if err != nil {
-				configLog.Error("the changed settings have mistakes and are not used", "file", settingsFile, "error", err)
+				configLog.Error("invalid settings file; changes ignored", "file", settingsFile, "error", err)
 				return
 			}
 			live.fileChanged(s)
@@ -579,7 +579,7 @@ func cmdRun(ctx context.Context, args []string, stderr io.Writer, app bool) int 
 			},
 		})
 		if err != nil {
-			awayLog.Debug("HIDI does not notice a locked screen or sleep here", "error", err)
+			awayLog.Debug("screen lock and sleep detection unavailable", "error", err)
 		}
 	}()
 	manager.Run(ctx, source.Devices)
@@ -589,7 +589,7 @@ func cmdRun(ctx context.Context, args []string, stderr io.Writer, app bool) int 
 	<-desktopDone
 	<-lightsDone // the lights are left evenly lit
 	if nothingToShow.Load() {
-		log.Error("HIDI stopped: it had neither an icon nor a window to show itself with; run it with --headless where there is no desktop")
+		log.Error("HIDI stopped: no tray icon or window available; use --headless on systems without a desktop")
 		return 1
 	}
 	log.Info("HIDI stopped")
@@ -676,7 +676,7 @@ func cmdPorts(args []string, stdout, stderr io.Writer) int {
 func cmdProfiles(args []string, stdout, stderr io.Writer) int {
 	fs := pflag.NewFlagSet("profiles", pflag.ContinueOnError)
 	root, profilesDir := placeFlags(fs)
-	export := fs.Bool("export", false, "write the built-in profiles into the directory of profiles, as files to start from;\nfiles that are there are kept")
+	export := fs.Bool("export", false, "export the built-in profiles to the profiles directory; existing files are kept")
 	if ok, code := parseFlags(fs, args, stderr); !ok {
 		return code
 	}
@@ -687,9 +687,9 @@ func cmdProfiles(args []string, stdout, stderr io.Writer) int {
 		if *profilesDir == "" {
 			// HIDI's own directory has them already, and keeps them.
 			if pl.paths.Factory != "" {
-				fmt.Fprintf(stderr, "hidi profiles: the profiles HIDI comes with are kept in\n  %s\nCopy one into\n  %s\nto change it; the window does that with \"Customise\". --export writes them into a directory named with --profiles.\n", pl.paths.Factory, pl.paths.User)
+				fmt.Fprintf(stderr, "hidi profiles: factory profiles are in\n  %s\nTo customise one, copy it to\n  %s\nor use \"Customise\" in the window. --export requires a directory set with --profiles.\n", pl.paths.Factory, pl.paths.User)
 			} else {
-				fmt.Fprintln(stderr, "hidi profiles: --export needs a directory; set --profiles")
+				fmt.Fprintln(stderr, "hidi profiles: --export requires a directory; set --profiles")
 			}
 			return 2
 		}
@@ -698,7 +698,7 @@ func cmdProfiles(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintf(stdout, "written  %s\n", file)
 		}
 		for _, file := range skipped {
-			fmt.Fprintf(stdout, "kept     %s (it exists already)\n", file)
+			fmt.Fprintf(stdout, "kept     %s (already exists)\n", file)
 		}
 		if err != nil {
 			fmt.Fprintf(stderr, "hidi profiles: %v\n", err)
@@ -709,14 +709,14 @@ func cmdProfiles(args []string, stdout, stderr io.Writer) int {
 
 	profiles, problems, err := pl.load()
 	if err != nil {
-		fmt.Fprintf(stderr, "hidi profiles: loading the built-in profiles failed: %v\n", err)
+		fmt.Fprintf(stderr, "hidi profiles: failed to load built-in profiles: %v\n", err)
 		return 1
 	}
 	switch {
 	case pl.managed:
-		fmt.Fprintf(stdout, "The factory profiles are in %s\nYour own are in %s and come first where both fit a device\n\n", pl.paths.Factory, pl.paths.User)
+		fmt.Fprintf(stdout, "The factory profiles are in %s\nCustom profiles are in %s and take precedence\n\n", pl.paths.Factory, pl.paths.User)
 	case pl.profiles != "":
-		fmt.Fprintf(stdout, "Your profiles are read from %s, beside the built-in ones\n\n", pl.profiles)
+		fmt.Fprintf(stdout, "Reading profiles from %s in addition to the built-in ones\n\n", pl.profiles)
 	default:
 		fmt.Fprint(stdout, "Only the built-in profiles are in use\n\n")
 	}
@@ -725,7 +725,7 @@ func cmdProfiles(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stdout, "%-26q %-8s %-34s for %s\n", p.Name, p.Kind, p.Source, p.Match)
 	}
 	for _, p := range problems {
-		fmt.Fprintf(stderr, "\nhidi profiles: cannot be used: %v\n", p)
+		fmt.Fprintf(stderr, "\nhidi profiles: invalid profile: %v\n", p)
 	}
 	if len(problems) > 0 {
 		return 1
@@ -744,14 +744,14 @@ func cmdDevices(args []string, stdout, stderr io.Writer) int {
 	pl.tell(stderr, "devices")
 	profiles, problems, err := pl.load()
 	if err != nil {
-		fmt.Fprintf(stderr, "hidi devices: loading the built-in profiles failed: %v\n", err)
+		fmt.Fprintf(stderr, "hidi devices: failed to load built-in profiles: %v\n", err)
 		return 1
 	}
 	for _, p := range problems {
-		fmt.Fprintf(stderr, "hidi devices: profile cannot be used: %v\n", p)
+		fmt.Fprintf(stderr, "hidi devices: invalid profile: %v\n", p)
 	}
 	source, err := backend.Devices(func(what string, err error) {
-		fmt.Fprintf(stderr, "hidi devices: %s cannot be used: %v\n", what, err)
+		fmt.Fprintf(stderr, "hidi devices: failed to use %s: %v\n", what, err)
 	})
 	if err != nil {
 		fmt.Fprintf(stderr, "hidi devices: %v\n", err)

@@ -64,7 +64,7 @@ func (c *Client) send(ctx context.Context, req request) (Snapshot, error) {
 		return Snapshot{}, err
 	}
 	if resp.Snapshot == nil {
-		return Snapshot{}, errors.New("HIDI's answer has no state in it")
+		return Snapshot{}, errors.New("invalid response from HIDI: missing state")
 	}
 	return named(*resp.Snapshot), nil
 }
@@ -92,14 +92,14 @@ func (c *Client) exchange(ctx context.Context, write func(io.Writer) error) (res
 	defer conn.Close()
 	defer bound(ctx, conn)()
 	if err := write(conn); err != nil {
-		return response{}, fmt.Errorf("asking HIDI: %w", err)
+		return response{}, fmt.Errorf("sending request to HIDI: %w", err)
 	}
 	var resp response
 	if err := json.NewDecoder(conn).Decode(&resp); err != nil {
-		return response{}, fmt.Errorf("reading HIDI's answer: %w", err)
+		return response{}, fmt.Errorf("reading response from HIDI: %w", err)
 	}
 	if resp.Error != "" {
-		return response{}, errors.New("HIDI answered: " + resp.Error)
+		return response{}, errors.New("HIDI returned an error: " + resp.Error)
 	}
 	return resp, nil
 }
@@ -221,7 +221,7 @@ func (c *Client) Watch(ctx context.Context, logs int, onSnapshot func(Snapshot),
 	defer stop()
 
 	if err := json.NewEncoder(conn).Encode(request{Op: "watch", Logs: logs, EveryMS: int(c.SnapshotEvery / time.Millisecond)}); err != nil {
-		return fmt.Errorf("asking HIDI: %w", err)
+		return fmt.Errorf("sending request to HIDI: %w", err)
 	}
 	in := json.NewDecoder(bufio.NewReader(conn))
 	for {
@@ -237,7 +237,7 @@ func (c *Client) Watch(ctx context.Context, logs int, onSnapshot func(Snapshot),
 		}
 		switch {
 		case resp.Error != "":
-			return errors.New("HIDI answered: " + resp.Error)
+			return errors.New("HIDI returned an error: " + resp.Error)
 		case resp.Snapshot != nil && onSnapshot != nil:
 			onSnapshot(named(*resp.Snapshot))
 		case resp.Log != nil && onLog != nil:

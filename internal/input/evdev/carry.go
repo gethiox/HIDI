@@ -103,7 +103,7 @@ func (d *Device) carryPointer() error {
 		Rels:    slices.Compact(rels),
 	})
 	if err != nil {
-		return fmt.Errorf("the device is a mouse as well, whose pointer cannot be passed on: %w", err)
+		return fmt.Errorf("failed to pass through the device's pointer input: %w", err)
 	}
 	c.out, c.down = out, map[uint16]bool{}
 	return nil

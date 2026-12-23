@@ -21,7 +21,7 @@ const servicePoll = time.Second
 
 // ErrServiceRestarted is what an endpoint reports once the MIDI service
 // that held its device has ended.
-var ErrServiceRestarted = errors.New("the MIDI service of Windows was stopped or restarted, and the MIDI device went with it")
+var ErrServiceRestarted = errors.New("Windows MIDI service was stopped or restarted; MIDI device lost")
 
 // stuck is the state of the one MIDI service.
 var stuck stuckState

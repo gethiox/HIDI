@@ -115,7 +115,7 @@ func sendParts(a engine.KnobAxis) []string {
 // becomes the pitch bend loses its start.
 func PutKnob(text []byte, k engine.Knob) ([]byte, error) {
 	if !engine.ValidKnobName(k.Name) {
-		return nil, fmt.Errorf("a knob's name is letters, digits and _, not %q", k.Name)
+		return nil, fmt.Errorf("invalid knob ID %q; only letters, digits and _ are allowed", k.Name)
 	}
 	lines := strings.SplitAfter(string(text), "\n")
 	ending := lineEnding(text)
@@ -141,7 +141,7 @@ func PutKnob(text []byte, k engine.Knob) ([]byte, error) {
 		return checked(insert(lines, at, ending, added...))
 	}
 	if subTable(lines, k.Name) {
-		return nil, fmt.Errorf("knob %q has tables of its own for its values: %w", k.Name, ErrNotEditable)
+		return nil, fmt.Errorf("knob %q uses nested tables: %w", k.Name, ErrNotEditable)
 	}
 	written := map[string]bool{}
 	last := start // where a new line goes: behind the last setting
@@ -259,7 +259,7 @@ func endOfSettings(lines []string, start, end int) int {
 // is what its keys go by, stays.
 func LabelKnob(text []byte, name, label string) ([]byte, error) {
 	if !engine.ValidKnobLabel(label) {
-		return nil, fmt.Errorf("what a knob is called is one line of at most %d characters, without blanks around it, not %q", engine.MaxKnobLabel, label)
+		return nil, fmt.Errorf("knob name must be a single line of up to %d characters, without leading or trailing spaces, not %q", engine.MaxKnobLabel, label)
 	}
 	section := knobSection(name)
 	lines := strings.SplitAfter(string(text), "\n")
@@ -292,7 +292,7 @@ func RemoveKnob(text []byte, name string) ([]byte, error) {
 		return nil, err
 	}
 	if subTable(lines, name) {
-		return nil, fmt.Errorf("knob %q has tables of its own for its values: %w", name, ErrNotEditable)
+		return nil, fmt.Errorf("knob %q uses nested tables: %w", name, ErrNotEditable)
 	}
 	from := start - 1
 	for from > 0 && strings.HasPrefix(strings.TrimSpace(lines[from-1]), "#") {

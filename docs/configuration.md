@@ -22,7 +22,7 @@ which Virtual Raw MIDI port each instrument had last (`rawmidi.json`), and
 how the window was left (`window.json`): its place, its size and whether it
 was maximized, which instruments show their input and output, whether
 "Auto select on activity" is off, and whether the warning about keyboards
-held as one was hidden. That is state, not something you set, and it stays
+treated as one was hidden. That is state, not something you set, and it stays
 on the machine:
 
 | System | Directory |
@@ -160,7 +160,7 @@ remember_place = true
 | `input.stay_off_after_lock` | HIDI is off while you are away from your session: its screen is locked, another user has the screen, or the system sleeps. Coming back, it is on again if it was on, unless this keeps it off; a prompt of the User Account Control alone does not. See "Turning HIDI off and on" in the [guide](guide.md#turning-hidi-off-and-on). | |
 | `input.toggle_tap` | Pass a toggle of one key through to the system when it is held: a tap toggles and is hidden, held longer the key does what it normally does. Off, the key toggles as it is pressed and is HIDI's alone. See below. | `--toggle-tap` |
 | `input.learn_threshold` | How far an axis has to move to get through in learning mode, in hundredths of the longest way it can go from where it stood, 1 to 75; 50 as HIDI comes. See the `learn` command. | |
-| `devices.mode` | How `devices.list` is read: with `"blacklist"` (shown as "all except ticked") every keyboard and game controller plays except the listed ones, with `"whitelist"` ("only ticked") only the listed ones do. | |
+| `devices.mode` | How `devices.list` is read: with `"blacklist"` (shown as "all except selected") every keyboard and game controller plays except the listed ones, with `"whitelist"` ("only selected") only the listed ones do. | |
 | `devices.list` | Names of devices, as HIDI shows them. Two devices of one name are treated alike. | |
 | `devices.by_model` | The kinds of device, `"keyboard"` and `"gamepad"`, that HIDI remembers by their model rather than by the port they are plugged into: whether one is turned off by itself, what is done with its lights, and which raw MIDI port you chose for it. Such a device keeps that in any port, and every device of one model shares it: two keyboards of one model are turned off and on together. Empty as HIDI comes. | |
 | `input.hysteresis` | The hysteresis of an axis that acts as a button, in hundredths of its travel, 0 to 100; 2 as HIDI comes. An axis that plays a note or runs a command has to pass its trigger point by half of this to count as pressed, and to come back behind the point by half of this to count as let go, so that an axis resting near the point does not trigger over and over. Neither goes past the ends of the travel: with the point at 50 % and a hysteresis of 100, the axis is pressed at its far end and let go at rest. 0 turns it off. | |

@@ -325,10 +325,10 @@ func ValidKnobName(name string) bool {
 func (k *Knob) validate() error {
 	var errs []error
 	if !ValidKnobName(k.Name) {
-		errs = append(errs, errors.New("a knob's name is letters, digits and _"))
+		errs = append(errs, errors.New("invalid knob ID; only letters, digits and _ are allowed"))
 	}
 	if !ValidKnobLabel(k.Label) {
-		errs = append(errs, fmt.Errorf("what a knob is called is one line of at most %d characters, without blanks around it, not %q", MaxKnobLabel, k.Label))
+		errs = append(errs, fmt.Errorf("knob name must be a single line of up to %d characters, without leading or trailing spaces, not %q", MaxKnobLabel, k.Label))
 	}
 	axes := []KnobAxis{k.X}
 	if k.XY {
@@ -338,7 +338,7 @@ func (k *Knob) validate() error {
 	case k.PointerInput >= pointerInputCount:
 		errs = append(errs, fmt.Errorf("invalid pointer input %d", k.PointerInput))
 	case k.PointerInput == PointerAbsolute && (!k.XY || k.AnyEndless()):
-		errs = append(errs, errors.New("a knob of absolute pointer input has two values, and neither is endless"))
+		errs = append(errs, errors.New("absolute pointer input requires an XY knob without endless output"))
 	}
 	for _, a := range axes {
 		switch {
@@ -355,7 +355,7 @@ func (k *Knob) validate() error {
 		case a.Encoding >= encodingCount:
 			errs = append(errs, fmt.Errorf("invalid encoding %d", a.Encoding))
 		case a.Endless() && (a.Release == ReleaseReturn || a.Glide != 0):
-			errs = append(errs, errors.New("an endless value has no place to rest at, and turns without a glide"))
+			errs = append(errs, errors.New("endless output does not support on_release or glide"))
 		}
 	}
 	return errors.Join(errs...)
@@ -383,7 +383,7 @@ func (a KnobAction) validate() error {
 	case a.Release > ReleaseReturn:
 		return fmt.Errorf("invalid release %d", a.Release)
 	case a.Toggle && a.Role != KnobGrip:
-		return errors.New("only a key that grips a knob toggles")
+		return errors.New("toggle is only supported for grip")
 	case a.Glide < 0 || a.Glide > MaxGlide:
 		return fmt.Errorf("glide %v is outside 0 to %v", a.Glide, MaxGlide)
 	case !(a.Set[0] >= 0 && a.Set[0] <= 1 && a.Set[1] >= 0 && a.Set[1] <= 1):
@@ -402,13 +402,13 @@ func (b *Binding) validateKnob(knobs map[string]*Knob) error {
 	k := knobs[a.Knob]
 	switch {
 	case k == nil:
-		return fmt.Errorf("%v: there is no knob %q", b.Source.Code, a.Knob)
+		return fmt.Errorf("%v: unknown knob %q", b.Source.Code, a.Knob)
 	case a.Role.moves() && !k.XY && (a.Direction == DirectionLeft || a.Direction == DirectionRight):
-		return fmt.Errorf("%v: knob %q turns up and down; left and right are for an XY knob", b.Source.Code, a.Knob)
+		return fmt.Errorf("%v: left and right require an XY knob; %q has a single value", b.Source.Code, a.Knob)
 	case k.AnyEndless() && a.Role == KnobSet:
-		return fmt.Errorf("%v: knob %q has an endless value, which turns and has no value to be set to", b.Source.Code, a.Knob)
+		return fmt.Errorf("%v: set is not supported for endless knob %q", b.Source.Code, a.Knob)
 	case k.AllEndless() && (a.Release == ReleaseReturn || a.Glide != 0):
-		return fmt.Errorf("%v: knob %q is endless: it turns, without a glide, and has no value to rest at", b.Source.Code, a.Knob)
+		return fmt.Errorf("%v: glide and on_release are not supported for endless knob %q", b.Source.Code, a.Knob)
 	}
 	return nil
 }

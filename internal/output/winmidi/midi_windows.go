@@ -127,11 +127,11 @@ var (
 // for the Windows update at the end of November 2026. Asking the service
 // to restart does not help, because it does not stop either; ending its
 // process does.
-var errStuck = errors.New("Windows did not answer in time. The MIDI service of Windows is stuck, " +
-	"which is a known fault of the service in Windows builds before December 2026. " +
-	"To get it going again without restarting Windows, end the service's process " +
-	"from a terminal opened as administrator: taskkill /F /IM midisrv.exe " +
-	"(Windows starts it again when it is needed, and HIDI then creates its MIDI devices anew)")
+var errStuck = errors.New("Windows did not respond in time. The Windows MIDI service is stuck, " +
+	"a known issue in Windows builds before December 2026. " +
+	"To recover without restarting Windows, end the service process " +
+	"from an administrator terminal: taskkill /F /IM midisrv.exe " +
+	"(Windows restarts it when needed, and HIDI then recreates its MIDI devices)")
 
 // within runs fn and waits for it at most d. It reports false if fn has
 // not returned by then; fn keeps running, since a call into Windows cannot
@@ -243,7 +243,7 @@ func check1() (Status, error) {
 	}
 	var available uint8
 	if hr := api.call(slotApiEnsureServiceAvailable, uintptr(unsafe.Pointer(&available))); hr.failed() {
-		return st, fmt.Errorf("asking for the MIDI service: %w", hr)
+		return st, fmt.Errorf("requesting the MIDI service: %w", hr)
 	}
 	st.ServiceAvailable = available != 0
 	if !st.ServiceAvailable {
@@ -350,7 +350,7 @@ func open(name string, t *tracer) (_ *Endpoint, err error) {
 	if err != nil {
 		return nil, err
 	}
-	hDescription, _ := newHString("An instrument made from an input device by HIDI")
+	hDescription, _ := newHString("HIDI virtual instrument")
 	hManufacturer, _ := newHString("HIDI")
 
 	var info, config, blocks, block, group object
@@ -449,10 +449,10 @@ func open(name string, t *tracer) (_ *Endpoint, err error) {
 		defer manager.release()
 		var available uint8
 		if hr := manager.call(slotManagerIsTransportAvailable, uintptr(unsafe.Pointer(&available))); hr.failed() {
-			return fmt.Errorf("asking for the virtual device transport: %w", hr)
+			return fmt.Errorf("requesting the virtual device transport: %w", hr)
 		}
 		if available == 0 {
-			return errors.New("the MIDI service on this machine has no virtual device transport")
+			return errors.New("the MIDI service does not support virtual devices")
 		}
 		hr := manager.call(slotManagerCreateVirtualDevice, uintptr(config.ptr), uintptr(unsafe.Pointer(&e.device.ptr)))
 		if err := check(hr, e.device); err != nil {
@@ -526,7 +526,7 @@ func open(name string, t *tracer) (_ *Endpoint, err error) {
 			return hr
 		}
 		if opened == 0 {
-			return errors.New("the service refused")
+			return errors.New("rejected by the MIDI service")
 		}
 		return nil
 	})
@@ -534,7 +534,7 @@ func open(name string, t *tracer) (_ *Endpoint, err error) {
 		return nil, err
 	}
 
-	err = t.step("getting the fast way to send", func() error {
+	err = t.step("opening the direct send interface", func() error {
 		e.raw, err = e.connection.query(iidConnectionRaw)
 		return err
 	})
@@ -597,17 +597,17 @@ func describeInfo(info object) string {
 func serviceAnswer(config object) string {
 	manager, _, err := factory(classConfigManager, iidConfigManager)
 	if err != nil {
-		return "the service could not be asked why: " + err.Error()
+		return "failed to query the MIDI service: " + err.Error()
 	}
 	defer manager.release()
 	plugin, err := config.query(iidPluginConfig)
 	if err != nil {
-		return "the service could not be asked why: " + err.Error()
+		return "failed to query the MIDI service: " + err.Error()
 	}
 	defer plugin.release()
 	var response object
 	if err := check(manager.call(slotConfigManagerSendUpdate, uintptr(plugin.ptr), uintptr(unsafe.Pointer(&response.ptr))), response); err != nil {
-		return "the service gave no answer: " + err.Error()
+		return "no response from the MIDI service: " + err.Error()
 	}
 	defer response.release()
 	var status int32
@@ -617,7 +617,7 @@ func serviceAnswer(config object) string {
 	response.call(slotResponseGetErrorCode, uintptr(unsafe.Pointer(&code)))
 	response.call(slotResponseGetErrorMessage, uintptr(unsafe.Pointer(&text)))
 	defer text.free()
-	return fmt.Sprintf("the MIDI service answered with status %d (%s), error code 0x%08X, message %q",
+	return fmt.Sprintf("the MIDI service returned status %d (%s), error code 0x%08X, message %q",
 		status, responseStatus(status), code, text.String())
 }
 
@@ -751,7 +751,7 @@ func (e *Endpoint) closeLocked() error {
 // service.
 func (e *Endpoint) remove() error {
 	if HowToRemove == RemoveNot {
-		e.trace.note("not removing the device; it goes away when the program ends")
+		e.trace.note("device is not removed until the program exits")
 		return nil
 	}
 	if generation.Load() != e.born && e.trace.stuck.Load() {
@@ -775,12 +775,12 @@ func (e *Endpoint) remove() error {
 
 	if e.trace.stuck.Load() || stuck.is(time.Now()) {
 		// An earlier call never returned; another one would not either.
-		return errors.New("the MIDI device was not removed, because Windows stopped answering; it goes away when the program ends")
+		return errors.New("Windows is not responding; the MIDI device will be removed when the program exits")
 	}
 	if !within(closeTimeout, e.teardown) {
 		e.trace.stuck.Store(true)
 		stuck.mark(time.Now())
-		return errors.New("Windows did not finish removing the MIDI device; it goes away when the program ends")
+		return errors.New("Windows did not finish removing the MIDI device; it will be removed when the program exits")
 	}
 	return nil
 }
@@ -788,7 +788,7 @@ func (e *Endpoint) remove() error {
 // teardown gives the device up in the way [HowToRemove] says. Each stage
 // is announced before it runs, like the stages of opening.
 func (e *Endpoint) teardown() {
-	e.trace.step("releasing the fast way to send", func() error {
+	e.trace.step("releasing the direct send interface", func() error {
 		e.raw.release()
 		return nil
 	})
@@ -806,7 +806,7 @@ func (e *Endpoint) teardown() {
 		return nil
 	})
 	if HowToRemove == RemoveByRelease {
-		e.trace.step("letting go of the session", func() error {
+		e.trace.step("releasing the session", func() error {
 			e.session.release()
 			return nil
 		})

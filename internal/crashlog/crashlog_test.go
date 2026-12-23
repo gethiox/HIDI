@@ -64,7 +64,7 @@ func TestCrashIsWrittenAndFoundAtTheNextStart(t *testing.T) {
 func TestReport(t *testing.T) {
 	dir := t.TempDir()
 	text := Report("index out of range", dir)
-	for _, want := range []string{"bug in it: index out of range", Path(dir)} {
+	for _, want := range []string{"crashed: index out of range", Path(dir)} {
 		if !strings.Contains(text, want) {
 			t.Errorf("report %q lacks %q", text, want)
 		}

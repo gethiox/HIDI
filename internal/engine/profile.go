@@ -497,7 +497,7 @@ func (b *Binding) validate() error {
 	case !(s.Deadzone >= 0 && s.Deadzone < 1):
 		return fmt.Errorf("%v: dead zone %v is outside 0 to 1", s.Code, s.Deadzone)
 	case s.Centered && s.Range != RangeWhole:
-		return fmt.Errorf("%v: centered applies to the whole range only", s.Code)
+		return fmt.Errorf("%v: centered is only supported for the full range", s.Code)
 	case !(s.Threshold >= 0 && s.Threshold < 1):
 		return fmt.Errorf("%v: threshold %v is outside 0 to 1", s.Code, s.Threshold)
 	}
@@ -506,7 +506,7 @@ func (b *Binding) validate() error {
 			return fmt.Errorf("%v: modifier %v is not a key", s.Code, m)
 		}
 		if m == s.Code {
-			return fmt.Errorf("%v: a control cannot be its own modifier", s.Code)
+			return fmt.Errorf("%v: control cannot be its own modifier", s.Code)
 		}
 	}
 
@@ -522,7 +522,7 @@ func (b *Binding) validate() error {
 			return fmt.Errorf("%v: control change action %+v is out of range", s.Code, a)
 		}
 		if (a.Latch || a.Value != 0) && s.Code.Kind != control.KindKey {
-			return fmt.Errorf("%v: only a key latches a controller or sends a value of its own", s.Code)
+			return fmt.Errorf("%v: latch and value are only supported for keys", s.Code)
 		}
 	case PitchBend:
 		if !validChannel(a.Channel, a.ChannelOffset) || a.Glide < 0 || a.Glide > MaxGlide {
@@ -542,7 +542,7 @@ func (b *Binding) validate() error {
 		}
 	case Passthrough:
 		if s.Code.Kind != control.KindKey || s.Part != "" || len(s.Modifiers) != 0 {
-			return fmt.Errorf("%v: only a key of the main part, pressed alone, can be passed through", s.Code)
+			return fmt.Errorf("%v: only single keys of the main part can be passed through", s.Code)
 		}
 	case Nothing:
 	default:

@@ -229,7 +229,7 @@ func (r *reader) match(t *table) Match {
 	var m Match
 	if typ := t.str("type", ""); typ != "" {
 		if m.Type = control.ParseDeviceType(typ); m.Type == control.DeviceUnknown {
-			r.failf(t.where, "type %q is not one of keyboard, gamepad, mouse", typ)
+			r.failf(t.where, "unknown type %q; use keyboard, gamepad or mouse", typ)
 		}
 	}
 	m.Bus = t.id("bus")
@@ -288,12 +288,12 @@ func (r *reader) defaults(t *table) (engine.Defaults, settings) {
 	s.axisRate = int(t.integer("axis_rate", DefaultAxisRate, 0, MaxAxisRate))
 	s.axisThreshold = t.number("axis_threshold", DefaultAxisThreshold)
 	if !(s.axisThreshold >= 0 && s.axisThreshold <= MaxAxisThreshold) {
-		r.failf(t.where, "axis_threshold must be from 0 to %v, not %v", MaxAxisThreshold, s.axisThreshold)
+		r.failf(t.where, "axis_threshold must be between 0 and %v, not %v", MaxAxisThreshold, s.axisThreshold)
 		s.axisThreshold = DefaultAxisThreshold
 	}
 	s.deadzone = t.number("deadzone", 0)
 	if !(s.deadzone >= 0 && s.deadzone < 1) {
-		r.failf(t.where, "deadzone must be from 0 to below 1, not %v", s.deadzone)
+		r.failf(t.where, "deadzone must be at least 0 and less than 1, not %v", s.deadzone)
 		s.deadzone = 0
 	}
 	t.done("octave", "transpose", "channel", "velocity", "layout", "axis_on_change", "axis_rate", "axis_threshold", "deadzone")
@@ -359,7 +359,7 @@ func (t *table) done(allowed ...string) {
 	}
 	sort.Strings(unknown)
 	for _, key := range unknown {
-		t.r.failf(t.where, "unknown setting %q; the settings here are %s", key, strings.Join(allowed, ", "))
+		t.r.failf(t.where, "unknown setting %q; supported settings: %s", key, strings.Join(allowed, ", "))
 	}
 }
 
@@ -410,7 +410,7 @@ func (t *table) integer(key string, fallback, lo, hi int64) int64 {
 		return fallback
 	}
 	if n < lo || n > hi {
-		t.r.failf(t.where, "%s is %d; it must be from %d to %d", key, n, lo, hi)
+		t.r.failf(t.where, "%s must be between %d and %d, not %d", key, lo, hi, n)
 		return fallback
 	}
 	return n
@@ -450,7 +450,7 @@ func (t *table) channel() uint8 {
 		return 0
 	}
 	if t.has("channel_offset") {
-		t.r.failf(t.where, "channel is a channel of its own and channel_offset counts from the instrument's; set one of them, not both")
+		t.r.failf(t.where, "channel and channel_offset cannot be combined")
 	}
 	return uint8(t.integer("channel", 0, 1, 16))
 }

@@ -54,14 +54,14 @@ func controlHost(manager *instrument.Manager, router *output.Router, logs *loggi
 		SetLights: func(id, mode string) error {
 			m, ok := instrument.ParseLightMode(mode)
 			if !ok {
-				return fmt.Errorf("no light mode %q; it is on, off or simulated", mode)
+				return fmt.Errorf("unknown light mode %q; use on, off or simulated", mode)
 			}
 			manager.SetLights(id, m)
 			return nil
 		},
 		SetRawPort: func(id string, port int) error {
 			if port < output.RawNone {
-				return fmt.Errorf("no raw MIDI port %d; they are numbered from 1, 0 leaves it to HIDI, and -1 is none", port)
+				return fmt.Errorf("invalid raw MIDI port %d; use a port number from 1, 0 for automatic or -1 for none", port)
 			}
 			manager.SetRawPort(id, port)
 			if router != nil {
@@ -76,7 +76,7 @@ func controlHost(manager *instrument.Manager, router *output.Router, logs *loggi
 				return err
 			}
 			if !manager.Command(id, c) {
-				return fmt.Errorf("no device %q is connected", id)
+				return fmt.Errorf("device %q is not connected", id)
 			}
 			return nil
 		},
@@ -327,7 +327,7 @@ func describe(w io.Writer, s ipc.Snapshot) {
 			fmt.Fprintf(w, "  chord %s\n", in.Chord)
 		}
 		if in.Learning {
-			fmt.Fprintln(w, "  learning: axes stand still until they are moved far")
+			fmt.Fprintln(w, "  learning mode: small axis movements are ignored")
 		}
 	}
 }
@@ -335,7 +335,7 @@ func describe(w io.Writer, s ipc.Snapshot) {
 // controlError explains why the running HIDI could not be reached.
 func controlError(stderr io.Writer, command string, err error) int {
 	if errors.Is(err, ipc.ErrNotRunning) {
-		fmt.Fprintf(stderr, "hidi %s: HIDI is not running; start it with \"hidi\"\n", command)
+		fmt.Fprintf(stderr, "hidi %s: HIDI is not running. Start it with \"hidi\".\n", command)
 	} else {
 		fmt.Fprintf(stderr, "hidi %s: %v\n", command, err)
 	}
@@ -378,7 +378,7 @@ const monitorLogLines = 12
 func cmdMonitor(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	fs := pflag.NewFlagSet("monitor", pflag.ContinueOnError)
 	socket := socketFlag(fs)
-	verbose := fs.BoolP("verbose", "v", false, "also show the details HIDI logs, such as every ignored device")
+	verbose := fs.BoolP("verbose", "v", false, "include debug messages")
 	if ok, code := parseFlags(fs, args, stderr); !ok {
 		return code
 	}
@@ -459,7 +459,7 @@ func (v *monitorView) draw() {
 			b.WriteString(line + "\x1b[0m\n")
 		}
 	}
-	b.WriteString("\nCtrl+C closes this view; HIDI keeps running.\n")
+	b.WriteString("\nPress Ctrl+C to exit. HIDI keeps running.\n")
 	io.WriteString(v.out, b.String())
 }
 

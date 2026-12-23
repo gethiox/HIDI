@@ -280,7 +280,7 @@ func (s *session) regrab() {
 		// not stand still then. Where it fails, so will that, which says so.
 		s.prepared = true
 		if err := s.combined.PreparePointer(); err != nil {
-			s.log.Debug("the pointer of this keyboard cannot be passed on", "error", err)
+			s.log.Debug("failed to pass through pointer input", "error", err)
 		}
 	}
 	if want == s.hold && slices.Equal(share, s.shared) {
@@ -289,7 +289,7 @@ func (s *session) regrab() {
 	if want == holdPassing {
 		if err := s.passer.Pass(s.rule.hidden()); err != nil {
 			s.cannotPass = true
-			s.log.Warn("the toggle key cannot be hidden from the system on this device", "error", err)
+			s.log.Warn("failed to block the toggle key from the system", "error", err)
 			want = holdFree
 			if s.hold == holdFree {
 				return
@@ -307,18 +307,18 @@ func (s *session) regrab() {
 				break
 			}
 			s.cannotShare, share = true, nil
-			s.log.Warn("the keys the profile leaves to the system cannot be passed on from this device; they do nothing while HIDI is on", "error", err)
+			s.log.Warn("failed to pass through system keys; they will not work while HIDI is on", "error", err)
 		}
 		if err := s.device.Grab(); errors.Is(err, input.ErrGrabbedElsewhere) {
 			// Not a fault: the user runs a program that takes the
 			// device and passes its input on through one of its own.
-			s.log.Info("another program has this device to itself, such as an input remapper; its input reaches HIDI through that program's device", "error", err)
+			s.log.Info("device is grabbed by another application (e.g. an input remapper); using that application's virtual device instead", "error", err)
 		} else if err != nil {
-			s.log.Warn("the device cannot be grabbed; it stays usable by other programs", "error", err)
+			s.log.Warn("failed to grab device; other applications will still receive its input", "error", err)
 		}
 	case holdFree:
 		if err := s.device.Release(); err != nil {
-			s.log.Warn("the device cannot be released", "error", err)
+			s.log.Warn("failed to release device", "error", err)
 		}
 	}
 	s.hold, s.shared = want, share
@@ -346,7 +346,7 @@ func (s *session) shareTyping(keys []control.Code) bool {
 	if err != nil {
 		s.cannotShare = true
 		s.hold, s.shared = holdFree, nil // as a failed Share leaves it
-		s.log.Warn("the pointer of this keyboard cannot be kept still while it turns a knob", "error", err)
+		s.log.Warn("failed to lock the pointer while turning a virtual knob", "error", err)
 	}
 	return err == nil
 }
@@ -638,7 +638,7 @@ func (s *session) reassign() {
 	}
 	if a.engine == nil {
 		if s.eng == nil {
-			s.log.Debug("device not used", "type", s.info.Type.String(), "hardware", s.info.Hardware.String())
+			s.log.Debug("device ignored", "type", s.info.Type.String(), "hardware", s.info.Hardware.String())
 			return
 		}
 		// A toggle key passed on to the system is let go of there: the
@@ -650,14 +650,14 @@ func (s *session) reassign() {
 		}
 		s.dropAxes()
 		if err := s.endpoint.Close(); err != nil {
-			s.log.Warn("closing the MIDI device failed", "error", err)
+			s.log.Warn("failed to close MIDI device", "error", err)
 		}
 		s.dark()
 		s.eng, s.endpoint, s.profile = nil, nil, nil
 		s.pace.use(nil)
 		s.clearHeld()
 		s.setStatus(Status{}, false)
-		s.log.Info("instrument stopped", "reason", "no profile selects the device any more")
+		s.log.Info("instrument stopped", "reason", "no matching profile")
 		return
 	}
 	if s.endpoint == nil {
@@ -672,10 +672,10 @@ func (s *session) reassign() {
 			// Tried again, like for a MIDI device that broke: the
 			// MIDI service of the system may only be starting.
 			if a != s.openFailed {
-				s.log.Error("MIDI device cannot be created; trying again", "error", err)
+				s.log.Error("failed to create MIDI device; retrying", "error", err)
 				s.openFailed, s.retryWait = a, RetryOutput
 			} else {
-				s.log.Debug("the MIDI device cannot be created yet", "error", err)
+				s.log.Debug("MIDI device still unavailable; retrying", "error", err)
 				s.retryWait = min(s.retryWait*2, maxRetryOutput)
 			}
 			s.retry = time.After(s.retryWait)
@@ -768,7 +768,7 @@ func (s *session) apply() {
 			if s.hold == holdPassing {
 				// The keys to hide may be others now.
 				if err := s.device.Release(); err != nil {
-					s.log.Warn("the device cannot be released", "error", err)
+					s.log.Warn("failed to release device", "error", err)
 				}
 				s.hold = holdFree
 			}
@@ -820,7 +820,7 @@ func (s *session) commanded() {
 		return
 	}
 	if s.eng == nil || !s.active || s.failed {
-		s.log.Debug("commands for an instrument that does not play are dropped", "count", len(commands))
+		s.log.Debug("commands discarded: instrument not running", "count", len(commands))
 		return
 	}
 	for _, c := range commands {
@@ -984,7 +984,7 @@ func (s *session) follow() {
 	}
 	if s.follower != nil {
 		if err := s.follower.Follow(want); err != nil {
-			s.log.Warn("the movement of the pointer cannot be followed", "error", err)
+			s.log.Warn("failed to track pointer movement", "error", err)
 		}
 	}
 }
@@ -1303,7 +1303,7 @@ loop:
 			}
 			if checker, ok := s.endpoint.(output.Checker); ok {
 				if err := checker.Check(); err != nil {
-					s.log.Error("the MIDI device was lost; it is created anew", "error", err)
+					s.log.Error("MIDI device lost; recreating", "error", err)
 					s.fail()
 					break
 				}
@@ -1316,7 +1316,7 @@ loop:
 			}
 			e, err := s.open(s.endpointName)
 			if err != nil {
-				s.log.Debug("the MIDI device cannot be created yet", "error", err)
+				s.log.Debug("MIDI device still unavailable; retrying", "error", err)
 				s.retryWait = min(s.retryWait*2, maxRetryOutput)
 				s.retry = time.After(s.retryWait)
 				break
@@ -1330,7 +1330,7 @@ loop:
 			// Whatever was held when the old device broke is forgotten.
 			s.eng.Reset(s.out[:0])
 			s.clearHeld()
-			s.log.Info("the MIDI device is back")
+			s.log.Info("MIDI device restored")
 			// What the manager asked for meanwhile first: HIDI may have
 			// been turned off, and the device is then not taken again
 			// for a moment, nor anything played.
@@ -1350,7 +1350,7 @@ loop:
 		s.follower.Follow(false)
 	}
 	if s.eng == nil {
-		s.log.Debug("unused device gone", "reason", s.device.Err())
+		s.log.Debug("ignored device disconnected", "reason", s.device.Err())
 		return
 	}
 	if !s.failed && s.active {
@@ -1359,7 +1359,7 @@ loop:
 	}
 	if s.endpoint != nil {
 		if err := s.endpoint.Close(); err != nil {
-			s.log.Warn("closing the MIDI device failed", "error", err)
+			s.log.Warn("failed to close MIDI device", "error", err)
 		}
 	}
 	s.dark()

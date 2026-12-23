@@ -67,6 +67,6 @@ func Report(recovered any, dir string) string {
 		fmt.Fprintf(f, "panic: %v\n\n%s\n", recovered, debug.Stack())
 		f.Close()
 	}
-	return fmt.Sprintf("HIDI stopped because of a bug in it: %v\nThe details were written to %s at %s. Please include that file when you report this.",
+	return fmt.Sprintf("HIDI crashed: %v\nPlease attach this crash report when reporting the issue: %s (%s)",
 		recovered, Path(dir), time.Now().Format("15:04:05"))
 }

@@ -408,7 +408,7 @@ func BenchmarkLog(b *testing.B) {
 	log := l.Logger("bench").With("device", "Keychron K2")
 	b.ReportAllocs()
 	for b.Loop() {
-		log.Info("instrument changed", "octave", 1, "channel", 3, "layout", "piano")
+		log.Info("instrument state changed", "octave", 1, "channel", 3, "layout", "piano")
 	}
 }
 
@@ -506,7 +506,7 @@ func TestQueueNeverHoldsUpTheLogger(t *testing.T) {
 	if !strings.Contains(text, "n=0") {
 		t.Errorf("the output did not get the first line:\n%s", text)
 	}
-	if !strings.Contains(text, "log lines are missing here") {
+	if !strings.Contains(text, "log lines dropped") {
 		t.Errorf("the output was not told of the lines left out:\n%s", text)
 	}
 	// After Close the log still writes.

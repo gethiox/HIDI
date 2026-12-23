@@ -189,7 +189,7 @@ func (p *Pointer) run(ready chan<- error) {
 		p.hwnd, _, _ = procCreateWindowEx.Call(0, uintptr(unsafe.Pointer(className)), 0, 0, 0, 0, 0, 0, hwndMessage, 0, uintptr(instance), 0)
 	}
 	if p.hwnd == 0 {
-		ready <- errors.New("no window for Raw Input could be made")
+		ready <- errors.New("failed to create the Raw Input window")
 		return
 	}
 	p.instance = instance

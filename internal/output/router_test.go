@@ -146,7 +146,7 @@ func TestRouterFollowsPortsComingAndGoing(t *testing.T) {
 	}
 	s.set(nil)
 	r.Sync()
-	if !strings.Contains(log.String(), "MIDI port is gone") {
+	if !strings.Contains(log.String(), "MIDI port no longer available") {
 		t.Errorf("the port going was not logged:\n%s", log)
 	}
 	s.set(nil, usb)
@@ -162,14 +162,14 @@ func TestRouterReportsFailuresOnce(t *testing.T) {
 	c := &fakeConnector{connectErr: errors.New("refused")}
 	r.Add("Keyboard", c)
 	r.Sync()
-	if got := strings.Count(log.String(), "cannot be listed"); got != 1 {
+	if got := strings.Count(log.String(), "failed to list MIDI ports"); got != 1 {
 		t.Errorf("the listing failure was logged %d times", got)
 	}
 
 	s.set(nil, usb)
 	r.Sync()
 	r.Sync()
-	if got := strings.Count(log.String(), "connecting to the MIDI port failed"); got != 1 {
+	if got := strings.Count(log.String(), "failed to connect to MIDI port"); got != 1 {
 		t.Errorf("the connection failure was logged %d times:\n%s", got, log)
 	}
 
@@ -189,7 +189,7 @@ func TestRouterLeavesOtherEndpointsAlone(t *testing.T) {
 	if got := r.Add("Keyboard", e); got != Endpoint(e) {
 		t.Error("an endpoint without Connect was wrapped")
 	}
-	if !strings.Contains(log.String(), "cannot be connected") {
+	if !strings.Contains(log.String(), "does not support connections") {
 		t.Errorf("nothing was said about it:\n%s", log)
 	}
 }
@@ -248,7 +248,7 @@ func TestRouterChangesItsPorts(t *testing.T) {
 	if c.calls(synth.ID) != 1 || len(c.ended) != 1 || c.ended[0] != usb.ID {
 		t.Fatalf("after the change: synth %d, ended %v", c.calls(synth.ID), c.ended)
 	}
-	if !strings.Contains(log.String(), "disconnected from MIDI port") || strings.Contains(log.String(), "MIDI port is gone") {
+	if !strings.Contains(log.String(), "disconnected from MIDI port") || strings.Contains(log.String(), "MIDI port no longer available") {
 		t.Errorf("the log:\n%s", log)
 	}
 	// None chosen: everything is let go of, once.
@@ -267,7 +267,7 @@ func TestRouterTriesAgainToDisconnect(t *testing.T) {
 	c := &fakeDisconnector{refuse: 1}
 	r.Add("Keyboard", c)
 	r.SetMatch(MatchPorts(nil))
-	if len(c.ended) != 0 || !strings.Contains(log.String(), "disconnecting from the MIDI port failed") {
+	if len(c.ended) != 0 || !strings.Contains(log.String(), "failed to disconnect from MIDI port") {
 		t.Fatalf("the first try: ended %v\n%s", c.ended, log)
 	}
 	r.Sync()

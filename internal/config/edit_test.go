@@ -144,8 +144,8 @@ func TestEditRefuses(t *testing.T) {
 		edit func([]byte) ([]byte, error)
 		want string
 	}{
-		{"a value that is not valid", func(b []byte) ([]byte, error) { return Set(b, Bindings("Piano"), "KEY_Z", `"H9"`) }, "valid profile"},
-		{"a key that is no control", func(b []byte) ([]byte, error) { return Set(b, Global, "KEY_NOPE", `"panic"`) }, "valid profile"},
+		{"a value that is not valid", func(b []byte) ([]byte, error) { return Set(b, Bindings("Piano"), "KEY_Z", `"H9"`) }, "make the profile invalid"},
+		{"a key that is no control", func(b []byte) ([]byte, error) { return Set(b, Global, "KEY_NOPE", `"panic"`) }, "make the profile invalid"},
 		{"a layout that is not there", func(b []byte) ([]byte, error) { return Set(b, Bindings("Organ"), "KEY_Z", `"C3"`) }, "Organ"},
 		{"a line break", func(b []byte) ([]byte, error) { return Set(b, Global, "KEY_F2", "\"a\"\nx = 1") }, "line break"},
 		{"removing what the profile needs", func(b []byte) ([]byte, error) { return Remove(b, Defaults, "layout") }, ""},

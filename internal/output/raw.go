@@ -319,7 +319,7 @@ func (g *rawGiver) free(i int) bool { return len(g.holders(g.r.ports[i].ID)) == 
 func (g *rawGiver) let(e *routed) bool {
 	if d, ok := e.Connector.(Disconnector); ok {
 		if err := d.Disconnect(e.raw); err != nil {
-			g.r.log.Warn("letting go of the raw MIDI port failed; trying again", "instrument", e.name, "port", e.rawName, "error", err)
+			g.r.log.Warn("failed to disconnect from raw MIDI port; retrying", "instrument", e.name, "port", e.rawName, "error", err)
 			return false
 		}
 	}
@@ -333,13 +333,13 @@ func (g *rawGiver) let(e *routed) bool {
 func (g *rawGiver) give(e *routed, i int, lent bool) {
 	p := g.r.ports[i]
 	if _, err := e.Connect(p.ID); err != nil {
-		g.tell(e, "connecting to the raw MIDI port failed", "port", p.Name, "error", err)
+		g.tell(e, "failed to connect to raw MIDI port", "port", p.Name, "error", err)
 		return
 	}
 	e.raw, e.rawName, e.told = p.ID, p.Name, ""
 	g.changed = true
 	g.note(e.device, i+1, lent)
-	g.r.log.Info("the instrument is a raw MIDI device too", "instrument", e.name, "port", p.Name)
+	g.r.log.Info("connected to raw MIDI port", "instrument", e.name, "port", p.Name)
 }
 
 // tell logs once why an endpoint has no port.
@@ -363,7 +363,7 @@ func (g *rawGiver) release() {
 			continue
 		}
 		if !slices.ContainsFunc(g.r.ports, func(p Port) bool { return p.ID == e.raw }) {
-			g.r.log.Info("the raw MIDI port is gone", "instrument", e.name, "port", e.rawName)
+			g.r.log.Info("raw MIDI port no longer available", "instrument", e.name, "port", e.rawName)
 			e.raw, e.rawName = "", ""
 			g.changed = true
 			continue
@@ -419,7 +419,7 @@ func (g *rawGiver) chosen() {
 			}
 		}
 		if !there {
-			g.tell(e, "the raw MIDI port chosen for the instrument is not there", "chosen", e.wish, "raw ports", len(g.r.ports))
+			g.tell(e, "selected raw MIDI port is not available", "chosen", e.wish, "raw ports", len(g.r.ports))
 			continue
 		}
 		if g.clear(e.wish-1, func(o *routed) bool { return o.wish == RawByMode }) {
@@ -513,7 +513,7 @@ func (g *rawGiver) others() {
 		case free >= 0:
 			g.give(e, free, true)
 		default:
-			g.tell(e, "no free raw MIDI port for the instrument; snd-virmidi makes at most 4 on a card: modprobe snd-virmidi enable=1,1 midi_devs=4,4 makes 8", "raw ports", len(g.r.ports))
+			g.tell(e, "no free raw MIDI port; snd-virmidi supports up to 4 per card (for 8 ports: modprobe snd-virmidi enable=1,1 midi_devs=4,4)", "raw ports", len(g.r.ports))
 		}
 	}
 }

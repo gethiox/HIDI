@@ -32,7 +32,7 @@ type place struct {
 // placeFlags adds the options that say where HIDI's files are.
 func placeFlags(fs *pflag.FlagSet) (root, profiles *string) {
 	root = configFlag(fs)
-	profiles = fs.String("profiles", "", "read profiles from this `directory` instead, beside the built-in ones")
+	profiles = fs.String("profiles", "", "read profiles from this `directory` in addition to the built-in ones")
 	return root, profiles
 }
 
@@ -43,7 +43,7 @@ func configFlag(fs *pflag.FlagSet) *string {
 	if err != nil {
 		dir = "" // no home directory: what HIDI comes with only
 	}
-	return fs.String("config", dir, "HIDI's `directory`, with its settings and profiles; empty uses what HIDI comes with only")
+	return fs.String("config", dir, "configuration `directory` with settings and profiles; empty uses built-in defaults only")
 }
 
 // findPlace reads HIDI's directory. With prepare it also makes the
@@ -58,30 +58,30 @@ func findPlace(root, profiles string, prepare bool) place {
 	if prepare {
 		files, err := config.BuiltinFiles()
 		if err != nil {
-			pl.problems = append(pl.problems, fmt.Sprintf("the built-in profiles cannot be read: %v", err))
+			pl.problems = append(pl.problems, fmt.Sprintf("failed to read built-in profiles: %v", err))
 			return pl
 		}
 		report, err := settings.Prepare(pl.paths, files)
 		switch {
 		case err != nil:
-			pl.problems = append(pl.problems, fmt.Sprintf("%s cannot be made ready; using what HIDI comes with: %v", root, err))
+			pl.problems = append(pl.problems, fmt.Sprintf("failed to prepare %s; using built-in defaults: %v", root, err))
 		case report.Unrecognised != "":
-			pl.problems = append(pl.problems, fmt.Sprintf("%s was not made by HIDI 2 (%s) and is left alone; using what HIDI comes with. Move it away, or name another directory with --config", root, report.Unrecognised))
+			pl.problems = append(pl.problems, fmt.Sprintf("%s is not a HIDI 2 directory (%s); using built-in defaults. Move it or specify another directory with --config", root, report.Unrecognised))
 		case report.Created:
-			pl.notes = append(pl.notes, fmt.Sprintf("first start: settings and profiles written to %s", root))
+			pl.notes = append(pl.notes, fmt.Sprintf("first start: created settings and profiles in %s", root))
 		}
 		for _, file := range report.Updated {
-			pl.notes = append(pl.notes, "factory profile brought up to date with this HIDI: "+file)
+			pl.notes = append(pl.notes, "factory profile updated: "+file)
 		}
 		for _, file := range report.Removed {
-			pl.notes = append(pl.notes, "factory profile removed, this HIDI no longer has it: "+file)
+			pl.notes = append(pl.notes, "obsolete factory profile removed: "+file)
 		}
 		for _, aside := range report.MovedAside {
-			pl.problems = append(pl.problems, fmt.Sprintf("%s held what HIDI 2 did not make (%s); it was moved to %s, and HIDI made a new one", aside.From, aside.Why, aside.To))
+			pl.problems = append(pl.problems, fmt.Sprintf("%s contained unrecognised files (%s); moved to %s and recreated", aside.From, aside.Why, aside.To))
 		}
 		if !report.Created {
 			for _, file := range report.Written {
-				pl.notes = append(pl.notes, "new factory file written: "+file)
+				pl.notes = append(pl.notes, "factory profile added: "+file)
 			}
 		}
 		pl.managed = report.Managed
@@ -93,7 +93,7 @@ func findPlace(root, profiles string, prepare bool) place {
 	}
 	s, err := settings.Load(pl.paths.Settings)
 	if err != nil {
-		pl.problems = append(pl.problems, fmt.Sprintf("%s has mistakes; using the default settings:\n%v", pl.paths.Settings, err))
+		pl.problems = append(pl.problems, fmt.Sprintf("%s is invalid; using default settings:\n%v", pl.paths.Settings, err))
 	}
 	pl.settings = s
 	pl.settingsFile = pl.paths.Settings
@@ -133,20 +133,20 @@ func cmdConfig(args []string, stdout, stderr io.Writer) int {
 	}
 	pl := findPlace(*root, *profiles, false)
 	if pl.paths.Root == "" {
-		fmt.Fprintln(stdout, "HIDI has no directory here and uses what it comes with.")
+		fmt.Fprintln(stdout, "No configuration directory; using built-in defaults.")
 		return 0
 	}
-	fmt.Fprintf(stdout, "HIDI's directory  %s\n", pl.paths.Root)
+	fmt.Fprintf(stdout, "Configuration     %s\n", pl.paths.Root)
 	fmt.Fprintf(stdout, "Settings          %s\n", pl.paths.Settings)
 	fmt.Fprintf(stdout, "Profiles          %s\n", pl.paths.Profiles)
-	fmt.Fprintf(stdout, "HIDI's own notes  %s\n", pl.paths.State)
+	fmt.Fprintf(stdout, "State             %s\n", pl.paths.State)
 	switch {
 	case pl.managed:
-		fmt.Fprintln(stdout, "\nThe directory is in use: what is in it is what HIDI does.")
+		fmt.Fprintln(stdout, "\nConfiguration directory is active.")
 	case settings.Managed(pl.paths):
-		fmt.Fprintf(stdout, "\nProfiles are read from %s instead, beside the built-in ones.\n", pl.profiles)
+		fmt.Fprintf(stdout, "\nReading profiles from %s in addition to the built-in ones.\n", pl.profiles)
 	default:
-		fmt.Fprintln(stdout, "\nThe directory is not in use yet. HIDI fills it on its first start,\nunless something is there that HIDI did not make.")
+		fmt.Fprintln(stdout, "\nConfiguration directory is not initialised yet. It is created on first start.")
 	}
 	pl.tell(stderr, "config")
 	if len(pl.problems) > 0 {

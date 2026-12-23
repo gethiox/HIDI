@@ -20,9 +20,9 @@ func checkSchema(doc map[string]any) error {
 	}
 	switch {
 	case version > Schema:
-		return fmt.Errorf("the file is written for schema %d, by a newer HIDI; this one reads schema %d: update HIDI to use it", version, Schema)
+		return fmt.Errorf("file requires a newer HIDI version (schema %d; supported: %d)", version, Schema)
 	case version != Schema:
-		return fmt.Errorf("the file is written for schema %d; this HIDI reads schema %d", version, Schema)
+		return fmt.Errorf("unsupported schema %d; supported: %d", version, Schema)
 	}
 	return nil
 }

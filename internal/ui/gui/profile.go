@@ -616,7 +616,7 @@ func (r Role) value(at Spot) (string, error) {
 	case RoleNone:
 		return strconv.Quote(engine.NothingName), nil
 	}
-	return "", fmt.Errorf("what %s does is changed in the file; %w", at.Key(), config.ErrNotEditable)
+	return "", fmt.Errorf("%s can only be edited in the profile file; %w", at.Key(), config.ErrNotEditable)
 }
 
 // find looks for the binding of a spot: the layout's own, or else the one
@@ -803,7 +803,7 @@ func (d *ProfileDoc) SetCommandAt(layout string, at Spot, command engine.Command
 		return d.PutAt(layout, at, func(r *Role) { r.become(RoleCommand); r.Command = command })
 	}
 	if at.Half != engine.RangeWhole || at.Code.Kind != control.KindKey {
-		return fmt.Errorf("%s is for a key or a button", command)
+		return fmt.Errorf("%s can only be assigned to a key or a button", command)
 	}
 	return d.change(func(text []byte) ([]byte, error) {
 		out := text
@@ -829,7 +829,7 @@ func (d *ProfileDoc) SetCommandAt(layout string, at Spot, command engine.Command
 // read as shape says, and a key 127 while it is held.
 func (d *ProfileDoc) SetControllerAt(layout string, at Spot, controller uint8, shape Shape) error {
 	if controller > 127 {
-		return fmt.Errorf("there is no controller %d; they go from 0 to 127", controller)
+		return fmt.Errorf("controller number must be between 0 and 127, not %d", controller)
 	}
 	return d.PutAt(layout, at, func(r *Role) { r.become(RoleController); r.Controller, r.Shape = controller, shape })
 }
@@ -960,7 +960,7 @@ func (d *ProfileDoc) Doubled(layout string, spots []Spot) map[Spot]bool {
 // what it always types, also while HIDI is on.
 func (d *ProfileDoc) SetPassthrough(layout string, code control.Code) error {
 	if code.Kind != control.KindKey {
-		return fmt.Errorf("%s is not a key; only a key can be left to the system", code)
+		return fmt.Errorf("%s is not a key; only keys can be passed through to the system", code)
 	}
 	return d.PutAt(layout, Whole(code), func(r *Role) { r.become(RolePass) })
 }
@@ -993,7 +993,7 @@ func (d *ProfileDoc) Combos() []Spot {
 // layout has already stays as it is.
 func (d *ProfileDoc) DefineCombo(layout string, at Spot) error {
 	if at.With == "" {
-		return fmt.Errorf("%s is no combination", at.Key())
+		return fmt.Errorf("%s is not a combination", at.Key())
 	}
 	if d.RoleAt(layout, at).lined() {
 		return nil
@@ -1008,7 +1008,7 @@ func (d *ProfileDoc) DefineCombo(layout string, at Spot) error {
 // are held.
 func (d *ProfileDoc) RemoveCombo(at Spot) error {
 	if at.With == "" {
-		return fmt.Errorf("%s is no combination", at.Key())
+		return fmt.Errorf("%s is not a combination", at.Key())
 	}
 	return d.change(func(text []byte) ([]byte, error) {
 		out := text
@@ -1072,7 +1072,7 @@ func (d *ProfileDoc) ClearAt(layout string, at Spot) error {
 		role := d.RoleAt(layout, at)
 		out, err := d.silence(text, layout, role.Section, at)
 		if err == nil && bytes.Equal(out, text) && !role.Silent {
-			return nil, fmt.Errorf("the line of %s was not found; %w", at.Key(), config.ErrNotEditable)
+			return nil, fmt.Errorf("no line found for %s; %w", at.Key(), config.ErrNotEditable)
 		}
 		return out, err
 	})
@@ -1091,7 +1091,7 @@ func (d *ProfileDoc) CarryAt(layout string, from, to Spot, move bool) error {
 	}
 	if role := d.RoleAt(layout, from); role.Section == config.Global {
 		if !move {
-			return fmt.Errorf("a profile has one %s; it can be moved to another key, not copied", role.Command)
+			return fmt.Errorf("%s can only be assigned once; move it instead of copying", role.Command)
 		}
 		return d.SetCommandAt(layout, to, role.Command)
 	}
@@ -1102,7 +1102,7 @@ func (d *ProfileDoc) CarryAt(layout string, from, to Spot, move bool) error {
 			return nil, err
 		}
 		if !found {
-			return nil, fmt.Errorf("%s does nothing; there is nothing to give to %s", from.Key(), to.Key())
+			return nil, fmt.Errorf("%s does nothing; nothing to copy to %s", from.Key(), to.Key())
 		}
 		// The target gets its line in the layout; where it was the
 		// toggle, it is the toggle no more.
@@ -1137,7 +1137,7 @@ func (d *ProfileDoc) written(text []byte, layout string, at Spot) (string, bool,
 		found = err == nil
 	}
 	if !found && role.Kind != RoleNone {
-		return "", false, fmt.Errorf("the line of %s was not found; %w", at.Key(), config.ErrNotEditable)
+		return "", false, fmt.Errorf("no line found for %s; %w", at.Key(), config.ErrNotEditable)
 	}
 	return value, found, nil
 }
@@ -1299,7 +1299,7 @@ func (d *ProfileDoc) Split(layout string, code control.Code) error {
 			lower = upper
 			upper.Down, lower.Down = false, true
 		case RolePass:
-			return nil, fmt.Errorf("what %s does is changed in the file; %w", code, config.ErrNotEditable)
+			return nil, fmt.Errorf("%s can only be edited in the profile file; %w", code, config.ErrNotEditable)
 		}
 		if whole.Shape.Invert {
 			// Reversed as a whole is the two halves the other way
@@ -1369,7 +1369,7 @@ func (d *ProfileDoc) Join(layout string, code control.Code) error {
 			whole.Shape.Centered, whole.Down = true, false
 			whole.Shape.Invert = reversed
 		case RolePass:
-			return nil, fmt.Errorf("what %s does is changed in the file; %w", code, config.ErrNotEditable)
+			return nil, fmt.Errorf("%s can only be edited in the profile file; %w", code, config.ErrNotEditable)
 		case RoleNone:
 			// Nothing to carry over: the axis is as a profile without
 			// a line for it has it, the rule's where there is one.
@@ -1406,7 +1406,7 @@ func (d *ProfileDoc) Reload() (bool, error) {
 	}
 	p, err := config.Parse(fresh)
 	if err != nil {
-		return false, fmt.Errorf("the file was changed meanwhile and has mistakes now:\n%w", err)
+		return false, fmt.Errorf("the file was modified externally and is now invalid:\n%w", err)
 	}
 	p.Source = d.Path
 	d.text, d.saved, d.Profile, d.was = fresh, fresh, p, p

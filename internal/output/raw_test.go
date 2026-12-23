@@ -297,7 +297,7 @@ func TestRawChosen(t *testing.T) {
 	g.choose("A", 7)
 	g.settle()
 	g.want("A on a port that is not there", "A0 B2")
-	if n := strings.Count(g.log.String(), "chosen for the instrument is not there"); n != 1 {
+	if n := strings.Count(g.log.String(), "selected raw MIDI port is not available"); n != 1 {
 		t.Errorf("said %d times:\n%s", n, g.log)
 	}
 }
@@ -441,7 +441,7 @@ func TestRawFailures(t *testing.T) {
 	g.choose("A", 2)
 	g.settle()
 	g.want("cannot be connected", "A0")
-	if n := strings.Count(g.log.String(), "connecting to the raw MIDI port failed"); n != 1 {
+	if n := strings.Count(g.log.String(), "failed to connect to raw MIDI port"); n != 1 {
 		t.Errorf("said %d times:\n%s", n, g.log)
 	}
 	g.conns["A"].connectErr = nil

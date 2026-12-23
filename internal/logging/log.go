@@ -127,7 +127,7 @@ func (l *Log) Close() {
 
 // missing is the line that stands for lines the output did not take.
 func missing(n int) string {
-	return fmt.Sprintf("... %d log lines are missing here: the output did not take them in time\n", n)
+	return fmt.Sprintf("... %d log lines dropped: output too slow\n", n)
 }
 
 // Handler returns the log as a [slog.Handler].

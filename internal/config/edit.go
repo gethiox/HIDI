@@ -39,14 +39,14 @@ func Bindings(layout string) Section { return Section{Table: "layout.bindings", 
 
 func (s Section) String() string {
 	if s.Layout != "" {
-		return fmt.Sprintf("the bindings of layout %q", s.Layout)
+		return fmt.Sprintf("bindings of layout %q", s.Layout)
 	}
 	return "[" + s.Table + "]"
 }
 
 // ErrNotEditable is wrapped by the errors that mean the text is written
 // in a way these functions do not follow.
-var ErrNotEditable = errors.New("the file has to be changed by hand")
+var ErrNotEditable = errors.New("edit the profile file manually")
 
 // Set gives a key in a section a value, written as TOML, such as `"C3"`
 // or `{ cc = 1, deadzone = 0.1 }`. A key that is there keeps its place
@@ -89,7 +89,7 @@ func Get(text []byte, section Section, key string) (value string, found bool, er
 
 func edit(text []byte, section Section, key string, value *string) ([]byte, error) {
 	if key == "" || strings.ContainsAny(key, "\n\r") || value != nil && strings.ContainsAny(*value, "\n\r") {
-		return nil, errors.New("a key or value with a line break cannot be written")
+		return nil, errors.New("keys and values cannot contain line breaks")
 	}
 	lines := strings.SplitAfter(string(text), "\n")
 	start, end, err := findSection(lines, section)
@@ -196,7 +196,7 @@ func findSection(lines []string, section Section) (start, end int, err error) {
 	if start >= 0 {
 		return start, len(lines), nil
 	}
-	return 0, 0, fmt.Errorf("%s is not in the file as a section of its own: %w", section, ErrNotEditable)
+	return 0, 0, fmt.Errorf("no separate section for %s in the file: %w", section, ErrNotEditable)
 }
 
 // missing reports whether a table of the profile itself, such as
@@ -271,11 +271,11 @@ func parseEntry(line string) (entry, bool, error) {
 		switch c := line[i]; {
 		case c == '"' || c == '\'':
 			if strings.HasPrefix(line[i:], `"""`) || strings.HasPrefix(line[i:], `'''`) {
-				return entry{}, false, fmt.Errorf("the value of %s runs over several lines: %w", key, ErrNotEditable)
+				return entry{}, false, fmt.Errorf("multi-line value of %s is not supported: %w", key, ErrNotEditable)
 			}
 			end := closingQuote(line, i)
 			if end < 0 {
-				return entry{}, false, fmt.Errorf("the value of %s has a quote that is not closed: %w", key, ErrNotEditable)
+				return entry{}, false, fmt.Errorf("missing closing quote in the value of %s: %w", key, ErrNotEditable)
 			}
 			i = end
 		case c == '[' || c == '{':
@@ -289,7 +289,7 @@ func parseEntry(line string) (entry, bool, error) {
 	}
 done:
 	if depth != 0 {
-		return entry{}, false, fmt.Errorf("the value of %s runs over several lines: %w", key, ErrNotEditable)
+		return entry{}, false, fmt.Errorf("multi-line value of %s is not supported: %w", key, ErrNotEditable)
 	}
 	valueEnd := valueStart + len(strings.TrimRight(line[valueStart:i], " \t"))
 	if valueEnd == valueStart {

@@ -195,7 +195,7 @@ func (l *liveSettings) apply(s settings.Settings) {
 		l.lights.Colours = s.Lights.Colours
 		l.hub.SetColours(s.Lights.Colours)
 		l.changed() // also where the lights are only shown
-		l.log.Debug("settings changed: the colours of the keys")
+		l.log.Debug("settings changed: key colours")
 	}
 	if !o.given["connect"] && !slices.Equal(s.Output.Connect, l.connect) {
 		l.connect = slices.Clone(s.Output.Connect)

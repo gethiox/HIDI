@@ -43,7 +43,7 @@ func LightStates(in ipc.Instrument) (now, next string) {
 	if in.LightMode == LightsOn && !in.Lit {
 		why := in.LightNote
 		if why == "" {
-			why = "looking for the keyboard"
+			why = "detecting keyboard"
 		}
 		now = "Disabled (" + why + ")"
 	}

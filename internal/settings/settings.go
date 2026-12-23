@@ -317,18 +317,18 @@ func Parse(data []byte) (Settings, error) {
 	var problems []string
 	switch {
 	case f.Schema == 0:
-		problems = append(problems, "the file does not say which schema it is written for; add \"schema = 1\"")
+		problems = append(problems, "missing \"schema\"; add \"schema = 1\"")
 	case f.Schema > Schema:
-		problems = append(problems, fmt.Sprintf("the file is written for schema %d, this HIDI knows up to %d", f.Schema, Schema))
+		problems = append(problems, fmt.Sprintf("file requires a newer HIDI version (schema %d; supported: %d)", f.Schema, Schema))
 	case f.Schema != Schema:
-		problems = append(problems, fmt.Sprintf("the file is written for schema %d; this HIDI reads schema %d", f.Schema, Schema))
+		problems = append(problems, fmt.Sprintf("unsupported schema %d; supported: %d", f.Schema, Schema))
 	}
 	if f.Input.Toggle != nil {
 		s.Input.Toggle = nil
 		for _, name := range *f.Input.Toggle {
 			code, err := control.ParseCode(name)
 			if err != nil || code.Kind != control.KindKey {
-				problems = append(problems, fmt.Sprintf("input.toggle: %q is not the name of a key", name))
+				problems = append(problems, fmt.Sprintf("input.toggle: unknown key %q", name))
 				continue
 			}
 			s.Input.Toggle = append(s.Input.Toggle, code)
@@ -341,46 +341,46 @@ func Parse(data []byte) (Settings, error) {
 	set(&s.Input.ToggleTap, f.Input.ToggleTap)
 	set(&s.Input.LearnThreshold, f.Input.LearnThreshold)
 	if s.Input.LearnThreshold < 1 || s.Input.LearnThreshold > MaxLearnThreshold {
-		problems = append(problems, fmt.Sprintf("input.learn_threshold: %d is not a number of hundredths from 1 to %d", s.Input.LearnThreshold, MaxLearnThreshold))
+		problems = append(problems, fmt.Sprintf("input.learn_threshold must be between 1 and %d, not %d", MaxLearnThreshold, s.Input.LearnThreshold))
 	}
 	set(&s.Devices.Mode, f.Devices.Mode)
 	set(&s.Devices.List, f.Devices.List)
 	set(&s.Devices.ByModel, f.Devices.ByModel)
 	for _, kind := range s.Devices.ByModel {
 		if !slices.Contains(ByModelKinds, kind) {
-			problems = append(problems, fmt.Sprintf("devices.by_model: %q is not one of %q", kind, ByModelKinds))
+			problems = append(problems, fmt.Sprintf("devices.by_model: unknown type %q; use one of %q", kind, ByModelKinds))
 		}
 	}
 	if s.Devices.Mode != Blacklist && s.Devices.Mode != Whitelist {
-		problems = append(problems, fmt.Sprintf("devices.mode: %q is neither %q nor %q", s.Devices.Mode, Blacklist, Whitelist))
+		problems = append(problems, fmt.Sprintf("devices.mode: unknown mode %q; use %q or %q", s.Devices.Mode, Blacklist, Whitelist))
 	}
 	set(&s.Output.Connect, f.Output.Connect)
 	set(&s.Output.RawMIDI, f.Output.RawMIDI)
 	set(&s.Output.RawMIDIPorts, f.Output.RawMIDIPorts)
 	if s.Output.RawMIDIPorts != RawAutomatic && s.Output.RawMIDIPorts != RawManual {
-		problems = append(problems, fmt.Sprintf("output.raw_midi_ports: %q is neither %q nor %q", s.Output.RawMIDIPorts, RawAutomatic, RawManual))
+		problems = append(problems, fmt.Sprintf("output.raw_midi_ports: unknown mode %q; use %q or %q", s.Output.RawMIDIPorts, RawAutomatic, RawManual))
 	}
 	set(&s.Output.ResetPitchBend, f.Output.ResetPitchBend)
 	set(&s.Output.ResetControllers, f.Output.ResetControllers)
 	set(&s.Input.Hysteresis, f.Input.Hysteresis)
 	if s.Input.Hysteresis < 0 || s.Input.Hysteresis > 100 {
-		problems = append(problems, fmt.Sprintf("input.hysteresis: %d is not a number of hundredths from 0 to 100", s.Input.Hysteresis))
+		problems = append(problems, fmt.Sprintf("input.hysteresis must be between 0 and 100, not %d", s.Input.Hysteresis))
 	}
 	set(&s.Input.VelocityStep, f.Input.VelocityStep)
 	if s.Input.VelocityStep < 1 || s.Input.VelocityStep > 127 {
-		problems = append(problems, fmt.Sprintf("input.velocity_step: %d is not a step from 1 to 127", s.Input.VelocityStep))
+		problems = append(problems, fmt.Sprintf("input.velocity_step must be between 1 and 127, not %d", s.Input.VelocityStep))
 	}
 	set(&s.Knobs.StepSize, f.Knobs.StepSize)
 	if s.Knobs.StepSize < 1 || s.Knobs.StepSize > MaxKnobStep {
-		problems = append(problems, fmt.Sprintf("vknobs.step_size: %d is not a number of steps from 1 to %d", s.Knobs.StepSize, MaxKnobStep))
+		problems = append(problems, fmt.Sprintf("vknobs.step_size must be between 1 and %d, not %d", MaxKnobStep, s.Knobs.StepSize))
 	}
 	set(&s.Knobs.TurnTime, f.Knobs.TurnTime)
 	if s.Knobs.TurnTime < MinKnobTime || s.Knobs.TurnTime > MaxKnobTime {
-		problems = append(problems, fmt.Sprintf("vknobs.turn_time: %d is not a time in milliseconds from %d to %d", s.Knobs.TurnTime, MinKnobTime, MaxKnobTime))
+		problems = append(problems, fmt.Sprintf("vknobs.turn_time must be between %d and %d ms, not %d", MinKnobTime, MaxKnobTime, s.Knobs.TurnTime))
 	}
 	set(&s.Knobs.PointerTravel, f.Knobs.PointerTravel)
 	if s.Knobs.PointerTravel < MinTravel || s.Knobs.PointerTravel > MaxTravel {
-		problems = append(problems, fmt.Sprintf("vknobs.pointer_travel: %d is not a distance from %d to %d", s.Knobs.PointerTravel, MinTravel, MaxTravel))
+		problems = append(problems, fmt.Sprintf("vknobs.pointer_travel must be between %d and %d, not %d", MinTravel, MaxTravel, s.Knobs.PointerTravel))
 	}
 	set(&s.Knobs.LockPointer, f.Knobs.LockPointer)
 	set(&s.Knobs.AnchorPointer, f.Knobs.AnchorPointer)
@@ -409,7 +409,7 @@ func Parse(data []byte) (Settings, error) {
 	set(&s.Window.BackgroundFPS, f.Window.BackgroundFPS)
 	set(&s.Window.Scale, f.Window.Scale)
 	if s.Window.Scale < MinScale || s.Window.Scale > MaxScale {
-		problems = append(problems, fmt.Sprintf("window.scale: %d is not a size in hundredths from %d to %d", s.Window.Scale, MinScale, MaxScale))
+		problems = append(problems, fmt.Sprintf("window.scale must be between %d and %d, not %d", MinScale, MaxScale, s.Window.Scale))
 	}
 	set(&s.Window.CheckUpdates, f.Window.CheckUpdates)
 	set(&s.Window.ControlNames, f.Window.ControlNames)
@@ -436,11 +436,11 @@ func set[T any](dst *T, src *T) {
 func ParseColour(text string) (light.RGB, error) {
 	var c light.RGB
 	if len(text) != 7 || text[0] != '#' {
-		return c, fmt.Errorf("%q is not a colour written as \"#rrggbb\"", text)
+		return c, fmt.Errorf("invalid colour %q; use \"#rrggbb\"", text)
 	}
 	v, err := strconv.ParseUint(text[1:], 16, 32)
 	if err != nil {
-		return c, fmt.Errorf("%q is not a colour written as \"#rrggbb\"", text)
+		return c, fmt.Errorf("invalid colour %q; use \"#rrggbb\"", text)
 	}
 	return light.RGB{R: uint8(v >> 16), G: uint8(v >> 8), B: uint8(v)}, nil
 }
@@ -453,7 +453,7 @@ func (s Settings) Check() []string {
 	var problems []string
 	host, port, err := net.SplitHostPort(s.Lights.Endpoint())
 	if n, perr := strconv.Atoi(port); err != nil || host == "" || perr != nil || n < 1 || n > 65535 {
-		problems = append(problems, fmt.Sprintf("lights.address: %q is not a host and a port, such as %q", s.Lights.Address, DefaultOpenRGBAddress))
+		problems = append(problems, fmt.Sprintf("lights.address: invalid address %q; use host:port, e.g. %q", s.Lights.Address, DefaultOpenRGBAddress))
 	}
 	return problems
 }

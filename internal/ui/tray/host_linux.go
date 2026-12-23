@@ -144,7 +144,7 @@ func (h *linuxHost) export() error {
 		return fmt.Errorf("taking a name in the desktop session: %w", err)
 	}
 	if reply != dbus.RequestNameReplyPrimaryOwner {
-		return errors.New("the name of the icon in the desktop session is taken")
+		return errors.New("tray icon name is already in use")
 	}
 
 	constant := func(v any) *prop.Prop { return &prop.Prop{Value: v, Emit: prop.EmitFalse} }

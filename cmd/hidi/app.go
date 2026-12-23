@@ -66,7 +66,7 @@ func (w *windowProcess) open() <-chan struct{} {
 	go func() {
 		err := startWindow(w.ctx, w.args)
 		if err != nil && w.ctx.Err() == nil {
-			w.log.Error("the window could not be opened, or did not close properly", "error", err)
+			w.log.Error("window failed to open or closed unexpectedly", "error", err)
 		}
 		w.mu.Lock()
 		w.running, w.failed = false, err != nil && w.ctx.Err() == nil
@@ -178,16 +178,16 @@ func (d desktop) run(ctx context.Context) {
 			time.Sleep(trayWait / 20)
 		}
 		if !tray.Shown(host) {
-			err = errors.New("this desktop shows no icons of programs; on GNOME, the AppIndicator extension adds that")
+			err = errors.New("desktop does not support tray icons; on GNOME, install the AppIndicator extension")
 		}
 	}
 	if err != nil {
 		if d.windowArgs == nil {
-			d.log.Warn("no icon in the tray, and no window without the control socket; HIDI runs as with --headless", "error", err)
+			d.log.Warn("tray icon and control socket unavailable; running in headless mode", "error", err)
 			<-ctx.Done()
 			return
 		}
-		d.log.Warn("no icon in the tray; the window is opened instead, and closing it ends HIDI", "error", err)
+		d.log.Warn("tray icon unavailable; opening the window instead (closing it quits HIDI)", "error", err)
 		closed := window.open()
 		if host == nil {
 			<-closed
@@ -211,7 +211,7 @@ func (d desktop) run(ctx context.Context) {
 		}
 	}
 	if err := tray.Run(ctx, localHIDI{d.host}, host, d.log, opts); err != nil {
-		d.log.Error("the icon in the tray failed", "error", err)
+		d.log.Error("tray icon error", "error", err)
 	}
 	d.quit()
 	window.wait()

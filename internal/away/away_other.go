@@ -8,5 +8,5 @@ import (
 )
 
 func watch(ctx context.Context, t *tracker) error {
-	return errors.New("this system has no way to tell that the user is away")
+	return errors.New("not supported on this system")
 }

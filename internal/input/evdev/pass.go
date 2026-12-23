@@ -63,7 +63,7 @@ func (d *Device) Pass(hidden []control.Code) error {
 	set := map[uint16]bool{}
 	for _, k := range hidden {
 		if k.Kind != control.KindKey || !have[k.Num] {
-			return fmt.Errorf("%v is not among the keys of the device that can be held back", k)
+			return fmt.Errorf("%v is not one of the device's keys", k)
 		}
 		set[k.Num] = true
 	}
@@ -162,7 +162,7 @@ func (d *Device) passKeyboard() error {
 		Keys:    slices.Sorted(maps.Keys(have)),
 	})
 	if err != nil {
-		return fmt.Errorf("making a keyboard to pass the keys on: %w", err)
+		return fmt.Errorf("creating virtual keyboard: %w", err)
 	}
 	p.out = out
 	return nil
@@ -209,10 +209,10 @@ func (d *Device) Type(key control.Code, down bool) error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.out == nil {
-		return errors.New("there is no keyboard to type on; the device was never passed on")
+		return errors.New("virtual keyboard not available")
 	}
 	if key.Kind != control.KindKey {
-		return fmt.Errorf("%v cannot be typed", key)
+		return fmt.Errorf("%v cannot be sent as a key press", key)
 	}
 	return p.out.Key(key.Num, down)
 }

@@ -13,7 +13,7 @@ import (
 // the device for itself. Such a program, an input remapper for one,
 // usually passes the input on through a device of its own; the device it
 // took then reports nothing to anyone else.
-var ErrGrabbedElsewhere = errors.New("another program has the device to itself")
+var ErrGrabbedElsewhere = errors.New("device is in use by another application")
 
 // Device is one connected piece of input hardware: a keyboard, a game
 // controller. Hardware that the operating system presents in several pieces

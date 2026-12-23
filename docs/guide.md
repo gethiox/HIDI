@@ -277,7 +277,7 @@ threshold**), so a DAW's MIDI learn picks up only the control you mean.
 The status bar at the bottom shows the last log line; click or drag it up
 for the full log. On its right is what is known of new releases (with
 **Check for updates** on), and left of that the warnings: unsaved
-settings, unsaved profiles, and on Windows "2 keyboards held as one". A new
+settings, unsaved profiles, and on Windows "2 keyboards treated as one". A new
 warning joins the others on their left.
 
 The window opens where it was closed, at the same size (setting:
@@ -294,7 +294,7 @@ shows in full on hover.
 The profile list at the bottom has **Your profiles** (each can be switched
 off, edited, shown in the folder or deleted) and **Factory profiles** ("View", or
 "Customise" to make your own copy, which then replaces the factory one; once
-you have one, the button is "Edit yours").
+you have one, the button is "Edit custom profile").
 
 All settings are described in the
 [configuration reference](configuration.md#settings).
@@ -323,7 +323,7 @@ profiles are read-only; "Customise" makes your own copy.
   halves. "Detect axes rest position" sets sticks to centered and can
   reverse levers; leave the controller alone while pressing it.
 - **Game controllers:** generated mappings are drawn hollow, your own
-  filled. "Back to the rule" restores one; "Reset" rebuilds the whole
+  filled. "Restore automatic mapping" resets one; "Reset" rebuilds the whole
   profile.
 - **One device only:** "Customise for specific device" makes a profile for
   that model alone.
@@ -409,7 +409,7 @@ This makes eight ports (four per card). Turn on **Virtual raw MIDI ports**
 in the settings to keep it. Each instrument's card has a button with its
 port, for example "Raw MIDI 2-0" (card 2, device 0).
 
-**Raw MIDI port of a device** in the settings says who chooses the port:
+**Raw MIDI port assignment** in the settings says who chooses the port:
 
 - **automatic**: HIDI gives each instrument a port, and the same one at
   every start, in whatever order the devices come up. The first time, the

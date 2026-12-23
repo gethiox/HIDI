@@ -849,7 +849,7 @@ func TestKnobValuesOfTheirOwn(t *testing.T) {
 	// A key that sets the knob is no key of it: an endless value has no
 	// value to be set to.
 	bad := knobProfile(knobs, key(keyB, KnobAction{Knob: "pad", Role: KnobSet}))
-	if _, err := New(bad); err == nil || !strings.Contains(err.Error(), "no value to be set to") {
+	if _, err := New(bad); err == nil || !strings.Contains(err.Error(), "set is not supported") {
 		t.Errorf("set: %v", err)
 	}
 }

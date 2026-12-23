@@ -22,7 +22,7 @@ func Devices(problem func(what string, err error)) (*Source, error) {
 	pads, err := xinput.Watch()
 	if err != nil {
 		if problem != nil {
-			problem("Xbox controllers are read the plain way, on which both triggers share one axis", err)
+			problem("XInput unavailable; both triggers of Xbox controllers share one axis", err)
 		}
 		pads = nil
 	}
@@ -38,7 +38,7 @@ func Devices(problem func(what string, err error)) (*Source, error) {
 	pointers := make(chan *rawinput.Pointer, 1)
 	if pointer, err := rawinput.OpenPointer(); err != nil {
 		if problem != nil {
-			problem("the pointer cannot turn the knobs of profiles", err)
+			problem("pointer control of virtual knobs unavailable", err)
 		}
 	} else {
 		pointers <- pointer

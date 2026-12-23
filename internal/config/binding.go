@@ -80,7 +80,7 @@ func parseSource(key string) (engine.Source, error) {
 	if i := strings.LastIndex(rest, ":"); i >= 0 {
 		s.Part, rest = rest[:i], rest[i+1:]
 		if s.Part == "" {
-			return s, fmt.Errorf("the part name before \":\" is empty")
+			return s, fmt.Errorf("missing part name before \":\"")
 		}
 	}
 	switch {
@@ -98,7 +98,7 @@ func parseSource(key string) (engine.Source, error) {
 		}
 		if i < len(names)-1 {
 			if code.Kind != control.KindKey {
-				return s, fmt.Errorf("%s cannot be held as part of a combination; only keys and buttons can", code)
+				return s, fmt.Errorf("%s cannot be used as a modifier; only keys and buttons are supported", code)
 			}
 			s.Modifiers = append(s.Modifiers, code)
 			continue
@@ -106,7 +106,7 @@ func parseSource(key string) (engine.Source, error) {
 		s.Code = code
 	}
 	if s.Range != engine.RangeWhole && s.Code.Kind == control.KindKey {
-		return s, fmt.Errorf("%s is a key, so it has no upper or lower half; remove the trailing + or -", s.Code)
+		return s, fmt.Errorf("%s is a key and cannot be split; remove the trailing + or -", s.Code)
 	}
 	return s, nil
 }
@@ -153,7 +153,7 @@ func (r *reader) action(at string, source *engine.Source, raw any) (engine.Actio
 		}
 		note, err := midi.ParseNote(v)
 		if err != nil {
-			r.failf(at, "%q is neither a command, a note, %q nor %q (%v)", v, engine.PassthroughName, engine.NothingName, err)
+			r.failf(at, "%q is not a command, a note, %q or %q (%v)", v, engine.PassthroughName, engine.NothingName, err)
 			return nil, false
 		}
 		return engine.Note{Note: note}, true
@@ -207,9 +207,9 @@ func (r *reader) actionTable(at string, source *engine.Source, values map[string
 		source.Threshold = t.number("threshold", 0)
 		switch {
 		case source.Code.Kind == control.KindKey:
-			r.failf(at, "threshold is for an axis; %s is a key, which is down or not", source.Code)
+			r.failf(at, "threshold is only supported for axes; %s is a key", source.Code)
 		case !(source.Threshold > 0 && source.Threshold < 1):
-			r.failf(at, "threshold must be above 0 and below 1, not %v", source.Threshold)
+			r.failf(at, "threshold must be greater than 0 and less than 1, not %v", source.Threshold)
 		}
 	}
 
@@ -231,7 +231,7 @@ func (r *reader) actionTable(at string, source *engine.Source, values map[string
 		cc.Latch = t.boolean("latch", false)
 		cc.Value = uint8(t.integer("value", 0, 1, 127))
 		if (cc.Latch || cc.Value != 0) && source.Code.Kind != control.KindKey {
-			r.failf(at, "latch and value are for a key; %s is an axis, which sends where it stands", source.Code)
+			r.failf(at, "latch and value are not supported for axes; %s is an axis", source.Code)
 		}
 		action = cc
 	case "program":
@@ -254,7 +254,7 @@ func (r *reader) actionTable(at string, source *engine.Source, values map[string
 		allowed = append(allowed, "step", "turn", "set", "grip", "on_release", "glide")
 		for _, key := range []string{"channel", "channel_offset"} {
 			if t.has(key) {
-				r.failf(at, "%s belongs to the knob, not to its keys", key)
+				r.failf(at, "%s must be set on the knob, not on its keys", key)
 				allowed = append(allowed, key)
 			}
 		}
@@ -282,7 +282,7 @@ func (r *reader) toggles(p *engine.Profile) (global, device []control.Code) {
 	for _, l := range p.Layouts {
 		for _, b := range l.Bindings {
 			if c, ok := b.Action.(engine.Command); ok && c.IsToggle() {
-				r.failf(fmt.Sprintf("layout %q, %s", l.Name, b.Source.Code), "%s belongs in [global]: it has to work in every layout", c)
+				r.failf(fmt.Sprintf("layout %q, %s", l.Name, b.Source.Code), "%s must be defined in [global]", c)
 			}
 		}
 	}
@@ -290,7 +290,7 @@ func (r *reader) toggles(p *engine.Profile) (global, device []control.Code) {
 		at := "global, " + b.Source.Code.String()
 		c, ok := b.Action.(engine.Command)
 		if !ok || !c.IsToggle() {
-			r.failf(at, "only %s and %s belong in [global]; every other binding is written in the layouts it works in, each of which has its own", engine.GlobalToggleName, engine.DeviceToggleName)
+			r.failf(at, "only %s and %s are allowed in [global]; define other bindings in a layout", engine.GlobalToggleName, engine.DeviceToggleName)
 			continue
 		}
 		keys := &global
@@ -299,9 +299,9 @@ func (r *reader) toggles(p *engine.Profile) (global, device []control.Code) {
 		}
 		switch {
 		case *keys != nil:
-			r.failf(at, "a profile has one %s; this is another", c)
+			r.failf(at, "duplicate %s; only one is allowed per profile", c)
 		case b.Source.Part != "" || b.Source.Range != engine.RangeWhole || b.Source.Code.Kind != control.KindKey:
-			r.failf(at, "%s is bound to a key or a button of the main part, or to several pressed together", c)
+			r.failf(at, "%s must be bound to a key, a button or a combination of the main part", c)
 		default:
 			*keys = append(slices.Clone(b.Source.Modifiers), b.Source.Code)
 		}

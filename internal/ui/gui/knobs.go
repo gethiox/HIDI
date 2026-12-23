@@ -88,7 +88,7 @@ func (k KnobKey) fit(knob engine.Knob) KnobKey {
 func (d *ProfileDoc) SetKnobAt(layout string, at Spot, k KnobKey) error {
 	knob, ok := d.knob(k.Name)
 	if !ok {
-		return fmt.Errorf("there is no knob %q", k.Name)
+		return fmt.Errorf("unknown knob %q", k.Name)
 	}
 	k = k.fit(knob)
 	return d.PutAt(layout, at, func(r *Role) {
@@ -119,7 +119,7 @@ func (d *ProfileDoc) partNamed(name string) bool {
 
 // errPartNamed says why a knob that partNamed reports is changed by hand.
 func errPartNamed(name string) error {
-	return fmt.Errorf("a control of another part of the device moves knob %q: %w", name, config.ErrNotEditable)
+	return fmt.Errorf("knob %q is used by a control of another part of the device: %w", name, config.ErrNotEditable)
 }
 
 // usesSection is the section a control bound to a knob is written in.
@@ -143,7 +143,7 @@ func (d *ProfileDoc) PutKnob(k engine.Knob) error {
 	}
 	old, ok := d.knob(k.Name)
 	if !ok {
-		return fmt.Errorf("there is no knob %q", k.Name)
+		return fmt.Errorf("unknown knob %q", k.Name)
 	}
 	if d.partNamed(k.Name) {
 		return errPartNamed(k.Name)
@@ -216,7 +216,7 @@ func (d *ProfileDoc) LabelKnob(name, label string) error {
 func (d *ProfileDoc) MoveKnob(name string, by int) error {
 	at := slices.IndexFunc(d.Knobs(), func(k engine.Knob) bool { return k.Name == name })
 	if at < 0 {
-		return fmt.Errorf("there is no knob %q", name)
+		return fmt.Errorf("unknown knob %q", name)
 	}
 	return d.change(func(text []byte) ([]byte, error) { return config.MoveKnob(text, name, at+by) })
 }

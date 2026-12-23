@@ -58,13 +58,13 @@ func (rs Reasons) Only(r Reason) bool { return rs == 1<<r }
 func (r Reason) String() string {
 	switch r {
 	case Locked:
-		return "the screen is locked"
+		return "screen locked"
 	case Elsewhere:
-		return "another session has the screen"
+		return "another user session is active"
 	case Asleep:
-		return "the system goes to sleep"
+		return "system going to sleep"
 	case Secure:
-		return "a secure desktop has the input"
+		return "secure desktop active"
 	}
 	return "away"
 }
@@ -117,7 +117,7 @@ func (t *tracker) set(r Reason, on bool) {
 	now := t.away()
 	if now && !was {
 		t.had = 0
-		t.log.Info("HIDI is off while the user is away", "reason", r.String())
+		t.log.Info("HIDI suspended: session inactive", "reason", r.String())
 		if t.h.Away != nil {
 			t.h.Away(r)
 		}
@@ -129,7 +129,7 @@ func (t *tracker) set(r Reason, on bool) {
 		t.h.Missed()
 	}
 	if !now && was {
-		t.log.Info("the user is back")
+		t.log.Info("session active again")
 		if t.h.Back != nil {
 			t.h.Back(t.had)
 		}

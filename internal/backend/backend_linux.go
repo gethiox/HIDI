@@ -61,8 +61,8 @@ func CheckInput(w io.Writer) bool {
 		return true
 	}
 	fmt.Fprintf(w, "  the others fail with: %v\n", why)
-	fmt.Fprintln(w, "  To let the person logged in at this machine read them, install the udev")
-	fmt.Fprintln(w, "  rule 70-HIDI.rules that comes with HIDI; the file says how. Or add your")
+	fmt.Fprintln(w, "  To grant access to the logged-in user, install the udev")
+	fmt.Fprintln(w, "  rule 70-HIDI.rules (instructions are in the file), or add your")
 	fmt.Fprintln(w, "  user to the input group: sudo usermod -aG input \"$USER\", then log in again.")
 	return readable > 0
 }

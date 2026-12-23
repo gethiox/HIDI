@@ -89,7 +89,7 @@ func knobBlocks(lines []string) ([]knobBlock, error) {
 			out[len(out)-1].end = i + 1 // a table of one of its values
 			continue
 		case seen[name]:
-			return nil, fmt.Errorf("the tables of knob %q do not stand together: %w", name, ErrNotEditable)
+			return nil, fmt.Errorf("tables of knob %q are not adjacent: %w", name, ErrNotEditable)
 		}
 		start := i
 		for start > 0 && strings.HasPrefix(strings.TrimSpace(lines[start-1]), "#") {
@@ -121,7 +121,7 @@ func MoveKnob(text []byte, name string, to int) ([]byte, error) {
 	}
 	from := slices.Index(want, name)
 	if from < 0 {
-		return nil, fmt.Errorf("there is no knob %q", name)
+		return nil, fmt.Errorf("unknown knob %q", name)
 	}
 	to = min(max(to, 0), len(want)-1)
 	if from == to {
@@ -139,7 +139,7 @@ func MoveKnob(text []byte, name string, to int) ([]byte, error) {
 		of[b.name] = b
 	}
 	if len(blocks) != len(want) {
-		return nil, fmt.Errorf("a knob has no table of its own: %w", ErrNotEditable)
+		return nil, fmt.Errorf("a knob is not defined as a separate table: %w", ErrNotEditable)
 	}
 	// The places of the tables stay, and each gets the table that comes
 	// there in the new order.
@@ -150,7 +150,7 @@ func MoveKnob(text []byte, name string, to int) ([]byte, error) {
 		out = append(out, lines[at:place.start]...)
 		b, there := of[want[i]]
 		if !there {
-			return nil, fmt.Errorf("knob %q has no table of its own: %w", want[i], ErrNotEditable)
+			return nil, fmt.Errorf("knob %q is not defined as a separate table: %w", want[i], ErrNotEditable)
 		}
 		out = append(out, lines[b.start:b.end]...)
 		if last := len(out) - 1; !strings.HasSuffix(out[last], "\n") {
@@ -163,17 +163,17 @@ func MoveKnob(text []byte, name string, to int) ([]byte, error) {
 	// Moving tables about must have changed nothing but the order.
 	after, err := Parse(moved)
 	if err != nil {
-		return nil, fmt.Errorf("the change would not leave a valid profile:\n%w", err)
+		return nil, fmt.Errorf("the change would make the profile invalid:\n%w", err)
 	}
 	for i, k := range after.Engine.Knobs {
 		if i >= len(want) || k.Name != want[i] {
-			return nil, fmt.Errorf("the knobs cannot be put in this order: %w", ErrNotEditable)
+			return nil, fmt.Errorf("failed to reorder knobs: %w", ErrNotEditable)
 		}
 	}
 	after.Engine.Knobs = byName(after.Engine.Knobs)
 	before.Engine.Knobs = byName(before.Engine.Knobs)
 	if !Same(before, after) {
-		return nil, fmt.Errorf("moving the knob would change more than its place: %w", ErrNotEditable)
+		return nil, fmt.Errorf("moving the knob would change other settings: %w", ErrNotEditable)
 	}
 	return moved, nil
 }

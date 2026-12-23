@@ -122,7 +122,7 @@ to be is in the pull requests and, for 2.1, in `docs/plans`.
   by the device, so what lights up is what plays.
 - The log in a bar at the bottom, with a level filter. A check for newer
   releases, when turned on. Warnings for unsaved settings and profiles,
-  and on Windows while two or more keyboards are held as one.
+  and on Windows while two or more keyboards are treated as one.
 - It opens where it was, at the size it had, unless told not to.
 - The icon in the tray, on Linux (StatusNotifierItem), also on a panel
   that starts after HIDI, and on Windows. It shows the knobs that keys
