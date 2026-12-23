@@ -66,7 +66,9 @@ var ErrSendOnly = errors.New("MIDI endpoint does not receive")
 
 // Receive waits for MIDI that another program sends to the device and
 // appends the messages to out. It may return without any, when what
-// arrived was not a MIDI message HIDI knows. After [Endpoint.Close] it
+// arrived was not a MIDI message HIDI knows. Where more arrived than the
+// sequencer keeps and some of it is lost, it returns the end of all notes
+// on every channel, for no note to go on for good. After [Endpoint.Close] it
 // returns [ErrClosed]. Receive must not be called from several goroutines
 // at once.
 func (e *Endpoint) Receive(out []midi.Message) ([]midi.Message, error) {
@@ -99,10 +101,14 @@ func (e *Endpoint) Receive(out []midi.Message) ([]midi.Message, error) {
 			continue
 		}
 		n, err := unix.Read(c.fd, e.inbuf)
-		// ENOSPC says that more arrived than the kernel kept for this
-		// client; it has thrown the lot away and goes on from here.
-		if errors.Is(err, unix.EINTR) || errors.Is(err, unix.EAGAIN) || errors.Is(err, unix.ENOSPC) {
+		if errors.Is(err, unix.EINTR) || errors.Is(err, unix.EAGAIN) {
 			continue
+		}
+		// ENOSPC says that more arrived than the kernel kept for this
+		// client; it has thrown the lot away and goes on from here. The
+		// end of any note may have been in it.
+		if errors.Is(err, unix.ENOSPC) {
+			return allNotesOff(out), nil
 		}
 		if err != nil {
 			return out, fmt.Errorf("reading from the ALSA sequencer: %w", err)
@@ -110,6 +116,17 @@ func (e *Endpoint) Receive(out []midi.Message) ([]midi.Message, error) {
 		return decodeAll(e.inbuf[:n], out), nil
 	}
 }
+
+// allNotesOff appends the message that ends every note of a channel, for
+// all channels.
+func allNotesOff(out []midi.Message) []midi.Message {
+	for ch := range uint8(16) {
+		out = append(out, midi.ControlChange(ch, ccAllNotesOff, 0))
+	}
+	return out
+}
+
+const ccAllNotesOff = 123
 
 // ErrClosed is returned by the methods of an [Endpoint] or an [Input]
 // after it was closed.
