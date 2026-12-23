@@ -356,7 +356,7 @@ func TestKnobGlide(t *testing.T) {
 }
 
 func TestKnobXY(t *testing.T) {
-	r := newRig(t, knobProfile([]Knob{{Name: "pad", XY: true, X: KnobAxis{Controller: 74}, Y: KnobAxis{Controller: 71, Rest: 0.5}}},
+	r := newRig(t, knobProfile([]Knob{{Name: "pad", Label: "Morph", XY: true, X: KnobAxis{Controller: 74}, Y: KnobAxis{Controller: 71, Rest: 0.5}}},
 		key(keyA, KnobAction{Knob: "pad", Role: KnobSet, Set: [2]float64{1, 0}}),
 		key(keyUp, KnobAction{Knob: "pad", Role: KnobStep}),
 		key(keyB, KnobAction{Knob: "pad", Role: KnobStep, Direction: DirectionRight}),
@@ -366,7 +366,7 @@ func TestKnobXY(t *testing.T) {
 	r.press(keyUp, midi.ControlChange(0, 71, midi.From7(8)).String())
 	r.press(keyB, "") // X is at its end
 	got := r.e.Controllers()
-	if len(got) != 2 || got[0].Knob != "pad" || got[0].Y || !got[1].Y || got[1].Controller != 71 {
+	if len(got) != 2 || got[0].Knob != "pad" || got[0].Y || !got[1].Y || got[1].Controller != 71 || got[0].Label != "Morph" || got[1].Label != "Morph" {
 		t.Errorf("Controllers = %+v", got)
 	}
 }

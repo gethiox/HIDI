@@ -1358,6 +1358,7 @@ const (
 	axisBarH   = 8
 	axisSize   = 12 // of the lettering
 	axisGap    = 22 // between two axes beside each other
+	knobNameH  = 15 // the line of the name below a virtual knob, with the room that sets it off from the next
 )
 
 // chipRows counts the rows the buttons take when they are set one after
@@ -1435,28 +1436,50 @@ func (w *window) sendsLayout(in ipc.Instrument, inner float32) (cols int, cell, 
 // sendsHeight is the height the controllers an instrument sends take,
 // with the room below them.
 func (w *window) sendsHeight(in ipc.Instrument, inner float32) float32 {
-	n := len(in.Controllers)
-	if n == 0 {
+	if len(in.Controllers) == 0 {
 		return 0
 	}
 	cols, _, _, _ := w.sendsLayout(in, inner)
-	return float32((n+cols-1)/cols)*axisRowH + 6
+	h := float32(6)
+	for row := range slices.Chunk(in.Controllers, cols) {
+		h += sendsRowHeight(row)
+	}
+	return h
+}
+
+// sendsRowHeight is the height of a row of controllers: with a line below
+// the bars where one of them is of a virtual knob with a name.
+func sendsRowHeight(row []ipc.Controller) float32 {
+	if slices.ContainsFunc(row, func(c ipc.Controller) bool { return c.Label != "" }) {
+		return axisRowH + knobNameH
+	}
+	return axisRowH
 }
 
 // drawSends draws what the instrument sends by the position of its
 // controls, as MIDI has it: every controller and the pitch bend with a
 // bar and the value last sent, in the order of the controls that drive
 // them, which is the order of the axes above. What a virtual knob sends
-// is drawn as what any control sends.
+// is drawn as what any control sends, with the name the user gave the
+// knob below it.
 func (w *window) drawSends(in ipc.Instrument, x, y, inner float32) {
 	cols, cell, labelW, valueW := w.sendsLayout(in, inner)
-	for i, c := range in.Controllers {
-		cx := x + float32(i%cols)*cell
-		cy := y + float32(i/cols)*axisRowH
-		label := ControllerLabel(c, in.Channel)
-		w.text(w.mono, label, cx+labelW-width(w.mono, label, axisSize), cy+3, axisSize, col(colFaint))
-		c.Knob = "" // no line where a knob stands before it sent
-		w.drawLevel(c, cx+labelW+8, cy, cell-axisGap-labelW-16-valueW, valueW, colMIDI)
+	for row := range slices.Chunk(in.Controllers, cols) {
+		for i, c := range row {
+			cx := x + float32(i)*cell
+			label := ControllerLabel(c, in.Channel)
+			w.text(w.mono, label, cx+labelW-width(w.mono, label, axisSize), y+3, axisSize, col(colFaint))
+			bar := cell - axisGap - labelW - 16 - valueW
+			if c.Label != "" {
+				// Centred below the bar, as far as the label and the
+				// value beside it reach.
+				name := fit(w.sans, c.Label, axisSize, bar+2*(8+min(labelW, valueW)))
+				w.text(w.sans, name, cx+labelW+8+(bar-width(w.sans, name, axisSize))/2, y+axisRowH-4, axisSize, col(colFaint))
+			}
+			c.Knob = "" // no line where a knob stands before it sent
+			w.drawLevel(c, cx+labelW+8, y, bar, valueW, colMIDI)
+		}
+		y += sendsRowHeight(row)
 	}
 }
 

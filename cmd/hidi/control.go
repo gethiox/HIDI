@@ -194,7 +194,7 @@ func snapshot(manager *instrument.Manager, router *output.Router) ipc.Snapshot {
 		}
 		var sends []ipc.Controller
 		for _, c := range st.Controllers {
-			out := ipc.Controller{Bend: c.PitchBend, Number: int(c.Controller), Channel: int(c.Channel) + 1, Known: c.Known, Knob: c.Knob, Y: c.Y, Held: c.Held}
+			out := ipc.Controller{Bend: c.PitchBend, Number: int(c.Controller), Channel: int(c.Channel) + 1, Known: c.Known, Knob: c.Knob, Label: c.Label, Y: c.Y, Held: c.Held}
 			switch {
 			case c.Knob != "":
 			case c.Part != "":

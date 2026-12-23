@@ -169,6 +169,7 @@ pad, and a mouse leaves it alone. Knobs belong to the profile,
 so they keep their values when the layout changes.
 
 A knob can have a name of yours, shown behind its own: `vknob1:"Filter"`.
+On the card of the instrument it stands below what the knob sends.
 Keys go by its own name, so renaming breaks nothing; nor does moving a
 knob up or down in the list. Each of its values, like any note, controller,
 pitch bend or program change, can play on a **fixed channel** instead of

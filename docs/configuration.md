@@ -725,7 +725,8 @@ them:
 | `encoding` | For `output = "endless"`: how a turn is written, `"offset"` (64 and the change: 65 is one step up, 63 one down), `"twos"` (two's complement: 1 up, 127 down) or `"signed"` (1 up, 65 down). `"offset"` unless set. |
 
 Beside these a knob can have a `name`, up to 32 characters of your own,
-which is only shown, behind the knob's own: `cutoff:"Filter"`. The keys of
+which is only shown: behind the knob's own, `cutoff:"Filter"`, and on the
+card of the instrument below what the knob sends. The keys of
 the profile name the knob as its table does, so that a change of `name`
 never touches them. The knobs are listed in the order they have in the
 file, which means nothing else.
