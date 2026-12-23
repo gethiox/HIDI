@@ -370,11 +370,12 @@ func cmdRun(ctx context.Context, args []string, stderr io.Writer, app bool) int 
 	var address atomic.Pointer[string]
 	address.Store(&lightsAddress)
 	hub := light.NewHub(light.Options{
-		Connect:  func() (light.Server, error) { return openrgb.Connect(*address.Load(), "HIDI") },
-		Colours:  pl.settings.Lights.Colours,
-		Changed:  changes.Notify,
-		Logger:   logs.Logger("lights"),
-		Disabled: !lightsOn,
+		Connect:   func() (light.Server, error) { return openrgb.Connect(*address.Load(), "HIDI") },
+		Container: backend.Container,
+		Colours:   pl.settings.Lights.Colours,
+		Changed:   changes.Notify,
+		Logger:    logs.Logger("lights"),
+		Disabled:  !lightsOn,
 	})
 	lightsDone := make(chan struct{})
 	go func() {

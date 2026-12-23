@@ -657,9 +657,10 @@ var containerIDKey = devPropKey{
 // machine and has no container of its own.
 var noContainer = windows.GUID{Data4: [8]byte{0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff}}
 
-// container returns the identifier of the piece of hardware an interface
-// belongs to, or an empty string where Windows does not tell.
-func container(path string) string {
+// Container returns the identifier of the piece of hardware an interface
+// belongs to, by the path of the interface, or an empty string where
+// Windows does not tell. A keyboard has it as its location.
+func Container(path string) string {
 	id := instanceID(path)
 	if id == "" {
 		return ""
@@ -859,7 +860,7 @@ func (w *Watcher) take(handle uintptr) verdict {
 	}
 	// The interfaces of one piece of hardware share its container; where
 	// Windows names none, what the path says has to do.
-	if c := container(path); c != "" {
+	if c := Container(path); c != "" {
 		id.group = c
 	}
 	kind, typ, group := "Keyboard", control.DeviceKeyboard, id.group

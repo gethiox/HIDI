@@ -17,6 +17,8 @@ var (
 	hidrawNode = regexp.MustCompile(`/dev/(hidraw\d+)`)
 	vendorPart = regexp.MustCompile(`(?i)vid[_&]([0-9a-f]{4})`)
 	productID  = regexp.MustCompile(`(?i)pid[_&]([0-9a-f]{4})`)
+	// windowsPath is the path of a device interface on Windows.
+	windowsPath = regexp.MustCompile(`\\\\\?\\.*`)
 )
 
 // Matches reports whether the hardware OpenRGB reaches at a location is the
@@ -26,8 +28,10 @@ var (
 //
 // On Linux the location names a raw HID device, such as "HID:
 // /dev/hidraw3", which the system describes with its model and port. On
-// Windows it is the path of the device, which has the model in it.
-func Matches(location string, info control.DeviceInfo) bool {
+// Windows it is the path of the device, which has the model in it, and by
+// which container, if not nil, tells the piece of hardware it belongs to;
+// see [Options].
+func Matches(location string, info control.DeviceInfo, container func(path string) string) bool {
 	if m := hidrawNode.FindStringSubmatch(location); m != nil {
 		data, err := os.ReadFile(filepath.Join(hidrawRoot, m[1], "device", "uevent"))
 		if err != nil {
@@ -44,7 +48,17 @@ func Matches(location string, info control.DeviceInfo) bool {
 	if v == nil || p == nil {
 		return false
 	}
-	return hex(v[1]) == info.Hardware.Vendor && hex(p[1]) == info.Hardware.Product && info.Hardware.Vendor != 0
+	if hex(v[1]) != info.Hardware.Vendor || hex(p[1]) != info.Hardware.Product || info.Hardware.Vendor == 0 {
+		return false
+	}
+	// Two keyboards of one model are two pieces of hardware, as far as
+	// both sides are known by theirs: the input device is by a GUID.
+	if path := windowsPath.FindString(location); path != "" && container != nil && strings.HasPrefix(info.Location, "{") {
+		if c := container(path); c != "" {
+			return strings.EqualFold(c, info.Location)
+		}
+	}
+	return true
 }
 
 func hex(s string) uint16 {

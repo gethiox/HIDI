@@ -56,3 +56,6 @@ func OpenTraced(w io.Writer, name string) (output.Endpoint, error) {
 	fmt.Fprintf(w, "Creating the MIDI device %q\n", name)
 	return nil, errUnsupported
 }
+
+// Container is for Windows; here it returns an empty string.
+func Container(path string) string { return "" }

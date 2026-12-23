@@ -35,6 +35,11 @@ type Options struct {
 	// Matches says whether the hardware at an OpenRGB location is a given
 	// input device. Nil means [Matches].
 	Matches func(location string, info control.DeviceInfo) bool
+	// Container, for [Matches], returns the identifier of the piece of
+	// hardware the device at a path belongs to, the one an input device
+	// has as its location, or an empty string where it is not known.
+	// Only Windows needs it.
+	Container func(path string) string
 	// Colours are the colours to use. The zero value means
 	// [DefaultColours].
 	Colours Colours
@@ -206,7 +211,9 @@ type ledKey struct {
 // NewHub returns a hub. [Hub.Run] makes it work.
 func NewHub(opts Options) *Hub {
 	if opts.Matches == nil {
-		opts.Matches = Matches
+		opts.Matches = func(location string, info control.DeviceInfo) bool {
+			return Matches(location, info, opts.Container)
+		}
 	}
 	if opts.Colours == (Colours{}) {
 		opts.Colours = DefaultColours()

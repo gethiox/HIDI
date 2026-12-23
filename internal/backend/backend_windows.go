@@ -123,3 +123,8 @@ func CheckOutput(w io.Writer, name string) (output.Endpoint, error) {
 	fmt.Fprintf(w, "Creating the MIDI device %q:\n", name)
 	return winmidi.OpenTraced(name, w)
 }
+
+// Container returns the identifier of the piece of hardware the device at
+// a path belongs to, the one a keyboard has as its location, or an empty
+// string where Windows does not tell.
+func Container(path string) string { return rawinput.Container(path) }
