@@ -176,7 +176,8 @@ history are in `docs/plans/analog-controls.md`.
 - **After 2.1.0, not released yet:** fixed channels; names and order of
   knobs; raw MIDI ports that stay the same and can be chosen; a keyboard
   and a mouse in one device on Linux; the layout's buttons on the card; a
-  desktop entry that works; release files named `HIDI` in capitals.
+  desktop entry that works; release files named `HIDI` in capitals; axes
+  that share a full MIDI connection evenly.
 
 ## Known limits
 
@@ -289,7 +290,8 @@ that stands still while moved. Two candidates if that starts to hurt:
 ## Not yet checked on real hardware
 
 - The MIDI devices through PipeWire and JACK.
-- `--connect` with a real USB MIDI interface, unplugged and plugged back.
+- `--connect` with a real USB MIDI interface, unplugged and plugged back,
+  and with more axes moving than its cable carries.
 - The icon in GNOME (with the AppIndicator extension) and KDE.
 - A DualShock 4 or DualSense on Windows, also over Bluetooth, and the
   Steam Controller of 2026 there, whose reader was written from the Linux

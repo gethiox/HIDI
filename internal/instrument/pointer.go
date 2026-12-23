@@ -136,6 +136,14 @@ type turns struct {
 	ready chan struct{} // holds a value while some movement waits
 }
 
+// urgent reports whether the knobs are to be let go of, which waits for
+// nothing.
+func (t *turns) urgent() bool {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.letGo
+}
+
 // addTurn adds movement for the instrument to take.
 func (r *runner) addTurn(dx, dy float64) {
 	t := &r.turns

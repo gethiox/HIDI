@@ -586,7 +586,13 @@ func (e *Engine) State() State {
 // to out and returns the extended slice, so a caller can reuse one buffer.
 func (e *Engine) Handle(ev control.Event, out []midi.Message) []midi.Message {
 	e.now = ev.Time
-	out = e.advance(ev.Time, out) // knobs keys move, up to this event
+	if ev.Code.Kind == control.KindKey || e.movesKnob(ev) {
+		// The knobs keys move, up to this event, which may begin or end
+		// such a movement. Not for the others: the axes that report most
+		// would have the knob sent as often as all of them together, at
+		// the cost of their own share of what MIDI carries.
+		out = e.advance(ev.Time, out)
+	}
 	v := ev.Value
 	switch {
 	case !(v > 0): // also catches NaN
@@ -615,6 +621,52 @@ func (e *Engine) Handle(ev control.Event, out []midi.Message) []midi.Message {
 		}
 	}
 	return out
+}
+
+// movesKnob reports whether an event is one of an axis that acts on a knob,
+// as a key does.
+func (e *Engine) movesKnob(ev control.Event) bool {
+	if len(e.knobOrder) == 0 {
+		return false
+	}
+	key := sourceKey{control: controlKey{ev.Part, ev.Code}}
+	for key.rng = RangeWhole; key.rng <= RangeLower; key.rng++ {
+		b := e.resolve(key)
+		if st := e.states[key]; st != nil && st.pressed {
+			b = st.latched
+		}
+		if b == nil {
+			continue
+		}
+		if _, ok := b.Action.(KnobAction); ok {
+			return true
+		}
+	}
+	return false
+}
+
+// Follows reports whether all that an event of an axis does is to have a
+// controller or the pitch bend follow its position: of several such events
+// only the newest counts, and it may wait. An axis that acts as a button is
+// not such a one, nor is one of which only a half does, while it is in that
+// half or has it pressed.
+func (e *Engine) Follows(ev control.Event) bool {
+	follows := false
+	key := sourceKey{control: controlKey{ev.Part, ev.Code}}
+	for key.rng = RangeWhole; key.rng <= RangeLower; key.rng++ {
+		st := e.states[key]
+		if st != nil && st.pressed {
+			return false
+		}
+		switch b := e.resolve(key); {
+		case b == nil:
+		case !b.Action.momentary():
+			follows = true
+		case math.Abs(shape(&b.Source, ev.Value)) > restLevel:
+			return false
+		}
+	}
+	return follows
 }
 
 func (e *Engine) handleSource(key sourceKey, st *sourceState, v float64, out []midi.Message) []midi.Message {

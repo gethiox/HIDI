@@ -38,6 +38,21 @@ type Receiver interface {
 	Receive(out []midi.Message) ([]midi.Message, error)
 }
 
+// Line stands for one MIDI connection: what several endpoints send on the
+// same line shares what a MIDI 1.0 connection carries.
+type Line struct{ _ byte } // not empty, for every line to have its own address
+
+// NewLine returns a line of its own.
+func NewLine() *Line { return new(Line) }
+
+// Shared is an endpoint that knows which line it sends on. Which it is can
+// change, as when endpoints are connected to the same port. Line must
+// return at once: it is asked while notes are being sent.
+type Shared interface {
+	Endpoint
+	Line() *Line
+}
+
 // Port is a MIDI destination that already exists on the system: the input
 // of a hardware MIDI interface, a synthesizer, or another program.
 type Port struct {

@@ -275,3 +275,104 @@ func TestRouterTriesAgainToDisconnect(t *testing.T) {
 		t.Errorf("the second try: ended %v", c.ended)
 	}
 }
+
+// Endpoints share a line, and with it what a MIDI connection carries, for
+// as long as they are connected to the same port, directly or through
+// another that is connected to both.
+func TestRouterLines(t *testing.T) {
+	s := &system{ports: []Port{synth}}
+	r, _ := newTestRouter(s, "usb")
+	a, b := r.Add("A", &fakeDisconnector{}).(Shared), r.Add("B", &fakeDisconnector{}).(Shared)
+	apart := func(when string) {
+		t.Helper()
+		if a.Line() == nil || a.Line() == b.Line() {
+			t.Errorf("%s: two that share no port are on lines %p and %p", when, a.Line(), b.Line())
+		}
+	}
+	together := func(when string) {
+		t.Helper()
+		if a.Line() == nil || a.Line() != b.Line() {
+			t.Errorf("%s: two at one port are on lines %p and %p", when, a.Line(), b.Line())
+		}
+	}
+	apart("without the port")
+	s.set(nil, usb, synth)
+	r.Sync()
+	together("with the port")
+	line := a.Line()
+	for range 20 {
+		r.Sync()
+		if a.Line() != line || b.Line() != line {
+			t.Fatal("the line is another at every look")
+		}
+	}
+	s.set(errors.New("busy"))
+	r.Sync()
+	together("while the ports cannot be listed")
+	s.set(nil, synth)
+	r.Sync()
+	apart("with the port gone")
+	r.SetMatch(MatchPorts([]string{"synth"}))
+	together("another port chosen")
+	// The one whose line it was goes.
+	a.Close()
+	c := r.Add("C", &fakeDisconnector{}).(Shared)
+	if b.Line() != c.Line() || b.Line() == nil {
+		t.Error("the others are on different lines when one is gone")
+	}
+	r.SetMatch(MatchPorts(nil))
+	if b.Line() == c.Line() {
+		t.Error("no port chosen, and still one line")
+	}
+}
+
+// Two instruments the user gives one raw MIDI port are on one line; the
+// wrapper of an endpoint that receives tells of it as well.
+func TestRouterLinesOfRawPorts(t *testing.T) {
+	g := newRawRig(t, rawPortsAt(24, 3)...)
+	g.add("a", "b", "c")
+	g.settle()
+	line := func(name string) *Line { return g.ends[name].(Shared).Line() }
+	if line("a") == line("b") || line("b") == line("c") || line("a") == line("c") {
+		t.Error("each has a port of its own, and some share a line")
+	}
+	g.choose("a", 3)
+	g.choose("c", 3)
+	g.settle()
+	if line("a") != line("c") || line("a") == line("b") {
+		t.Errorf("a and c have the port 3 (%s), on lines %p, %p; b on %p", g.has(), line("a"), line("c"), line("b"))
+	}
+	r, _ := newTestRouter(&system{ports: []Port{usb}}, "usb")
+	x := r.Add("X", struct {
+		*fakeConnector
+		Receiver
+	}{&fakeConnector{}, nil})
+	y := r.Add("Y", &fakeConnector{})
+	if x.(Shared).Line() != y.(Shared).Line() {
+		t.Error("an endpoint that receives is on a line of its own")
+	}
+}
+
+// Endpoints that hang together through a chain of ports are on one line,
+// whichever way the chain goes.
+func TestRouterLinesOfChains(t *testing.T) {
+	r, _ := newTestRouter(&system{})
+	add := func(name, raw string, ports ...string) *routed {
+		e := &routed{router: r, name: name, connected: map[string]string{}, own: NewLine()}
+		e.raw = raw
+		for _, p := range ports {
+			e.connected[p] = p
+		}
+		r.endpoints[e] = struct{}{}
+		return e
+	}
+	a, b, c := add("a", "", "1"), add("b", "", "2"), add("c", "", "3")
+	d, alone := add("d", "3", "2", "1"), add("e", "5", "4")
+	r.share()
+	if a.Line() != b.Line() || b.Line() != c.Line() || c.Line() != d.Line() {
+		t.Error("a chain of ports is on several lines")
+	}
+	if alone.Line() == a.Line() || alone.Line() != alone.own {
+		t.Error("one that is not in the chain is on its line")
+	}
+}

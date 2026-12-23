@@ -1,10 +1,14 @@
 package output
 
 import (
+	"cmp"
 	"context"
 	"log/slog"
+	"maps"
+	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -86,7 +90,14 @@ type routed struct {
 	connected map[string]string // port ID to port name
 	failed    map[string]bool
 	rawSide
+	// own is the endpoint's line while it shares no port with another,
+	// and line the one it sends on: see [Router.share].
+	own  *Line
+	line atomic.Pointer[Line]
 }
+
+// Line implements [Shared].
+func (e *routed) Line() *Line { return e.line.Load() }
 
 // Close stops the router from looking after the endpoint, and closes it.
 func (e *routed) Close() error {
@@ -111,7 +122,8 @@ func (r *Router) Add(name string, e Endpoint) Endpoint {
 		}
 		return e
 	}
-	added := &routed{Connector: c, router: r, name: name, connected: map[string]string{}, failed: map[string]bool{}}
+	added := &routed{Connector: c, router: r, name: name, connected: map[string]string{}, failed: map[string]bool{}, own: NewLine()}
+	added.line.Store(added.own)
 	r.mu.Lock()
 	r.endpoints[added] = struct{}{}
 	r.arrived = r.now()
@@ -242,5 +254,51 @@ func (r *Router) sync(wishes map[string]RawWish) (remembered []RawMemory, moved 
 			}
 		}
 	}
+	r.share()
 	return remembered, moved
+}
+
+// share puts the endpoints that are connected to the same port on one line:
+// what they send there goes through one MIDI connection. The caller holds
+// r.mu.
+func (r *Router) share() {
+	endpoints := make([]*routed, 0, len(r.endpoints))
+	for e := range r.endpoints {
+		endpoints = append(endpoints, e)
+	}
+	slices.SortFunc(endpoints, func(a, b *routed) int { return cmp.Compare(a.name, b.name) })
+	lines := make([]*Line, len(endpoints)) // of each endpoint
+	of := map[string]*Line{}               // of each port
+	for i, e := range endpoints {
+		lines[i] = e.own
+		join := func(port string) {
+			other, taken := of[port]
+			if !taken {
+				of[port] = lines[i]
+				return
+			}
+			// Two that were apart so far may meet in this endpoint.
+			mine := lines[i]
+			for j := range lines[:i+1] {
+				if lines[j] == mine {
+					lines[j] = other
+				}
+			}
+			for p, l := range of {
+				if l == mine {
+					of[p] = other
+				}
+			}
+		}
+		// In order, for the lines to be the same ones at every look.
+		for _, port := range slices.Sorted(maps.Keys(e.connected)) {
+			join(port)
+		}
+		if e.raw != "" {
+			join(e.raw)
+		}
+	}
+	for i, e := range endpoints {
+		e.line.Store(lines[i])
+	}
 }

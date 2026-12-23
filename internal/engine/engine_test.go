@@ -1708,3 +1708,32 @@ func TestDo(t *testing.T) {
 		t.Fatalf("channel: got %d (%v), want 1", r.e.State().Channel, msgs)
 	}
 }
+
+// The position of an axis may wait only while nothing but a controller or
+// the pitch bend follows it.
+func TestFollows(t *testing.T) {
+	cc, note := ControlChange{Controller: 1}, Note{Note: 60}
+	x := control.Axis(0)
+	r := newRig(t, baseProfile(
+		Binding{Source: Source{Code: control.Axis(1)}, Action: note},
+		Binding{Source: Source{Code: control.Axis(2)}, Action: PitchBend{}},
+		Binding{Source: Source{Code: x, Range: RangeUpper, Deadzone: 0.1}, Action: note},
+		Binding{Source: Source{Code: x, Range: RangeLower, Deadzone: 0.1}, Action: cc},
+	))
+	check := func(n uint16, value float64, want bool) {
+		t.Helper()
+		ev := control.Event{Code: control.Axis(n), Value: value}
+		if got := r.e.Follows(ev); got != want {
+			t.Errorf("axis %d at %v: %v, want %v", n, value, got, want)
+		}
+	}
+	check(1, 0.7, false) // a button
+	check(2, 0.7, true)  // the pitch bend
+	check(3, 0.7, false) // nothing at all
+	check(0, 0.2, true)  // the half of the controller
+	check(0, 0.5, true)  // and back to rest
+	check(0, 0.7, false) // on the way to the note
+	r.e.Handle(control.Event{Code: x, Value: 1}, nil)
+	check(0, 0.5, false) // the note is to end, wherever the axis goes
+	check(0, 0.2, false)
+}

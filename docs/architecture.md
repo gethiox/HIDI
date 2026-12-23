@@ -53,7 +53,7 @@ All packages live under `internal/`; HIDI does not offer a Go API.
 | `config` | exists | Profiles: their format and its version, reading, validation, editing. |
 | `input` | exists | Input device interface, with one subpackage per platform: `evdev` on Linux, and on Windows `rawinput` for keyboards and most game controllers and `xinput` for Xbox controllers. |
 | `output` | exists | MIDI output backend interface and the router that connects endpoints to existing ports and gives out the raw MIDI ports, with one subpackage per transport: `alsaseq` on Linux, `winmidi` (Windows MIDI Services) on Windows. The router, sending to existing ports, is Linux only so far. |
-| `instrument` | exists | Device lifecycle: matches devices to profiles, starts and stops instruments, turns them on and off, and grabs their devices. Before the engine it thins out axis input and drops the trembling of resting axes; it counts what comes in and goes out. |
+| `instrument` | exists | Device lifecycle: matches devices to profiles, starts and stops instruments, turns them on and off, and grabs their devices. Before the engine it thins out axis input and drops the trembling of resting axes, and it shares out what a MIDI connection carries; it counts what comes in and goes out. |
 | `backend` | exists | Selects the input and output implementations for the platform. |
 | `logging` | exists | `log/slog` handler with coloured output and an in-memory buffer for the UIs, and the footer that keeps lines at the bottom of a terminal while the log runs above. |
 | `light` | exists | What the keys of a keyboard show for the state of its instrument, and a hub that sends it to the keyboard's lights through an OpenRGB server (`light/openrgb` is the client). |
@@ -144,6 +144,30 @@ in any order: a port the user chose is that device's; a port once given is
 remembered (`rawmidi.json`) and given back; and devices without one wait
 until none has arrived for a moment, and are then served in the order of
 their names. With `raw_midi_ports = "manual"` only the user's choices count.
+
+A MIDI 1.0 connection carries 3125 bytes a second, about a thousand
+controller messages, and one stick can report as many positions. What is
+sent beyond that is late, or dropped by the system without a look at what
+it is, the end of a note included. So `instrument/pace.go` shares it out:
+
+- A **signal** is something with positions to pass on: one axis, all that
+  moves with time in an instrument, or the pointer. While its connection
+  has room a signal is sent at once. Otherwise it waits, once, and its
+  newest value goes out when its turn comes.
+- The next turn is that of the signal that had the fewest. So all are
+  updated equally often, whatever their devices report and whichever
+  instrument they are of; one with less to say than its share gets all of
+  it through; and one that was still for a while cannot save up turns.
+- Notes, and all else that a press or a release causes, never wait. They
+  count, and the signals get what they leave. An axis that acts as a button
+  is a key here.
+- Sending is at most 5 ms ahead of the connection, which is also the
+  longest a note can sit behind controllers in an interface's buffer.
+- Which instruments share a connection the router says (`output.Line`):
+  those connected to the same port, directly or through another one that is
+  connected to both. Every other instrument has its own.
+
+This comes after `axis_rate`, which thins out each axis by itself.
 
 Network and Bluetooth MIDI outputs would be further implementations of the
 same interface.
@@ -542,7 +566,8 @@ every change goes through it.
 The − and + on a card, for octave, transpose, channel, velocity and layout,
 are commands of a profile sent to the running HIDI (`device_command`):
 `Manager.Command` queues them and the instrument carries them out as if a
-key had run them. The snapshot names all layouts of the profile, so that the
+key had run them. A command names the instrument's MIDI device, as two
+devices of one model can share the name HIDI remembers them by. The snapshot names all layouts of the profile, so that the
 frame of the layout has room for the longest and its buttons never move.
 
 What the page shows of the device at work comes from an engine of its own

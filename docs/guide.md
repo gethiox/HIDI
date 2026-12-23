@@ -388,6 +388,10 @@ The port name can be partial. HIDI connects when the port appears and
 reconnects after it is unplugged. To keep it, pick the port under **Extra
 MIDI outputs** in the settings.
 
+Several devices can send to one port. When all their sticks and levers
+together have more to say than the MIDI cable carries, every axis is
+updated equally often, and notes go first.
+
 ## DAWs under Linux
 
 Many DAWs on Linux, such as Bitwig or Reaper, read raw MIDI devices only, not

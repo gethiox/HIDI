@@ -462,6 +462,15 @@ a throttle lever driving volume, you choose:
 report a thousand times a second. The last position always arrives. Keys are
 never delayed.
 
+Whatever the rate, HIDI sends no more than a MIDI 1.0 connection carries,
+which is about a thousand controller messages a second. One axis with
+`axis_rate = 0` may use all of it. When several axes together have more to
+say than that, each gets the same number of updates, and so do virtual
+knobs that turn or glide. Notes go first and never wait. Every instrument
+has a connection to itself, except that instruments sending to the same
+existing port share its one. With the default of 120 a controller with six
+axes is far below the limit.
+
 `axis_threshold` keeps a lever that is left alone quiet. Few axes report one
 steady position at rest: they waver between two neighbouring ones, and each
 waver would be sent as a controller message, without end. So HIDI takes the
@@ -616,7 +625,8 @@ ABS_RZ = { note = "C1", touch = true }
 A control that is only on or off has no such time; with `touch` it plays as
 without. How finely the time is measured depends on how often the axis is
 passed on: with the default `axis_rate` of 120 the steps are about 8 ms, and
-`axis_rate = 0` passes on everything the device reports.
+`axis_rate = 0` passes on everything the device reports. A note never waits
+for the controllers of other axes.
 
 The table can have these options beside:
 

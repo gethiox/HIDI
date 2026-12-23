@@ -172,8 +172,11 @@ type Manager struct {
 	// pointer joins the pointing devices to the instruments that grip a
 	// knob.
 	pointer *pointerHub
-	done    sync.WaitGroup
-	quit    chan struct{} // closed when Run ends
+	// pacer shares out what the MIDI connections carry among the
+	// instruments.
+	pacer *pacer
+	done  sync.WaitGroup
+	quit  chan struct{} // closed when Run ends
 }
 
 // NewManager returns a manager with no instruments.
@@ -191,7 +194,7 @@ func NewManager(opts Options) *Manager {
 	return &Manager{
 		opts: opts, log: log, profiles: opts.Profiles,
 		running: map[*runner]struct{}{}, active: !opts.StartInactive,
-		prefs: prefs, pointer: newPointerHub(), quit: make(chan struct{}),
+		prefs: prefs, pointer: newPointerHub(), pacer: newPacer(), quit: make(chan struct{}),
 	}
 }
 
@@ -704,6 +707,7 @@ func (m *Manager) add(dev input.Device) {
 		changed:  m.changed,
 		logMIDI:  m.opts.LogMIDI,
 		hub:      m.pointer,
+		pace:     m.pacer.join(),
 		pointing: info.Type == control.DeviceMouse || isCombined(dev),
 		turns:    turns{ready: make(chan struct{}, 1)},
 	}
@@ -1202,7 +1206,9 @@ type runner struct {
 	// movement of the pointer for this instrument while it grips.
 	hub      *pointerHub
 	pointing bool
-	turns    turns
+	// pace is the instrument's share of the MIDI connection it sends on.
+	pace  *paced
+	turns turns
 	// seen and sent count the events of the device and the MIDI messages
 	// of the instrument since the start; measured is where they stood
 	// when the rates were last worked out.
@@ -1514,5 +1520,6 @@ func (r *runner) send(endpoint output.Endpoint, msgs []midi.Message) bool {
 		return false
 	}
 	r.sent.Add(uint64(len(msgs)))
+	r.pace.sent(msgs)
 	return true
 }

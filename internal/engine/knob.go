@@ -520,12 +520,12 @@ func (e *Engine) KnobHolds() uint64 { return e.holds }
 
 // Turn moves the knobs that keys hold for the pointer by dx and dy, as
 // parts of their whole travel: right and up are the positive ways. A knob
-// of one value follows dy alone, an XY knob both.
+// of one value follows dy alone, an XY knob both. Knobs that keys turn move
+// on with [Engine.Tick], not here: a mouse reports far more often.
 func (e *Engine) Turn(now time.Time, dx, dy float64, out []midi.Message) []midi.Message {
 	if !now.IsZero() {
 		e.now = now
 	}
-	out = e.advance(e.now, out)
 	for _, k := range e.knobOrder {
 		if k.grips == 0 || k.def.PointerInput == PointerAbsolute {
 			continue
@@ -581,7 +581,6 @@ func (e *Engine) Touch(now time.Time, t Touch, out []midi.Message) []midi.Messag
 	if !now.IsZero() {
 		e.now = now
 	}
-	out = e.advance(e.now, out)
 	dx, dy := t.Move[0], t.Move[1]
 	for _, k := range e.knobOrder {
 		if k.grips == 0 {

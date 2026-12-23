@@ -44,9 +44,16 @@ type session struct {
 	limit   *limiter
 	due     []control.Event
 	release <-chan time.Time
+	// queued are the positions of axes that wait for their turn on the
+	// MIDI connection, the newest of each.
+	queued map[axisKey]control.Event
 	// tick fires while the engine has something that moves with time: a
-	// glide, or a knob a held key turns.
-	tick <-chan time.Time
+	// glide, or a knob a held key turns. ticking says that it fired and
+	// waits for its turn on the MIDI connection.
+	tick    <-chan time.Time
+	ticking bool
+	// turning says that movement of the pointer waits for its turn.
+	turning bool
 	// steady drops the trembling of resting axes.
 	steady *steadier
 
@@ -146,6 +153,7 @@ func newSession(r *runner) *session {
 		runner: r,
 		events: r.device.Events(),
 		limit:  newLimiter(0),
+		queued: map[axisKey]control.Event{},
 		steady: newSteadier(0),
 		held:   [toggleKinds]map[control.Code]bool{{}, {}},
 		rule:   r.rules.Load(),
@@ -205,8 +213,9 @@ func (s *session) fail() {
 	if s.endpoint != nil {
 		go s.endpoint.Close() // may wait for a service that is gone
 		s.endpoint = nil
+		s.pace.use(nil)
 	}
-	s.limit.drop()
+	s.dropAxes()
 	// A toggle key that is being held, and passed on to the system,
 	// is let go of there; and what other programs sent to the device
 	// that is gone does not stay lit.
@@ -639,12 +648,13 @@ func (s *session) reassign() {
 		if s.active {
 			s.ungrab()
 		}
-		s.limit.drop()
+		s.dropAxes()
 		if err := s.endpoint.Close(); err != nil {
 			s.log.Warn("closing the MIDI device failed", "error", err)
 		}
 		s.dark()
 		s.eng, s.endpoint, s.profile = nil, nil, nil
+		s.pace.use(nil)
 		s.clearHeld()
 		s.setStatus(Status{}, false)
 		s.log.Info("instrument stopped", "reason", "no profile selects the device any more")
@@ -676,6 +686,7 @@ func (s *session) reassign() {
 		// device is there.
 		s.openFailed, s.retry = nil, nil
 		s.endpoint = e
+		s.pace.use(e)
 		s.health = time.After(healthPeriod)
 		s.attachLight()
 		if receiver, ok := e.(output.Receiver); ok {
@@ -691,6 +702,7 @@ func (s *session) reassign() {
 		a.engine.Carry(s.eng)
 	}
 	s.eng, s.profile = a.engine, a.profile
+	s.dropAxes()
 	s.limit = newLimiter(s.profile.AxisRate)
 	s.steady = newSteadier(s.profile.AxisThreshold)
 	s.state = s.eng.State()
@@ -789,7 +801,7 @@ func (s *session) apply() {
 	// sending must not keep a keyboard from its owner. The pitch bend
 	// and the controllers go back to rest as far as the settings say;
 	// what stays is as it was last sent.
-	s.limit.drop() // a position from before must not arrive after
+	s.dropAxes() // a position from before must not arrive after
 	s.regrab()
 	if !s.send(s.endpoint, s.eng.Silence(s.rule.playing.Rest, s.out[:0])) {
 		s.fail()
@@ -865,7 +877,7 @@ const tickRate = 120
 // moves with time, as often as the profile passes the positions of axes
 // on.
 func (s *session) schedule() {
-	if s.tick != nil || s.eng == nil || !s.eng.Moving() {
+	if s.tick != nil || s.ticking || s.eng == nil || !s.eng.Moving() {
 		return
 	}
 	rate := s.profile.AxisRate
@@ -878,7 +890,7 @@ func (s *session) schedule() {
 // moveOn moves the engine on to now: glides, and knobs held keys turn.
 func (s *session) moveOn() {
 	defer s.begin()() // the window sees all of it at once
-	s.tick = nil
+	s.tick, s.ticking = nil, false
 	if s.eng == nil || !s.active || s.failed {
 		return
 	}
@@ -917,6 +929,7 @@ func (s *session) grip() {
 // that gathered, or lets go of them where the right button asked.
 func (s *session) turn() {
 	defer s.begin()() // the window sees all of it at once
+	s.turning = false
 	dx, dy, touch, touched, letGo := s.takeTurn()
 	if s.eng == nil || !s.active || s.failed || !s.gripped.any() {
 		return
@@ -1083,8 +1096,65 @@ func (s *session) replay() {
 		if s.failed {
 			return
 		}
-		s.play(control.Event{Code: a.Code, Part: a.Part, Value: a.Value, Time: now})
+		s.pass(control.Event{Code: a.Code, Part: a.Part, Value: a.Value, Time: now})
 	}
+}
+
+// pass plays an event of the device. The position of an axis that something
+// follows waits for its turn while the MIDI connection has no room, and the
+// newest position there is then goes out. Everything else is played at once:
+// a key, and an axis that acts as one.
+func (s *session) pass(ev control.Event) {
+	if ev.Code.Kind == control.KindAxis {
+		sig := signal{axis: axisKey{ev.Code, ev.Part}}
+		if s.eng.Follows(ev) {
+			s.queued[sig.axis] = ev
+			s.whenRoom(sig)
+			return
+		}
+		delete(s.queued, sig.axis) // it is not there any more
+	}
+	if s.turning {
+		s.turn() // it may be the end of a grip: the pointer moved before
+	}
+	s.play(ev)
+}
+
+// whenRoom has a signal passed on when its turn comes, which may be now.
+func (s *session) whenRoom(sig signal) {
+	if s.pace.ask(sig) {
+		s.passOn(sig)
+	}
+}
+
+// takeTurns passes on the signals whose turn has come.
+func (s *session) takeTurns() {
+	for _, sig := range s.pace.take() {
+		s.passOn(sig)
+	}
+}
+
+// passOn sends what a signal has to say, whose turn it is.
+func (s *session) passOn(sig signal) {
+	defer s.pace.finish(sig)
+	switch sig.kind {
+	case signalTime:
+		s.moveOn()
+	case signalPointer:
+		s.turn()
+	default:
+		ev, waits := s.queued[sig.axis]
+		delete(s.queued, sig.axis)
+		if waits && s.eng != nil && s.active && !s.failed {
+			s.play(ev)
+		}
+	}
+}
+
+// dropAxes forgets every position that was held back.
+func (s *session) dropAxes() {
+	s.limit.drop()
+	clear(s.queued)
 }
 
 // flush plays the axis events the limiter held back long enough, and
@@ -1096,7 +1166,7 @@ func (s *session) flush() {
 		if s.failed {
 			break
 		}
-		s.play(ev)
+		s.pass(ev)
 	}
 	s.release = nil
 	if wait > 0 {
@@ -1198,11 +1268,24 @@ loop:
 				}
 				continue
 			}
-			s.play(ev)
+			s.pass(ev)
+		case <-s.pace.ready:
+			select { // as before an event of the device
+			case <-s.wake:
+				s.apply()
+			default:
+			}
+			s.takeTurns()
 		case <-s.tick:
-			s.moveOn()
+			s.tick, s.ticking = nil, true
+			s.whenRoom(signal{kind: signalTime})
 		case <-s.turns.ready:
-			s.turn()
+			if s.turns.urgent() {
+				s.turn() // the pointer goes back to the system at once
+				break
+			}
+			s.turning = true
+			s.whenRoom(signal{kind: signalPointer})
 		case <-s.taps[toggleGlobal].timer:
 			s.tapHeld(toggleGlobal)
 		case <-s.taps[toggleDevice].timer:
@@ -1239,6 +1322,7 @@ loop:
 				break
 			}
 			s.endpoint, s.failed = e, false
+			s.pace.use(e)
 			s.health = time.After(healthPeriod)
 			if receiver, ok := e.(output.Receiver); ok {
 				go s.listen(receiver)
@@ -1260,6 +1344,7 @@ loop:
 		}
 	}
 
+	s.pace.leave()
 	s.endTaps()
 	if s.following && s.follower != nil {
 		s.follower.Follow(false)

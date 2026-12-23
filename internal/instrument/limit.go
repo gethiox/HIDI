@@ -11,7 +11,7 @@ import (
 // should carry or a listener can hear. Each axis passes at most one event
 // per interval; of those that arrive in between only the newest is kept,
 // and it is passed on when the interval is over, so the last position
-// always arrives.
+// always arrives. What all axes together may send is up to the [pacer].
 //
 // Keys are never held back: their timing is the music. Relative axes are
 // not either, because each of their events is a movement and dropping one
