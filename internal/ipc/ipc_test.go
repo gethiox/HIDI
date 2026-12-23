@@ -91,6 +91,15 @@ func (h *fakeHost) host() Host {
 			h.mu.Unlock()
 			return nil
 		},
+		SetRawPort: func(id string, port int) error {
+			if port < -1 {
+				return errors.New("no such port")
+			}
+			h.mu.Lock()
+			h.simulated = fmt.Sprint(id, "|", port)
+			h.mu.Unlock()
+			return nil
+		},
 		Preview: func(file, text string) error {
 			if text == "broken" {
 				return errors.New("line 1: this is no profile")
@@ -569,6 +578,24 @@ func TestSetLights(t *testing.T) {
 	}
 	if err := client.SetLights(t.Context(), "x", "bright"); err == nil || !strings.Contains(err.Error(), "no such mode") {
 		t.Errorf("a mode the host does not know: %v", err)
+	}
+}
+
+func TestSetRawPort(t *testing.T) {
+	h, client, _ := start(t)
+	for _, port := range []int{2, 0, -1} {
+		if err := client.SetRawPort(t.Context(), "pad", port); err != nil {
+			t.Fatal(err)
+		}
+		h.mu.Lock()
+		got := h.simulated
+		h.mu.Unlock()
+		if want := fmt.Sprint("pad|", port); got != want {
+			t.Errorf("the host was told %q, want %q", got, want)
+		}
+	}
+	if err := client.SetRawPort(t.Context(), "pad", -2); err == nil || !strings.Contains(err.Error(), "no such port") {
+		t.Errorf("a port the host does not take: %v", err)
 	}
 }
 

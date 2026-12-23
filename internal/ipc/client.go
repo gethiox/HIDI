@@ -154,6 +154,14 @@ func (c *Client) SetLights(ctx context.Context, id, mode string) error {
 	return err
 }
 
+// SetRawPort chooses the Virtual Raw MIDI port of one device, named by its
+// [Instrument.ID]: the number of one in [RawMIDI.Ports], from 1, 0 to leave
+// it to HIDI, or -1 for none.
+func (c *Client) SetRawPort(ctx context.Context, id string, port int) error {
+	_, err := c.send(ctx, request{Op: "device_raw_midi", ID: id, Port: port})
+	return err
+}
+
 // ToggleDevice turns one device off if it is on by itself and on if it is
 // off, and returns the state afterwards. The device is named by its
 // [Instrument.ID]; it may be one that is not connected.

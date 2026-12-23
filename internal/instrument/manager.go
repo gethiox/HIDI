@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"maps"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -962,6 +963,9 @@ type Status struct {
 	// LightNote why they are not lit where they are to be.
 	LightMode LightMode
 	LightNote string
+	// RawPort is the Virtual Raw MIDI port the user chose for the device;
+	// see [Prefs.RawPort].
+	RawPort int
 	// Toggle is the key, or the keys pressed together, that turn HIDI
 	// off and on from this device, and DeviceToggle those that turn the
 	// device alone; none if it has no way to.
@@ -996,6 +1000,38 @@ func (m *Manager) SetLights(key string, mode LightMode) {
 		}
 	}
 	m.changed()
+}
+
+// SetRawPort sets which Virtual Raw MIDI port a device has, named by
+// [DeviceKey], whether or not it is connected; see [Prefs.RawPort]. It is
+// kept like [Manager.SetDeviceOn]. The router that gives out the ports asks
+// for it with [Manager.RawWishes], at its next look.
+func (m *Manager) SetRawPort(key string, port int) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.prefs[key].RawPort == port {
+		return
+	}
+	m.setPrefs(key, func(p *Prefs) { p.RawPort = port })
+	m.changed()
+}
+
+// RawWishes says which device each MIDI device is of, by the MIDI device's
+// name without [EndpointPrefix], and which Virtual Raw MIDI port the user
+// chose for it: what [output.Router.FollowRaw] asks for. The device is
+// named with where it is connected, also where the choice is one for its
+// model.
+func (m *Manager) RawWishes() map[string]output.RawWish {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := make(map[string]output.RawWish, len(m.running))
+	for r := range m.running {
+		out[strings.TrimPrefix(r.endpointName, EndpointPrefix)] = output.RawWish{
+			Device: output.RawDevice{Name: r.info.Name, Type: r.info.Type.String(), Location: r.info.Location},
+			Port:   m.prefs[r.key].RawPort,
+		}
+	}
+	return out
 }
 
 // maxCommands is how many commands may wait for one instrument; more are
@@ -1057,7 +1093,8 @@ func (m *Manager) Status() []Status {
 				status.Toggle, status.DeviceToggle = rules.toggles[toggleGlobal].keys, rules.toggles[toggleDevice].keys
 				status.Left = rules.left
 			}
-			status.Off, status.Key, status.MIDIName = m.prefs[r.key].Off, r.key, r.endpointName
+			prefs := m.prefs[r.key]
+			status.Off, status.RawPort, status.Key, status.MIDIName = prefs.Off, prefs.RawPort, r.key, r.endpointName
 			out = append(out, status)
 		}
 	}

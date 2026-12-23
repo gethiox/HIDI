@@ -7,6 +7,7 @@ import (
 	"github.com/spf13/pflag"
 
 	"github.com/gethiox/HIDI/internal/control"
+	"github.com/gethiox/HIDI/internal/output"
 	"github.com/gethiox/HIDI/internal/settings"
 )
 
@@ -34,6 +35,9 @@ type runOptions struct {
 	// rawMIDI says that each also gets a raw MIDI port of its own.
 	connect []string
 	rawMIDI bool
+	// rawMode is that together with who gives the ports out, by the
+	// settings.
+	rawMode output.RawMode
 	// lightsOn says that the keys are lit through the OpenRGB server at
 	// lightsAddress.
 	lightsOn      bool
@@ -120,6 +124,7 @@ func parseRunOptions(args []string, stderr io.Writer, app bool) (o runOptions, c
 	if !o.given["raw-midi"] {
 		o.rawMIDI = s.Output.RawMIDI
 	}
+	o.rawMode = rawMode(o.rawMIDI, s)
 	o.lightsOn, o.lightsAddress = s.Lights.OpenRGB, s.Lights.Endpoint()
 	if o.given["openrgb"] {
 		o.lightsOn, o.lightsAddress = true, *lights

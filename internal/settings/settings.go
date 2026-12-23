@@ -178,11 +178,23 @@ type Output struct {
 	// too, of those the kernel module snd-virmidi makes, for programs that
 	// read raw MIDI devices only, such as Bitwig Studio on Linux.
 	RawMIDI bool
+	// RawMIDIPorts says who gives out those ports: [RawAutomatic] or
+	// [RawManual].
+	RawMIDIPorts string
 	// ResetPitchBend returns the pitch bend to rest when HIDI is turned
 	// off, and ResetControllers every controller. What is not returned
 	// stays as it was last sent.
 	ResetPitchBend, ResetControllers bool
 }
+
+// Who gives out the Virtual Raw MIDI ports, as Output.RawMIDIPorts says.
+const (
+	// RawAutomatic: HIDI gives every instrument one, but for those the
+	// user chose otherwise for.
+	RawAutomatic = "automatic"
+	// RawManual: only the instruments the user chose one for have one.
+	RawManual = "manual"
+)
 
 // Window holds what the window remembers.
 type Window struct {
@@ -226,7 +238,7 @@ func Default() Settings {
 			VelocityStep:   16,
 		},
 		Knobs:   Knobs{StepSize: knobStepOf, TurnTime: turnTimeOf, PointerTravel: travelOf, LockPointer: true, RightButtonReleases: true},
-		Output:  Output{ResetPitchBend: true},
+		Output:  Output{RawMIDIPorts: RawAutomatic, ResetPitchBend: true},
 		Devices: Devices{Mode: Blacklist},
 		Lights:  Lights{Colours: light.DefaultColours()},
 		Window:  Window{Scale: 100, ShowAtStart: true, BackgroundFPS: 60, RememberPlace: true},
@@ -265,6 +277,7 @@ type file struct {
 	Output struct {
 		Connect          *[]string `toml:"connect"`
 		RawMIDI          *bool     `toml:"raw_midi"`
+		RawMIDIPorts     *string   `toml:"raw_midi_ports"`
 		ResetPitchBend   *bool     `toml:"reset_pitch_bend"`
 		ResetControllers *bool     `toml:"reset_controllers"`
 	} `toml:"output"`
@@ -343,6 +356,10 @@ func Parse(data []byte) (Settings, error) {
 	}
 	set(&s.Output.Connect, f.Output.Connect)
 	set(&s.Output.RawMIDI, f.Output.RawMIDI)
+	set(&s.Output.RawMIDIPorts, f.Output.RawMIDIPorts)
+	if s.Output.RawMIDIPorts != RawAutomatic && s.Output.RawMIDIPorts != RawManual {
+		problems = append(problems, fmt.Sprintf("output.raw_midi_ports: %q is neither %q nor %q", s.Output.RawMIDIPorts, RawAutomatic, RawManual))
+	}
 	set(&s.Output.ResetPitchBend, f.Output.ResetPitchBend)
 	set(&s.Output.ResetControllers, f.Output.ResetControllers)
 	set(&s.Input.Hysteresis, f.Input.Hysteresis)
@@ -603,6 +620,12 @@ connect = %s
 # "modprobe snd-virmidi enable=1,1 midi_devs=4,4" makes eight, on two.
 raw_midi = %t
 
+# Who chooses which of those ports an instrument has. "automatic": HIDI
+# gives every instrument one, the same at every start, except where you
+# chose another in the window. "manual": only the instruments you chose
+# one for in the window have one.
+raw_midi_ports = %s
+
 # What turning HIDI off does to what the instruments sent, beside ending
 # every note. The pitch bend goes back to no bend, so that nothing stays
 # out of tune. Controllers stay as they were last sent, a volume for one,
@@ -661,7 +684,7 @@ remember_place = %t
 `, Schema, list(toggle), s.Input.GrabKeyboards, s.Input.GrabGamepads, s.Input.StartOn, s.Input.StayOffAfterLock, s.Input.ToggleTap, s.Input.LearnThreshold, s.Input.Hysteresis, s.Input.VelocityStep,
 		s.Knobs.StepSize, s.Knobs.TurnTime, s.Knobs.PointerTravel, s.Knobs.LockPointer, s.Knobs.AnchorPointer, s.Knobs.RightButtonReleases,
 		tomlString(s.Devices.Mode), list(s.Devices.List), list(s.Devices.ByModel),
-		list(s.Output.Connect), s.Output.RawMIDI, s.Output.ResetPitchBend, s.Output.ResetControllers, s.Lights.OpenRGB, tomlString(s.Lights.Address), colours.String(),
+		list(s.Output.Connect), s.Output.RawMIDI, tomlString(s.Output.RawMIDIPorts), s.Output.ResetPitchBend, s.Output.ResetControllers, s.Lights.OpenRGB, tomlString(s.Lights.Address), colours.String(),
 		s.Window.ShowAtStart, s.Window.FPS, s.Window.BackgroundFPS, s.Window.Scale,
 		s.Window.CheckUpdates, s.Window.ControlNames, s.Window.RememberPlace)
 	return []byte(b.String())

@@ -68,7 +68,7 @@ type liveSettings struct {
 	devices settings.Devices
 	lights  settings.Lights
 	connect []string
-	rawMIDI bool
+	rawMode output.RawMode
 	learn   int
 	playing instrument.Playing
 }
@@ -81,7 +81,7 @@ func newLiveSettings(o runOptions, s settings.Settings, manager *instrument.Mana
 		devices: s.Devices,
 		lights:  s.Lights,
 		connect: o.connect,
-		rawMIDI: o.rawMIDI,
+		rawMode: o.rawMode,
 		learn:   s.Input.LearnThreshold,
 		playing: playingOf(s),
 	}
@@ -202,11 +202,28 @@ func (l *liveSettings) apply(s settings.Settings) {
 		l.router.Choose(l.connect)
 		l.log.Info("settings changed", "connect", strings.Join(l.connect, ", "))
 	}
-	if !o.given["raw-midi"] && s.Output.RawMIDI != l.rawMIDI {
-		l.rawMIDI = s.Output.RawMIDI
-		l.router.SetRaw(l.rawMIDI)
-		l.log.Info("settings changed", "raw_midi", l.rawMIDI)
+	raw := s.Output.RawMIDI
+	if o.given["raw-midi"] {
+		raw = o.rawMIDI
 	}
+	if mode := rawMode(raw, s); mode != l.rawMode {
+		l.rawMode = mode
+		l.router.SetRawMode(mode)
+		l.changed()
+		l.log.Info("settings changed", "raw_midi", raw, "raw_midi_ports", s.Output.RawMIDIPorts)
+	}
+}
+
+// rawMode is how the instruments come by Virtual Raw MIDI ports: on says
+// whether they are used at all, and the settings who gives them out.
+func rawMode(on bool, s settings.Settings) output.RawMode {
+	switch {
+	case !on:
+		return output.RawOff
+	case s.Output.RawMIDIPorts == settings.RawManual:
+		return output.RawManual
+	}
+	return output.RawAutomatic
 }
 
 // byModel says which kinds of device are remembered by their model, as

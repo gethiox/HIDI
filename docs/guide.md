@@ -372,9 +372,21 @@ hidi --raw-midi
 ```
 
 This makes eight ports (four per card). Turn on **Virtual raw MIDI ports**
-in the settings to keep it. Each card shows its port, for
-example "Virtual Raw MIDI 2-0" (card 2, device 0). HIDI gives each
-instrument the same port every time.
+in the settings to keep it. Each instrument's card has a button with its
+port, for example "Raw MIDI 2-0" (card 2, device 0).
+
+**Raw MIDI port of a device** in the settings says who chooses the port:
+
+- **automatic**: HIDI gives each instrument a port, and the same one at
+  every start, in whatever order the devices come up. The first time, the
+  ports go to the devices in the order of their names, about two seconds
+  after the last one was connected.
+- **manual**: an instrument has a port only if you choose one.
+
+Click the button on the card to choose a port. This works in both modes. In
+automatic mode the device that had the port gets another one, if one is
+free. Two devices you choose the same port for share it. With more devices
+than ports, some have none: make more ports, or choose who gets them.
 
 In Bitwig, add a controller (Settings → Controllers) with the port as
 input. Bitwig names the ports "Virtual Raw MIDI", "Virtual Raw MIDI 2" and

@@ -98,3 +98,43 @@ func TestByModel(t *testing.T) {
 		t.Error("keyboards only")
 	}
 }
+
+// The raw MIDI ports follow the settings; the option turns them on
+// whatever the settings say, and leaves it to those who gives them out.
+func TestLiveRawMIDI(t *testing.T) {
+	raw := func(on bool, ports string) settings.Settings {
+		s := settings.Default()
+		s.Output.RawMIDI, s.Output.RawMIDIPorts = on, ports
+		return s
+	}
+	for _, option := range []bool{false, true} {
+		o := runOptions{given: map[string]bool{"raw-midi": option}, rawMIDI: option}
+		o.rawMode = rawMode(option, settings.Default())
+		router := output.NewRouter(func() ([]output.Port, error) { return nil, nil }, output.MatchPorts(nil), nil)
+		router.SetRawMode(o.rawMode)
+		var address atomic.Pointer[string]
+		live := newLiveSettings(o, settings.Default(), instrument.NewManager(instrument.Options{}), light.NewHub(light.Options{Disabled: true}), &address, router,
+			slog.New(slog.DiscardHandler), func([]control.Code) {}, func() {})
+		for _, c := range []struct {
+			s    settings.Settings
+			want output.RawMode
+		}{
+			{raw(true, settings.RawAutomatic), output.RawAutomatic},
+			{raw(true, settings.RawManual), output.RawManual},
+			{raw(false, settings.RawManual), output.RawOff},
+			{raw(false, settings.RawAutomatic), output.RawOff},
+		} {
+			live.try(c.s)
+			want := c.want
+			if option {
+				want = output.RawAutomatic
+				if c.s.Output.RawMIDIPorts == settings.RawManual {
+					want = output.RawManual
+				}
+			}
+			if got, _ := router.RawPorts(); got != want {
+				t.Errorf("option %v, raw_midi %v, %q: mode %v, want %v", option, c.s.Output.RawMIDI, c.s.Output.RawMIDIPorts, got, want)
+			}
+		}
+	}
+}

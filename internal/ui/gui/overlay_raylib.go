@@ -192,7 +192,7 @@ func (k *kit) drawQuestion() {
 	// The question itself takes the pointer, from the frame after it
 	// was asked.
 	k.deaf, k.blocked = q.fresh, false
-	defer func() { k.deaf, k.blocked = false, k.asking != nil }()
+	defer func() { k.deaf, k.blocked = false, k.covered() }()
 	q.fresh = false
 
 	all := rl.NewRectangle(0, 0, k.wide, k.high)
@@ -218,5 +218,102 @@ func (k *kit) drawQuestion() {
 		q.do()
 	case cancel, rl.IsKeyPressed(rl.KeyEscape), rl.IsMouseButtonPressed(rl.MouseButtonLeft) && k.hovered(all) && !k.hovered(box):
 		k.asking = nil
+	}
+}
+
+// covered reports whether something lies over the window that has to be
+// done with before the rest takes the pointer.
+func (k *kit) covered() bool { return k.asking != nil || k.menu != nil }
+
+// menuItem is one line of a menu: its name, and in faint letters a note at
+// its end. on marks what is chosen.
+type menuItem struct {
+	label, note string
+	on          bool
+}
+
+// menu is a list opened from something in the window, to choose from.
+type menu struct {
+	// from is what it was opened from: it opens beside that.
+	from  rl.Rectangle
+	title string
+	// items gives the lines as they are now; the menu closes when there
+	// are none left.
+	items func() []menuItem
+	// pick is called with the number of the line that was clicked.
+	pick func(int)
+	// top is the first line shown, where there is no room for all.
+	top int
+	// fresh is as in question.
+	fresh bool
+}
+
+// openMenu opens a list beside from. While it is open nothing else in the
+// window takes the pointer. A click on a line chooses it and closes the
+// list; one beside it, and Escape, only close it.
+func (k *kit) openMenu(from rl.Rectangle, title string, items func() []menuItem, pick func(int)) {
+	k.menu = &menu{from: from, title: title, items: items, pick: pick, fresh: true}
+}
+
+// drawMenu draws the menu that is open, if any, and takes the choice.
+func (k *kit) drawMenu() {
+	m := k.menu
+	if m == nil {
+		return
+	}
+	items := m.items()
+	if len(items) == 0 {
+		k.menu = nil
+		return
+	}
+	k.deaf, k.blocked = m.fresh, k.asking != nil
+	defer func() { k.deaf, k.blocked = false, k.covered() }()
+	m.fresh = false
+
+	const pad, lineH, headH, noteRoom, mark = 8, 24, 24, 200, 18
+	wide := width(k.sans, m.title, sizeText-1)
+	for _, item := range items {
+		w := mark + width(k.sans, item.label, sizeText)
+		if item.note != "" {
+			w += 16 + min(width(k.sans, item.note, sizeText-1), noteRoom)
+		}
+		wide = max(wide, w)
+	}
+	wide = min(wide+4*pad, k.wide)
+	shown := max(min(len(items), int((k.high-headH-2*pad)/lineH)), 1)
+	high := float32(shown)*lineH + headH + 2*pad
+	x, y := Around(m.from.X, m.from.Y, m.from.Width, m.from.Height, wide, high, k.wide, k.high)
+	box := rl.NewRectangle(x, y, wide, high)
+	m.top = max(min(m.top-int(k.wheel(box)), len(items)-shown), 0)
+
+	rl.DrawRectangleRounded(box, 8/high, 6, col(colPanel))
+	rl.DrawRectangleRoundedLinesEx(box, 8/high, 6, k.hair(), col(colFaint))
+	k.text(k.sans, fit(k.sans, m.title, sizeText-1, wide-4*pad), x+2*pad, y+pad+2, sizeText-1, col(colFaint))
+	for i := m.top; i < m.top+shown; i++ {
+		item := items[i]
+		r := rl.NewRectangle(x+pad, y+pad+headH+float32(i-m.top)*lineH, wide-2*pad, lineH)
+		if k.hovered(r) {
+			k.setCursor(rl.MouseCursorPointingHand)
+			rl.DrawRectangleRounded(r, 0.3, 6, col(colPanelEdge))
+		}
+		if item.on {
+			rl.DrawCircleV(rl.NewVector2(r.X+pad+4, r.Y+lineH/2), 4, col(colAccent))
+		}
+		lx, right := r.X+pad+mark, r.X+r.Width-pad
+		label := fit(k.sans, item.label, sizeText, right-lx)
+		k.text(k.sans, label, lx, r.Y+4, sizeText, col(colText))
+		if room := right - lx - width(k.sans, label, sizeText) - 16; item.note != "" && room > 20 {
+			note := fit(k.sans, item.note, sizeText-1, room)
+			k.text(k.sans, note, right-width(k.sans, note, sizeText-1), r.Y+5, sizeText-1, col(colFaint))
+		}
+		if k.clicked(r) {
+			k.menu = nil
+			m.pick(i)
+			return
+		}
+	}
+	all := rl.NewRectangle(0, 0, k.wide, k.high)
+	if rl.IsKeyPressed(rl.KeyEscape) || k.clicked(all) && !k.hovered(box) {
+		k.menu = nil
 	}
 }

@@ -220,6 +220,16 @@ func handle(ctx context.Context, conn net.Conn, host Host) {
 			return
 		}
 		snapshot()
+	case "device_raw_midi":
+		if host.SetRawPort == nil {
+			out.Encode(response{Error: "this HIDI gives out no raw MIDI ports"})
+			return
+		}
+		if err := host.SetRawPort(req.ID, req.Port); err != nil {
+			out.Encode(response{Error: err.Error()})
+			return
+		}
+		snapshot()
 	case "device_toggle":
 		if host.ToggleDevice == nil {
 			out.Encode(response{Error: "this HIDI cannot turn devices off and on by themselves"})

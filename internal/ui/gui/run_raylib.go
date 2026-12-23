@@ -103,6 +103,8 @@ type window struct {
 	// heldAsOne the keyboards Windows keeps from typing as one.
 	active    bool
 	heldAsOne []string
+	// rawMIDI is about the Virtual Raw MIDI ports, if they are in use.
+	rawMIDI *ipc.RawMIDI
 	// touchpad says that a touchpad which tells where the finger is is
 	// connected.
 	touchpad bool
@@ -318,7 +320,7 @@ func Run(ctx context.Context, hidi Controller, opts Options) error {
 		version := model.Version()
 		// While the settings are open the gear turns, and the page follows
 		// the files on disk.
-		if version != seen || w.gear.open || w.dragging || w.moving || userActive() || rl.IsWindowResized() || rl.IsWindowFocused() != focused {
+		if version != seen || w.gear.open || w.menu != nil || w.dragging || w.moving || userActive() || rl.IsWindowResized() || rl.IsWindowFocused() != focused {
 			seen, focused, settle = version, rl.IsWindowFocused(), 3
 		}
 		shoot := opts.Screenshot != "" && time.Since(started) > screenshotDelay
@@ -771,7 +773,7 @@ func (w *window) drawInstruments(state *ipc.Snapshot, area rl.Rectangle) {
 		w.text(w.sans, "No instruments. Connect a keyboard or a game controller.", margin, area.Y+8, sizeText, col(colFaint))
 		return
 	}
-	w.active = state.Active
+	w.active, w.rawMIDI = state.Active, state.RawMIDI
 	cardW := area.Width - 2*margin
 	heights := make([]float32, len(state.Instruments))
 	total := float32(margin) - cardGap
@@ -919,6 +921,13 @@ func (w *window) drawCard(in ipc.Instrument, r rl.Rectangle) {
 	right -= width(w.sans, "show", sizeText) + 8
 	w.text(w.sans, "show", right, r.Y+13, sizeText, col(colFaint))
 	right -= 8
+	if w.rawMIDI != nil {
+		// Where programs that read raw MIDI devices find it.
+		label := RawPortLabel(in, r.Width < 780)
+		right -= w.chipWidth(label)
+		w.drawRawPort(in, label, right, r.Y+11)
+		right -= 8
+	}
 	if isKeyboard(in) {
 		w.drawSign(in, right-12, r.Y+10)
 		right -= 12 + 18
@@ -937,13 +946,6 @@ func (w *window) drawCard(in ipc.Instrument, r rl.Rectangle) {
 			text string
 			ink  RGB
 		}{{in.Type + " · profile ", colFaint}, {profile, profileColour(in)}}
-		if in.RawMIDI != "" {
-			// Where programs that read raw MIDI devices find it.
-			parts = append(parts, struct {
-				text string
-				ink  RGB
-			}{" · " + in.RawMIDI, colFaint})
-		}
 		ax := x + width(w.bold, name, sizeName) + 12
 		at := ax
 		for _, part := range parts {
@@ -1216,6 +1218,39 @@ func (w *window) drawSign(in ipc.Instrument, right, y float32) {
 		w.ask(func(ctx context.Context) { w.hidi.SetLights(ctx, id, mode) })
 	}
 	rl.DrawTexturePro(picture, rl.NewRectangle(0, 0, float32(picture.Width), float32(picture.Height)), area, rl.NewVector2(0, 0), 0, rl.NewColor(255, 255, 255, strength))
+}
+
+// drawRawPort draws the button of an instrument's Virtual Raw MIDI port,
+// lit while it has one, which opens the list to choose it from.
+func (w *window) drawRawPort(in ipc.Instrument, label string, x, y float32) {
+	r := rl.NewRectangle(x, y, w.chipWidth(label), chipH)
+	lit := colSubAccent
+	on := in.RawMIDI != ""
+	if RawPortMissing(in) {
+		on, lit = true, Mix(colUnsaved, colBackground, 0.55)
+	}
+	w.hint(r, RawPortNote(in, *w.rawMIDI))
+	if !w.litChip(label, on, lit, colText, x, y) {
+		return
+	}
+	id := in.ID
+	choices := func() []RawPortChoice {
+		s, _ := w.model.SnapshotAt()
+		return RawPortChoices(s, id)
+	}
+	// What a click chooses is what was drawn, whatever came in since.
+	var drawn []RawPortChoice
+	w.openMenu(r, "Raw MIDI port of "+in.Name, func() []menuItem {
+		drawn = choices()
+		items := make([]menuItem, len(drawn))
+		for i, c := range drawn {
+			items[i] = menuItem{label: c.Label, note: c.Note, on: c.On}
+		}
+		return items
+	}, func(i int) {
+		port := drawn[i].Port
+		w.ask(func(ctx context.Context) { w.hidi.SetRawPort(ctx, id, port) })
+	})
 }
 
 // tint returns the colour for a rate that is not zero, and nil for one

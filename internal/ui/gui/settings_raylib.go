@@ -660,6 +660,18 @@ func (sh *sheet) midi() {
 	sh.switches(toggleItem{"Virtual raw MIDI ports",
 		"for Bitwig; needs snd-virmidi",
 		&sh.s.Output.RawMIDI, "linux"})
+	if runtime.GOOS != "linux" {
+		return
+	}
+	done := w.grey(!sh.s.Output.RawMIDI)
+	vx = sh.row("Raw MIDI port of a device", "on its card in the main view")
+	modes := []string{settings.RawAutomatic, settings.RawManual}
+	if picked, hit := sh.choices(vx, slices.Index(modes, sh.s.Output.RawMIDIPorts), []int{0, 1}, func(i int) string { return modes[i] }); hit {
+		sh.s.Output.RawMIDIPorts = modes[picked]
+		sh.changed()
+	}
+	done(rl.NewRectangle(sh.x, sh.y-2, sh.right-sh.x, 40))
+	sh.y += 46
 }
 
 // lights draws the settings of the lights.

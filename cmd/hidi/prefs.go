@@ -6,12 +6,14 @@ import (
 	"errors"
 	"io/fs"
 	"log/slog"
+	"maps"
 	"os"
 	"slices"
 	"strings"
 	"sync"
 
 	"github.com/gethiox/HIDI/internal/instrument"
+	"github.com/gethiox/HIDI/internal/output"
 	"github.com/gethiox/HIDI/internal/settings"
 )
 
@@ -121,11 +123,9 @@ func encodePrefs(prefs map[string]instrument.Prefs) []byte {
 	return append(data, '\n')
 }
 
-// loadRawPorts reads which Virtual Raw MIDI port each instrument had, by
-// the name of its MIDI device without its prefix, as the port's place
-// among those ports; none where nothing is kept, or the file cannot be
-// read, which is said.
-func loadRawPorts(path string, log *slog.Logger) map[string]int {
+// loadRawPorts reads which Virtual Raw MIDI port each device had; none
+// where nothing is kept, or the file cannot be read, which is said.
+func loadRawPorts(path string, log *slog.Logger) []output.RawMemory {
 	if path == "" {
 		return nil
 	}
@@ -133,24 +133,38 @@ func loadRawPorts(path string, log *slog.Logger) map[string]int {
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
-	var places map[string]int
+	var ports []output.RawMemory
 	if err == nil {
-		err = json.Unmarshal(data, &places)
+		if err = json.Unmarshal(data, &ports); err != nil {
+			// HIDI 2.1.0 wrote an object: the name of each MIDI device,
+			// without its prefix, and the number of its port, from 0.
+			var places map[string]int
+			if json.Unmarshal(data, &places) == nil {
+				ports, err = nil, nil
+				for _, name := range slices.Sorted(maps.Keys(places)) {
+					ports = append(ports, output.RawMemory{RawDevice: output.RawDevice{Name: name}, Port: places[name] + 1})
+				}
+			}
+		}
 	}
 	if err != nil {
 		log.Warn("which raw MIDI port each instrument had is forgotten", "file", path, "error", err)
 		return nil
 	}
-	return places
+	return ports
 }
 
-// saveRawPorts keeps which Virtual Raw MIDI port each instrument had, for
-// the next start.
-func saveRawPorts(path string, places map[string]int, log *slog.Logger) {
+// saveRawPorts keeps which Virtual Raw MIDI port each device had, for the
+// next start.
+func saveRawPorts(path string, ports []output.RawMemory, log *slog.Logger) {
 	if path == "" {
 		return
 	}
-	data, err := json.MarshalIndent(places, "", "  ")
+	ports = slices.Clone(ports)
+	slices.SortFunc(ports, func(a, b output.RawMemory) int {
+		return cmp.Or(cmp.Compare(a.Port, b.Port), cmp.Compare(a.Name, b.Name), cmp.Compare(a.Type, b.Type), cmp.Compare(a.Location, b.Location))
+	})
+	data, err := json.MarshalIndent(ports, "", "  ")
 	if err == nil {
 		err = settings.WriteNote(path, append(data, '\n'))
 	}

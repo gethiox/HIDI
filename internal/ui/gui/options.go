@@ -25,6 +25,10 @@ type Controller interface {
 	// SetLights sets what HIDI does with the lights of a keyboard, named
 	// by its ID in the snapshot: "on", "off" or "simulated".
 	SetLights(ctx context.Context, id, mode string) error
+	// SetRawPort chooses the Virtual Raw MIDI port of a device, named by
+	// its ID in the snapshot: a number from 1, 0 to leave it to HIDI, or
+	// -1 for none.
+	SetRawPort(ctx context.Context, id string, port int) error
 	// ToggleDevice turns one device off or on by itself, named by its
 	// ID in the snapshot.
 	ToggleDevice(ctx context.Context, id string) (ipc.Snapshot, error)
