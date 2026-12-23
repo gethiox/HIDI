@@ -27,7 +27,7 @@ The details behind the [README](../README.md). The file formats are in the
 HIDI reads `/dev/input` and creates MIDI devices through the ALSA
 sequencer. It does not need root, but your user needs access to both.
 
-- **Input devices:** install `70-hidi.rules` (see the README). It gives the
+- **Input devices:** install `70-HIDI.rules` (see the README). It gives the
   devices to whoever is logged in at the machine. The alternative is the
   `input` group (and `audio` where sound is not given by login), followed by
   logging out and in:
@@ -45,22 +45,27 @@ sequencer. It does not need root, but your user needs access to both.
   ln -s "$PWD/HIDI" ~/.local/bin/hidi
   ```
 
-- **Desktop menu entry:**
+- **Desktop entry:** `HIDI.desktop` starts the `HIDI` beside it. Start HIDI
+  once, by either of the two: it then writes its place and that of its icon
+  into `HIDI.desktop`, which from then on works from anywhere. Copy it or
+  link to it on the desktop, or put it into the menu:
 
   ```bash
-  cp hidi.desktop ~/.local/share/applications/
+  mkdir -p ~/.local/share/applications && cp HIDI.desktop ~/.local/share/applications/
   ```
 
-  ```bash
-  mkdir -p ~/.local/share/icons/hicolor/256x256/apps && cp hidi.png ~/.local/share/icons/hicolor/256x256/apps/
-  ```
+  A desktop asks once whether to trust such a file: "Allow Launching" in the
+  right-click menu in GNOME, a question at the first start in KDE and Xfce.
+  GNOME's file manager starts no such files from an ordinary folder; use the
+  menu there. After moving the folder or unpacking a new version, start HIDI
+  from there once and copy the file again.
 
 - **Libraries:** the build with a window needs glibc, `libX11.so.6`,
   `libffi.so.8` (`libffi8` on Debian and Ubuntu, `libffi` on Fedora and
   Arch) and `libraylib.so.6.2.0` from the archive. Without them, HIDI does
   not start, not even headless.
 - **Wayland:** the title bar may show a generic icon; the task bar shows
-  HIDI's when it matches `hidi.desktop`.
+  HIDI's when it matches `HIDI.desktop`.
 - **No desktop:** use `linux-amd64-headless` or `linux-arm64-headless`. They
   need no libraries. There are no 32-bit builds.
 
@@ -590,7 +595,7 @@ Compare `dist/SHA256SUMS` with the release's. Release files also carry a
 build provenance attestation:
 
 ```bash
-gh attestation verify hidi-2.0.0-linux-amd64.tar.gz --repo gethiox/HIDI
+gh attestation verify HIDI-VERSION-linux-amd64.tar.gz --repo gethiox/HIDI
 ```
 
 ### Working on HIDI

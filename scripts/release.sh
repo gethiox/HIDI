@@ -34,7 +34,7 @@
 # from the module cache unchanged.
 #
 # The 64-bit Linux archives with the window hold libraylib.so.6.2.0 beside
-# hidi in the same way, with the tag extlib, and the program looks for it
+# HIDI in the same way, with the tag extlib, and the program looks for it
 # in its own folder ($ORIGIN in its search path), also when it is started
 # through a link to it. Without, raylib-go writes the library under $TMPDIR
 # at every start. libffi comes from the system there.
@@ -148,7 +148,7 @@ windows/arm64    windows-arm64           extlib,ffi_no_embed
 echo "$targets" | while read -r target name buildtags; do
     [ -n "$target" ] || continue
     IFS=/ read -r goos goarch <<<"$target"
-    dir="hidi-$version-$name"
+    dir="HIDI-$version-$name"
     mkdir "$work/$dir"
     exe=HIDI
     [ "$goos" = windows ] && exe=HIDI.exe
@@ -170,11 +170,13 @@ echo "$targets" | while read -r target name buildtags; do
     # With modes of their own: those of the checkout depend on how it
     # was made.
     install -m 0644 LICENSE README.md "$work/$dir/"
-    [ "$goos" = linux ] && install -m 0644 packaging/linux/70-hidi.rules "$work/$dir/"
-    # An entry for the desktop's menu, where there is a desktop.
-    [ "$goos" = linux ] && [ "$buildtags" != headless ] && install -m 0644 packaging/linux/hidi.desktop "$work/$dir/"
+    [ "$goos" = linux ] && install -m 0644 packaging/linux/70-HIDI.rules "$work/$dir/"
+    # An entry for the desktop, where there is one: it starts the HIDI
+    # beside it, and HIDI then writes into it where they are. Desktops
+    # start only an entry that is executable.
+    [ "$goos" = linux ] && [ "$buildtags" != headless ] && install -m 0755 packaging/linux/HIDI.desktop "$work/$dir/"
     # And its icon, drawn for the Windows program above.
-    [ "$goos" = linux ] && [ "$buildtags" != headless ] && install -m 0644 cmd/hidi/winres/hidi-256.png "$work/$dir/hidi.png"
+    [ "$goos" = linux ] && [ "$buildtags" != headless ] && install -m 0644 cmd/hidi/winres/HIDI-256.png "$work/$dir/HIDI.png"
     if [ "$goos" = linux ] && [ "$buildtags" = extlib ]; then
         gzip -dc "$raylib_dir/libs/linux_$goarch/libraylib.so.gz" >"$work/$dir/libraylib.so.6.2.0"
         chmod 0644 "$work/$dir/libraylib.so.6.2.0"
@@ -183,7 +185,7 @@ echo "$targets" | while read -r target name buildtags; do
         # The notices of raylib, of its Go bindings and of GLFW, which
         # the library holds: raylib's own is in its header.
         {
-            echo "The raylib library beside hidi is raylib, with GLFW, as raylib-go ships it."
+            echo "The raylib library beside HIDI is raylib, with GLFW, as raylib-go ships it."
             echo
             echo "== raylib =="
             sed -n '/LICENSE: zlib/,/source distribution/p' "$raylib_dir/raylib.h" | sed 's/^\* \{0,3\}//'
@@ -221,6 +223,6 @@ echo "$targets" | while read -r target name buildtags; do
     fi
 done
 
-(cd "$out" && sha256sum hidi-* >SHA256SUMS)
+(cd "$out" && sha256sum HIDI-* >SHA256SUMS)
 echo
 cat "$out/SHA256SUMS"

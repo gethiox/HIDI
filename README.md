@@ -52,7 +52,7 @@ it and keep its files together.
 that comes with it:
 
 ```bash
-sudo cp 70-hidi.rules /etc/udev/rules.d/
+sudo cp 70-HIDI.rules /etc/udev/rules.d/
 ```
 
 ```bash

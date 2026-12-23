@@ -12,7 +12,7 @@
 # the "input" group allows the same, without ending when you log out.
 #
 # Install:
-#   sudo cp 70-hidi.rules /etc/udev/rules.d/
+#   sudo cp 70-HIDI.rules /etc/udev/rules.d/
 #   sudo udevadm control --reload
 #   sudo udevadm trigger --subsystem-match=input --subsystem-match=misc
 #

@@ -2,12 +2,12 @@
   "RT_GROUP_ICON": {
     "APP": {
       "0000": [
-        "hidi-256.png",
-        "hidi-64.png",
-        "hidi-48.png",
-        "hidi-32.png",
-        "hidi-24.png",
-        "hidi-16.png"
+        "HIDI-256.png",
+        "HIDI-64.png",
+        "HIDI-48.png",
+        "HIDI-32.png",
+        "HIDI-24.png",
+        "HIDI-16.png"
       ]
     }
   },

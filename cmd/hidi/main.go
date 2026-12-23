@@ -301,6 +301,11 @@ func cmdRun(ctx context.Context, args []string, stderr io.Writer, app bool) int 
 			defer server.Close() // for every way out before it is served
 		}
 	}
+	if !o.headless {
+		if err := placeShortcut(); err != nil {
+			log.Debug("the desktop entry beside HIDI could not be brought up to date", "error", err)
+		}
+	}
 
 	configLog := logs.Logger("config")
 	reportProblems := func(problems []config.Problem) {
