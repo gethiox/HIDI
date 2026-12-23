@@ -108,10 +108,10 @@ HIDI on again.
 
 ## The cards' steppers, the editor's colours, the window's place (done)
 
-Each card has a framed group for octave, transpose, channel and velocity
-with a − and a + that repeat while held; velocity steps by the configured
-increment, as its keys do. They act while the device plays, and are faint
-and deaf otherwise. The rest of the line (notes, rates, layout, chord) is
+Each card has a framed group for octave, transpose, channel, velocity and
+layout with a − and a + that repeat while held; velocity steps by the
+configured increment, as its keys do. They act while the device plays, and
+are faint and deaf otherwise. The rest of the line (notes, rates, chord) is
 set closer together, and "show input output" has a frame of its own.
 
 The buttons go to HIDI as the new control request `device_command`

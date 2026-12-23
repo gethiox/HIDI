@@ -257,6 +257,7 @@ func snapshot(manager *instrument.Manager, router *output.Router) ipc.Snapshot {
 			Channel:          int(st.State.Channel) + 1,
 			Velocity:         int(st.State.Velocity),
 			Layout:           st.State.Layout,
+			Layouts:          st.Layouts,
 			Chord:            st.State.Chord,
 			Learning:         st.State.Learning,
 			Sounding:         st.State.Sounding,

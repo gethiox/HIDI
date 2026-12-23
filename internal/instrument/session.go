@@ -700,12 +700,22 @@ func (s *session) reassign() {
 		// for it, written nowhere.
 		Generated:        s.profile.Kind == config.KindFactory && s.profile.Generate.Any(),
 		ProfileForDevice: s.profile.Kind == config.KindUser && s.profile.Match.Specific(),
+		Layouts:          layoutNames(s.profile),
 		State:            s.state,
 		// With the rest, so that nobody sees the instrument without them.
 		Controllers: s.eng.Controllers(),
 	}, true)
 	s.roles()
 	s.replay() // where the axes stand, for the new profile
+}
+
+// layoutNames returns the names of a profile's layouts.
+func layoutNames(p *config.Profile) []string {
+	out := make([]string, len(p.Engine.Layouts))
+	for i, l := range p.Engine.Layouts {
+		out[i] = l.Name
+	}
+	return out
 }
 
 // apply brings the device to the state the manager wants.

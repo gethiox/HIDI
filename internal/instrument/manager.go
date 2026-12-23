@@ -937,6 +937,9 @@ type Status struct {
 	// for what it does not name: most of what the device plays is made
 	// for this device by that rule.
 	Generated bool
+	// Layouts are the names of the profile's layouts, in their order. They
+	// must not be changed.
+	Layouts []string
 	// State is the current state of the instrument.
 	State engine.State
 	// Input is what the device itself reports, before any profile is

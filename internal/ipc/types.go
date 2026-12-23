@@ -159,9 +159,12 @@ type Instrument struct {
 	Octave    int `json:"octave"`
 	Transpose int `json:"transpose"`
 	// Channel is the MIDI channel, 1 to 16.
-	Channel  int    `json:"channel"`
-	Velocity int    `json:"velocity"`
-	Layout   string `json:"layout"`
+	Channel  int `json:"channel"`
+	Velocity int `json:"velocity"`
+	// Layout is the name of the selected layout, and Layouts are those of
+	// all layouts of the profile, in their order.
+	Layout  string   `json:"layout"`
+	Layouts []string `json:"layouts,omitempty"`
 	// Chord is the remembered chord as its intervals above the note
 	// played, such as "+4 +7"; empty when there is none.
 	Chord string `json:"chord,omitempty"`

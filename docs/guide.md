@@ -249,9 +249,10 @@ Each device has a card:
   devices of a type), green for a customised device profile (one model).
   A key to the colours sits at the bottom of the page; with many cards, it
   shows once the list is scrolled to its end.
-- **State:** octave, transpose, channel and velocity with −/+ buttons, the
-  number of notes playing, and input and output rates. A graph behind the
-  card shows the last 12 seconds of input (green) and MIDI output (yellow).
+- **State:** octave, transpose, channel, velocity and layout with −/+
+  buttons, the number of notes playing, and input and output rates. A graph
+  behind the card shows the last 12 seconds of input (green) and MIDI output
+  (yellow).
 - **show input / output:** draws the device (a full keyboard, or every
   button and axis of a controller) and what it sends: notes, controllers,
   pitch bend and knobs.

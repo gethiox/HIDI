@@ -528,3 +528,24 @@ func TestDeviceCommand(t *testing.T) {
 		t.Errorf("octave after a command while off: got %d, want 1", s.State.Octave)
 	}
 }
+
+// The layouts a device has are told by name, and a command goes from one to
+// the next, up to the last.
+func TestLayoutCommand(t *testing.T) {
+	r := newRigWith(t, Options{Grab: grabAll}, combinedProfile(t))
+	dev := newFakeDevice("Keyboard A", control.DeviceKeyboard)
+	r.plug(dev)
+	eventually(t, "the keyboard to play", dev.isGrabbed)
+	if s, _ := r.statusOf("Keyboard A"); !slices.Equal(s.Layouts, []string{"One", "Two"}) || s.State.Layout != "One" {
+		t.Errorf("layouts %q, on %q", s.Layouts, s.State.Layout)
+	}
+	key := DeviceKey("Keyboard A", control.DeviceKeyboard.String(), "")
+	for _, step := range []struct {
+		command engine.Command
+		want    string
+	}{{engine.CommandLayoutNext, "Two"}, {engine.CommandLayoutNext, "Two"}, {engine.CommandLayoutPrevious, "One"}} {
+		r.manager.Command(key, step.command)
+		r.manager.Settle(t.Context())
+		eventually(t, "layout "+step.want, func() bool { s, _ := r.statusOf("Keyboard A"); return s.State.Layout == step.want })
+	}
+}

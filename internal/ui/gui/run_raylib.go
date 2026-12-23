@@ -978,25 +978,25 @@ func (w *window) drawCard(in ipc.Instrument, r rl.Rectangle) {
 	// line does not fit, the labels are shortened and the notes left
 	// out; where even that does not fit, the card's edge cuts it.
 	y += 30
+	playing := w.active && !in.Off
 	steps := []stepField{
-		{statusField{"octave", "oct", fmt.Sprintf("%+3d", in.Octave), nil, false}, "octave_down", "octave_up"},
-		{statusField{"transpose", "tr", fmt.Sprintf("%+4d", in.Transpose), nil, false}, "transpose_down", "transpose_up"},
-		{statusField{"channel", "ch", fmt.Sprintf("%2d", in.Channel), nil, false}, "channel_down", "channel_up"},
-		{statusField{"velocity", "vel", fmt.Sprintf("%3d", in.Velocity), nil, false}, "velocity_down", "velocity_up"},
+		{statusField{"octave", "oct", fmt.Sprintf("%+3d", in.Octave), nil, false}, "octave_down", "octave_up", 0, playing},
+		{statusField{"transpose", "tr", fmt.Sprintf("%+4d", in.Transpose), nil, false}, "transpose_down", "transpose_up", 0, playing},
+		{statusField{"channel", "ch", fmt.Sprintf("%2d", in.Channel), nil, false}, "channel_down", "channel_up", 0, playing},
+		{statusField{"velocity", "vel", fmt.Sprintf("%3d", in.Velocity), nil, false}, "velocity_down", "velocity_up", 0, playing},
+		{statusField{"layout", "", in.Layout, nil, false}, "layout_previous", "layout_next", w.layoutRoom(in), playing && len(in.Layouts) != 1},
 	}
 	fields := []statusField{
 		{"notes", "", fmt.Sprintf("%2d", in.Sounding), nil, true},
 		{"input", "in", fmt.Sprintf("%4d/s", in.InputRate), tint(in.InputRate, &colInputText), false},
 		{"output", "out", fmt.Sprintf("%4d/s", in.MIDIRate), tint(in.MIDIRate, &colMIDIText), false},
-		{"layout", "", in.Layout, nil, false},
 		{"chord", "chord", in.Chord, nil, false},
 	}
 	room = r.X + r.Width - cardPad - x
 	short := w.stepsWidth(steps, false)+w.statusWidth(fields, false) > room
-	playing := w.active && !in.Off
 	w.clip(rl.NewRectangle(r.X, y-6, r.Width-cardPad+6, 32))
 	for _, s := range steps {
-		down, up, end := w.stepGroup(s.statusField, short, playing, x, y)
+		down, up, end := w.stepGroup(s, short, x, y)
 		switch {
 		case down:
 			w.command(in.ID, s.down)
@@ -1071,10 +1071,37 @@ func (w *window) statusWidth(fields []statusField, short bool) float32 {
 }
 
 // stepField is a field of the line of an instrument's state that the
-// card's buttons step, by the commands down and up.
+// card's buttons step, by the commands down and up. room is the width kept
+// for the value where that is not as wide as the value itself, and on says
+// that the buttons act.
 type stepField struct {
 	statusField
 	down, up string
+	room     float32
+	on       bool
+}
+
+// valueWidth is the width the value has in its frame.
+func (s stepField) valueWidth(w *window) float32 {
+	if s.room > 0 {
+		return s.room
+	}
+	return width(w.mono, s.value, sizeMono)
+}
+
+// maxLayoutRoom is the most room the name of a layout gets on a card; a
+// longer one is cut.
+const maxLayoutRoom = 150
+
+// layoutRoom is the width kept for the name of an instrument's layout: that
+// of the longest name the profile has, so that the buttons beside it stay
+// under the pointer as they are clicked.
+func (w *window) layoutRoom(in ipc.Instrument) float32 {
+	room := width(w.mono, in.Layout, sizeMono)
+	for _, name := range in.Layouts {
+		room = max(room, width(w.mono, name, sizeMono))
+	}
+	return min(room, maxLayoutRoom)
 }
 
 // The frame of a stepped field, and its buttons.
@@ -1089,39 +1116,51 @@ const (
 func (w *window) stepsWidth(steps []stepField, short bool) float32 {
 	total := float32(6)
 	for _, s := range steps {
-		total += w.stepGroupWidth(s.statusField, short) + stepGap
+		total += w.stepGroupWidth(s, short) + stepGap
 	}
 	return total
 }
 
-func (w *window) stepGroupWidth(f statusField, short bool) float32 {
-	label := f.label
+func (w *window) stepGroupWidth(s stepField, short bool) float32 {
+	return w.stepLabelWidth(s, short) + stepButton + 5 + s.valueWidth(w) + 5 + stepButton + 3
+}
+
+// stepLabelWidth is how far the first button is from the frame's edge.
+func (w *window) stepLabelWidth(s stepField, short bool) float32 {
+	label := s.label
 	if short {
-		label = f.short
+		label = s.short
 	}
-	return 8 + width(w.sans, label, sizeText) + 6 + stepButton + 5 + width(w.mono, f.value, sizeMono) + 5 + stepButton + 3
+	if label == "" {
+		return 3
+	}
+	return 8 + width(w.sans, label, sizeText) + 6
 }
 
 // stepGroup draws a field the buttons step, in its frame at x, with the
-// text on the line at y: "label [−] value [+]". The buttons act where on
-// says so and repeat while held. It reports the clicks, and where the
+// text on the line at y: "label [−] value [+]". The buttons act where the
+// field says so and repeat while held. It reports the clicks, and where the
 // frame ends.
-func (w *window) stepGroup(f statusField, short, on bool, x, y float32) (down, up bool, right float32) {
-	label := f.label
+func (w *window) stepGroup(s stepField, short bool, x, y float32) (down, up bool, right float32) {
+	label := s.label
 	if short {
-		label = f.short
+		label = s.short
 	}
-	frame := rl.NewRectangle(x, y-5, w.stepGroupWidth(f, short), stepHigh)
+	frame := rl.NewRectangle(x, y-5, w.stepGroupWidth(s, short), stepHigh)
 	rl.DrawRectangleRoundedLinesEx(frame, 0.35, 6, w.hair(), col(colPanelEdge))
-	x += 8
-	w.text(w.sans, label, x, y, sizeText, col(colFaint))
-	x += width(w.sans, label, sizeText) + 6
+	w.text(w.sans, label, x+8, y, sizeText, col(colFaint))
+	x += w.stepLabelWidth(s, short)
 	by := y - 2
-	down = w.stepPush("−", rl.NewRectangle(x, by, stepButton, stepButton), on)
+	down = w.stepPush("−", rl.NewRectangle(x, by, stepButton, stepButton), s.on)
 	x += stepButton + 5
-	w.text(w.mono, f.value, x, y+1, sizeMono, col(colText))
-	x += width(w.mono, f.value, sizeMono) + 5
-	up = w.stepPush("+", rl.NewRectangle(x, by, stepButton, stepButton), on)
+	room := s.valueWidth(w)
+	value := fit(w.mono, s.value, sizeMono, room)
+	w.text(w.mono, value, x, y+1, sizeMono, col(colText))
+	if value != s.value {
+		w.hint(rl.NewRectangle(x, frame.Y, room, frame.Height), s.value)
+	}
+	x += room + 5
+	up = w.stepPush("+", rl.NewRectangle(x, by, stepButton, stepButton), s.on)
 	return down, up, frame.X + frame.Width
 }
 
