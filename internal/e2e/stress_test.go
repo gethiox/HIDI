@@ -226,7 +226,8 @@ func TestStressHIDI(t *testing.T) {
 		follow()
 		for end := time.Now().Add(testTime(10*time.Second) / rounds); time.Now().Before(end); steps++ {
 			i := rng.Intn(boards)
-			switch n := rng.Intn(200); {
+			n := rng.Intn(200)
+			switch {
 			case n < 2:
 				if kbds[i] != nil {
 					kbds[i].Close()
@@ -279,20 +280,26 @@ func TestStressHIDI(t *testing.T) {
 					text = "nonsense"
 				}
 				client.TrySettings(ctx, text)
-			case n < 18:
-				// HIDI takes a keyboard only once no key is held.
-				if kbds[i] != nil {
-					for _, code := range keys {
-						kbds[i].Key(code, false)
-					}
-				}
-			case n < 24:
+			case n < 20:
 				time.Sleep(time.Duration(rng.Intn(5)) * time.Millisecond)
 				follow()
 			default:
 				if kbds[i] != nil {
 					kbds[i].Key(keys[rng.Intn(len(keys))], rng.Intn(2) == 0)
 				}
+			}
+			if n < 13 && rng.Intn(4) > 0 {
+				// HIDI takes a keyboard only once no key is held, so
+				// mostly the hands leave the keys after a change.
+				for _, kbd := range kbds {
+					for _, code := range keys {
+						if kbd != nil {
+							kbd.Key(code, false)
+						}
+					}
+				}
+				time.Sleep(10 * time.Millisecond)
+				follow()
 			}
 			select {
 			case err := <-exited:
