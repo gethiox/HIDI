@@ -4,9 +4,14 @@ package evdev
 
 import (
 	"errors"
+	"fmt"
 	"maps"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/unix"
 
 	"github.com/gethiox/HIDI/internal/control"
 	"github.com/gethiox/HIDI/internal/input"
@@ -538,5 +543,39 @@ func TestWatcherSplitsKinds(t *testing.T) {
 	stick.emit(evKey, 0x120, 1)
 	if ev := awaitEvent(t, pad); ev.Code != control.Key(0x120) || ev.Value != 1 {
 		t.Errorf("event of the game controller = %+v, want BTN_TRIGGER pressed", ev)
+	}
+}
+
+// Pedals have axes and no button; what udev knows of a device tells one that
+// only looks like a game controller.
+func TestWatcherTellsPedalsAndDeniedDevices(t *testing.T) {
+	axes := map[uint16]axisRange{0: {max: 255}, 1: {max: 255}}
+	createVirtualDevice(t, virtualSpec{name: "HIDI test pedals", phys: "hidi-pedals/input0", bus: busUSB, axes: axes})
+	createVirtualDevice(t, virtualSpec{name: "HIDI test stick", phys: "hidi-stick/input0", bus: busUSB, keys: []uint16{0x120, 0x121}, axes: axes})
+	denied := createVirtualDevice(t, virtualSpec{name: "HIDI test lights", phys: "hidi-lights/input0", bus: busUSB, keys: []uint16{0x120, 0x121}, axes: axes})
+
+	udev := t.TempDir()
+	var stat unix.Stat_t
+	if err := unix.Stat(denied.path, &stat); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(udev, fmt.Sprintf("c%d:%d", unix.Major(stat.Rdev), unix.Minor(stat.Rdev)))
+	if err := os.WriteFile(file, []byte("I:1\nE:ID_INPUT=\nE:ID_INPUT_JOYSTICK=\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	for name, want := range map[string]control.DeviceType{
+		"HIDI test pedals": control.DeviceGamepad,
+		"HIDI test stick":  control.DeviceGamepad,
+		"HIDI test lights": control.DeviceUnknown,
+	} {
+		w, err := Watch(WatchOptions{Settle: 100 * time.Millisecond, Udev: udev})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := awaitDevice(t, w, name).Info().Type; got != want {
+			t.Errorf("%s: %v, want %v", name, got, want)
+		}
+		w.Close()
 	}
 }

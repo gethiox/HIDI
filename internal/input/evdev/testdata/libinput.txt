@@ -1,0 +1,122 @@
+# What real devices report, for TestRealDevices:
+# name | kind | bus | keys and buttons | axes | relative axes | properties,
+# in hexadecimal ranges.
+#
+# The data comes from libinput, https://gitlab.freedesktop.org/libinput/libinput:
+# the devices its tests make, test/litest-device-*.c of version 1.25.0. This is
+# an altered version, not libinput's own files: it is converted to the format
+# above, only has what HIDI looks at, and leaves the made-up devices out. The
+# name of the file is behind that of the device. The kind follows from what
+# libinput expects of the device; "other" are touchpads, touchscreens, graphics
+# tablets and the pointers of virtual machines, and "keys" a few keys of some
+# sort. The notice of the originals:
+#
+#   Copyright © 2013 Red Hat, Inc.
+#   Copyright © 2014 Red Hat, Inc.
+#   Copyright © 2015 Canonical, Ltd.
+#   Copyright © 2015 Red Hat, Inc.
+#   Copyright © 2016 Red Hat, Inc.
+#   Copyright © 2017 James Ye <jye836@gmail.com>
+#   Copyright © 2017 Red Hat, Inc
+#   Copyright © 2017 Red Hat, Inc.
+#   Copyright © 2018 Red Hat, Inc.
+#   Copyright © 2019 Red Hat, Inc.
+#   Copyright © 2020 Red Hat, Inc.
+#   Copyright © 2021 Red Hat, Inc.
+#   Copyright © 2023 Red Hat, Inc.
+#
+#   Permission is hereby granted, free of charge, to any person obtaining a
+#   copy of this software and associated documentation files (the "Software"),
+#   to deal in the Software without restriction, including without limitation
+#   the rights to use, copy, modify, merge, publish, distribute, sublicense,
+#   and/or sell copies of the Software, and to permit persons to whom the
+#   Software is furnished to do so, subject to the following conditions:
+#
+#   The above copyright notice and this permission notice (including the next
+#   paragraph) shall be included in all copies or substantial portions of the
+#   Software.
+#
+#   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+#   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+#   FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL
+#   THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+#   LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+#   FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+#   DEALINGS IN THE SOFTWARE.
+Chicony ACER Hawaii Keyboard (acer-hawaii-keyboard) | keyboard | 3 | 1-53,55-77,79-80,8b-8f,98-9f,a3-a6,ac-ad,b8-b9,d9,e2,1d0 | - | - | -
+Chicony ACER Hawaii Keyboard Touchpad (acer-hawaii-touchpad) | other | 3 | 110,145,148,14a,14d-14f | 0-1,2f,35-36,39 | - | 0,2
+Aiptek (aiptek-tablet) | other | 3 | 1,3b-44,57-58,80-87,b7-c2,110-112,140-144,146-147,14a-14c | 0-1,8,18,1a-1b | 0-1,8 | -
+AlpsPS/2 ALPS GlidePoint (alps-3fg) | other | 11 | 110-112,145,148,14a,14d-14f | 0-1,18,2f,35-36,39 | - | 0
+AlpsPS/2 ALPS DualPoint TouchPad (alps-dualpoint) | other | 11 | 110-112,145,14a,14d-14f | 0-1,18,2f,35-36,39 | - | 0,3
+AlpsPS/2 ALPS GlidePoint (alps-semi-mt) | other | 11 | 110-112,145,14a,14d-14f | 0-1,18,2f,35-36,39 | - | 0,3
+USB Laser Game Mouse (anker-mouse-kbd) | keyboard | 3 | 1,4a,4e,67-6f,71-74,77,80,82-83,85-8c,8e-90,96,98,9b-9c,9e-9f,a1,a3-a9,ab-ae,b0-b2,b5-b6,ce-d2,d4,d8-d9,db,e0-e1,e4,ea-eb,f0-f1,f4,100,161-162,166,16a,16e,172,174,176,178-17d,17f-180,182-183,185,188-189,18c-193,195,197-19a,19c,1a0-1b1,1b7,1ba,240-246,250-251,260-265 | 20,28,2f-35 | 6 | -
+appletouch (apple-appletouch) | other | 3 | 110,145,14a,14d-14e | 0-1,18 | - | -
+Apple Inc. Apple Internal Keyboard / Trackpad (apple-internal-keyboard) | keyboard | 3 | 1-53,55-64,66-6f,71-75,77-8a,8c,8e,96,98,9e-9f,a1,a3-a6,a8,ad,b0-b4,b7-c2,cc,d0,e0-e1,e3-e6,f0,1d0 | - | - | -
+Apple Magic Mouse (apple-magicmouse) | mouse | 5 | 110-112 | 2f-31,34-36,39 | 0-1,6,8 | -
+ASUS ROG GLADIUS (asus-rog-gladius) | keyboard | 3 | 1-53,55-64,66-6f,71-75,77,79-8c,8e,90,96,98,9b-9c,9e-9f,a1,a3-a9,ab-ae,b0-c2,ce-d2,d4,d8-d9,db,df-e1,e4,e7-eb,f0-f1,f4,100,161-162,166,16a,16e,172,174,176,178-17d,17f-180,182-183,185,188-189,18c-193,195,197-19a,19c,1a0-1b1,1b7,1ba,240-246,250-251 | 20 | 0-1,6 | -
+Atmel maXTouch Touchpad (atmel-hover) | other | 18 | 110,145,148,14a,14d-14f | 0-1,18,2f-30,34-37,39-3b | - | 0,2
+bcm5974 (bcm5974) | other | 3 | 110,145,148,14a,14d-14f | 0-1,18,1c,2f-36,39 | - | 2
+Saitek Cyborg R.A.T.5 Mouse (cyborg-rat-5) | mouse | 3 | 110-115,117-11a | - | 0-1,8 | -
+Advanced Silicon S.A. CoolTouch® System (dell-canvas-totem-touch) | other | 3 | 14a | 0-1,2f,35-36,39 | - | 1
+Advanced Silicon S.A. CoolTouch® System System Multi Axis (dell-canvas-totem) | other | 3 | 100 | 2f-31,34-37,39 | - | 1
+ELAN2514:00 04F3:23B9 (elan-tablet) | other | 18 | 140-141,14a-14b | 0-1,18 | - | -
+ETPS/2 Elantech Touchpad (elantech-touchpad) | other | 11 | 110-111,145,14a,14d-14f | 0-1,18,1c,2f,35-36,39 | - | 0
+gpio-keys (gpio-keys) | keys | 19 | 72-74 | - | - | -
+HP WMI hotkeys (hp-wmi-hotkeys) | keys | 19 | 8a,8d,94,99,e0-e2,f0,166 | - | - | -
+HUION PenTablet Pen (huion-pentablet) | other | 3 | 140,14a-14c | 0-1,18 | - | -
+Razer Razer BlackWidow 2013 (keyboard-razer-blackwidow) | keyboard | 3 | 1-53,55-64,66-6f,71-75,77,79-8c,8e-90,96,98,9b-9c,9e-9f,a1,a3-a9,ab-ae,b0-b5,b7-c2,ce-d2,d4,d8-d9,db,e0-e1,e4,ea-eb,f0-f1,f4,100,161-162,166,16a,16e,172,174,176,178-17d,17f-180,182-183,185,188-189,18c-193,195,197-19a,19c,1a0-1b1,1b7,1ba,240-246,250-251 | 20,28 | 6 | -
+Razer Razer Blade Stealth (keyboard-razer-blade-stealth-videoswitch) | keyboard | 3 | 1-53,55-64,66-6f,71-75,77,79-8a,8c,8e,96,98,9e-9f,a1,a3-a6,ad,b0-b4,b7-c2,f0 | - | - | -
+Razer Razer Blade Stealth (keyboard-razer-blade-stealth) | keyboard | 3 | 1-53,55-64,66-6f,71-75,77,79-8c,8e-90,96,98,9b-9c,9e-9f,a1,a3-a9,ab-ae,b0-b5,b7-c2,ce-d2,d4,d8-d9,db,e0-e1,e4,ea-eb,f0-f1,f4,100,161-162,166,16a,16e,172,174,176,178-17d,17f-180,182-183,185,188-189,18c-193,195,197-19a,19c,1a0-1b1,1b7,1ba,240-246,250-251 | 20,28 | 6 | -
+AT Translated Set 2 keyboard (keyboard) | keyboard | 11 | 1-53,55-77,79-80,8b-8f,98-9f,a3-a6,ac-ad,b8-b9,d9,e2,1d0 | - | - | -
+HID 04b3:3109 (lenovo-scrollpoint) | mouse | 3 | 110-112 | - | 0-1,6,8,b | -
+Logitech Logitech USB Keyboard Consumer Control (logitech-media-keyboard-elite) | keyboard | 3 | 71-73,83,8a,8c,9b-9c,9e-9f,a3-a6,a8,ab-ac,b6,d0,d2,d9,ea,13f,148-14b,1a2-1a5,1a7,1a9,1ae | - | - | -
+Logitech USB Trackball (logitech-trackball) | mouse | 3 | 110-114 | - | 0-1 | -
+Apple Wireless Trackpad (magic-trackpad) | other | 5 | 110,145,148,14a,14d-14f | 0-1,2f-31,34-36,39 | - | 2
+ROCCAT ROCCAT Kone XTD (mouse-roccat) | mouse | 3 | 1,1c,4a,4e,67,69-6a,6c,71-74,77,80,82-83,85-8c,8e,90,96,98,9b-9c,9e-9f,a1,a3-a9,ab-ae,b1-b2,b5,ce-d2,d4,d8-d9,db,e0-e1,e4,ea-eb,f0-f1,f4,100,110-114,161-162,166,16a,16e,172,174,176,178-17d,17f-180,182-183,185,188-189,18c-193,195,197-19a,19c,1a0-1b1,1b7,1ba,240-246,250-251 | 20,28 | 0-1,6-8 | -
+Lenovo Optical USB Mouse (mouse) | mouse | 3 | 110-112 | - | 0-1,8,b | -
+Microsoft Microsoft® Nano Transceiver v2.0 (ms-nano-transceiver-mouse) | mouse | 3 | 110-114 | - | 0-1,6-8 | -
+Microsoft Surface Type Cover (ms-surface-cover) | keyboard | 3 | 1-53,56-59,5c-64,66-6f,71-75,77,79-8c,8e,90,96,98,9b-9c,9e-9f,a1,a3-a9,ab-ae,b0-b2,b5-c2,ce-d2,d4,d8-d9,db,df-e1,e4,e7-eb,f0-f1,f4,100,110-114,161-162,166,16a,16e,172,174,176,178-17d,17f-180,182-183,185,188-189,18c-193,195,197-19a,19c,1a0-1b1,1b7,1ba,240-246,250-251,260-265 | 0-1,20,28 | 0-1,6-8 | -
+Nexus 4 touch screen (nexus4-touch-screen) | other | 1 | 14a | 0-1,2f-30,35-36,39-3a | - | 1
+QEMU 0.12.1 QEMU USB Tablet (qemu-usb-tablet) | other | 3 | 110-112 | 0-1 | 8 | -
+Sony Vaio Keys (sony-vaio-keys) | keyboard | 10 | 67,6c,71-73,8a,94-95,9e,a1,b7-b9,bf,ca-cb,cd,d4,e0-e3,ed-ee,121,168,174,1a2-1a3,1d0-1d1,1d9,1dc,1de-1e4 | - | - | -
+SynPS/2 Synaptics TouchPad (synaptics-hover) | other | 11 | 110-111,145,14a,14d-14e | 0-1,18,1c,2f,35-36,39 | - | 0,3
+DLL0704:01 06CB:76AD Touchpad (synaptics-i2c) | other | 18 | 110,145,14a,14d-14e | 0-1,2f,35-36,39 | - | 0,2
+DELL097D:00 04F3:311C Touchpad (synaptics-phantomclicks) | other | 18 | 110,145,148,14a,14d-14f | 0-1,2f,35-37,39 | - | 0,2
+SYNA2B31:00 06CB:CE37 Touchpad (synaptics-pressurepad) | other | 18 | 110,145,148,14a,14d-14f | 0-1,18,2f,35-37,39-3a | - | 0,2
+Synaptics TM3053-004 (synaptics-rmi4) | other | 1d | 110,145,148,14a,14d-14f | 0-1,18,2f-31,34-37,39-3a | - | 0,2
+SynPS/2 Synaptics TouchPad (synaptics-st) | other | 11 | 110-111,145,14a | 0-1,18,1c | - | -
+SynPS/2 Synaptics TouchPad (synaptics-t440) | other | 11 | 110,145,148,14a,14d-14f | 0-1,18,1c,2f,35-36,39-3a | - | 0,2,4
+SynPS/2 Synaptics TouchPad X1C3rd (synaptics-x1-carbon-3rd) | other | 11 | 100-102,110,145,148,14a,14d-14f | 0-1,18,1c,2f,35-36,39-3a | - | 0,2
+SynPS/2 Synaptics TouchPad (synaptics-x220) | other | 11 | 110,145,148,14a,14d-14f | 0-1,18,1c,2f,35-36,39-3a | - | 0,2
+ThinkPad Extra Buttons (thinkpad-extrabuttons) | keyboard | 19 | 71-73,78,8e,90,94,98,9e,ab,ad,be-bf,c2,cd,d4,d9,e0-e1,e3-e4,ec,ee,f0,174,1d2,1db-1dc,246,250 | - | - | -
+TPPS/2 IBM TrackPoint (trackpoint) | mouse | 11 | 110-112 | - | 0-1 | 0,5
+uclogic PenTablet Pen (uclogic-tablet) | other | 3 | 14a-14c | 0-1,18 | - | -
+VMware VMware Virtual USB Mouse (vmware-virtual-usb-mouse) | other | 3 | 110-11f | 0-1 | 6,8 | -
+Wacom Bamboo 16FG 4x5 Pen (wacom-bamboo-16fg-pen) | other | 3 | 140-141,14a-14c | 0-1,18-19 | - | 0
+Wacom Bamboo 2FG 4x5 Finger (wacom-bamboo-2fg-finger) | other | 3 | 145,14a,14d | 0-1,28,2f,35-36,39 | - | 0
+Wacom Bamboo 2FG 4x5 Pad (wacom-bamboo-2fg-pad) | other | 3 | 110-111,115-116,14b | 0-1 | - | -
+Wacom Bamboo 2FG 4x5 Pen (wacom-bamboo-2fg-pen) | other | 3 | 140-141,14a-14c | 0-1,18-19 | - | 0
+Wacom MultiTouch Sensor Pen (wacom-calibrated-tablet) | other | 3 | 140-141,14a-14c | 0-1,18 | - | 1
+Wacom Cintiq 12WX (wacom-cintiq-12wx-pen) | other | 3 | 100-109,140-144,14a-14c | 0-4,8,18-1b,28 | - | 1
+Wacom Cintiq 13 HD touch Finger (wacom-cintiq-13hdt-finger) | other | 3 | 14a | 0-1,28,2f-30,32-36,39 | - | 1
+Wacom Cintiq 13 HD touch Pad (wacom-cintiq-13hdt-pad) | other | 3 | 100-108,14b | 0-1,8,28 | - | -
+Wacom Cintiq 13 HD touch Pen (wacom-cintiq-13hdt-pen) | other | 3 | 140-144,14a-14c | 0-2,6,8,18-1b,28 | - | 1
+Wacom Cintiq 24 HD Pen (wacom-cintiq-24hd-pen) | other | 3 | 140-144,14a-14c | 0-2,6,8,18-1b,28 | - | 1
+Wacom Cintiq 24 HD touch Pad (wacom-cintiq-24hdt-pad) | other | 3 | 94-95,ca,100-109,130-135,14b | 0-1,6,8,28 | - | -
+Wacom Cintiq Pro 16 Finger (wacom-cintiq-pro-16-finger) | other | 3 | 14a | 0-1,28,2f-31,34-36,39 | - | 1
+Wacom Cintiq Pro 16 Pad (wacom-cintiq-pro-16-pad) | other | 3 | 14b,240,243,278 | 0-1,28 | - | -
+Wacom Cintiq Pro 16 Pen (wacom-cintiq-pro-16-pen) | other | 3 | 140-144,149-14c | 0-2,8,18-1b,28 | - | 1
+Wacom Express Key Remote Pad (wacom-ekr) | other | 3 | 100-109,126-127,130-135,14b | 0-1,8,28 | - | -
+Wacom HID 4800 Pen (wacom-hid4800-pen) | other | 18 | 140-141,14a-14c | 0-1,18 | - | 1
+Wacom Intuos3 4x6 Pad (wacom-intuos3-pad) | other | 3 | 100-103,14b | 0-1,3,28 | - | -
+Wacom Intuos5 touch M Finger (wacom-intuos5-finger) | other | 3 | 145,148,14a,14d-14f | 0-1,2f-31,35-36,39 | - | 0
+Wacom Intuos5 touch M Pad (wacom-intuos5-pad) | other | 3 | 100-108,14b | 0-1,8,28 | - | -
+Wacom Intuos5 touch M Pen (wacom-intuos5-pen) | other | 3 | 100-108,110-114,140-144,146-147,14a-14c | 0-2,6,8,18-1b,28 | 8 | 0
+Wacom ISD-V4 Pen (wacom-isdv4-4200-pen) | other | 3 | 140-141,149-14c | 0-1,18,1a-1b | - | 1
+Wacom Co.,Ltd. Pen and multitouch sensor Stylus (wacom-isdv4-524c-pen) | other | 3 | 140-141,14a-14c | 0-1,18,1a-1b | - | 1
+Wacom ISDv4 E6 Finger (wacom-isdv4-e6-finger) | other | 3 | 14a | 0-1,2f,35-36,39 | - | 1
+Wacom ISDv4 E6 Pen (wacom-isdv4-e6-pen) | other | 3 | 140-141,14a-14c | 0-1,18 | - | 1
+Wacom MobileStudio Pro 16 Pad (wacom-mobilestudio-pro-pad) | other | 3 | 100-109,130-132,14b | 0-2,8,28 | - | 6
+WALTOP Batteryless Tablet (waltop-tablet) | other | 3 | 1-53,56-58,60-64,66-6f,71-73,77,7d-7f,100,110-114,140-141,14a-14b | 0-1,18,1a-1b | 6,8 | -
+Xen Virtual Pointer (xen-virtual-pointer) | other | 1 | 110-117 | 0-1 | 8 | -
+Yubico Yubico Yubikey II (yubikey) | keyboard | 3 | 1-53,56-58,60-64,66-6f,77,7d-7f | - | - | -

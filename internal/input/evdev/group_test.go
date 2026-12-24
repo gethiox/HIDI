@@ -3,7 +3,7 @@
 package evdev
 
 import (
-	_ "embed"
+	"embed"
 	"slices"
 	"strconv"
 	"strings"
@@ -72,16 +72,29 @@ func codeRange(from, to uint16) (codes []control.Code) {
 	return codes
 }
 
-// realDevices is data from SDL, credited with its licence in the file. It is
-// in the test program, since the tests are also run away from the source.
+// realDevices are the data of SDL and of libinput, credited with their
+// licences in the files. They are in the test program, since the tests are
+// also run away from the source.
 //
-//go:embed testdata/devices.txt
-var realDevices string
+//go:embed testdata/sdl.txt testdata/libinput.txt
+var realDevices embed.FS
 
-// Real game controllers are taken for ones, and real keyboards, mice and
-// everything else are not.
-func TestRealDevices(t *testing.T) {
+// realDevice is one of them, with what it is.
+type realDevice struct {
+	name, kind string
+	info       Info
+}
+
+func readRealDevices(t *testing.T, file string) (devices []realDevice) {
+	t.Helper()
+	data, err := realDevices.ReadFile("testdata/" + file)
+	if err != nil {
+		t.Fatal(err)
+	}
 	ranges := func(s string) (codes []uint16) {
+		if s == "-" {
+			return nil
+		}
 		for r := range strings.SplitSeq(s, ",") {
 			from, to, more := strings.Cut(r, "-")
 			if !more {
@@ -89,47 +102,116 @@ func TestRealDevices(t *testing.T) {
 			}
 			a, errA := strconv.ParseUint(from, 16, 16)
 			z, errZ := strconv.ParseUint(to, 16, 16)
-			if s != "-" && (errA != nil || errZ != nil) {
+			if errA != nil || errZ != nil {
 				t.Fatalf("not a range of codes: %q", r)
 			}
-			for ; s != "-" && a <= z; a++ {
+			for ; a <= z; a++ {
 				codes = append(codes, uint16(a))
 			}
 		}
 		return codes
 	}
-	devices := 0
-	for line := range strings.Lines(realDevices) {
+	for line := range strings.Lines(string(data)) {
 		if strings.HasPrefix(line, "#") {
 			continue
 		}
 		f := strings.Split(strings.TrimSpace(line), " | ")
-		if len(f) != 5 {
+		if len(f) != 7 {
 			t.Fatalf("not a device: %q", line)
 		}
-		devices++
-		name, want := f[0], f[1]
-		info := Info{Keys: keyCodes(ranges(f[2])...), Axes: axisCodes(ranges(f[3])...), Rels: ranges(f[4])}
+		info := Info{Name: f[0], Keys: keyCodes(ranges(f[3])...), Axes: axisCodes(ranges(f[4])...), Rels: ranges(f[5]), Props: ranges(f[6])}
 		info.Relative = len(info.Rels) > 0
-		got := nodeType(info)
-		switch {
-		case len(info.Keys) == 0 || strings.Contains(name, "Handbrake"):
-			// Pedals and a handbrake without a button.
-			want = "unknown"
-		case strings.HasPrefix(name, "Wiimote"):
-			want = "gamepad" // which SDL does not tell from what a node has
-		case want == "other":
-			if got == control.DeviceGamepad || got == control.DeviceMouse {
-				t.Errorf("%s: %v", name, got)
-			}
-			continue
+		if bus := ranges(f[2]); len(bus) == 1 {
+			info.Hardware.Bus = bus[0]
 		}
-		if got.String() != want {
-			t.Errorf("%s: %v, want %s", name, got, want)
+		devices = append(devices, realDevice{name: f[0], kind: f[1], info: info})
+	}
+	return devices
+}
+
+// Real game controllers, keyboards and mice are taken for what they are,
+// and nothing else is taken for a game controller or a keyboard.
+func TestRealDevices(t *testing.T) {
+	for file, count := range map[string]int{"sdl.txt": 79, "libinput.txt": 77} {
+		devices := readRealDevices(t, file)
+		if len(devices) != count {
+			t.Errorf("%s: %d devices, want %d", file, len(devices), count)
+		}
+		for _, d := range devices {
+			got := describeDevice([]Info{d.info}).Type
+			ok := got.String() == d.kind
+			switch d.kind {
+			case "other": // a touchpad by itself is a pointer to HIDI
+				ok = got == control.DeviceUnknown || got == control.DeviceMouse
+			case "keys":
+				ok = got == control.DeviceUnknown || got == control.DeviceKeyboard
+			}
+			if strings.HasPrefix(d.name, "Wiimote") && len(d.info.Keys) > 0 {
+				ok = got == control.DeviceGamepad // which SDL cannot tell from what a node has
+			}
+			if !ok {
+				t.Errorf("%s: %v, want %s", d.name, got, d.kind)
+			}
 		}
 	}
-	if devices < 70 {
-		t.Errorf("only %d devices", devices)
+}
+
+// Hardware is a game controller for its axes alone only where nothing says
+// that they are something else.
+func TestPedals(t *testing.T) {
+	usb := control.HardwareID{Bus: busUSB, Vendor: 0x1234, Product: 1}
+	for _, tt := range []struct {
+		name string
+		info Info
+		want control.DeviceType
+	}{
+		{"pedals", Info{Hardware: usb, Axes: axisCodes(0, 1, 2)}, control.DeviceGamepad},
+		{"pedals with an axis nobody knows", Info{Hardware: usb, Axes: axisCodes(3, 4, 5, 0x28)}, control.DeviceGamepad},
+		{"handbrake", Info{Hardware: usb, Axes: axisCodes(6)}, control.DeviceGamepad},
+		{"accelerometer", Info{Hardware: usb, Axes: axisCodes(0, 1, 2), Props: []uint16{6}}, control.DeviceUnknown},
+		{"accelerometer of a laptop", Info{Hardware: control.HardwareID{Bus: 0x19}, Axes: axisCodes(0, 1, 2)}, control.DeviceUnknown},
+		{"volume control", Info{Hardware: usb, Axes: axisCodes(0x20)}, control.DeviceUnknown},
+		{"axes nobody knows", Info{Hardware: usb, Axes: axisCodes(0x28, 0x29)}, control.DeviceUnknown},
+		{"touch surface", Info{Hardware: usb, Axes: axisCodes(0, 1, 0x2f, 0x35, 0x36)}, control.DeviceUnknown},
+		{"denied by udev", Info{Hardware: usb, Axes: axisCodes(0, 1, 2), NoGame: true}, control.DeviceUnknown},
+		{"axes and a key", Info{Hardware: usb, Axes: axisCodes(0, 1, 2), Keys: keyCodes(113)}, control.DeviceUnknown},
+	} {
+		if got := describeDevice([]Info{tt.info}).Type; got != tt.want {
+			t.Errorf("%s: %v, want %v", tt.name, got, tt.want)
+		}
+	}
+	// A keyboard keeps its slider, as a part of the keyboard.
+	keyboard := []Info{{Hardware: usb, Keys: typingKeys(100)}, {Hardware: usb, Axes: axisCodes(0)}}
+	if got := splitByKind(keyboard); len(got) != 1 || describeDevice(keyboard).Type != control.DeviceKeyboard {
+		t.Errorf("a keyboard with a slider: %v, %v", got, describeDevice(keyboard).Type)
+	}
+}
+
+// What udev's rules and its hardware database say of the very device
+// counts; what udev makes of it by itself does not. The texts are what udev
+// kept of devices with these identities.
+func TestDeniedByUdev(t *testing.T) {
+	stick := Info{Keys: keyCodes(0x120, 0x121), Axes: axisCodes(0, 1)}
+	for _, tt := range []struct {
+		name, data string
+		info       Info
+		want       bool
+	}{
+		{"no udev", "", stick, false},
+		{"nothing on input", "I:1\nV:1\n", stick, false},
+		{"stick", "I:1\nE:ID_INPUT=1\nE:ID_INPUT_JOYSTICK=1\n", stick, false},
+		{"stick corrected to be one", "E:ID_INPUT=1\nE:ID_INPUT_JOYSTICK=1\nE:ID_INPUT_ACCELEROMETER=0\n", stick, false},
+		{"ASRock LED controller", "I:1\nE:ID_INPUT=\nE:ID_INPUT_JOYSTICK=\nE:ID_INPUT_KEY=\nV:1\n", stick, true},
+		{"Cooler Master ARGB controller", "E:ID_INPUT=0\nE:ID_INPUT_JOYSTICK=1\nE:ID_INPUT_MOUSE=0\n", stick, true},
+		{"joystick of a keyboard", "E:ID_INPUT=1\nE:ID_INPUT_JOYSTICK=0\n", stick, true},
+		{"the same with libwacom", "I:1\nE:ID_INPUT=1\nE:ID_SERIAL=noserial\nV:1\n", stick, true},
+		{"box with one button, which udev takes for nothing", "E:ID_INPUT=1\n", Info{Keys: keyCodes(0x120)}, false},
+		{"stick with keys, which udev takes for keys", "E:ID_INPUT=1\nE:ID_INPUT_KEY=1\n", stick, false},
+		{"pedals, which udev takes for an accelerometer", "E:ID_INPUT=1\nE:ID_INPUT_ACCELEROMETER=1\n", Info{Axes: axisCodes(0, 1, 2)}, false},
+	} {
+		if got := deniedByUdev(tt.data, tt.info); got != tt.want {
+			t.Errorf("%s: %v, want %v", tt.name, got, tt.want)
+		}
 	}
 }
 
@@ -246,6 +328,9 @@ func TestNodeType(t *testing.T) {
 		{"mouse with twenty buttons and keys", Info{Keys: append(typingKeys(20), codeRange(0x110, 0x123)...), Relative: true}, control.DeviceMouse},
 		{"joystick with forty buttons", Info{Keys: append(codeRange(0x120, 0x12f), codeRange(0x2c0, 0x2d7)...)}, control.DeviceGamepad},
 		{"gamepad that also types", Info{Keys: append(typingKeys(100), keyCodes(0x130, 0x131)...), Axes: axisCodes(0, 1)}, control.DeviceGamepad},
+		{"mouse with every media key", Info{Keys: append(mediaKeys(), keyCodes(0x110, 0x111)...), Relative: true}, control.DeviceMouse},
+		{"gamepad udev denies", Info{Keys: keyCodes(0x130, 0x131), Axes: axisCodes(0, 1), NoGame: true}, control.DeviceUnknown},
+		{"keyboard udev denies to be a gamepad", Info{Keys: typingKeys(100), NoGame: true}, control.DeviceKeyboard},
 		{"motion sensors", Info{Axes: axisCodes(0, 1, 2)}, control.DeviceUnknown},
 		{"nothing", Info{}, control.DeviceUnknown},
 	}
@@ -390,6 +475,23 @@ func TestSplitByKind(t *testing.T) {
 				{Name: "Pad Consumer Control", Keys: keyCodes(113, 114)},
 			},
 			[][]int{{0}, {1}},
+		},
+		{
+			"a graphics tablet and the keyboard that types for its buttons are two",
+			[]Info{
+				{Name: "Tablet Pen", Keys: keyCodes(0x140, 0x14a, 0x14b), Axes: axisCodes(0, 1, 0x18)},
+				{Name: "Tablet Keyboard", Keys: typingKeys(100)},
+			},
+			[][]int{{1}, {0}},
+		},
+		{
+			"what only looks like a game controller is not the keyboard's",
+			[]Info{
+				{Name: "K", Keys: typingKeys(100)},
+				{Name: "K Gamepad", Keys: keyCodes(0x130, 0x131), Axes: axisCodes(0, 1), NoGame: true},
+				{Name: "K Consumer Control", Keys: keyCodes(113, 114)},
+			},
+			[][]int{{0, 2}, {1}},
 		},
 		{
 			"a node that is no kind of device stays one",

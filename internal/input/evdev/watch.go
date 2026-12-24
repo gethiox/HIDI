@@ -13,6 +13,8 @@ import (
 	"unsafe"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/gethiox/HIDI/internal/control"
 )
 
 // WatchOptions configures a [Watcher]. The zero value is ready to use.
@@ -20,6 +22,9 @@ type WatchOptions struct {
 	// Dir is the directory holding the event nodes. The default is
 	// /dev/input.
 	Dir string
+	// Udev is the directory where udev keeps what it knows of the devices.
+	// The default is /run/udev/data.
+	Udev string
 	// Settle is how long the watcher waits after a node appears before it
 	// forms devices, so that all nodes of a device that was just plugged in
 	// are there. The default is 250 milliseconds.
@@ -51,6 +56,9 @@ type change struct {
 func Watch(opts WatchOptions) (*Watcher, error) {
 	if opts.Dir == "" {
 		opts.Dir = "/dev/input"
+	}
+	if opts.Udev == "" {
+		opts.Udev = udevData
 	}
 	if opts.Settle <= 0 {
 		opts.Settle = 250 * time.Millisecond
@@ -222,7 +230,7 @@ func (w *Watcher) run(changes <-chan change) {
 				}
 				failed[name] = nil // said once
 			}
-			for _, device := range formDevices(pending) {
+			for _, device := range formDevices(pending, w.opts.Udev) {
 				select {
 				case w.devices <- device:
 				case <-w.done:
@@ -236,12 +244,17 @@ func (w *Watcher) run(changes <-chan change) {
 
 // formDevices groups nodes by the hardware they belong to and returns one
 // device for each group, in a stable order.
-func formDevices(pending map[string]*Node) []*Device {
+func formDevices(pending map[string]*Node, udev string) []*Device {
 	groups := map[groupKey][]*Node{}
 	var order []groupKey
 	infos := make([]Info, 0, len(pending))
 	nodes := map[string]*Node{}
 	for _, node := range pending {
+		if info := node.Info(); nodeType(info) == control.DeviceGamepad || pedals(info) {
+			// Not when the node was opened: udev may have been at it
+			// still.
+			node.info.NoGame = deniedByUdev(node.readUdev(udev), info)
+		}
 		info := node.Info()
 		infos = append(infos, info)
 		nodes[info.Path] = node

@@ -125,6 +125,7 @@ Go 1.27 or later, no C toolchain. See the
 
 GPLv3, see [LICENSE](./LICENSE).
 
-The [data of real input devices](./internal/input/evdev/testdata/devices.txt)
-that the tests use comes from [SDL](https://www.libsdl.org), under the zlib
-licence.
+The data of real input devices that the tests use comes from
+[SDL](https://www.libsdl.org) ([zlib licence](./internal/input/evdev/testdata/sdl.txt))
+and [libinput](https://gitlab.freedesktop.org/libinput/libinput)
+([MIT licence](./internal/input/evdev/testdata/libinput.txt)).

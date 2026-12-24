@@ -26,22 +26,23 @@ const (
 	btnMouseEnd   = 0x120 // behind the last mouse button
 	btnJoystick   = 0x120 // start of the joystick and gamepad buttons
 	btnDigi       = 0x140 // end of the joystick and gamepad buttons
+	btnToolPen    = 0x140 // a pen on a graphics tablet
 	btnToolFinger = 0x145 // a finger on a touchpad
 	btnTouch      = 0x14a // something touches a touch surface
+	btnStylus     = 0x14b // a button of a pen; the kernel gives it to the buttons of a tablet too
 	keyMacroLast  = 0x2ad // the last of the thirty programmable keys
 	btnTriggerMin = 0x2c0 // start of the extra joystick buttons
 	btnTriggerMax = 0x2e7 // end of the extra joystick buttons
 	absGameMax    = 0x11  // the last axis of the first hat; sticks, pedals and wheels come before
+	absPressure   = 0x18  // how hard a pen is pressed
+	absMisc       = 0x28  // start of the axes that say nothing of what they are
+	absMiscEnd    = 0x2f  // behind the last of them
+	busUSB        = 0x03
 
 	// minKeyboardKeys is how many keyboard keys a node must have to count
 	// as a keyboard. Power buttons, headsets and mice expose a handful of
 	// keys; macro pads and keyboards expose many.
 	minKeyboardKeys = 10
-	// wholeKeyboardKeys is how many keyboard keys make a node a keyboard
-	// even though it is a pointer as well. A mouse with keys for its
-	// extra buttons has a few; a keyboard that is also a pointer, real or
-	// made by a program that combines the two, has all of them.
-	wholeKeyboardKeys = 60
 	// minCommonKeys is how many of commonKeys make a node a keyboard even
 	// though it has buttons of a game controller.
 	minCommonKeys = 4
@@ -121,6 +122,47 @@ var commonKeys = [...]uint16{
 	224, // KEY_BRIGHTNESSDOWN
 }
 
+// gameButton reports whether a code is that of a button of a game
+// controller.
+func gameButton(code uint16) bool {
+	return code >= btnJoystick && code < btnDigi || code >= btnTriggerMin && code <= btnTriggerMax
+}
+
+// graphicsTablet reports whether a node is the pen of a graphics tablet or
+// the buttons beside its surface, which some report with the codes of a
+// game controller's.
+func graphicsTablet(info Info) bool {
+	return hasPlace(info) && (slices.Contains(info.Keys, control.Key(btnToolPen)) || slices.Contains(info.Keys, control.Key(btnStylus)))
+}
+
+// hasPlace reports whether a node has the first two axes, which say where a
+// stick, a finger or a pen is.
+func hasPlace(info Info) bool {
+	return slices.Contains(info.Axes, control.Axis(0)) && slices.Contains(info.Axes, control.Axis(1))
+}
+
+// pedals reports whether a node is a game controller without a button, such
+// as pedals or a handbrake. Little tells one from anything else that
+// measures something, so it is asked only of hardware that is nothing else
+// (see describeDevice), and has to be connected by USB, as they are and the
+// motion sensor of a laptop is not, with axes of a game controller, and no
+// property: motion sensors and touch surfaces have one.
+func pedals(info Info) bool {
+	if info.NoGame || info.Hardware.Bus != busUSB || info.Relative || len(info.Keys) > 0 || len(info.Props) > 0 {
+		return false
+	}
+	axes := 0
+	for _, axis := range info.Axes {
+		switch n := axis.Num; {
+		case n <= absGameMax:
+			axes++
+		case n < absMisc || n >= absMiscEnd:
+			return false
+		}
+	}
+	return axes > 0
+}
+
 // gameController reports whether a node is a game controller: it has a
 // button of one, and is not a keyboard or a mouse that has such buttons
 // by accident.
@@ -134,6 +176,9 @@ var commonKeys = [...]uint16{
 // tells such a keyboard from a game controller that has keys as well, as
 // many have media keys and some all there are, is that it has no stick.
 func gameController(info Info) bool {
+	if info.NoGame || graphicsTablet(info) {
+		return false
+	}
 	has := func(code uint16) bool { return slices.Contains(info.Keys, control.Key(code)) }
 	manyMouse, manyMacro := has(btnMouseEnd-1), has(keyMacroLast)
 	buttons, keyboardKeys := 0, 0
@@ -141,7 +186,7 @@ func gameController(info Info) bool {
 		switch n := key.Num; {
 		case n < keyTyping:
 			keyboardKeys++
-		case n >= btnJoystick && n < btnDigi && !manyMouse, n >= btnTriggerMin && n <= btnTriggerMax && !manyMacro:
+		case gameButton(n) && !(manyMouse && n < btnDigi) && !(manyMacro && n >= btnTriggerMin):
 			buttons++
 		}
 	}
@@ -182,6 +227,11 @@ func typesText(info Info) bool {
 }
 
 // nodeType classifies a single node by the controls it has.
+//
+// A node that is a pointer and has keys is a mouse with keys for its extra
+// buttons, however many: some declare every media key there is. A keyboard
+// that is a pointer as well, real or made by a program that combines the
+// two, has the letters.
 func nodeType(info Info) control.DeviceType {
 	keyboardKeys := 0
 	for _, key := range info.Keys {
@@ -192,8 +242,10 @@ func nodeType(info Info) control.DeviceType {
 	switch {
 	case gameController(info):
 		return control.DeviceGamepad
-	case info.Relative && slices.Contains(info.Keys, control.Key(btnLeft)) && keyboardKeys < wholeKeyboardKeys:
+	case info.Relative && slices.Contains(info.Keys, control.Key(btnLeft)) && !typesText(info):
 		return control.DeviceMouse
+	case graphicsTablet(info) && slices.Contains(info.Axes, control.Axis(absPressure)):
+		return control.DeviceUnknown // which may declare all keys there are
 	case keyboardKeys >= minKeyboardKeys:
 		return control.DeviceKeyboard
 	}
@@ -283,11 +335,13 @@ func partNames(infos []Info) []string {
 // the game controller; those with keys alone, such as media keys, with
 // the keyboard. Where there is no such device, they go with the first
 // device; media keys that have no keyboard to go with but a game
-// controller, which Windows leaves alone, are a device of their own.
+// controller, which Windows leaves alone, are a device of their own. So are
+// a graphics tablet, which is not to be held along with the keyboard that
+// types for its buttons, and what only looks like a game controller.
 func splitByKind(infos []Info) [][]int {
 	byKind := map[control.DeviceType][]int{}
 	var kinds []control.DeviceType // in the order they first come
-	var withAxes, keysAlone []int
+	var withAxes, keysAlone, apart []int
 	for i, info := range infos {
 		switch t := nodeType(info); {
 		case t != control.DeviceUnknown:
@@ -295,6 +349,8 @@ func splitByKind(infos []Info) [][]int {
 				kinds = append(kinds, t)
 			}
 			byKind[t] = append(byKind[t], i)
+		case graphicsTablet(info) || info.NoGame:
+			apart = append(apart, i)
 		case len(info.Axes) == 0 && len(info.Keys) > 0:
 			keysAlone = append(keysAlone, i)
 		default:
@@ -330,12 +386,14 @@ func splitByKind(infos []Info) [][]int {
 	default:
 		add(kinds[0], keysAlone)
 	}
-	out := make([][]int, 0, len(kinds)+1)
+	out := make([][]int, 0, len(kinds)+2)
 	for _, kind := range kinds {
 		out = append(out, byKind[kind])
 	}
-	if len(extra) > 0 {
-		out = append(out, extra)
+	for _, more := range [][]int{extra, apart} {
+		if len(more) > 0 {
+			out = append(out, more)
+		}
 	}
 	return out
 }
@@ -364,17 +422,23 @@ func touchpad(info Info) bool {
 			button = true
 		}
 	}
-	return finger && touch && button && slices.Contains(info.Axes, control.Axis(0)) && slices.Contains(info.Axes, control.Axis(1))
+	return finger && touch && button && hasPlace(info)
 }
 
 // describeDevice builds the description of a device from its nodes, which
 // must be sorted. A touchpad by itself, as a laptop's is, counts as a
 // mouse: it moves the pointer as one does. The touchpad of a game
-// controller is part of the controller.
+// controller is part of the controller. Hardware with axes and nothing else
+// may be the pedals of one.
 func describeDevice(infos []Info) control.DeviceInfo {
 	d := control.DeviceInfo{Name: deviceName(infos), Type: deviceType(infos)}
-	if d.Type == control.DeviceUnknown && slices.ContainsFunc(infos, touchpad) {
-		d.Type = control.DeviceMouse
+	if d.Type == control.DeviceUnknown {
+		switch {
+		case slices.ContainsFunc(infos, touchpad):
+			d.Type = control.DeviceMouse
+		case slices.ContainsFunc(infos, pedals):
+			d.Type = control.DeviceGamepad
+		}
 	}
 	if len(infos) > 0 {
 		d.Hardware = infos[0].Hardware

@@ -1,0 +1,110 @@
+# What real devices report, for TestRealDevices:
+# name | kind | bus | keys and buttons | axes | relative axes | properties,
+# in hexadecimal ranges.
+#
+# The data comes from SDL (Simple DirectMedia Layer), https://www.libsdl.org:
+# the test cases in test/testevdev.c of https://github.com/libsdl-org/SDL.
+# This is an altered version, not SDL's own file: it is converted to the format
+# above, only has what HIDI looks at, and leaves the made-up devices out. The
+# kind is the one SDL expects, where "keys" are a few keys of some sort, and
+# "other" is nothing of all that. The notice of the original:
+#
+#   Copyright (C) 1997-2026 Sam Lantinga <slouken@libsdl.org>
+#   Copyright (C) 2020-2022 Collabora Ltd.
+#
+#   This software is provided 'as-is', without any express or implied
+#   warranty.  In no event will the authors be held liable for any damages
+#   arising from the use of this software.
+#
+#   Permission is granted to anyone to use this software for any purpose,
+#   including commercial applications, and to alter it and redistribute it
+#   freely.
+#
+# SDL as a whole is under the zlib licence, which adds these conditions:
+#
+#   1. The origin of this software must not be misrepresented; you must not
+#      claim that you wrote the original software. If you use this software
+#      in a product, an acknowledgment in the product documentation would be
+#      appreciated but is not required.
+#   2. Altered source versions must be plainly marked as such, and must not be
+#      misrepresented as being the original software.
+#   3. This notice may not be removed or altered from any source distribution.
+Xbox 360 wired USB controller | gamepad | 3 | 130-131,133-134,136-137,13a-13e | 0-5,10-11 | - | -
+X-Box One Elite | gamepad | 3 | 130-131,133-134,136-137,13a-13e | 0-5,10-11 | - | -
+X-Box One Elite 2 via USB | gamepad | 3 | 130-131,133-134,136-137,13a-13e,2c4-2c7 | 0-5,10-11 | - | -
+X-Box One Elite 2 via Bluetooth | gamepad | 3 | a7,f0,130-13e | 0-2,5,9-a,10-11 | - | -
+X-Box One S via Bluetooth | gamepad | 5 | 130-131,133-134,136-137,13a-13e | 0-5,10-11 | - | -
+X-Box One S wired | gamepad | 3 | 130-131,133-134,136-137,13a-13e | 0-5,10-11 | - | -
+X-Box One S via xpadneo 0.9.x | gamepad | 5 | 130-131,133-134,136-137,13a-13e,2e4-2e7 | 0-5,10-11,28 | - | -
+DualSense (PS5) - gamepad | gamepad | 3 | 130-13e | 0-5,10-11 | - | -
+DualSense (PS5) v8111 - gamepad | gamepad | 3 | 130-131,133-134,136-13e | 0-5,10-11 | - | -
+DualShock 4 - gamepad | gamepad | 3 | 130-131,133-134,136-13e | 0-5,10-11 | - | -
+DualShock 4 - gamepad via Bluetooth (unknown version) | gamepad | 5 | 130-131,133-134,136-13e | 0-5,10-11 | - | -
+DualShock 4 - touchpad | other | 3 | 110,145,14a,14d | 0-1,2f,35-36,39 | - | 0,2
+DualShock 4 - accelerometer | other | 3 | - | 0-5 | - | 6
+DualShock 4 via USB dongle | gamepad | 3 | 130-131,133-134,136-13e | 0-5,10-11 | - | -
+DualShock 3 - gamepad | gamepad | 3 | 130-131,133-134,136-13e,220-223 | 0-5 | - | -
+DualShock 3 - accelerometer | other | 3 | - | 0-2 | - | 6
+Steam Controller - gamepad | gamepad | 3 | 121-122,130-131,133-134,136-13e,150-151,220-223 | 0-1,3-4,10-11,14-15 | - | -
+Steam Controller - dongle | keyboard | 3 | 1-53,56-58,60-64,66-6f,77,7d-7f,110-114 | - | 0-1,8,b | -
+Steam Deck - mouse | mouse | 3 | 110-111 | - | 0-1,6,8,b-c | -
+Steam Deck - keyboard | keyboard | 3 | 1-53,56-58,60-64,66-6f,77,7d-7f | - | - | -
+Steam Deck LCD - gamepad | gamepad | 3 | 121-122,126,130-131,133-134,136-13e,220-223,2c0-2c3 | 0-1,3-4,10-15 | - | -
+Steam Deck OLED - gamepad | gamepad | 3 | 121-122,126,130-131,133-134,136-13e,220-223,2c0-2c3 | 0-1,3-4,10-15 | - | -
+Steam Input virtual controller | gamepad | 3 | 130-131,133-134,136-137,13a-13e | 0-5,10-11 | - | -
+Guitar Hero for PS3 | gamepad | 3 | 130-13c | 0-2,5,10-11 | - | -
+G27 Racing Wheel, 0003:046d:c29b v0111 | gamepad | 3 | 120-12f,2c0-2c6 | 0-2,5,10-11 | - | -
+Logitech Driving Force, 0003:046d:c294 v0100 | gamepad | 3 | 120-12b | 0-1,5,10-11 | - | -
+Logitech Dual Action | gamepad | 3 | 120-12b | 0-2,5,10-11 | - | -
+8BitDo SNES30 v0100 via Bluetooth | gamepad | 5 | 130-13f | 0-2,5,9-a,10-11 | - | -
+Saitek ST290 Pro flight stick | gamepad | 3 | 120-125 | 0-2,5,10-11 | - | -
+Saitek X52 Pro Flight Control System | gamepad | 3 | 120-12f,2c0-2d6 | 0-6,10-11,28-29 | - | -
+Logitech Extreme 3D | gamepad | 3 | 120-12b | 0-1,5-6,10-11 | - | -
+Hori Real Arcade Pro VX-SA | gamepad | 3 | 130-131,133-134,136-137,13a-13e | 0-5,10-11 | - | -
+Hori Fighting Stick Alpha - PS5 mode | gamepad | 3 | 130-13d | 0-5,10-11 | - | -
+Hori Fighting Stick Alpha - PC mode | gamepad | 3 | 130-131,133-134,136-137,13a-13e | 0-5,10-11 | - | -
+HORIPAD S for Nintendo | gamepad | 3 | 130-131,133-134,136-137,13a-13e | 0-5,10-11 | - | -
+Switch Pro Controller via Bluetooth | gamepad | 5 | 120-12f,2c0-2c1 | 0-1,3-4,10-11 | - | -
+Switch Pro Controller via Bluetooth (Linux 6.2.11) | gamepad | 5 | 130-13f | 0-1,3-4,10-11 | - | -
+Switch Pro Controller via USB | gamepad | 3 | 120-12f,2c0-2c1 | 0-2,5,10-11 | - | -
+PDP wired Pro Controller for Switch | gamepad | 3 | 130-13d | 0-2,5,10-11 | - | -
+NES Controller (R) NES-style Joycon from Nintendo Online | gamepad | 5 | 130-13f | 0-1,3-4,10-11 | - | -
+Thrustmaster Racing Wheel FFB | gamepad | 3 | 130-13d | 0-5,10-11 | - | -
+Thrustmaster T.Flight Hotas X | gamepad | 3 | 120-12b | 0-2,5-6,10-11 | - | -
+8BitDo N30 Pro via Bluetooth | gamepad | 5 | 130-13e | 0-2,5,9-a,10-11 | - | -
+8BitDo N30 Pro 2 v0111 | gamepad | 3 | 130-13e | 0-2,5,9-a,10-11 | - | -
+8BitDo N30 Pro 2 via Bluetooth | gamepad | 5 | 8b,130-139 | 0-5,10-11 | - | -
+Retro Power SNES-style controller, 0003:0079:0011 v0110 | gamepad | 3 | 120-129 | 0-1 | - | -
+Google Stadia Controller rev.A | gamepad | 3 | 72-73,a4,130-131,133-134,136-137,13a-13e,2c0-2c3 | 0-2,5,9-a,10-11 | - | -
+Microsoft Xbox Series S/X Controller (model 1914) via USB | gamepad | 3 | a7,130-131,133-134,136-137,13a-13e | 0-5,10-11 | - | -
+Microsoft Xbox Series S/X Controller (model 1914) via Bluetooth | gamepad | 5 | a7,130-13e | 0-2,5,9-a,10-11 | - | -
+Wiimote - buttons | keys | 5 | 67,69-6a,6c,101-102,130-131,13c,197,19c | - | - | -
+Wiimote - accelerometer | other | 5 | - | 3-5 | - | -
+Wiimote - Motion Plus gyroscope | other | 5 | - | 3-5 | - | -
+Wiimote - IR positioning | other | 5 | - | 10-17 | - | -
+Wiimote - Nunchuck | other | 5 | 132,135 | 3-5,10-11 | - | -
+Wiimote - Classic Controller | keys | 5 | 67,69-6a,6c,130-131,133-134,136-139,13c,197,19c | 12-17 | - | -
+Wiimote - Balance Board | other | 0 | 130 | 10-13 | - | -
+Wiimote - Wii U Pro Controller | gamepad | 0 | 130-131,133-134,136-13e,220-223 | 0-1,3-4 | - | -
+Synaptics TM3381-002 (Thinkpad X280 trackpad) | other | 1d | 110,145,148,14a,14d-14f | 0-1,18,2f-31,34-37,39-3a | - | 0,2
+DELL08AF:00 (Dell XPS laptop touchpad) | other | 18 | 110,145,148,14a,14d-14f | 0-1,2f,35-37,39 | - | 0,2
+TPPS/2 Elan TrackPoint (Thinkpad X280) | mouse | 11 | 110-112 | - | 0-1 | 0,5
+Thinkpad ACPI buttons | keys | 19 | 71-73,78,8c,8e,90,94,98,9c,9e,ab,ad,be-bf,c2,cd,d4,d9,e0-e1,e3-e4,ec-ee,f0,174,176,1d2,1db-1dc,246,250 | - | - | -
+Thinkpad ACPI buttons (Linux 6.1) | keys | 19 | 71-73,78,8c,8e,90,94,98,9c,9e,ab,ad,be-bf,c2,cd,d4,d9,e0-e1,e3-e4,ec-ee,f0,174,176,1bc-1be,1d2,1db-1dc,1e5 | - | - | -
+PC speaker | other | 10 | - | - | - | -
+HDA Digital PCBeep | other | 1 | - | - | - | -
+ALSA headphone detection, etc. | other | 0 | - | - | - | -
+Thinkpad T520 and X280 keyboards | keyboard | 11 | 1-53,55-64,66-77,79-80,8c,8e-8f,9b-9f,a3-a6,ac-ad,b7-b9,d9,e2 | - | - | -
+Thinkpad X280 sleep button | keys | 19 | 8e | - | - | -
+ACPI lid switch | other | 19 | - | - | - | -
+ACPI power button | keys | 19 | 74 | - | - | -
+ACPI video bus | keys | 19 | e0-e1,e3,f1-f5 | - | - | -
+Thinkpad X280 webcam | keys | 3 | d4 | - | - | -
+Thinkpad X280 extra buttons | keys | 19 | 71-73,78,8c,8e,90,94,98,9c,9e,ab,ad,be-bf,c2,cd,d4,d9,e0-e1,e3-e4,ec-ee,f0,174,176,1d2,1db-1dc,246,250 | - | - | -
+Thinkpad USB keyboard with Trackpoint - keyboard | keyboard | 3 | 1-53,55-64,66-6f,71-75,77,79-8a,8c,8e,96,98,9e-9f,a1,a3-a6,ad,b0-b4,b7-c2,f0 | - | - | -
+Thinkpad USB keyboard with Trackpoint - Trackpoint | mouse | 3 | 71-74,8a-8b,8e-90,94,98,a3-a6,ae,be-bf,cd,d4,e0-e1,e3,ec,ee,110-112,117,11b,11d-11e,174,1b6 | - | 0-1 | -
+Smarty Co. VRS DirectForce Pro Pedals | gamepad | 3 | - | 0-2 | - | -
+Heusinkveld Heusinkveld Sim Pedals Ultimate | gamepad | 3 | - | 3-5 | - | -
+Vitaly [mega_mozg] Naidentsev ODDOR-handbrake | gamepad | 3 | 120-121 | 6 | - | -
+Leo Bodnar Logitech® G25 Pedals | gamepad | 3 | - | 3-5 | - | -
+FANATEC ClubSport USB Handbrake | gamepad | 3 | - | 0 | - | -
