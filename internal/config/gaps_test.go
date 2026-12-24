@@ -4,8 +4,10 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/gethiox/HIDI/internal/control"
+	"github.com/gethiox/HIDI/internal/engine"
 )
 
 // one is a profile with these lines before its layout and these bindings.
@@ -244,5 +246,58 @@ func TestLayoutsWithoutBlankLines(t *testing.T) {
 	p, err := Parse(out)
 	if err != nil || p.Engine.Defaults.Velocity != 5 || p.Engine.Layouts[0].Name != "B" || !strings.Contains(string(out), "[defaults]\nvelocity = 5\n[[layout]]\nname = \"A\"") {
 		t.Errorf("with a table between: %v\n%s", err, out)
+	}
+}
+
+// Whatever a knob is set to is in the file afterwards, for a new knob and
+// for one that was something else before.
+func TestPutKnobKeepsEverySetting(t *testing.T) {
+	var axes []engine.KnobAxis
+	for _, release := range []engine.Release{engine.ReleaseUnset, engine.ReleaseReturn} {
+		for _, glide := range []time.Duration{0, time.Millisecond, engine.MaxGlide} {
+			axes = append(axes,
+				engine.KnobAxis{Controller: 127, Release: release, Glide: glide, ChannelOffset: 15, Rest: 1.0 / 127},
+				engine.KnobAxis{Release: release, Glide: glide, Channel: 16, Rest: 0.5},
+				engine.KnobAxis{PitchBend: true, Release: release, Glide: glide, Rest: 0.5, ChannelOffset: 1})
+		}
+	}
+	for _, e := range []engine.Encoding{engine.EncodingOffset, engine.EncodingTwos, engine.EncodingSigned} {
+		axes = append(axes, engine.KnobAxis{Controller: 3, Encoding: e, Channel: 1})
+	}
+	text := []byte(one("[vknobs.other] # stays\ncc = 1", ""))
+	for i, x := range axes {
+		for _, k := range []engine.Knob{{Name: "k", X: x}, {Name: "k", Label: `The "one"`, XY: true, X: x, Y: axes[(i+1)%len(axes)]}} {
+			out, err := PutKnob(text, k)
+			if err != nil {
+				t.Fatalf("%+v: %v", k, err)
+			}
+			p, err := Parse(out)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(p.Engine.Knobs) != 2 || p.Engine.Knobs[1] != k {
+				t.Fatalf("read back:\n%+v\nwritten:\n%+v\n%s", p.Engine.Knobs, k, out)
+			}
+			if again, err := PutKnob(out, k); err != nil || string(again) != string(out) {
+				t.Errorf("written again, %v:\n%s\nwas\n%s", err, again, out)
+			}
+			text = out // the next one takes its place
+		}
+	}
+}
+
+// A mistake is found, and said where it is.
+func TestMistakesAreFound(t *testing.T) {
+	for text, want := range map[string]string{
+		one("[match]\nvendorr = 1", ""):               `unknown setting "vendorr"`,
+		one("[vknobs.k]\ncc = 1\nglyde = \"1s\"", ""): `unknown setting "glyde"`,
+		one("", "\"KEY_LEFTSHIFT+KEY_LEFTCTRL+KEY_A\" = \"C3\"\n\"KEY_LEFTCTRL+KEY_LEFTSHIFT+KEY_A\" = \"D3\""): "names the same control as",
+		one("", "KEY_NOPE = \"C3\"\nKEY_ZZZ = \"C3\""):                                                          "KEY_ZZZ",
+		one("[global]\nKEY_A = \"C3\"", ""):                                                                     "global",
+		"schema = 1\n[[layout]]\nname = \"L\"\n[[layout]]\nname = \"\"\n":                                       "layout 2",
+	} {
+		if _, err := Parse([]byte(text)); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%v; want it to mention %q in\n%s", err, want, text)
+		}
 	}
 }

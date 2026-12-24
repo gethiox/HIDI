@@ -373,3 +373,45 @@ func TestListsInOrder(t *testing.T) {
 		t.Error("held with the wrong modifier")
 	}
 }
+
+// A knob that glides is on the new channel at once where it stands.
+func TestKnobArrivesAtOnce(t *testing.T) {
+	r := newRig(t, knobProfile([]Knob{{Name: "k", X: KnobAxis{Controller: 1, Glide: 100 * time.Millisecond}}},
+		key(keyA, KnobAction{Knob: "k", Role: KnobSet, Set: [2]float64{1}}), key(keyUp, CommandChannelUp)))
+	r.at(ms(0), keyA, 1, "")
+	r.at(ms(1), keyA, 0, "")
+	r.tick(ms(100), cc(1, 1))
+	r.at(ms(200), keyUp, 1, midi.ControlChange(1, 1, midi.Unit(1)).String())
+	if r.e.Moving() {
+		t.Error("it glides there")
+	}
+}
+
+// A key that was let go of for the pointer holds nothing any longer, and
+// letting go of the key itself takes nothing from another that does.
+func TestDroppedGripHoldsNothing(t *testing.T) {
+	r := newRig(t, knobProfile([]Knob{{Name: "k", X: KnobAxis{Controller: 1, Release: ReleaseReturn}}},
+		key(keyA, KnobAction{Knob: "k"}), key(keyB, KnobAction{Knob: "k"}), key(keyC, KnobAction{Knob: "k", Toggle: true})))
+	r.press(keyA, "")
+	r.e.LetGoOfPointer(time.Time{}, nil)
+	r.press(keyB, "")
+	r.expect("turn", r.e.Turn(time.Time{}, 0, 0.5, nil), cc(1, 0.5))
+	r.release(keyA, "")
+	if !r.e.Gripped() {
+		t.Error("the other key's grip is gone")
+	}
+	r.release(keyB, cc(1, 0))
+	if r.e.Gripped() {
+		t.Error("still gripped")
+	}
+	// Silenced, a toggled grip is off, and its key turns it on again.
+	r.tap(keyC)
+	r.reset("")
+	if r.e.Gripped() || r.e.GripOn(KnobAction{Knob: "k"}) || r.e.Knobs()[0].Held {
+		t.Error("a toggled grip outlived the silence")
+	}
+	r.tap(keyC)
+	if !r.e.Gripped() {
+		t.Error("the key does not turn the grip on again")
+	}
+}
