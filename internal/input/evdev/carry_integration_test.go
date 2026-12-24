@@ -24,6 +24,20 @@ func combinedSpec(name, phys string) virtualSpec {
 	}
 }
 
+// samsungSpec is a Bluetooth keyboard with a touchpad as the kernel's driver
+// for Samsung's makes one: see samsungKeys.
+func samsungSpec(name, phys string) virtualSpec {
+	spec := virtualSpec{
+		name: name, phys: phys,
+		axes: map[uint16]axisRange{0x20: {0, 1023}}, // ABS_VOLUME
+		rels: []uint16{relX, relY, 0x06, relWheel, relWheelHiRes},
+	}
+	for _, k := range samsungKeys() {
+		spec.keys = append(spec.keys, k.Num)
+	}
+	return spec
+}
+
 // systemPointer reads a node as the desktop would, and hands over what it
 // does as a pointer, packet by packet.
 type systemPointer struct{ packets chan []uinput.Event }
@@ -78,10 +92,19 @@ func (p *systemPointer) wantNothing(t *testing.T, what string) {
 // system while the keyboard is held, through a mouse of HIDI's own, except
 // for what HIDI keeps.
 func TestCombinedPointer(t *testing.T) {
+	t.Run("wireless receiver", func(t *testing.T) {
+		testCombinedPointer(t, combinedSpec("HIDI test combined", "hidi-combined/input0"))
+	})
+	t.Run("Samsung", func(t *testing.T) {
+		testCombinedPointer(t, samsungSpec("HIDI test Samsung", "hidi-samsung/input0"))
+	})
+}
+
+func testCombinedPointer(t *testing.T, spec virtualSpec) {
 	const keyA, left, right = 30, 0x110, 0x111
-	board := createVirtualDevice(t, combinedSpec("HIDI test combined", "hidi-combined/input0"))
+	board := createVirtualDevice(t, spec)
 	w := startWatcher(t)
-	d := awaitDevice(t, w, "HIDI test combined")
+	d := awaitDevice(t, w, spec.name)
 	if d.Info().Type != control.DeviceKeyboard || !d.HasPointer() {
 		t.Fatalf("the device is a %v, with a pointer: %v", d.Info().Type, d.HasPointer())
 	}

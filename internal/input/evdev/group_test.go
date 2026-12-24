@@ -34,6 +34,34 @@ func typingKeys(n uint16) []control.Code {
 	return keyCodes(nums...)
 }
 
+// samsungKeys are the keys of a Bluetooth keyboard with a touchpad that
+// says it is a Samsung one (04e8:7021), as the kernel's driver for those
+// has them: every key and button in one node, with the special keys as the
+// buttons of a joystick, 0x2c0 and up.
+func samsungKeys() []control.Code {
+	var nums []uint16
+	for _, r := range [][2]uint16{
+		{0x1, 0x53}, {0x55, 0x64}, {0x66, 0x6f}, {0x71, 0x75}, {0x77, 0x8c}, {0x8e, 0x8e}, {0x90, 0x90}, {0x96, 0x96},
+		{0x98, 0x98}, {0x9b, 0x9c}, {0x9e, 0x9f}, {0xa1, 0xa1}, {0xa3, 0xa9}, {0xab, 0xae}, {0xb0, 0xc2}, {0xcc, 0xcc},
+		{0xce, 0xd2}, {0xd4, 0xd4}, {0xd8, 0xd9}, {0xdb, 0xdb}, {0xdf, 0xe1}, {0xe4, 0xeb}, {0xf0, 0xf1}, {0xf4, 0xf4},
+		{0x100, 0x100}, {0x110, 0x117}, {0x161, 0x162}, {0x166, 0x166}, {0x16a, 0x16a}, {0x16e, 0x16e}, {0x170, 0x170},
+		{0x172, 0x172}, {0x174, 0x174}, {0x176, 0x17d}, {0x17f, 0x180}, {0x182, 0x183}, {0x185, 0x185}, {0x188, 0x189},
+		{0x18c, 0x193}, {0x195, 0x195}, {0x197, 0x19a}, {0x19c, 0x19c}, {0x1a0, 0x1b1}, {0x1b7, 0x1b7}, {0x1ba, 0x1ba},
+		{0x240, 0x24d}, {0x250, 0x251}, {0x254, 0x256}, {0x260, 0x265}, {0x2c0, 0x2c4}, {0x2cc, 0x2cc},
+	} {
+		for n := r[0]; n <= r[1]; n++ {
+			nums = append(nums, n)
+		}
+	}
+	return keyCodes(nums...)
+}
+
+// mediaKeys are the keys of samsungKeys that type nothing, as a game
+// controller has them that declares every media key there is.
+func mediaKeys() []control.Code {
+	return slices.DeleteFunc(samsungKeys(), func(c control.Code) bool { return c.Num < 0x55 || c.Num >= 0x100 })
+}
+
 func TestLocation(t *testing.T) {
 	tests := map[string]string{
 		"usb-0000:00:14.0-2/input0":   "usb-0000:00:14.0-2",
@@ -132,6 +160,9 @@ func TestNodeType(t *testing.T) {
 		{"gamepad", Info{Keys: keyCodes(0x130, 0x131), Axes: axisCodes(0, 1)}, control.DeviceGamepad},
 		{"joystick", Info{Keys: keyCodes(0x120), Axes: axisCodes(0, 1)}, control.DeviceGamepad},
 		{"throttle with extra buttons", Info{Keys: keyCodes(0x2c0)}, control.DeviceGamepad},
+		{"keyboard with a touchpad and buttons of a joystick", Info{Keys: samsungKeys(), Axes: axisCodes(0x20), Relative: true, Rels: []uint16{relX, relY}}, control.DeviceKeyboard},
+		{"gamepad with every media key", Info{Keys: append(mediaKeys(), keyCodes(0x130, 0x131)...), Axes: axisCodes(0x20)}, control.DeviceGamepad},
+		{"gamepad that also types", Info{Keys: append(typingKeys(100), keyCodes(0x130, 0x131)...), Axes: axisCodes(0, 1)}, control.DeviceGamepad},
 		{"motion sensors", Info{Axes: axisCodes(0, 1, 2)}, control.DeviceUnknown},
 		{"nothing", Info{}, control.DeviceUnknown},
 	}

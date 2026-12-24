@@ -1,6 +1,7 @@
 package rawinput
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -82,6 +83,22 @@ func TestParsePath(t *testing.T) {
 	lower := parsePath(`\\?\hid#vid_046d&pid_c31c&mi_00#7&2a1b3c4d&0&0000#{guid}`)
 	if lower.vendor != 0x046D || lower.group != keys.group {
 		t.Errorf("a path in lower case parsed to %+v", lower)
+	}
+
+	// Bluetooth writes the identifiers differently, and Bluetooth LE
+	// differently again; the interfaces still share a group.
+	for path, want := range map[string][2]uint16{
+		`\\?\HID#{00001124-0000-1000-8000-00805f9b34fb}_VID&000204e8_PID&7021&Col01#8&1a2b3c4d&0&0000#{884b96c3-56ef-11d1-bc8c-00a0c91405dd}`:                         {0x04e8, 0x7021},
+		`\\?\HID#{00001812-0000-1000-8000-00805f9b34fb}_Dev_VID&02045e_PID&0b13_REV&0509_aabbccddeeff&IG_00#9&1a2b3c4d&0&0000#{4d1e55b2-f16f-11cf-88cb-001111000030}`: {0x045e, 0x0b13},
+		`\\?\HID#{00001124-0000-1000-8000-00805f9b34fb}_LOCALMFG&000f&Col01#8&1a2b3c4d&0&0000#{884b96c3-56ef-11d1-bc8c-00a0c91405dd}`:                                 {0, 0},
+	} {
+		id := parsePath(path)
+		if id.vendor != want[0] || id.product != want[1] {
+			t.Errorf("identifiers %04x:%04x, want %04x:%04x, of %s", id.vendor, id.product, want[0], want[1], path)
+		}
+		if other := parsePath(strings.NewReplacer("&Col01#", "&Col02#", "&0000#", "&0001#").Replace(path)); other.group != id.group {
+			t.Errorf("two interfaces are in different groups:\n %s\n %s", id.group, other.group)
+		}
 	}
 
 	// Paths of another form keep working, each as a device of its own.

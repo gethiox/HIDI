@@ -100,7 +100,32 @@ func sortNodes(infos []Info) {
 	})
 }
 
+// typesText reports whether a node has a key for every letter, as only a
+// keyboard does. A game controller may have a lot of keys as well, since
+// some declare every media key there is, but not these.
+func typesText(info Info) bool {
+	for _, row := range [][2]uint16{{16, 25}, {30, 38}, {44, 50}} { // KEY_Q to KEY_P, KEY_A to KEY_L, KEY_Z to KEY_M
+		for code := row[0]; code <= row[1]; code++ {
+			if !slices.Contains(info.Keys, control.Key(code)) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// hasStick reports whether a node has the two axes of a stick.
+func hasStick(info Info) bool {
+	return slices.Contains(info.Axes, control.Axis(0)) && slices.Contains(info.Axes, control.Axis(1))
+}
+
 // nodeType classifies a single node by the controls it has.
+//
+// A button of a game controller makes a node one, unless it is a keyboard
+// without a stick: the kernel's driver for Samsung's Bluetooth keyboards
+// reports their special keys as such buttons, in one node with everything
+// else the keyboard has. Keyboards of other makers present themselves as
+// Samsung's.
 func nodeType(info Info) control.DeviceType {
 	keyboardKeys := 0
 	var mouseButton, gameButton bool
@@ -115,7 +140,7 @@ func nodeType(info Info) control.DeviceType {
 		}
 	}
 	switch {
-	case gameButton:
+	case gameButton && (hasStick(info) || !typesText(info)):
 		return control.DeviceGamepad
 	case info.Relative && mouseButton && keyboardKeys < wholeKeyboardKeys:
 		return control.DeviceMouse
