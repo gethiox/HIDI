@@ -470,6 +470,16 @@ Calls that leave the process are limited in time instead. A MIDI service that
 does not answer is reported and the endpoint abandoned, so that HIDI itself
 stays usable and can be stopped.
 
+A HIDI that hangs is worse than one that died: it would keep the keyboards,
+with no key on them to turn it off. `watchFrozen` therefore asks the manager
+and every instrument that holds its device for a sign of life every two
+seconds (`Manager.Answer`). When none came six times in a row, it ends HIDI as
+a crash does, with the stacks of all goroutines in the report. Checks are
+counted rather than time, so that a system that slept or a stopped process is
+not taken for a frozen one. An instrument without a MIDI device is not asked:
+it may be waiting for the MIDI service of the system, and never holds its
+device meanwhile.
+
 ### Priority
 
 A key is worth little work, and what makes it late is waiting for a processor

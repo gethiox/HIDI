@@ -591,6 +591,7 @@ func cmdRun(ctx context.Context, args []string, stderr io.Writer, app bool) int 
 			awayLog.Debug("screen lock and sleep detection unavailable", "error", err)
 		}
 	}()
+	go watchFrozen(ctx, frozenCheck, manager.Answer, endFrozen)
 	manager.Run(ctx, source.Devices)
 	quit() // also when the manager ended by itself
 	<-footerDone
