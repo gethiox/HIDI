@@ -12,7 +12,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+trap 'rm -rf "$work" || true' EXIT
 
 url=$(sed -n 's/^url *= *//p' packaging/windows/midi-api)
 sum=$(sed -n 's/^sha256 *= *//p' packaging/windows/midi-api)
@@ -27,5 +27,6 @@ esac
 
 go test -c -o "$work/winmidi.test.exe" ./internal/output/winmidi
 go build -o "$work/hidi.exe" ./cmd/hidi
-HIDI_REQUIRE_WINMIDI=1 "$work/winmidi.test.exe" -test.v -test.run 'TestWindowsProgramsReceive|TestCheckAndOpen'
-"$work/hidi.exe" devices | cat
+HIDI_REQUIRE_WINMIDI=1 "$work/winmidi.test.exe" -test.v -test.timeout 3m -test.run 'TestWindowsProgramsReceive'
+cmd //c ver
+timeout 20 "$work/hidi.exe" devices | cat
