@@ -1,7 +1,9 @@
 package e2e
 
 import (
+	"bufio"
 	"context"
+	"fmt"
 	"io"
 	"os"
 	"os/exec"
@@ -81,24 +83,36 @@ func TestWindows(t *testing.T) {
 	}
 	panics := func(in ipc.Instrument) {
 		t.Helper()
-		if _, err := winmm.Listen(in.MIDIName, 15*time.Second); err != nil {
+		// A program that listens does not outlive the MIDI service, so
+		// each time it is another one.
+		listener := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestListen$")
+		listener.Env = append(os.Environ(), listenTo+"="+in.MIDIName)
+		out, err := listener.StdoutPipe()
+		if err != nil {
 			t.Fatal(err)
+		}
+		if err := listener.Start(); err != nil {
+			t.Fatal(err)
+		}
+		defer func() { listener.Process.Kill(); listener.Wait() }()
+		lines := make(chan string, 100)
+		go func() {
+			defer close(lines)
+			for s := bufio.NewScanner(out); s.Scan(); {
+				lines <- s.Text()
+			}
+		}()
+		if line := <-lines; line != "listening" {
+			t.Fatalf("%s cannot be listened to: %s", in.MIDIName, line)
 		}
 		if err := client.DeviceCommand(ctx, in.ID, "panic"); err != nil {
 			t.Fatal(err)
 		}
 		select {
-		case m := <-winmm.Received():
+		case m := <-lines:
 			t.Logf("%s sent %s", in.MIDIName, m)
 		case <-time.After(10 * time.Second):
 			t.Fatalf("nothing came from %s", in.MIDIName)
-		}
-		for quiet := false; !quiet; {
-			select {
-			case <-winmm.Received():
-			case <-time.After(time.Second):
-				quiet = true
-			}
 		}
 	}
 	panics(device())
@@ -107,7 +121,34 @@ func TestWindows(t *testing.T) {
 		if out, err := exec.Command("taskkill", "/F", "/IM", "midisrv.exe").CombinedOutput(); err != nil {
 			t.Fatalf("killing the MIDI service: %v\n%s", err, out)
 		}
-		time.Sleep(3 * time.Second)
+		for logged := false; !logged; time.Sleep(100 * time.Millisecond) {
+			if ctx.Err() != nil {
+				t.Fatal("HIDI did not restore its MIDI device")
+			}
+			log.Lock()
+			logged = strings.Contains(log.String(), "MIDI device restored")
+			log.Unlock()
+		}
 		panics(device())
+	}
+}
+
+// listenTo is the variable that has the test program be one that listens
+// to the MIDI device of that name.
+const listenTo = "HIDI_LISTEN_TO"
+
+// TestListen prints what comes from a MIDI device, for [TestWindows].
+func TestListen(t *testing.T) {
+	name := os.Getenv(listenTo)
+	if name == "" {
+		t.Skip("part of TestWindows")
+	}
+	if _, err := winmm.Listen(name, 15*time.Second); err != nil {
+		fmt.Println(err)
+		return
+	}
+	fmt.Println("listening")
+	for m := range winmm.Received() {
+		fmt.Println(m)
 	}
 }

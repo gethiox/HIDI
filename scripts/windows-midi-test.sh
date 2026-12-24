@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Runs the tests of HIDI's MIDI devices on Windows, with the real Windows
 # MIDI Services: a device appears, an ordinary Windows program receives what
-# it sends, and it goes away. A keyboard has to be connected. From Git Bash, on Windows 11 25H2 or later:
+# it sends, and it goes away. A keyboard has to be connected. From Git Bash,
+# on Windows 11 25H2 or later:
 #
 #   scripts/windows-midi-test.sh
 #
