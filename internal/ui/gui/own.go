@@ -54,8 +54,7 @@ func Customise(factoryFile, userDir string) (file string, made bool, err error) 
 // already is that profile, made earlier, and is left as it is; made says
 // whether it was made now. One that is for another kind of device is not
 // for this one, whose own then has its kind in its name as well: a flight
-// stick that also types keys is two devices, and some Bluetooth keyboards
-// were game controllers to HIDI 2.1.0.
+// stick that also types keys is two devices.
 func CustomiseFor(text []byte, userDir string, device ipc.Instrument) (file string, made bool, err error) {
 	hardware, err := control.ParseHardwareID(device.Hardware)
 	if err != nil {

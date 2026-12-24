@@ -3,7 +3,10 @@
 package evdev
 
 import (
+	_ "embed"
 	"slices"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/gethiox/HIDI/internal/control"
@@ -60,6 +63,74 @@ func samsungKeys() []control.Code {
 // controller has them that declares every media key there is.
 func mediaKeys() []control.Code {
 	return slices.DeleteFunc(samsungKeys(), func(c control.Code) bool { return c.Num < 0x55 || c.Num >= 0x100 })
+}
+
+func codeRange(from, to uint16) (codes []control.Code) {
+	for n := from; n <= to; n++ {
+		codes = append(codes, control.Key(n))
+	}
+	return codes
+}
+
+// realDevices is in the program, since the tests are also run away from the
+// source.
+//
+//go:embed testdata/devices.txt
+var realDevices string
+
+// Real game controllers are taken for ones, and real keyboards, mice and
+// everything else are not.
+func TestRealDevices(t *testing.T) {
+	ranges := func(s string) (codes []uint16) {
+		for r := range strings.SplitSeq(s, ",") {
+			from, to, more := strings.Cut(r, "-")
+			if !more {
+				to = from
+			}
+			a, errA := strconv.ParseUint(from, 16, 16)
+			z, errZ := strconv.ParseUint(to, 16, 16)
+			if s != "-" && (errA != nil || errZ != nil) {
+				t.Fatalf("not a range of codes: %q", r)
+			}
+			for ; s != "-" && a <= z; a++ {
+				codes = append(codes, uint16(a))
+			}
+		}
+		return codes
+	}
+	devices := 0
+	for line := range strings.Lines(realDevices) {
+		if strings.HasPrefix(line, "#") {
+			continue
+		}
+		f := strings.Split(strings.TrimSpace(line), " | ")
+		if len(f) != 5 {
+			t.Fatalf("not a device: %q", line)
+		}
+		devices++
+		name, want := f[0], f[1]
+		info := Info{Keys: keyCodes(ranges(f[2])...), Axes: axisCodes(ranges(f[3])...), Rels: ranges(f[4])}
+		info.Relative = len(info.Rels) > 0
+		got := nodeType(info)
+		switch {
+		case len(info.Keys) == 0 || strings.Contains(name, "Handbrake"):
+			// Pedals and a handbrake without a button.
+			want = "unknown"
+		case strings.HasPrefix(name, "Wiimote"):
+			want = "gamepad" // which SDL does not tell from what a node has
+		case want == "other":
+			if got == control.DeviceGamepad || got == control.DeviceMouse {
+				t.Errorf("%s: %v", name, got)
+			}
+			continue
+		}
+		if got.String() != want {
+			t.Errorf("%s: %v, want %s", name, got, want)
+		}
+	}
+	if devices < 70 {
+		t.Errorf("only %d devices", devices)
+	}
 }
 
 func TestLocation(t *testing.T) {
@@ -161,7 +232,19 @@ func TestNodeType(t *testing.T) {
 		{"joystick", Info{Keys: keyCodes(0x120), Axes: axisCodes(0, 1)}, control.DeviceGamepad},
 		{"throttle with extra buttons", Info{Keys: keyCodes(0x2c0)}, control.DeviceGamepad},
 		{"keyboard with a touchpad and buttons of a joystick", Info{Keys: samsungKeys(), Axes: axisCodes(0x20), Relative: true, Rels: []uint16{relX, relY}}, control.DeviceKeyboard},
-		{"gamepad with every media key", Info{Keys: append(mediaKeys(), keyCodes(0x130, 0x131)...), Axes: axisCodes(0x20)}, control.DeviceGamepad},
+		{"keyboard with a touchpad that tells where the finger is", Info{Keys: append(samsungKeys(), keyCodes(0x145, 0x14a)...), Axes: axisCodes(0, 1, 0x20)}, control.DeviceKeyboard},
+		{"small keyboard with a button of a joystick", Info{Keys: append(codeRange(16, 50), keyCodes(0x120, 0x121)...)}, control.DeviceKeyboard},
+		{"gamepad with every media key", Info{Keys: append(mediaKeys(), keyCodes(0x130, 0x131)...), Axes: axisCodes(0, 1, 0x20)}, control.DeviceGamepad},
+		{"arcade stick with every media key", Info{Keys: append(mediaKeys(), keyCodes(0x130, 0x131)...), Axes: axisCodes(0x10, 0x11, 0x20)}, control.DeviceGamepad},
+		{"button box with a few media keys", Info{Keys: keyCodes(113, 114, 115, 164, 0x120, 0x121)}, control.DeviceGamepad},
+		{"button box with a single button", Info{Keys: keyCodes(0x120)}, control.DeviceGamepad},
+		{"media keys of a Chicony keyboard", Info{Keys: append(mediaKeys(), keyCodes(0x101, 0x102, 0x109, 0x130, 0x131)...), Axes: axisCodes(0x20)}, control.DeviceKeyboard},
+		{"media keys with programmable ones", Info{Keys: append(typingKeys(12), append(codeRange(0x290, 0x2ad), codeRange(0x2c0, 0x2c1)...)...)}, control.DeviceKeyboard},
+		{"programmable keys alone", Info{Keys: append(codeRange(0x290, 0x2ad), codeRange(0x2c0, 0x2c1)...)}, control.DeviceUnknown},
+		{"special keys of a Sony laptop", Info{Keys: append(typingKeys(20), keyCodes(0x121)...)}, control.DeviceKeyboard},
+		{"mouse with twenty buttons", Info{Keys: codeRange(0x110, 0x123), Relative: true}, control.DeviceMouse},
+		{"mouse with twenty buttons and keys", Info{Keys: append(typingKeys(20), codeRange(0x110, 0x123)...), Relative: true}, control.DeviceMouse},
+		{"joystick with forty buttons", Info{Keys: append(codeRange(0x120, 0x12f), codeRange(0x2c0, 0x2d7)...)}, control.DeviceGamepad},
 		{"gamepad that also types", Info{Keys: append(typingKeys(100), keyCodes(0x130, 0x131)...), Axes: axisCodes(0, 1)}, control.DeviceGamepad},
 		{"motion sensors", Info{Axes: axisCodes(0, 1, 2)}, control.DeviceUnknown},
 		{"nothing", Info{}, control.DeviceUnknown},

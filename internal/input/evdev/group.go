@@ -28,8 +28,10 @@ const (
 	btnDigi       = 0x140 // end of the joystick and gamepad buttons
 	btnToolFinger = 0x145 // a finger on a touchpad
 	btnTouch      = 0x14a // something touches a touch surface
+	keyMacroLast  = 0x2ad // the last of the thirty programmable keys
 	btnTriggerMin = 0x2c0 // start of the extra joystick buttons
 	btnTriggerMax = 0x2e7 // end of the extra joystick buttons
+	absGameMax    = 0x11  // the last axis of the first hat; sticks, pedals and wheels come before
 
 	// minKeyboardKeys is how many keyboard keys a node must have to count
 	// as a keyboard. Power buttons, headsets and mice expose a handful of
@@ -40,6 +42,9 @@ const (
 	// extra buttons has a few; a keyboard that is also a pointer, real or
 	// made by a program that combines the two, has all of them.
 	wholeKeyboardKeys = 60
+	// minCommonKeys is how many of commonKeys make a node a keyboard even
+	// though it has buttons of a game controller.
+	minCommonKeys = 4
 )
 
 // groupKey identifies the hardware a node belongs to. Two nodes with equal
@@ -100,9 +105,71 @@ func sortNodes(infos []Info) {
 	})
 }
 
-// typesText reports whether a node has a key for every letter, as only a
-// keyboard does. A game controller may have a lot of keys as well, since
-// some declare every media key there is, but not these.
+// commonKeys are keys of different corners of a keyboard: a node with
+// several of them is one, or its media keys. A game controller may have a
+// few. They are those udev and libinput go by.
+var commonKeys = [...]uint16{
+	29,  // KEY_LEFTCTRL
+	58,  // KEY_CAPSLOCK
+	69,  // KEY_NUMLOCK
+	110, // KEY_INSERT
+	113, // KEY_MUTE
+	140, // KEY_CALC
+	144, // KEY_FILE
+	155, // KEY_MAIL
+	164, // KEY_PLAYPAUSE
+	224, // KEY_BRIGHTNESSDOWN
+}
+
+// gameController reports whether a node is a game controller: it has a
+// button of one, and is not a keyboard or a mouse that has such buttons
+// by accident.
+//
+// The kernel numbers the buttons of a device on from the first of its kind,
+// so those of a mouse with more than sixteen run into the buttons of a
+// joystick, and the programmable keys of a keyboard with more than thirty
+// into its extra ones: they are no buttons of a game controller. Some
+// drivers give special keys of a keyboard such codes: those of Samsung's
+// and Chicony's keyboards do, and one key of Sony's laptops has one. What
+// tells such a keyboard from a game controller that has keys as well, as
+// many have media keys and some all there are, is that it has no stick.
+func gameController(info Info) bool {
+	has := func(code uint16) bool { return slices.Contains(info.Keys, control.Key(code)) }
+	manyMouse, manyMacro := has(btnMouseEnd-1), has(keyMacroLast)
+	buttons, keyboardKeys := 0, 0
+	for _, key := range info.Keys {
+		switch n := key.Num; {
+		case n < keyTyping:
+			keyboardKeys++
+		case n >= btnJoystick && n < btnDigi && !manyMouse, n >= btnTriggerMin && n <= btnTriggerMax && !manyMacro:
+			buttons++
+		}
+	}
+	if buttons == 0 {
+		return false
+	}
+	axes := 0 // of a stick, a pedal, a wheel or a hat
+	for _, axis := range info.Axes {
+		if axis.Num <= absGameMax {
+			axes++
+		}
+	}
+	if touch := has(btnLeft) || has(btnToolFinger) || has(btnTouch); axes >= 2 && !touch {
+		return true
+	}
+	if buttons == 1 && axes == 0 && keyboardKeys > 0 {
+		return false
+	}
+	common := 0
+	for _, code := range commonKeys {
+		if has(code) {
+			common++
+		}
+	}
+	return common < minCommonKeys && !typesText(info)
+}
+
+// typesText reports whether a node has a key for every letter.
 func typesText(info Info) bool {
 	for _, row := range [][2]uint16{{16, 25}, {30, 38}, {44, 50}} { // KEY_Q to KEY_P, KEY_A to KEY_L, KEY_Z to KEY_M
 		for code := row[0]; code <= row[1]; code++ {
@@ -114,35 +181,18 @@ func typesText(info Info) bool {
 	return true
 }
 
-// hasStick reports whether a node has the two axes of a stick.
-func hasStick(info Info) bool {
-	return slices.Contains(info.Axes, control.Axis(0)) && slices.Contains(info.Axes, control.Axis(1))
-}
-
 // nodeType classifies a single node by the controls it has.
-//
-// A button of a game controller makes a node one, unless it is a keyboard
-// without a stick: the kernel's driver for Samsung's Bluetooth keyboards
-// reports their special keys as such buttons, in one node with everything
-// else the keyboard has. Keyboards of other makers present themselves as
-// Samsung's.
 func nodeType(info Info) control.DeviceType {
 	keyboardKeys := 0
-	var mouseButton, gameButton bool
 	for _, key := range info.Keys {
-		switch n := key.Num; {
-		case n < keyTyping:
+		if key.Num < keyTyping {
 			keyboardKeys++
-		case n == btnLeft:
-			mouseButton = true
-		case n >= btnJoystick && n < btnDigi, n >= btnTriggerMin && n <= btnTriggerMax:
-			gameButton = true
 		}
 	}
 	switch {
-	case gameButton && (hasStick(info) || !typesText(info)):
+	case gameController(info):
 		return control.DeviceGamepad
-	case info.Relative && mouseButton && keyboardKeys < wholeKeyboardKeys:
+	case info.Relative && slices.Contains(info.Keys, control.Key(btnLeft)) && keyboardKeys < wholeKeyboardKeys:
 		return control.DeviceMouse
 	case keyboardKeys >= minKeyboardKeys:
 		return control.DeviceKeyboard
