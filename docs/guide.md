@@ -168,7 +168,7 @@ together; with pointer input type "absolute" (`pointer_input =
 pad, and a mouse leaves it alone. Knobs belong to the profile,
 so they keep their values when the layout changes.
 
-A knob can have a name of yours, shown behind its own: `vknob1:"Filter"`.
+A knob can have a name of yours, shown behind its own: `vknob1: "Filter"`.
 On the card of the instrument it stands below what the knob sends.
 Keys go by its own name, so renaming breaks nothing; nor does moving a
 knob up or down in the list. Each of its values, like any note, controller,
@@ -333,6 +333,9 @@ profiles are read-only; "Customise" makes your own copy.
 - **Virtual knobs:** listed below the controls, with what they send, how
   they behave, their current value and the controls that move them.
   "Rename" gives one a name of yours, ▲ and ▼ move it in the list.
+- **Axis names:** "Rename" beside an axis that sends a controller or the
+  pitch bend names what it sends: `ABS_X: "Filter"`. The name is also shown
+  on the card of the instrument.
 - **Only in the file:** which program a program change sends, the velocity of
   a single note and `touch`, `latch`, `value` and `glide` of a key, a
   `channel_offset`, and the name of a layout or a profile. The page keeps

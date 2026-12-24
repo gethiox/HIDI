@@ -643,6 +643,7 @@ A controller and a pitch bend have these too:
 
 | Option | Meaning |
 |---|---|
+| `name` | A name for the controller or the pitch bend an axis sends, up to 32 characters of your own, such as `{ cc = 16, name = "Filter" }`. It is only shown: behind the axis on its page, and on the card of the instrument below what the axis sends. Only for axes and their halves. |
 | `glide` | How long a move to a new value takes, such as `"120ms"` or `"1.5s"`, up to 10 seconds: the value eases there instead of going at once, most of the way in the first part of the time and arriving at its end, and follows a moving control a little behind without going past it. A key that bends the pitch bends over that time, and back over it when let go; on an axis it smooths the movement. |
 | `latch` | For a key that sends a controller: `true` makes it a switch. A tap sends 127 (or `value`), the next tap 0, and letting go does nothing. A sustain pedal from a key: `KEY_SPACE = { cc = 64, latch = true }`. A change of channel or layout switches a latched controller off. |
 | `value` | For a key that sends a controller: what it sends while held, or latched, 1 to 127, instead of 127. |
@@ -675,7 +676,7 @@ under `[vknobs]`, and its keys name it.
 
 ```toml
 [vknobs.cutoff]
-name = "Filter"          # shown behind its own name: cutoff:"Filter"
+name = "Filter"          # shown behind its own name: cutoff: "Filter"
 cc = 74                  # or pitch_bend = true
 starts_at = 64           # where it starts and rests, 0 to 127
 on_release = "returns"   # back to rest when the last key is released
@@ -725,7 +726,7 @@ them:
 | `encoding` | For `output = "endless"`: how a turn is written, `"offset"` (64 and the change: 65 is one step up, 63 one down), `"twos"` (two's complement: 1 up, 127 down) or `"signed"` (1 up, 65 down). `"offset"` unless set. |
 
 Beside these a knob can have a `name`, up to 32 characters of your own,
-which is only shown: behind the knob's own, `cutoff:"Filter"`, and on the
+which is only shown: behind the knob's own, `cutoff: "Filter"`, and on the
 card of the instrument below what the knob sends. The keys of
 the profile name the knob as its table does, so that a change of `name`
 never touches them. The knobs are listed in the order they have in the

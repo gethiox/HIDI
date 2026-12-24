@@ -305,3 +305,38 @@ name = "L"
 		t.Errorf("engine: %v", err)
 	}
 }
+
+// What an axis sends can have a name; nothing else can.
+func TestAxisName(t *testing.T) {
+	const head = "schema = 1\nname = \"Pad\"\n[[layout]]\nname = \"Default\"\n[layout.bindings]\n"
+	p, err := Parse([]byte(head + `
+ABS_X = { cc = 16, name = "Filter" }
+"ABS_Y+" = { pitch_bend = true, name = "Bend" }
+"ABS_Y-" = { pitch_bend = "down", name = "" }
+ABS_Z = { cc = 17 }
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]string{}
+	for _, b := range p.Engine.Layouts[0].Bindings {
+		got[SourceKey(b.Source)] = b.Label
+	}
+	for key, want := range map[string]string{"ABS_X": "Filter", "ABS_Y+": "Bend", "ABS_Y-": "", "ABS_Z": ""} {
+		if label, there := got[key]; !there || label != want {
+			t.Errorf("%s is called %q, want %q", key, label, want)
+		}
+	}
+	for line, want := range map[string]string{
+		`KEY_A = { cc = 16, name = "Filter" }`:                          "only supported for axes",
+		`ABS_X = { cc = 16, name = " Filter" }`:                         "single line",
+		`ABS_X = { cc = 16, name = "` + strings.Repeat("x", 33) + `" }`: "single line",
+		`ABS_X = { cc = 16, name = 5 }`:                                 "name",
+		`ABS_X = { note = "C1", name = "Filter" }`:                      "name",
+		`ABS_X = { command = "panic", name = "Filter" }`:                "name",
+	} {
+		if _, err := Parse([]byte(head + line)); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: error %v, want one with %q", line, err, want)
+		}
+	}
+}

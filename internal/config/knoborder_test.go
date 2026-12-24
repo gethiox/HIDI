@@ -209,7 +209,7 @@ func TestPutKnobNameAndChannel(t *testing.T) {
 	if p.Engine.Knobs[0] != k {
 		t.Errorf("read back %+v, want %+v", p.Engine.Knobs[0], k)
 	}
-	if got := k.Title(); got != `cutoff:"Filter "\ ü 音 #]"` {
+	if got := k.Title(); got != `cutoff: "Filter "\ ü 音 #]"` {
 		t.Errorf("shown as %s", got)
 	}
 	// Each value of an XY knob has a channel of its own.

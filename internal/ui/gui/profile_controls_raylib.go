@@ -709,6 +709,33 @@ func (w *window) axisLine(e *editor, device *ipc.Instrument, now live, code cont
 	}
 }
 
+// axisNameID is the id of the field the name of what an axis sends is
+// typed in.
+func axisNameID(layout string, at Spot) string { return "axis name " + layout + " " + at.Key() }
+
+// takeAxisName takes the name that is being typed for what an axis sends
+// once another control, or another layout, is chosen. A click elsewhere
+// ends the typing in a field by taking what was typed, but this field is
+// gone with its axis before it is told of the click.
+func (w *window) takeAxisName(e *editor) {
+	was := e.renamed
+	id := axisNameID(was.layout, was.at)
+	if e.renaming != id || e.chosen && e.at == was.at && e.layout == was.layout {
+		return
+	}
+	e.renaming = ""
+	typed := w.typingOf(id)
+	label := strings.TrimSpace(typed.text())
+	if !typed.on || !engine.ValidKnobLabel(label) || !slices.Contains(e.doc.Layouts(), was.layout) {
+		return
+	}
+	typed.on = false
+	role := e.doc.RoleAt(was.layout, was.at)
+	if (role.Kind == RoleController || role.Kind == RoleBend) && label != role.Label {
+		e.try(e.doc.SetLabelAt(was.layout, was.at, label))
+	}
+}
+
 // editChosen draws what the chosen spot does and the ways to change it.
 // A key or a button plays a note, sends a controller, runs a command or
 // is left to the system. An axis does the same by its position, or bends
@@ -718,6 +745,7 @@ func (w *window) axisLine(e *editor, device *ipc.Instrument, now live, code cont
 // row has the room of its largest form, so that nothing below moves as
 // another control is chosen or what it does changes.
 func (w *window) editChosen(e *editor, device *ipc.Instrument, x, y, inner float32) float32 {
+	w.takeAxisName(e)
 	slots := w.chosenSlots(e, inner)
 	if e.chosen && e.at.Code.Kind == control.KindAxis && slots.shape == 0 {
 		// An axis on a keyboard's page, a pointing stick's.
@@ -778,8 +806,17 @@ func (w *window) editChosen(e *editor, device *ipc.Instrument, x, y, inner float
 	} else if label := SpotLabel(device, at, false); at.With != "" && !strings.HasPrefix(at.Key(), "KEY_") {
 		name = label + " · " + name // the buttons of a combination by their numbers
 	}
-	w.text(w.bold, name, x, y, sizeName, col(colText))
-	w.text(w.sans, does, x+width(w.bold, name, sizeName)+12, y+3, sizeText, col(colFaint))
+	if axis && (role.Kind == RoleController || role.Kind == RoleBend) {
+		// What an axis sends can have a name of the user's, as a virtual
+		// knob can.
+		layout := e.layout
+		e.renamed.layout, e.renamed.at = layout, at
+		left := w.editTitle(e, axisNameID(layout, at), name, role.Label, x, y-1, func(label string) error { return e.doc.SetLabelAt(layout, at, label) }) + 14
+		w.text(w.sans, fit(w.sans, does, sizeText, x+inner-left), left, y+3, sizeText, col(colFaint))
+	} else {
+		w.text(w.bold, name, x, y, sizeName, col(colText))
+		w.text(w.sans, does, x+width(w.bold, name, sizeName)+12, y+3, sizeText, col(colFaint))
+	}
 	y += 32
 
 	if axis && at.Half == engine.RangeWhole && role.Split {

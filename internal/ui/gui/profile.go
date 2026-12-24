@@ -305,6 +305,9 @@ type Role struct {
 	// pitch bend or a program change plays on, 1 to 16, or 0 for one
 	// that follows the instrument; see [Role.Plays].
 	Channel uint8
+	// Label is what the user calls the controller or the pitch bend an
+	// axis sends.
+	Label string
 	// Shape is how the position of an axis is read.
 	Shape Shape
 	// What the window does not show and must keep when it writes the
@@ -561,13 +564,15 @@ func (r *Role) become(kind RoleKind) {
 }
 
 // value writes the role as the right side of a binding of a spot. A
-// control that is no axis has no position to read, a half of an axis
-// rests in the middle by what it is, and a role the window only shows
-// cannot be written.
+// control that is no axis has no position to read and no name for what it
+// sends, a half of an axis rests in the middle by what it is, and a role
+// the window only shows cannot be written.
 func (r Role) value(at Spot) (string, error) {
-	shape := r.Shape
+	shape, label := r.Shape, ""
 	if at.Code.Kind != control.KindAxis {
 		shape = Shape{}
+	} else if r.Label != "" {
+		label = ", name = " + strconv.Quote(r.Label)
 	}
 	if at.Half != engine.RangeWhole {
 		shape.Centered = false
@@ -600,7 +605,7 @@ func (r Role) value(at Spot) (string, error) {
 	case RoleCommand:
 		return short("command", strconv.Quote(r.Command.String()), shape.text(true)), nil
 	case RoleController:
-		return fmt.Sprintf("{ cc = %d%s%s%s }", r.Controller, moved, r.More, shape.text(false)), nil
+		return fmt.Sprintf("{ cc = %d%s%s%s%s }", r.Controller, label, moved, r.More, shape.text(false)), nil
 	case RoleProgram:
 		return fmt.Sprintf("{ program = %d%s%s }", r.Program, moved, shape.text(true)), nil
 	case RoleBend:
@@ -608,7 +613,7 @@ func (r Role) value(at Spot) (string, error) {
 		if r.Down {
 			way = `"down"`
 		}
-		return fmt.Sprintf("{ pitch_bend = %s%s%s%s }", way, moved, r.More, shape.text(false)), nil
+		return fmt.Sprintf("{ pitch_bend = %s%s%s%s%s }", way, label, moved, r.More, shape.text(false)), nil
 	case RoleKnob:
 		return "{ " + r.Knob.value() + r.More + shape.text(true) + " }", nil
 	case RolePass:
@@ -666,6 +671,7 @@ func (d *ProfileDoc) RoleAt(layout string, at Spot) Role {
 	role := Role{Section: section, Generated: generated}
 	if found {
 		role.take(b.Action, d.Profile.Engine.Knobs)
+		role.Label = b.Label
 		role.Shape = Shape{Centered: b.Source.Centered, Invert: b.Source.Invert, Deadzone: b.Source.Deadzone, Threshold: b.Source.Threshold}
 		role.Shape.OwnDeadzone = !generated && d.Profile.OwnDeadzone(section.Layout, b.Source)
 	}
@@ -784,6 +790,12 @@ func (d *ProfileDoc) SetChannelAt(layout string, at Spot, channel uint8) error {
 			r.Channel, r.Offset = channel, 0
 		}
 	})
+}
+
+// SetLabelAt gives the controller or the pitch bend a spot of an axis sends
+// a name of the user's, or none.
+func (d *ProfileDoc) SetLabelAt(layout string, at Spot, label string) error {
+	return d.PutAt(layout, at, func(r *Role) { r.Label = label })
 }
 
 // PlaysOn returns the channel, 1 to 16, on which something plays that has
@@ -1097,7 +1109,7 @@ func (d *ProfileDoc) CarryAt(layout string, from, to Spot, move bool) error {
 	}
 	return d.change(func(text []byte) ([]byte, error) {
 		source, target := d.RoleAt(layout, from), d.RoleAt(layout, to)
-		value, found, err := d.written(text, layout, from)
+		value, found, err := d.written(text, layout, from, to)
 		if err != nil {
 			return nil, err
 		}
@@ -1124,9 +1136,10 @@ func (d *ProfileDoc) CarryAt(layout string, from, to Spot, move bool) error {
 }
 
 // written returns what a spot does in a layout as a line writes it: its
-// own line, or else what the profile's rule makes of it, written out. It
+// own line, or else what the profile's rule makes of it, written out, for
+// another spot to have. What an axis sends has its name only on an axis. It
 // reports false for a spot that does nothing.
-func (d *ProfileDoc) written(text []byte, layout string, at Spot) (string, bool, error) {
+func (d *ProfileDoc) written(text []byte, layout string, at, to Spot) (string, bool, error) {
 	role := d.RoleAt(layout, at)
 	value, found, err := config.Get(text, role.Section, at.Key())
 	if err != nil {
@@ -1135,6 +1148,11 @@ func (d *ProfileDoc) written(text []byte, layout string, at Spot) (string, bool,
 	if !found && role.Generated && role.Kind != RoleNone {
 		value, err = role.value(at)
 		found = err == nil
+	}
+	if found && role.Label != "" && to.Code.Kind != control.KindAxis {
+		role.Label = ""
+		value, err = role.value(at)
+		return value, err == nil, err
 	}
 	if !found && role.Kind != RoleNone {
 		return "", false, fmt.Errorf("no line found for %s; %w", at.Key(), config.ErrNotEditable)
@@ -1172,11 +1190,11 @@ func (d *ProfileDoc) SwapAt(layout string, a, b Spot) error {
 		if rb.Section == config.Global {
 			a, b, ra, rb = b, a, rb, ra // the toggle is a's from here on
 		}
-		va, hasA, err := d.written(text, layout, a)
+		va, hasA, err := d.written(text, layout, a, b)
 		if err != nil {
 			return nil, err
 		}
-		vb, hasB, err := d.written(text, layout, b)
+		vb, hasB, err := d.written(text, layout, b, a)
 		if err != nil {
 			return nil, err
 		}
@@ -1279,7 +1297,8 @@ func nextController(n uint8) uint8 {
 // Split binds the two halves of an axis apart in place of the axis as a
 // whole, each from the middle outwards, so that the axis at rest sends
 // nothing at all instead of the middle of something. A controller becomes
-// two, the upper half keeping the number and the lower getting the next;
+// two, the upper half keeping the number and the name and the lower
+// getting the next number;
 // the pitch bends up by one half and down by the other; anything else
 // stays on the upper half. Both halves can be changed afterwards like
 // any control.
@@ -1294,7 +1313,7 @@ func (d *ProfileDoc) Split(layout string, code control.Code) error {
 		switch whole.Kind {
 		case RoleController:
 			lower = upper
-			lower.Controller = nextController(upper.Controller)
+			lower.Controller, lower.Label = nextController(upper.Controller), ""
 		case RoleBend:
 			lower = upper
 			upper.Down, lower.Down = false, true

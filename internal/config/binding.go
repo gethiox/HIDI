@@ -52,7 +52,7 @@ func (r *reader) bindings(where, layout string, values map[string]any) []engine.
 		} else if source.Code.Kind == control.KindAxis {
 			source.Deadzone = r.deadzone
 		}
-		out = append(out, engine.Binding{Source: source, Action: action})
+		out = append(out, engine.Binding{Source: source, Action: action, Label: r.label(at, source, values[key])})
 	}
 	return out
 }
@@ -171,6 +171,23 @@ func (r *reader) action(at string, source *engine.Source, raw any) (engine.Actio
 	return nil, false
 }
 
+// label reads what the user calls what an axis sends, which the table of a
+// binding may say.
+func (r *reader) label(at string, source engine.Source, raw any) string {
+	values, _ := raw.(map[string]any)
+	if values["name"] == nil {
+		return ""
+	}
+	label := r.table(at, values).str("name", "")
+	switch {
+	case source.Code.Kind != control.KindAxis:
+		r.failf(at, "name is only supported for axes; %s is a key", source.Code)
+	case !engine.ValidKnobLabel(label):
+		r.failf(at, "name must be a single line of up to %d characters, without leading or trailing spaces, not %q", engine.MaxKnobLabel, label)
+	}
+	return label
+}
+
 func (r *reader) actionTable(at string, source *engine.Source, values map[string]any) (engine.Action, bool) {
 	t := r.table(at, values)
 	before := len(r.errs)
@@ -225,7 +242,7 @@ func (r *reader) actionTable(at string, source *engine.Source, values map[string
 		owns()
 		action = engine.Note{Note: note, Channel: channel, ChannelOffset: offset, Velocity: uint8(t.integer("velocity", 0, 1, 127)), Touch: t.boolean("touch", false)}
 	case "cc":
-		allowed = append(allowed, "latch", "value", "glide")
+		allowed = append(allowed, "latch", "value", "glide", "name")
 		owns()
 		cc := engine.ControlChange{Controller: uint8(t.integer("cc", 0, 0, 127)), Channel: channel, ChannelOffset: offset, Glide: r.glide(t)}
 		cc.Latch = t.boolean("latch", false)
@@ -239,7 +256,7 @@ func (r *reader) actionTable(at string, source *engine.Source, values map[string
 		owns()
 		action = engine.ProgramChange{Program: uint8(t.integer("program", 0, 0, 127)), Channel: channel, ChannelOffset: offset}
 	case "pitch_bend":
-		allowed = append(allowed, "glide")
+		allowed = append(allowed, "glide", "name")
 		owns()
 		bend := engine.PitchBend{Channel: channel, ChannelOffset: offset, Glide: r.glide(t)}
 		switch values["pitch_bend"] {

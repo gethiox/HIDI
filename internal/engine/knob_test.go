@@ -960,3 +960,27 @@ func TestTurningKnobIsSentAtItsOwnPace(t *testing.T) {
 	}
 	r.at(ms(90), keyUp, 0, cc(1, 0.09))
 }
+
+// What an axis sends is listed by the name it has; two halves that send one
+// thing are listed once, by the name either has.
+func TestNamedAxes(t *testing.T) {
+	half := func(r Range, label string, down bool) Binding {
+		return Binding{Source: Source{Code: control.Axis(1), Range: r}, Action: PitchBend{Down: down}, Label: label}
+	}
+	for _, c := range []struct{ lower, upper, want string }{{"Down", "Up", "Up"}, {"", "Up", "Up"}, {"Down", "", "Down"}, {"", "", ""}} {
+		r := newRig(t, knobProfile([]Knob{{Name: "mod", Label: "Wheel", X: KnobAxis{Controller: 1}}},
+			key(keyA, KnobAction{Knob: "mod"}),
+			Binding{Source: Source{Code: control.Axis(0)}, Action: ControlChange{Controller: 16}, Label: "Filter"},
+			// The knob sends this as well, and is what is listed.
+			Binding{Source: Source{Code: control.Axis(2)}, Action: ControlChange{Controller: 1}, Label: "Hidden"},
+			half(RangeLower, c.lower, true), half(RangeUpper, c.upper, false),
+		))
+		var got []string
+		for _, s := range r.e.Controllers() {
+			got = append(got, s.Label)
+		}
+		if want := []string{"Filter", c.want, "Wheel"}; !slices.Equal(got, want) {
+			t.Errorf("listed as %q, want %q", got, want)
+		}
+	}
+}

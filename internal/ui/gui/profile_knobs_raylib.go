@@ -235,42 +235,53 @@ func (w *window) editKnobs(e *editor, device *ipc.Instrument, x, y, inner float3
 
 // editKnobTitle draws what a knob is called, and the button that changes
 // it: the name the profile's keys go by, which stays as it is, and behind it
-// the one the user gives the knob, which is typed in its place. It returns
-// where it ends.
+// the one the user gives the knob. It returns where it ends.
 func (w *window) editKnobTitle(e *editor, k engine.Knob, x, y float32) float32 {
-	name := w.typingOf("knob name " + k.Name)
-	if e.renaming == k.Name && !name.on {
+	return w.editTitle(e, "knob name "+k.Name, k.Name, k.Label, x, y, func(label string) error { return e.doc.LabelKnob(k.Name, label) })
+}
+
+// editTitle draws the name something goes by, behind it the one the user
+// gives it, and the button that changes the latter, which is then typed in
+// its place and handed to put. The id is that of the field, one of
+// typingOf. It returns where it ends.
+func (w *window) editTitle(e *editor, id, name, label string, x, y float32, put func(label string) error) float32 {
+	typed := w.typingOf(id)
+	if e.renaming == id && !typed.on {
 		e.renaming = "" // ended, by a key or by a click elsewhere
 	}
-	if e.renaming != k.Name {
-		w.text(w.bold, k.Title(), x, y+1, sizeName, col(colText))
-		hit, end := w.dimButton("Rename", !e.doc.ReadOnly, x+width(w.bold, k.Title(), sizeName)+12, y-2)
+	if e.renaming != id {
+		title := engine.Title(name, label)
+		w.text(w.bold, title, x, y+1, sizeName, col(colText))
+		hit, end := w.dimButton("Rename", !e.doc.ReadOnly, x+width(w.bold, title, sizeName)+12, y-2)
 		if hit {
-			e.renaming = k.Name
-			name.start(k.Label)
-			name.drawn = true // it is, from the next frame on
+			e.renaming = id
+			typed.start(label)
+			typed.drawn = true // it is, from the next frame on
 		}
 		return end
 	}
-	w.text(w.bold, k.Name+":", x, y+1, sizeName, col(colText))
-	r := rl.NewRectangle(x+width(w.bold, k.Name+":", sizeName)+8, y-2, 260, 24)
+	w.text(w.bold, name+":", x, y+1, sizeName, col(colText))
+	r := rl.NewRectangle(x+width(w.bold, name+":", sizeName)+8, y-2, 260, 24)
 	done := rl.NewRectangle(r.X+r.Width+6, r.Y, w.buttonWidth("Done"), 24)
-	valid := func(s string) bool { return engine.ValidKnobLabel(strings.TrimSpace(s)) }
-	typed := k.Label
-	look := fieldLook{hint: "optional name", rules: fieldRules{most: engine.MaxKnobLabel}, valid: valid, with: []rl.Rectangle{done}}
-	_, ended := w.field(name, r, &typed, look)
-	if hit, _ := w.button("Done", done.X, done.Y); hit && name.on && valid(name.text()) {
-		typed, ended = name.text(), accepted
-		name.on = false
+	text := label
+	look := fieldLook{hint: "optional name", rules: fieldRules{most: engine.MaxKnobLabel}, valid: validLabel, with: []rl.Rectangle{done}}
+	_, ended := w.field(typed, r, &text, look)
+	if hit, _ := w.button("Done", done.X, done.Y); hit && typed.on && validLabel(typed.text()) {
+		text, ended = typed.text(), accepted
+		typed.on = false
 	}
 	if ended != typingOn {
 		e.renaming = ""
 	}
-	if label := strings.TrimSpace(typed); ended == accepted && label != k.Label {
-		e.try(e.doc.LabelKnob(k.Name, label))
+	if text = strings.TrimSpace(text); ended == accepted && text != label {
+		e.try(put(text))
 	}
 	return done.X + done.Width
 }
+
+// validLabel reports whether what is typed can be a name of the user's,
+// once the blanks around it are taken off.
+func validLabel(typed string) bool { return engine.ValidKnobLabel(strings.TrimSpace(typed)) }
 
 // Where the parts of a knob's rows stand: the names of the rows, and what
 // they hold.
