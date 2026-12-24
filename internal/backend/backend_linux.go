@@ -85,6 +85,17 @@ func OpenDuplexEndpoint(name string) (output.Endpoint, error) {
 	return alsaseq.OpenDuplex(name)
 }
 
+// GuardName is the name the process of the guard runs by, in place of the
+// program's.
+const GuardName = alsaseq.GuardName
+
+// StartGuard has another process end the notes of the MIDI devices opened
+// from now on, should this one die.
+func StartGuard() error { return alsaseq.StartGuard() }
+
+// RunGuard is that process. It returns the exit code.
+func RunGuard() int { return alsaseq.RunGuard() }
+
 // SetRemoval chooses how MIDI devices are given up, where there is a
 // choice; here there is none.
 func SetRemoval(how string, wait time.Duration) error { return nil }

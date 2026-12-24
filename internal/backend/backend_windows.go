@@ -86,6 +86,16 @@ func OpenDuplexEndpoint(name string) (output.Endpoint, error) {
 // there is nothing that could keep HIDI from them.
 func CheckInput(w io.Writer) bool { return true }
 
+// GuardName is the name of a process there only is on Linux.
+const GuardName = "midi-guard"
+
+// StartGuard does nothing here: a MIDI device of Windows MIDI Services
+// belongs to the program that made it alone, and is gone with it.
+func StartGuard() error { return nil }
+
+// RunGuard is not to be called here.
+func RunGuard() int { return 2 }
+
 // SetRemoval chooses how MIDI devices are given up: "session",
 // "disconnect", "release" or "none", and how long a device is left alone
 // before that; a negative time keeps the usual one. It is for the

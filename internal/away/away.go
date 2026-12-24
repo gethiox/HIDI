@@ -83,6 +83,12 @@ type Handler struct {
 	// returns once HIDI is quiet and its lights are set, or soon anyway:
 	// the system waits for it, a few seconds at the most.
 	Quiet func()
+	// Ending is called when the session ends: its user signs out, or the
+	// system shuts down or restarts. The program is ended once it
+	// returns, or after a few seconds, so it returns when HIDI has
+	// stopped. Windows alone tells of it: elsewhere a program is asked to
+	// stop by a signal.
+	Ending func()
 }
 
 // tracker keeps the reasons that hold and tells the handler when being

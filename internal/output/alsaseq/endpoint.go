@@ -19,6 +19,8 @@ type Endpoint struct {
 	client *client // nil once closed
 	port   addr
 	buf    []event
+	// notes is where the guard finds what sounds, if there is a guard.
+	notes *sounding
 
 	// For an endpoint that also receives: wake is a pipe that Close
 	// writes to, to end a Receive that waits; receiving holds the lock on
@@ -41,7 +43,7 @@ func Open(name string) (*Endpoint, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Endpoint{client: c, port: port}, nil
+	return &Endpoint{client: c, port: port, notes: guard.Load().hold(c, port)}, nil
 }
 
 // OpenDuplex creates a virtual MIDI device that other programs can read
@@ -57,6 +59,7 @@ func OpenDuplex(name string) (*Endpoint, error) {
 		c.close()
 		return nil, fmt.Errorf("making the pipe that ends a waiting read: %w", err)
 	}
+	e.notes = guard.Load().hold(c, port)
 	return e, nil
 }
 
@@ -146,14 +149,18 @@ func (e *Endpoint) Send(msgs []midi.Message) error {
 			e.buf = append(e.buf, ev)
 		}
 	}
-	return e.client.write(e.buf)
+	e.notes.before(msgs)
+	err := e.client.write(e.buf)
+	e.notes.after(msgs)
+	return err
 }
 
 // Close removes the device. Closing an endpoint twice is not an error.
 func (e *Endpoint) Close() error {
 	e.mu.Lock()
 	c := e.client
-	e.client = nil
+	notes := e.notes
+	e.client, e.notes = nil, nil
 	e.mu.Unlock()
 	if c == nil {
 		return nil
@@ -167,6 +174,7 @@ func (e *Endpoint) Close() error {
 		unix.Close(e.wake[1])
 		e.receiving.Unlock()
 	}
+	notes.letGo()
 	return c.close()
 }
 

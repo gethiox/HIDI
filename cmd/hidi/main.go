@@ -9,12 +9,10 @@ import (
 	"io"
 	"log/slog"
 	"os"
-	"os/signal"
 	"slices"
 	"sort"
 	"strings"
 	"sync/atomic"
-	"syscall"
 	"time"
 
 	"github.com/spf13/pflag"
@@ -32,6 +30,7 @@ import (
 	"github.com/gethiox/HIDI/internal/light/openrgb"
 	"github.com/gethiox/HIDI/internal/logging"
 	"github.com/gethiox/HIDI/internal/output"
+	"github.com/gethiox/HIDI/internal/priority"
 	"github.com/gethiox/HIDI/internal/settings"
 )
 
@@ -70,23 +69,19 @@ own.
 `
 
 func main() {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-	// The first interrupt asks HIDI to stop cleanly. From then on the
-	// system's own handling is back, so that a second one ends a HIDI that
-	// does not manage to.
-	go func() {
-		<-ctx.Done()
-		stop()
-	}()
-	os.Exit(guarded(ctx, findConsole(os.Args[1:])))
+	if len(os.Args) > 0 && os.Args[0] == backend.GuardName {
+		os.Exit(backend.RunGuard())
+	}
+	args := findConsole(os.Args[1:])
+	os.Exit(guarded(untilAsked(startsHIDI(args)), args))
 }
 
 // guarded runs the command line with crashes recorded. The commands that
 // run for long, and use the parts most likely to fail, keep a crash report:
 // when HIDI dies, the reason is written to a file, and the next start says
-// so. A crash needs no cleaning up after: the system takes back a grabbed
-// keyboard and removes the MIDI devices of a program that has ended.
+// so. A crash needs no cleaning up after here: the system takes back a
+// grabbed keyboard and removes the MIDI devices of a program that has ended,
+// and on Linux the guard ends the notes that sounded (alsaseq.Guard).
 func guarded(ctx context.Context, args []string) (code int) {
 	if !startsHIDI(args) && args[0] != "doctor" {
 		return run(ctx, args, os.Stdout, os.Stderr)
@@ -345,6 +340,9 @@ func cmdRun(ctx context.Context, args []string, stderr io.Writer, app bool) int 
 	grab := grabPolicy(o.grabKeyboards, o.grabGamepads)
 
 	log.Info("HIDI started; press Ctrl+C to stop", "version", buildinfo.Get().String())
+	if how := priority.Raise(ctx); how != "" {
+		log.Debug("process priority raised", "priority", how)
+	}
 	switch {
 	case len(o.toggle) == 0:
 		log.Info("toggle key is defined per profile (" + engine.GlobalToggleName + "); default keyboard profile: Caps Lock")
@@ -399,6 +397,9 @@ func cmdRun(ctx context.Context, args []string, stderr io.Writer, app bool) int 
 	router.Choose(o.connect)
 	router.SetRawMemory(loadRawPorts(pl.paths.RawMIDI(), configLog), func(m []output.RawMemory) { saveRawPorts(pl.paths.RawMIDI(), m, configLog) })
 	router.SetRawMode(o.rawMode)
+	if err := backend.StartGuard(); err != nil {
+		log.Warn("notes may keep sounding if HIDI is killed; failed to start the helper process", "error", err)
+	}
 	go router.Run(ctx, time.Second)
 	openEndpoint := func(name string) (output.Endpoint, error) {
 		// Two-way MIDI devices, so that the notes other programs send
@@ -558,6 +559,7 @@ func cmdRun(ctx context.Context, args []string, stderr io.Writer, app bool) int 
 			live.fileChanged(s)
 		})
 	}
+	stopped := make(chan struct{}) // when all is quiet and put away
 	// HIDI is off while the user is away from the session, as far as
 	// the system tells.
 	go func() {
@@ -577,6 +579,13 @@ func cmdRun(ctx context.Context, args []string, stderr io.Writer, app bool) int 
 				manager.Settle(wait)
 				hub.Settle(wait)
 			},
+			Ending: func() {
+				quit()
+				select {
+				case <-stopped:
+				case <-time.After(endingWait):
+				}
+			},
 		})
 		if err != nil {
 			awayLog.Debug("screen lock and sleep detection unavailable", "error", err)
@@ -588,6 +597,7 @@ func cmdRun(ctx context.Context, args []string, stderr io.Writer, app bool) int 
 	<-served
 	<-desktopDone
 	<-lightsDone // the lights are left evenly lit
+	close(stopped)
 	if nothingToShow.Load() {
 		log.Error("HIDI stopped: no tray icon or window available; use --headless on systems without a desktop")
 		return 1
@@ -595,6 +605,10 @@ func cmdRun(ctx context.Context, args []string, stderr io.Writer, app bool) int 
 	log.Info("HIDI stopped")
 	return 0
 }
+
+// endingWait is how long HIDI takes at the most to stop when the user signs
+// out: Windows ends a program that does not answer within five seconds.
+const endingWait = 4 * time.Second
 
 // quietWait is how long HIDI takes at the most, before the system sleeps,
 // to silence the instruments and set the lights: Windows waits about two

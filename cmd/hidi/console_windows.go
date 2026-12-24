@@ -97,6 +97,9 @@ func leaveOwnConsole() bool {
 	return r != 0
 }
 
+// outputGone is for a signal Windows does not have.
+func outputGone() bool { return false }
+
 // prepareWindow sets up the process of the window. It gets no console.
 // The window itself must not be asked to start hidden, which the same
 // structure could: the library that opens it would obey. When HIDI ends

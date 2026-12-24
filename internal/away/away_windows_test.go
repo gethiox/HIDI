@@ -21,9 +21,10 @@ var (
 func TestWatchWindow(t *testing.T) {
 	events := make(chan string, 32)
 	h := Handler{
-		Away:  func(why Reason) { events <- "away: " + why.String() },
-		Back:  func(Reasons) { events <- "back" },
-		Quiet: func() { events <- "quiet" },
+		Away:   func(why Reason) { events <- "away: " + why.String() },
+		Back:   func(Reasons) { events <- "back" },
+		Quiet:  func() { events <- "quiet" },
+		Ending: func() { events <- "ending" },
 	}
 	ctx, cancel := context.WithCancel(t.Context())
 	done := make(chan error, 1)
@@ -62,6 +63,10 @@ func TestWatchWindow(t *testing.T) {
 	expect("away: " + Elsewhere.String())
 	send(wmWTSSessionChange, wtsConsoleConnect)
 	expect("back")
+	// Another program may keep the session from ending.
+	send(wmEndSession, 0)
+	send(wmEndSession, 1)
+	expect("ending")
 	cancel()
 	select {
 	case err := <-done:

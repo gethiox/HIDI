@@ -35,6 +35,7 @@ var (
 const (
 	wmClose              = 0x0010
 	wmDestroy            = 0x0002
+	wmEndSession         = 0x0016
 	wmPowerBroadcast     = 0x0218
 	wmWTSSessionChange   = 0x02B1
 	notifyForThisSession = 0
@@ -256,6 +257,15 @@ func windowProc(hwnd, msg, wParam, lParam uintptr) uintptr {
 			desktopBack(t)
 		}
 		return 1
+	case wmEndSession:
+		// wParam is 0 where another program kept the session from ending.
+		if t != nil && wParam != 0 {
+			t.log.Info("session ending; stopping HIDI")
+			if t.h.Ending != nil {
+				t.h.Ending()
+			}
+		}
+		return 0
 	case wmClose:
 		procDestroyWindow.Call(hwnd)
 		return 0
