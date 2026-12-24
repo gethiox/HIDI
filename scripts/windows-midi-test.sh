@@ -22,7 +22,8 @@ case $(go env GOARCH) in
 arm64) machine=win-arm64 ;;
 *) machine=win-x64 ;;
 esac
-unzip -q -j "$work/midi2.nupkg" "runtimes/$machine/native/Windows.Devices.Midi2.*" -d "$work"
+# Git Bash has no unzip; the tar of Windows reads zip files.
+(cd "$work" && "$SYSTEMROOT/System32/tar.exe" -xf midi2.nupkg && mv "runtimes/$machine/native/"Windows.Devices.Midi2.* .)
 
 go test -c -o "$work/winmidi.test.exe" ./internal/output/winmidi
 go build -o "$work/hidi.exe" ./cmd/hidi
