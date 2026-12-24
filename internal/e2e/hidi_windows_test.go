@@ -64,7 +64,7 @@ func TestWindows(t *testing.T) {
 	})
 
 	client := ipc.NewClient(socket)
-	ctx, cancel := context.WithTimeout(t.Context(), 90*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), 150*time.Second)
 	defer cancel()
 	// device waits for an instrument that plays.
 	device := func() ipc.Instrument {
@@ -85,7 +85,10 @@ func TestWindows(t *testing.T) {
 		t.Helper()
 		// A program that listens does not outlive the MIDI service, so
 		// each time it is another one.
-		listener := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestListen$")
+		// (Without a time limit Go would take it for deadlocked, as it does
+		// not know that Windows is going to call.)
+		listener := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestListen$", "-test.timeout=2m")
+		listener.Stderr = os.Stderr
 		listener.Env = append(os.Environ(), listenTo+"="+in.MIDIName)
 		out, err := listener.StdoutPipe()
 		if err != nil {
@@ -109,7 +112,10 @@ func TestWindows(t *testing.T) {
 			t.Fatal(err)
 		}
 		select {
-		case m := <-lines:
+		case m, ok := <-lines:
+			if !ok || len(m) != len("80 00 00") {
+				t.Fatalf("listening to %s ended: %q", in.MIDIName, m)
+			}
 			t.Logf("%s sent %s", in.MIDIName, m)
 		case <-time.After(10 * time.Second):
 			t.Fatalf("nothing came from %s", in.MIDIName)

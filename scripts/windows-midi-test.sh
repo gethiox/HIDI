@@ -34,4 +34,6 @@ go test -c -o "$work/e2e.test.exe" ./internal/e2e
 go test -c -o "$work/winmidi.test.exe" ./internal/output/winmidi
 cmd //c ver
 HIDI_E2E_BINARY="$(cygpath -w "$work/hidi.exe")" "$work/e2e.test.exe" -test.v -test.timeout 3m -test.run TestWindows
+# HIDI's end may have left the service stuck.
+if [ -n "${HIDI_KILL_MIDISRV:-}" ]; then taskkill //F //IM midisrv.exe || true; fi
 HIDI_REQUIRE_WINMIDI=1 "$work/winmidi.test.exe" -test.v -test.timeout 3m -test.run TestWindowsProgramsReceive

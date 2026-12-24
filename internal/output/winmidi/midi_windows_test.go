@@ -1,6 +1,7 @@
 package winmidi
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"slices"
@@ -20,8 +21,8 @@ import (
 // that, and has it fail instead.
 //
 // The MIDI service of a Windows without the repair [errStuck] speaks of may
-// stop answering once a device is removed. The test then ends there, without
-// asking anything more of Windows.
+// stop answering once a device is removed, by this program or an earlier one.
+// The test then ends there, without asking anything more of Windows.
 func TestWindowsProgramsReceive(t *testing.T) {
 	if st, err := Check(); err != nil {
 		if os.Getenv("HIDI_REQUIRE_WINMIDI") != "" {
@@ -32,6 +33,14 @@ func TestWindowsProgramsReceive(t *testing.T) {
 	const name, rounds = "HIDI Test Keys", 3
 	for round := range rounds {
 		e, err := OpenTraced(name, t.Output())
+		// A service that has only just started refuses the first device.
+		for try := 0; err != nil && !errors.Is(err, errStuck) && try < 5; try++ {
+			time.Sleep(2 * time.Second)
+			e, err = OpenTraced(name, t.Output())
+		}
+		if errors.Is(err, errStuck) {
+			t.Skipf("round %d: %v", round, err)
+		}
 		if err != nil {
 			t.Fatal(err)
 		}
