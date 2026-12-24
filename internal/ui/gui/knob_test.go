@@ -435,14 +435,14 @@ func TestMoveKnob(t *testing.T) {
 // other changes, and loses it again.
 func TestLabelKnob(t *testing.T) {
 	doc := openText(t, knobsText)
-	if k, _ := doc.knob("mid"); k.Title() != `mid:"Middle"` {
+	if k, _ := doc.knob("mid"); k.Title() != `mid: "Middle"` {
 		t.Errorf("title %q", k.Title())
 	}
 	if err := doc.LabelKnob("zeta", "Filter"); err != nil {
 		t.Fatal(err)
 	}
 	k, _ := doc.knob("zeta")
-	if k.Title() != `zeta:"Filter"` {
+	if k.Title() != `zeta: "Filter"` {
 		t.Errorf("title %q", k.Title())
 	}
 	k.X.Controller, k.X.Channel = 74, 10

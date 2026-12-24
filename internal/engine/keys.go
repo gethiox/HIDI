@@ -102,6 +102,9 @@ type Sent struct {
 	Knob string
 	Y    bool
 	Held bool
+	// Label is what the user calls the knob, or what an axis sends, if
+	// anything.
+	Label string
 }
 
 // Controllers returns what the selected layout sends by the position of
@@ -114,7 +117,9 @@ func (e *Engine) Controllers() []Sent {
 	for key, bindings := range e.index[e.layout] {
 		for _, b := range bindings {
 			if t, ok := e.targetOf(b.Action); ok {
-				out = append(out, e.sent(t, key, b.Source.Range))
+				s := e.sent(t, key, b.Source.Range)
+				s.Label = b.Label
+				out = append(out, s)
 			}
 		}
 	}
@@ -137,7 +142,7 @@ func (e *Engine) Controllers() []Sent {
 			}
 			t := e.knobTarget(k.axis(i))
 			s := e.sent(t, controlKey{}, RangeWhole)
-			s.Knob, s.Y, s.Held = k.def.Name, i == 1, k.holders > 0
+			s.Knob, s.Label, s.Y, s.Held = k.def.Name, k.def.Label, i == 1, k.holders > 0
 			if !s.Known {
 				// Nothing was sent: the knob is where it starts.
 				s.Value = placeValue(k.axis(i), k.pos[i])
@@ -146,16 +151,21 @@ func (e *Engine) Controllers() []Sent {
 		}
 	}
 	// Two controls may drive one target, the halves of a stick that bend
-	// the pitch up and down for one: it is listed once, by the first. A
-	// knob is listed as itself, also where a control sends what it does.
+	// the pitch up and down for one: it is listed once, by the first, and
+	// by the first name one of them has. A knob is listed as itself, also
+	// where a control sends what it does.
 	for _, s := range knobs {
 		seen[target{pitchBend: s.PitchBend, channel: s.Channel, controller: s.Controller}] = true
 	}
 	kept := out[:0]
+	at := map[target]int{} // where in kept
 	for _, s := range out {
 		t := target{pitchBend: s.PitchBend, channel: s.Channel, controller: s.Controller}
+		if i, there := at[t]; there && kept[i].Label == "" {
+			kept[i].Label = s.Label
+		}
 		if !seen[t] {
-			seen[t] = true
+			seen[t], at[t] = true, len(kept)
 			kept = append(kept, s)
 		}
 	}

@@ -1,6 +1,7 @@
 package rawinput
 
 import (
+	"regexp"
 	"strconv"
 	"strings"
 )
@@ -16,23 +17,37 @@ type identity struct {
 	group string
 }
 
+// bluetoothID finds the vendor and the product in the path of a Bluetooth
+// device, written in capitals.
+var bluetoothID = regexp.MustCompile(`_VID&(?:[0-9A-F]{4}|[0-9A-F]{2})([0-9A-F]{4})_PID&([0-9A-F]{4})`)
+
 // parsePath reads a device interface path as Raw Input reports it, such as
 //
 //	\\?\HID#VID_046D&PID_C31C&MI_00#7&2a1b3c4d&0&0000#{884b96c3-...}
 //
+// or, for a Bluetooth and a Bluetooth LE device, where the numbers follow
+// that of who gave out the vendor's:
+//
+//	\\?\HID#{00001124-...}_VID&0002054c_PID&09cc&Col01#8&2a1b3c4d&0&0000#{884b96c3-...}
+//	\\?\HID#{00001812-...}_Dev_VID&02045e_PID&0b13_REV&0509_...#9&2a1b3c4d&0&0000#{884b96c3-...}
+//
 // A keyboard often has several interfaces, one for its keys and one for
 // its media keys. They differ in the MI_ and Col parts and in the last
 // number of the instance, and share the rest, which is what group keeps.
-// For a path that does not have this form, such as that of a Bluetooth or
-// a built-in keyboard, the group is the whole path.
+// For a path that does not have this form, such as that of a built-in
+// keyboard, the group is the whole path.
 func parsePath(path string) identity {
 	id := identity{group: strings.ToUpper(path)}
 	parts := strings.Split(path, "#")
 	if len(parts) < 3 {
 		return id
 	}
+	hardware := strings.ToUpper(parts[1])
+	if m := bluetoothID.FindStringSubmatch(hardware); m != nil {
+		id.vendor, id.product = hex16(m[1]), hex16(m[2])
+	}
 	var kept []string
-	for field := range strings.SplitSeq(strings.ToUpper(parts[1]), "&") {
+	for field := range strings.SplitSeq(hardware, "&") {
 		switch {
 		case strings.HasPrefix(field, "VID_"):
 			id.vendor = hex16(field[4:])

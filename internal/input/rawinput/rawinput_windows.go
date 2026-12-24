@@ -40,6 +40,7 @@ var (
 	procPostThreadMessage       = user32.NewProc("PostThreadMessageW")
 	procSetTimer                = user32.NewProc("SetTimer")
 	procGetProductString        = hid.NewProc("HidD_GetProductString")
+	procHidGetAttributes        = hid.NewProc("HidD_GetAttributes")
 	cfgmgr                      = windows.NewLazySystemDLL("cfgmgr32.dll")
 	procLocateDevNode           = cfgmgr.NewProc("CM_Locate_DevNodeW")
 	procGetDevNodeProperty      = cfgmgr.NewProc("CM_Get_DevNode_PropertyW")
@@ -607,15 +608,42 @@ func devicePath(handle uintptr) string {
 	return windows.UTF16ToString(buf)
 }
 
-// productName asks the device for the name it gives itself. Windows opens
-// keyboards for itself alone, but answers this question for a handle that
+// openToAsk opens a device to ask what it says about itself. Windows opens
+// keyboards for itself alone, but answers such questions for a handle that
 // was opened without asking to read or write.
-func productName(path string) string {
+func openToAsk(path string) (windows.Handle, error) {
 	p, err := windows.UTF16PtrFromString(path)
 	if err != nil {
-		return ""
+		return 0, err
 	}
-	h, err := windows.CreateFile(p, 0, windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE, nil, windows.OPEN_EXISTING, 0, 0)
+	return windows.CreateFile(p, 0, windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE, nil, windows.OPEN_EXISTING, 0, 0)
+}
+
+// hidAttributes is HIDD_ATTRIBUTES.
+type hidAttributes struct {
+	size                     uint32
+	vendor, product, version uint16
+}
+
+// productID asks the device for its vendor and product, for one whose path
+// does not say them. Both are 0 where it does not answer.
+func productID(path string) (vendor, product uint16) {
+	h, err := openToAsk(path)
+	if err != nil {
+		return 0, 0
+	}
+	defer windows.CloseHandle(h)
+	var a hidAttributes
+	a.size = uint32(unsafe.Sizeof(a))
+	if r, _, _ := procHidGetAttributes.Call(uintptr(h), uintptr(unsafe.Pointer(&a))); r&0xff == 0 {
+		return 0, 0
+	}
+	return a.vendor, a.product
+}
+
+// productName asks the device for the name it gives itself.
+func productName(path string) string {
+	h, err := openToAsk(path)
 	if err != nil {
 		return ""
 	}
@@ -875,6 +903,13 @@ func (w *Watcher) take(handle uintptr) verdict {
 		return useless
 	}
 	id := parsePath(path)
+	if id.vendor == 0 {
+		if controller {
+			id.vendor, id.product = uint16(info.vendor), uint16(info.product)
+		} else {
+			id.vendor, id.product = productID(path)
+		}
+	}
 	if !controller && isSteamController(id.vendor, id.product) {
 		// The keyboard a Steam Controller pretends to be while nobody
 		// reads it. HIDI reads the controller itself.
@@ -928,10 +963,6 @@ func (w *Watcher) take(handle uintptr) verdict {
 	if controller {
 		if id.xinput && w.opts.SkipXInput {
 			return useless
-		}
-		if id.vendor == 0 {
-			// The path of a Bluetooth controller is written differently.
-			id.vendor, id.product = uint16(info.vendor), uint16(info.product)
 		}
 		// A keyboard that also presents a game controller is two devices,
 		// as it is on Linux.

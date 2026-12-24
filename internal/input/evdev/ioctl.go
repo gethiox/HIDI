@@ -29,6 +29,9 @@ func reqName(size int) uintptr { return ioc(iocRead, 'E', 0x06, uintptr(size)) }
 func reqPhys(size int) uintptr { return ioc(iocRead, 'E', 0x07, uintptr(size)) }
 func reqUniq(size int) uintptr { return ioc(iocRead, 'E', 0x08, uintptr(size)) }
 
+// reqProps reads the bitmap of the device's properties.
+func reqProps(size int) uintptr { return ioc(iocRead, 'E', 0x09, uintptr(size)) }
+
 // reqKeyState reads the bitmap of keys that are currently down.
 func reqKeyState(size int) uintptr { return ioc(iocRead, 'E', 0x18, uintptr(size)) }
 

@@ -594,8 +594,9 @@ together.
 ### After 2.1.0
 
 - Knobs have a `name` of the user's beside the key of their table, shown as
-  `vknob1:"Filter"`, and stand in the order of the file; "Rename" and ▲ ▼ on
-  the profile page change both without touching a binding.
+  `vknob1: "Filter"` and on the card of the instrument, and stand in the
+  order of the file; "Rename" and ▲ ▼ on the profile page change both
+  without touching a binding.
 - A value of a knob, like a note, a controller, a pitch bend or a program
   change, can play on a fixed `channel`.
 - A knob takes the room on the page that its mode needs, single value or XY.

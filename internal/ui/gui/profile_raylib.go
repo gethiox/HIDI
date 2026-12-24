@@ -71,9 +71,14 @@ type editor struct {
 	// doubled are the spots that send a controller, or bend the pitch,
 	// which another control sends as well, in the frame being drawn.
 	doubled map[Spot]bool
-	// renaming is the knob whose name is being typed, by the name the
-	// profile has it by; empty while none is.
+	// renaming is the field a name of the user's is being typed in, by its
+	// id, empty while none is; see editTitle. Where the name is for what
+	// an axis sends, renamed is that axis and the layout.
 	renaming string
+	renamed  struct {
+		layout string
+		at     Spot
+	}
 	// window is how far from its middle an axis may stand to be taken
 	// for one that rests there, in hundredths of its travel; 0 before
 	// it was set.

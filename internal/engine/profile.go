@@ -350,6 +350,10 @@ func (PitchBend) momentary() bool       { return false }
 type Binding struct {
 	Source Source
 	Action Action
+	// Label is what the user calls the controller or the pitch bend an
+	// axis sends, for display only: see [ValidKnobLabel]. It is empty
+	// where the user gave no name, and for everything else.
+	Label string
 }
 
 // Layout is a named set of bindings. The player switches between layouts

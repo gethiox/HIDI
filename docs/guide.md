@@ -134,7 +134,8 @@ mouse or touchpad moves them, and the pitch bend springs back on release.
 
 ### Game controllers
 
-Any controller works without a profile of its own:
+Any controller works without a profile of its own, also pedals and
+handbrakes that have no button:
 
 - Buttons play notes from C1 up, in button order. Hat and D-pad directions
   count as buttons.
@@ -168,7 +169,8 @@ together; with pointer input type "absolute" (`pointer_input =
 pad, and a mouse leaves it alone. Knobs belong to the profile,
 so they keep their values when the layout changes.
 
-A knob can have a name of yours, shown behind its own: `vknob1:"Filter"`.
+A knob can have a name of yours, shown behind its own: `vknob1: "Filter"`.
+On the card of the instrument it stands below what the knob sends.
 Keys go by its own name, so renaming breaks nothing; nor does moving a
 knob up or down in the list. Each of its values, like any note, controller,
 pitch bend or program change, can play on a **fixed channel** instead of
@@ -332,6 +334,9 @@ profiles are read-only; "Customise" makes your own copy.
 - **Virtual knobs:** listed below the controls, with what they send, how
   they behave, their current value and the controls that move them.
   "Rename" gives one a name of yours, ▲ and ▼ move it in the list.
+- **Axis names:** "Rename" beside an axis that sends a controller or the
+  pitch bend names what it sends: `ABS_X: "Filter"`. The name is also shown
+  on the card of the instrument.
 - **Only in the file:** which program a program change sends, the velocity of
   a single note and `touch`, `latch`, `value` and `glide` of a key, a
   `channel_offset`, and the name of a layout or a profile. The page keeps
@@ -519,6 +524,7 @@ Windows MIDI Services was found.
 |---|---|
 | A device plays the wrong things | `hidi devices` shows which profile it uses. |
 | Some keys do not sound when several are held | [Key rollover](#key-rollover) of the keyboard. |
+| A device is missing, or taken for another kind | `hidi devices` shows what HIDI takes each device for. Please report a wrong one, with its name and model. |
 | A profile is ignored | `hidi profiles` lists what is wrong with it. |
 | Nothing in the DAW (Linux) | `aconnect -l` lists HIDI's MIDI ports. |
 | HIDI crashed | The next start names a crash report file; attach it to your bug report. |

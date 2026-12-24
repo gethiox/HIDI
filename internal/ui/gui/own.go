@@ -52,7 +52,9 @@ func Customise(factoryFile, userDir string) (file string, made bool, err error) 
 // [config.ForDevice]). It is kept among the user's profiles under a name
 // made of the device's, and returned. A file of that name that is there
 // already is that profile, made earlier, and is left as it is; made says
-// whether it was made now.
+// whether it was made now. One that is for another kind of device is not
+// for this one, whose own then has its kind in its name as well: a flight
+// stick that also types keys is two devices.
 func CustomiseFor(text []byte, userDir string, device ipc.Instrument) (file string, made bool, err error) {
 	hardware, err := control.ParseHardwareID(device.Hardware)
 	if err != nil {
@@ -63,6 +65,11 @@ func CustomiseFor(text []byte, userDir string, device ipc.Instrument) (file stri
 		return "", false, err
 	}
 	file = filepath.Join(userDir, config.DeviceFile(device.Name, hardware))
+	if other, err := os.ReadFile(file); err == nil {
+		if p, err := config.Parse(other); err == nil && p.Match.Type != control.DeviceUnknown && p.Match.Type.String() != device.Type {
+			file = strings.TrimSuffix(file, ".toml") + "-" + device.Type + ".toml"
+		}
+	}
 	if _, err := os.Stat(file); err == nil {
 		return file, false, nil
 	} else if !errors.Is(err, fs.ErrNotExist) {

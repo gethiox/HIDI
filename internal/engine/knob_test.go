@@ -356,7 +356,7 @@ func TestKnobGlide(t *testing.T) {
 }
 
 func TestKnobXY(t *testing.T) {
-	r := newRig(t, knobProfile([]Knob{{Name: "pad", XY: true, X: KnobAxis{Controller: 74}, Y: KnobAxis{Controller: 71, Rest: 0.5}}},
+	r := newRig(t, knobProfile([]Knob{{Name: "pad", Label: "Morph", XY: true, X: KnobAxis{Controller: 74}, Y: KnobAxis{Controller: 71, Rest: 0.5}}},
 		key(keyA, KnobAction{Knob: "pad", Role: KnobSet, Set: [2]float64{1, 0}}),
 		key(keyUp, KnobAction{Knob: "pad", Role: KnobStep}),
 		key(keyB, KnobAction{Knob: "pad", Role: KnobStep, Direction: DirectionRight}),
@@ -366,7 +366,7 @@ func TestKnobXY(t *testing.T) {
 	r.press(keyUp, midi.ControlChange(0, 71, midi.From7(8)).String())
 	r.press(keyB, "") // X is at its end
 	got := r.e.Controllers()
-	if len(got) != 2 || got[0].Knob != "pad" || got[0].Y || !got[1].Y || got[1].Controller != 71 {
+	if len(got) != 2 || got[0].Knob != "pad" || got[0].Y || !got[1].Y || got[1].Controller != 71 || got[0].Label != "Morph" || got[1].Label != "Morph" {
 		t.Errorf("Controllers = %+v", got)
 	}
 }
@@ -959,4 +959,28 @@ func TestTurningKnobIsSentAtItsOwnPace(t *testing.T) {
 		}
 	}
 	r.at(ms(90), keyUp, 0, cc(1, 0.09))
+}
+
+// What an axis sends is listed by the name it has; two halves that send one
+// thing are listed once, by the name either has.
+func TestNamedAxes(t *testing.T) {
+	half := func(r Range, label string, down bool) Binding {
+		return Binding{Source: Source{Code: control.Axis(1), Range: r}, Action: PitchBend{Down: down}, Label: label}
+	}
+	for _, c := range []struct{ lower, upper, want string }{{"Down", "Up", "Up"}, {"", "Up", "Up"}, {"Down", "", "Down"}, {"", "", ""}} {
+		r := newRig(t, knobProfile([]Knob{{Name: "mod", Label: "Wheel", X: KnobAxis{Controller: 1}}},
+			key(keyA, KnobAction{Knob: "mod"}),
+			Binding{Source: Source{Code: control.Axis(0)}, Action: ControlChange{Controller: 16}, Label: "Filter"},
+			// The knob sends this as well, and is what is listed.
+			Binding{Source: Source{Code: control.Axis(2)}, Action: ControlChange{Controller: 1}, Label: "Hidden"},
+			half(RangeLower, c.lower, true), half(RangeUpper, c.upper, false),
+		))
+		var got []string
+		for _, s := range r.e.Controllers() {
+			got = append(got, s.Label)
+		}
+		if want := []string{"Filter", c.want, "Wheel"}; !slices.Equal(got, want) {
+			t.Errorf("listed as %q, want %q", got, want)
+		}
+	}
 }

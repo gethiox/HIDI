@@ -49,10 +49,13 @@ to be is in the pull requests and, for 2.1, in `docs/plans`.
 - Every keyboard and game controller is an instrument with a MIDI device
   of its own, named after the device, from the moment it is plugged in.
 - Linux: input through evdev, with hot-plugging, the nodes of one device
-  merged, and grabbing. Windows: Raw Input for keyboards and most game
-  controllers, XInput for Xbox controllers, and a low-level hook that keeps
-  keyboards from typing while HIDI is on. HIDI's own reader for the Steam
-  Controller of 2026 on Windows.
+  merged, and grabbing. What a device is follows from the controls it has,
+  tested against 156 real devices from SDL and libinput, and from udev's
+  corrections for what only looks like a game controller. Windows: Raw
+  Input for keyboards and most game controllers, XInput for Xbox
+  controllers, and a low-level hook that keeps keyboards from typing while
+  HIDI is on. HIDI's own reader for the Steam Controller of 2026 on
+  Windows.
 - HIDI as a whole turns off and on by a tap of Caps Lock (a profile's
   `hidi_global_toggle`, or one toggle for every device from the settings),
   and every device by itself, by the switch on its card or a key bound to
@@ -173,11 +176,14 @@ history are in `docs/plans/analog-controls.md`.
 - **2.0.0** (November 2026): HIDI 2, written anew.
 - **2.1.0** (December 2026): virtual knobs, latches and glides; off while
   the user is away; the buttons on the cards; the window's place and size.
-- **After 2.1.0, not released yet:** fixed channels; names and order of
-  knobs; raw MIDI ports that stay the same and can be chosen; a keyboard
-  and a mouse in one device on Linux; the layout's buttons on the card; a
-  desktop entry that works; release files named `HIDI` in capitals; axes
-  that share a full MIDI connection evenly.
+- **2.1.1** (December 2026): fixed channels; names and order of knobs, and
+  names for axes, both also on the cards; raw MIDI ports that stay the same
+  and can be chosen; a keyboard and a mouse in one device on Linux; the
+  layout's buttons on the card; a desktop entry that works; release files
+  named `HIDI` in capitals; axes that share a full MIDI connection evenly;
+  Bluetooth keyboards that are recognised, on Linux and Windows; keyboards,
+  mice and tablets no longer taken for game controllers, and pedals and
+  handbrakes without a button, on Linux.
 
 ## Known limits
 
@@ -242,6 +248,12 @@ Next:
   and glide of keys, renaming, new profiles.
 - MIDI ports chosen per instrument instead of `--connect` for all, as raw
   MIDI ports are already.
+- "Copy device details": a button that copies what a device reports, for a
+  report on GitHub about one that is not recognised, without its serial
+  number and Bluetooth address. Such reports would also be the test data
+  for Windows, which has none yet.
+- Choosing what a device is where HIDI gets it wrong: a keyboard, a game
+  controller, or nothing HIDI should use.
 
 Windows:
 
@@ -299,6 +311,7 @@ that stands still while moved. Two candidates if that starts to hurt:
 - HIDI beside the real input-remapper.
 - A keyboard and a mouse in one on Linux (Logitech K400, mice of Lightspeed
   receivers), whose pointer HIDI passes on; tested with a virtual one.
+- Pedals and handbrakes without a button on Linux; tested with virtual ones.
 - A precision touchpad on Windows placing an XY knob, whose reports Raw
   Input should deliver in the background.
 - The desktop entry in a full desktop session; tested with GNOME's and

@@ -1,6 +1,7 @@
 package gui
 
 import (
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -1503,5 +1504,114 @@ KEY_C = { cc = 1, channel = 3 }
 	doubled := doc.Doubled(doc.Layouts()[0], spots)
 	if doubled[spots[0]] || !doubled[spots[1]] || !doubled[spots[2]] {
 		t.Errorf("doubled: %v", doubled)
+	}
+}
+
+// What an axis sends is given a name, which stays with it through every
+// change that leaves it what it is, and goes with it to another axis.
+func TestSetLabelAt(t *testing.T) {
+	doc, layout := openPad(t)
+	x, y := Whole(control.Axis(0)), Whole(control.Axis(1))
+	label := func(at Spot, want string) {
+		t.Helper()
+		played(t, doc) // it is a profile
+		if got := doc.RoleAt(layout, at).Label; got != want {
+			t.Errorf("%s is called %q, want %q, in\n%s", at.Key(), got, want, doc.Text())
+		}
+	}
+	try := func(err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	try(doc.SetControllerAt(layout, x, 16, Shape{Centered: true}))
+	name := `Größe \ "x" 🎹`
+	try(doc.SetLabelAt(layout, x, name))
+	label(x, name)
+	if r := doc.RoleAt(layout, x); r.Controller != 16 || !r.Shape.Centered {
+		t.Errorf("the name changed what the axis does: %+v", r)
+	}
+	if err := doc.SetLabelAt(layout, x, " no "); err == nil {
+		t.Error("a name with blanks around it was taken")
+	}
+	try(doc.SetLabelAt(layout, x, "Filter"))
+	try(doc.SetControllerAt(layout, x, 17, Shape{}))
+	try(doc.SetChannelAt(layout, x, 3))
+	try(doc.SetShapeAt(layout, x, Shape{Invert: true}))
+	_, _, err := doc.SetRests(layout, map[control.Code]Rest{x.Code: {Centered: true}})
+	try(err)
+	label(x, "Filter")
+
+	// Reversed, split and joined, the name stays with its controller.
+	upper, lower := Spot{Code: x.Code, Half: engine.RangeUpper}, Spot{Code: x.Code, Half: engine.RangeLower}
+	try(doc.Split(layout, x.Code))
+	label(lower, "Filter")
+	label(upper, "")
+	try(doc.SetLabelAt(layout, upper, "Other"))
+	label(lower, "Filter")
+	try(doc.Join(layout, x.Code))
+	label(x, "Filter")
+
+	// It goes along with a swap. A button has none, so a swap with one
+	// loses it, and the profile stays one.
+	try(doc.SetBendAt(layout, y, Shape{Centered: true}))
+	try(doc.SetLabelAt(layout, y, "Bend"))
+	try(doc.SwapAt(layout, x, y))
+	label(x, "Bend")
+	label(y, "Filter")
+	try(doc.SwapAt(layout, y, Whole(control.Key(0x120))))
+	label(Whole(control.Key(0x120)), "")
+	if r := doc.RoleAt(layout, Whole(control.Key(0x120))); r.Kind != RoleController {
+		t.Errorf("the button got %+v", r)
+	}
+	try(doc.SetLabelAt(layout, x, "Copied"))
+	try(doc.CarryAt(layout, x, Whole(control.Key(0x121)), false))
+	try(doc.CarryAt(layout, x, y, false))
+	label(Whole(control.Key(0x121)), "")
+	label(y, "Copied")
+
+	// Something else has no name.
+	try(doc.SetNoteAt(layout, x, 60))
+	label(x, "")
+	try(doc.SetBendAt(layout, x, Shape{}))
+	label(x, "")
+	try(doc.SetLabelAt(layout, x, "Bend"))
+	try(doc.SetLabelAt(layout, x, ""))
+	if strings.Contains(string(doc.Text()), "Bend") {
+		t.Errorf("the name is still there:\n%s", doc.Text())
+	}
+}
+
+// Naming what the profile's rule gives an axis writes a line for it, and
+// leaves every other control with what it had.
+func TestSetLabelAtGenerated(t *testing.T) {
+	doc := openText(t, `schema = 1
+name = "Pad"
+
+[match]
+type = "gamepad"
+
+[generate]
+notes = "C1"
+controllers = 16
+
+[[layout]]
+name = "Default"
+
+[layout.bindings]
+BTN_THUMB = "C3"
+`)
+	doc.ShowFor([]control.Input{{Code: control.Key(0x120)}, {Code: control.Key(0x121)}, {Code: control.Axis(0)}, {Code: control.Axis(1)}})
+	layout, at := doc.DefaultLayout(), Whole(control.Axis(0))
+	before := played(t, doc)
+	if err := doc.SetLabelAt(layout, at, "Filter"); err != nil {
+		t.Fatal(err)
+	}
+	if r := doc.RoleAt(layout, at); r.Label != "Filter" || r.Generated {
+		t.Errorf("the axis: %+v", r)
+	}
+	if after := played(t, doc); !maps.Equal(before, after) {
+		t.Errorf("the name changed what is played:\n%v\n%v", before, after)
 	}
 }

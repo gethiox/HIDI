@@ -288,20 +288,24 @@ type KnobAction struct {
 }
 
 // Title is what a knob is called in the window: its name, and behind it
-// what the user calls it, if anything: vknob1:"Filter".
-func (k *Knob) Title() string {
-	if k.Label == "" {
-		return k.Name
+// what the user calls it, if anything: vknob1: "Filter".
+func (k *Knob) Title() string { return Title(k.Name, k.Label) }
+
+// Title puts the name the user gives something, if any, behind the one it
+// goes by.
+func Title(name, label string) string {
+	if label == "" {
+		return name
 	}
-	return k.Name + `:"` + k.Label + `"`
+	return name + `: "` + label + `"`
 }
 
-// MaxKnobLabel is the most characters of [Knob.Label].
+// MaxKnobLabel is the most characters of [Knob.Label] and [Binding.Label].
 const MaxKnobLabel = 32
 
 // ValidKnobLabel reports whether a text may be what the user calls a
-// knob, which the empty text may: one line that can be shown, without
-// blanks around it.
+// knob, or what an axis sends, which the empty text may: one line that can
+// be shown, without blanks around it.
 func ValidKnobLabel(label string) bool {
 	if !utf8.ValidString(label) || utf8.RuneCountInString(label) > MaxKnobLabel || strings.TrimSpace(label) != label {
 		return false

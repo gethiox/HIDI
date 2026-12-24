@@ -21,6 +21,7 @@ func TestStructSizes(t *testing.T) {
 		{"KBDLLHOOKSTRUCT", unsafe.Sizeof(kbdLLHook{}), 24},
 		{"DEVPROPKEY", unsafe.Sizeof(devPropKey{}), 20},
 		{"RID_DEVICE_INFO", unsafe.Sizeof(ridDeviceInfo{}), 32},
+		{"HIDD_ATTRIBUTES", unsafe.Sizeof(hidAttributes{}), 12},
 		{"HIDP_CAPS", unsafe.Sizeof(hidpCaps{}), 64},
 		{"HIDP_BUTTON_CAPS", unsafe.Sizeof(hidpButtonCaps{}), 72},
 		{"HIDP_VALUE_CAPS", unsafe.Sizeof(hidpValueCaps{}), 72},

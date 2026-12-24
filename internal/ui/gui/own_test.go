@@ -332,6 +332,42 @@ func TestCustomiseFor(t *testing.T) {
 	}
 }
 
+// A profile made for one kind of device is not for a device of the same
+// name and identity that is another kind, as the keyboard in a flight stick
+// is.
+func TestCustomiseForAnotherKind(t *testing.T) {
+	files, err := config.BuiltinFiles()
+	if err != nil {
+		t.Fatal(err)
+	}
+	userDir := t.TempDir()
+	device := ipc.Instrument{Name: "Flight Stick", Type: "gamepad", Hardware: "0003:04e8:7021:011b"}
+	pad, _, err := CustomiseFor(files["gamepad.toml"], userDir, device)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, _ := os.ReadFile(pad)
+	device.Type = "keyboard"
+	board, made, err := CustomiseFor(files["keyboard.toml"], userDir, device)
+	if err != nil || !made || filepath.Base(board) != "flight-stick-04e8-7021-keyboard.toml" {
+		t.Fatalf("CustomiseFor: %q, %v, %v", board, made, err)
+	}
+	info := control.DeviceInfo{Name: device.Name, Type: control.DeviceKeyboard, Hardware: control.HardwareID{Bus: 3, Vendor: 0x04e8, Product: 0x7021}}
+	profiles, problems := config.LoadDir(userDir)
+	if len(problems) > 0 {
+		t.Fatal(problems)
+	}
+	if p := config.Select(profiles, info); p == nil || p.Source != board {
+		t.Errorf("the keyboard plays with %+v", p)
+	}
+	if again, made, err := CustomiseFor(files["keyboard.toml"], userDir, device); err != nil || made || again != board {
+		t.Errorf("CustomiseFor again: %q, %v, %v", again, made, err)
+	}
+	if now, _ := os.ReadFile(pad); string(now) != string(before) {
+		t.Error("the profile of the game controller was changed")
+	}
+}
+
 // A profile of the user's that is for a kind of device, as a factory
 // profile is, stands in for that one; a profile for one product does not.
 func TestOverrides(t *testing.T) {

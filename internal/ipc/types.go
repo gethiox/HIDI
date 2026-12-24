@@ -103,11 +103,13 @@ type Controller struct {
 	Source string `json:"source,omitempty"`
 	// Knob is the name of the knob of the profile that sends it, for one
 	// that a knob sends, whose Value is where the knob stands also while
-	// it sent nothing yet; Y says that it is the second value of an XY
-	// knob. Held says that a key holds the knob.
-	Knob string `json:"knob,omitempty"`
-	Y    bool   `json:"y,omitempty"`
-	Held bool   `json:"held,omitempty"`
+	// it sent nothing yet. Label is what the user calls the knob; empty
+	// where it has no such name. Y says that it is the second value of an
+	// XY knob. Held says that a key holds the knob.
+	Knob  string `json:"knob,omitempty"`
+	Label string `json:"label,omitempty"`
+	Y     bool   `json:"y,omitempty"`
+	Held  bool   `json:"held,omitempty"`
 }
 
 // KeyLight is the colour of the light under a key.

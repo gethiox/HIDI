@@ -73,6 +73,12 @@ type Info struct {
 	// does, and Rels are their codes.
 	Relative bool
 	Rels     []uint16
+	// Props are the properties the kernel gives the device, such as that
+	// it is an accelerometer.
+	Props []uint16
+	// NoGame says that the system knows the device for something else
+	// than the game controller it looks like: see deniedByUdev.
+	NoGame bool
 }
 
 // axisRange is the range of raw values an absolute axis reports.
@@ -261,6 +267,15 @@ func (n *Node) describe() error {
 				return fmt.Errorf("reading the supported relative axes: %w", err)
 			}
 			n.info.Relative, n.info.Rels = true, rels
+		}
+	}
+	// A kernel too old to tell the properties has none to tell.
+	var props [4]byte
+	if err := n.ioctl(reqProps(len(props)), unsafe.Pointer(&props[0])); err == nil {
+		for p := range uint16(8 * len(props)) {
+			if props[p/8]&(1<<(p%8)) != 0 {
+				n.info.Props = append(n.info.Props, p)
+			}
 		}
 	}
 	// Keys that are already down when the node is opened are recorded;

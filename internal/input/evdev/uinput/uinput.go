@@ -29,7 +29,7 @@ const (
 	synReport = 0
 )
 
-// BusVirtual is the bus a created device reports.
+// BusVirtual is the bus a created device reports, unless told otherwise.
 const BusVirtual = 0x06
 
 // Requests on /dev/uinput, from linux/uinput.h.
@@ -74,6 +74,8 @@ type Spec struct {
 	// Phys is its physical location, which HIDI uses to tell the nodes of
 	// one piece of hardware from those of another.
 	Phys string
+	// Bus is how the device says it is connected; 0 is BusVirtual.
+	Bus uint16
 	// Vendor, Product and Version are its hardware identifiers.
 	Vendor, Product, Version uint16
 	// Keys are the codes of its keys and buttons.
@@ -157,7 +159,11 @@ func (d *Device) setup(spec Spec) error {
 	}
 	// struct uinput_setup: struct input_id, name[80], ff_effects_max.
 	var setup [92]byte
-	native.PutUint16(setup[0:], BusVirtual)
+	bus := spec.Bus
+	if bus == 0 {
+		bus = BusVirtual
+	}
+	native.PutUint16(setup[0:], bus)
 	native.PutUint16(setup[2:], spec.Vendor)
 	native.PutUint16(setup[4:], spec.Product)
 	native.PutUint16(setup[6:], spec.Version)
