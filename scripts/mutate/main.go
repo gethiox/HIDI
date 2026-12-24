@@ -180,7 +180,13 @@ func noticed(temp, dir string, m *mutant, limit time.Duration) (noticed, valid b
 
 	ctx, cancel := context.WithTimeout(context.Background(), limit+30*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "go", "test", "-overlay", overlay, "-vet=off", "-count=1", "-failfast", "-timeout", limit.String(), "./"+dir)
+	args := []string{"go", "test", "-overlay", overlay, "-vet=off", "-count=1", "-failfast", "-timeout", limit.String(), "./" + dir}
+	if runtime.GOOS != "windows" {
+		// A fault can make a loop that never ends fill the memory: no
+		// program gets more than 4 GB of it.
+		args = append([]string{"sh", "-c", `ulimit -v 4194304; exec "$0" "$@"`}, args...)
+	}
+	cmd := exec.CommandContext(ctx, args[0], args[1:]...)
 	cmd.WaitDelay = time.Second
 	out, err := cmd.CombinedOutput()
 	if bytes.Contains(out, []byte("[build failed]")) || bytes.Contains(out, []byte("[setup failed]")) {
