@@ -62,7 +62,8 @@ All packages live under `internal/`; HIDI does not offer a Go API.
 | `ui` | exists | The interfaces of the desktop. `ui/tray` is the icon in the notification area and `ui/gui` the window. The terminal views live in `cmd/hidi`. |
 | `blink` | exists | The blinking of learning mode, by the clock alone, so that the icon, the window and a keyboard's lights blink together. |
 | `crashlog` | exists | Keeps what the Go runtime prints when HIDI dies in a file, so that the next start can say where it is. |
-| `e2e` | exists | The end-to-end test on Linux: the real program, a keyboard made in software, and a MIDI receiver. No code of its own. |
+| `priority` | exists | Has the system run HIDI before ordinary programs, where it may. |
+| `e2e` | exists | The end-to-end tests on Linux: the real program, keyboards made in software, and a MIDI receiver. HIDI is played, stopped, killed, used at random and timed. No code of its own. |
 
 ### Dependency rules
 
@@ -433,10 +434,24 @@ sequences to the terminal.
 
 ### When HIDI dies
 
-A crash needs no cleaning up. A grabbed keyboard returns to the system when
-the process that grabbed it ends, on Linux with its file handle and on
-Windows with its hook. The MIDI devices belong to the process as well and are
-removed with it.
+Little needs cleaning up. A grabbed keyboard returns to the system when the
+process that grabbed it ends, on Linux with its file handle and on Windows
+with its hook. The MIDI devices belong to the process as well and are removed
+with it.
+
+What would remain are the notes that sounded: a synthesizer is not told that
+the program that played them is gone. HIDI therefore stops cleanly whenever it
+is given the time: on an interrupt, when its terminal is closed (unless `nohup`
+says otherwise), when the program its output goes to ends, and on Windows when
+the user signs out, which a hidden window of `away` is told of. Where it is
+given none, killed or after a crash, another process ends the notes on Linux,
+the guard (`alsaseq.StartGuard`, in the process list `midi-guard`). It is the
+same program, started along with HIDI, and holds a second handle on the
+sequencer connection of every MIDI device, so that the devices outlive HIDI
+until it has sent the note-offs through them. Which notes, pedals and pitch
+bends are on is noted in memory both share, without a call into the system. On
+Windows a MIDI device cannot outlive the process it belongs to, so there is no
+guard.
 
 What a crash leaves is its reason. The Go runtime prints it to the terminal,
 and `crashlog` has it written to a file in HIDI's state directory too; the
@@ -448,6 +463,17 @@ the operating system, ends the process without running any more of its code.
 Calls that leave the process are limited in time instead. A MIDI service that
 does not answer is reported and the endpoint abandoned, so that HIDI itself
 stays usable and can be stopped.
+
+### Priority
+
+A key is worth little work, and what makes it late is waiting for a processor
+while other programs keep them busy. `priority` raises HIDI above ordinary
+programs where the system lets it: on Windows by the priority class, on Linux
+to a low real-time priority or else a nice level, if the user may have one.
+Measured by `TestLatency` in an emulated machine with every processor busy, 99
+of 100 keys took up to 3 to 4 ms at real-time priority, about 9 ms at the nice
+level, and 18 to 33 ms without either. The window and whatever else HIDI
+starts stays ordinary.
 
 ### Processes
 

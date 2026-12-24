@@ -37,7 +37,7 @@ modprobe snd-virmidi midi_devs=2 || status=1
 modprobe uinput 2>/dev/null
 for suite in alsaseq evdev e2e; do
 	echo "=== \$suite"
-	HIDI_REQUIRE_ALSA=1 HIDI_REQUIRE_VIRMIDI=1 HIDI_REQUIRE_UINPUT=1 HIDI_E2E_BINARY="$work/hidi" \\
+	HIDI_REQUIRE_ALSA=1 HIDI_REQUIRE_VIRMIDI=1 HIDI_REQUIRE_UINPUT=1 HIDI_E2E_BINARY="$work/hidi" HIDI_TEST_SECONDS="${HIDI_TEST_SECONDS:-}" \\
 		"$work/\$suite.test" $* || status=1
 done
 echo "tests exited with status \$status"

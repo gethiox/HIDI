@@ -80,9 +80,66 @@ jobs:
           GOARCH: "386"
         run: go test ./...
 
+  window:
+    # The window, clicked through on a display nobody sees, and a few
+    # seconds of random data for whatever reads files and reports.
+    # scripts/check.sh does both for longer.
+    name: Window and fuzzing
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        with:
+          go-version-file: go.mod
+      - name: Install a display and a hand
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb xdotool libgl1-mesa-dri
+      - name: The window
+        run: scripts/window-test.sh -v
+      - name: Fuzzing
+        run: scripts/fuzz.sh 5
+
+  vulnerabilities:
+    # A job of its own: it can fail without a change to HIDI, when a fault
+    # becomes known in Go or in a package HIDI uses. Only faults HIDI's own
+    # calls can reach count.
+    name: Known vulnerabilities
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        with:
+          go-version-file: go.mod
+      - name: govulncheck
+        env:
+          CGO_ENABLED: "0"
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@v1.11.0
+          for system in linux windows; do
+            GOOS=$system "$(go env GOPATH)/bin/govulncheck" ./...
+          done
+
+  test-arm:
+    name: Test (Linux, ARM)
+    runs-on: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+        with:
+          go-version-file: go.mod
+      - name: go test
+        run: go test ./...
+
   test-windows:
-    name: Test (Windows)
-    runs-on: windows-latest
+    name: Test (Windows${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: windows-latest, name: "" }
+          - { runner: windows-11-arm, name: ", ARM" }
+    runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7

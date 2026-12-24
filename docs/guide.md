@@ -527,6 +527,7 @@ Windows MIDI Services was found.
 | A device is missing, or taken for another kind | `hidi devices` shows what HIDI takes each device for. Please report a wrong one, with its name and model. |
 | A profile is ignored | `hidi profiles` lists what is wrong with it. |
 | Nothing in the DAW (Linux) | `aconnect -l` lists HIDI's MIDI ports. |
+| Keys sound late while the computer is busy (Linux) | Allow your user real-time priority, as for other audio programs: with your distribution's `realtime` or `audio` group, or an `rtprio` limit in `/etc/security/limits.d/`. `hidi --headless -v` logs "process priority raised" when HIDI has it. |
 | HIDI crashed | The next start names a crash report file; attach it to your bug report. |
 | More detail | `hidi --headless -v` logs ignored devices, `--log-midi` every MIDI message. |
 
@@ -624,8 +625,8 @@ gh attestation verify HIDI-VERSION-linux-amd64.tar.gz --repo gethiox/HIDI
 
 ### Working on HIDI
 
-See [architecture](architecture.md) and the [roadmap](roadmap.md). Before
-pushing, run what CI runs:
+See [architecture](architecture.md) and the [roadmap](roadmap.md). While you
+work, these are quick:
 
 ```bash
 gofmt -l .
@@ -639,6 +640,22 @@ go vet ./...
 go test -race ./...
 ```
 
-CI also runs staticcheck, `go mod tidy`, a headless build, 32-bit tests
-and Windows tests. Tests that need the kernel's input and MIDI interfaces
-run in a VM (`scripts/vm-test.sh` locally).
+Before you open a pull request, run the whole lot:
+
+```bash
+scripts/check.sh
+```
+
+It takes up to five minutes with four processors, and says in the end what
+it could not run for lack of a tool. Its parts can be run alone:
+
+| Script | What it does | Needs |
+|---|---|---|
+| `scripts/vm-test.sh` | the tests with the kernel's input and MIDI interfaces, in a virtual machine: HIDI is played, killed, stopped, and used at random | virtme-ng, QEMU and a generic kernel |
+| `scripts/window-test.sh` | opens the window on a display nobody sees and clicks through it, then uses it at random | Xvfb, xdotool, Mesa |
+| `scripts/fuzz.sh` | feeds random data to whatever reads files, MIDI and reports of devices | – |
+
+`HIDI_TEST_SECONDS` says for how long the first two go on at random; they
+take a few seconds unless it is set, as in CI. CI also runs staticcheck, `go mod
+tidy`, a headless build, 32-bit tests, tests on Windows and on ARM, and looks
+for known vulnerabilities.
