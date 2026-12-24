@@ -88,8 +88,9 @@ func fingerprint(data []byte) string {
 // of it is removed. A directory named by hand is left as it is instead,
 // and reported as not managed.
 //
-// An error means the directory could not be read or written; HIDI then
-// runs with what it comes with.
+// An error means the directory could not be read or written. The factory
+// profiles in it may then be missing or old, and HIDI runs with those
+// inside it instead.
 func Prepare(p Paths, profiles map[string][]byte) (Report, error) {
 	var report Report
 	if p.usual {
@@ -184,16 +185,18 @@ func Prepare(p Paths, profiles map[string][]byte) (Report, error) {
 		have, err := os.ReadFile(file)
 		switch {
 		case errors.Is(err, fs.ErrNotExist):
-			report.Written = append(report.Written, file)
 		case err != nil:
 			return fail(err)
 		case string(have) == string(profiles[name]):
 			continue
-		default:
-			report.Updated = append(report.Updated, file)
 		}
 		if err := writeFile(file, profiles[name], 0o444); err != nil {
 			return fail(err)
+		}
+		if err != nil {
+			report.Written = append(report.Written, file)
+		} else {
+			report.Updated = append(report.Updated, file)
 		}
 	}
 	old, err := os.ReadDir(p.Factory)

@@ -55,6 +55,7 @@ func findPlace(root, profiles string, prepare bool) place {
 		return pl
 	}
 	pl.paths = settings.PathsIn(root)
+	unwritten := false // the directory could not be made ready
 	if prepare {
 		files, err := config.BuiltinFiles()
 		if err != nil {
@@ -62,8 +63,11 @@ func findPlace(root, profiles string, prepare bool) place {
 			return pl
 		}
 		report, err := settings.Prepare(pl.paths, files)
+		unwritten = err != nil
 		switch {
-		case err != nil:
+		case unwritten && report.Managed:
+			pl.problems = append(pl.problems, fmt.Sprintf("failed to prepare %s; using built-in factory profiles: %v", root, err))
+		case unwritten:
 			pl.problems = append(pl.problems, fmt.Sprintf("failed to prepare %s; using built-in defaults: %v", root, err))
 		case report.Unrecognised != "":
 			pl.problems = append(pl.problems, fmt.Sprintf("%s is not a HIDI 2 directory (%s); using built-in defaults. Move it or specify another directory with --config", root, report.Unrecognised))
@@ -99,6 +103,10 @@ func findPlace(root, profiles string, prepare bool) place {
 	pl.settingsFile = pl.paths.Settings
 	if pl.profiles == "" {
 		pl.profiles = pl.paths.Profiles
+		if unwritten {
+			// The factory profiles inside HIDI, and the user's beside them.
+			pl.managed, pl.profiles = false, pl.paths.User
+		}
 	} else {
 		pl.managed = false // profiles from elsewhere go beside the built-in ones
 	}

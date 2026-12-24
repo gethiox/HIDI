@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/gethiox/HIDI/internal/config"
+	"github.com/gethiox/HIDI/internal/settings"
 )
 
 func TestRun(t *testing.T) {
@@ -276,5 +277,53 @@ func TestStartOnAndOff(t *testing.T) {
 		if o.startOff != tt.wantOff {
 			t.Errorf("%v: starts off = %v, want %v", tt.args, o.startOff, tt.wantOff)
 		}
+	}
+}
+
+// Where the factory profiles cannot be written, as on a full disk, HIDI
+// plays with those inside it, and with the user's as ever.
+func TestDirectoryThatCannotBeWritten(t *testing.T) {
+	builtin, err := config.Builtin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const mine = "schema = 1\nname = \"Mine\"\n[match]\ntype = \"keyboard\"\n[[layout]]\nname = \"Main\"\n"
+	for name, spoil := range map[string]func(factory string) error{
+		// A directory where a file is to be, or the other way round, stops
+		// any user, root too, on every system.
+		"the directory": func(factory string) error {
+			os.RemoveAll(factory)
+			return os.WriteFile(factory, nil, 0o644)
+		},
+		"one profile": func(factory string) error {
+			os.Chmod(filepath.Join(factory, "keyboard.toml"), 0o644)
+			os.Remove(filepath.Join(factory, "keyboard.toml"))
+			return os.Mkdir(filepath.Join(factory, "keyboard.toml"), 0o755)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := filepath.Join(t.TempDir(), "HIDI")
+			findPlace(root, "", true)
+			paths := settings.PathsIn(root)
+			os.WriteFile(filepath.Join(paths.User, "mine.toml"), []byte(mine), 0o644)
+			os.WriteFile(paths.Settings, []byte("schema = 1\n[window]\nfps = 77\n"), 0o644)
+			if err := spoil(paths.Factory); err != nil {
+				t.Fatal(err)
+			}
+			pl := findPlace(root, "", true)
+			if len(pl.problems) != 1 || !strings.Contains(pl.problems[0], "using built-in factory profiles") {
+				t.Errorf("problems: %q", pl.problems)
+			}
+			if len(pl.notes) != 0 {
+				t.Errorf("notes: %q", pl.notes)
+			}
+			if pl.settings.Window.FPS != 77 {
+				t.Error("the user's settings are not used")
+			}
+			profiles, problems, err := pl.load()
+			if err != nil || len(problems) != 0 || len(profiles) != len(builtin)+1 || profiles[len(builtin)].Name != "Mine" {
+				t.Errorf("%d profiles, %v, %v; want the %d of HIDI and one of the user's", len(profiles), problems, err, len(builtin))
+			}
+		})
 	}
 }
