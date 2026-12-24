@@ -93,6 +93,23 @@ func TestStress(t *testing.T) {
 		time.Sleep(2 * time.Millisecond)
 	})
 	run(func(rng *rand.Rand) { r.manager.Status(); r.manager.Active() })
+	run(func(rng *rand.Rand) { // the screen is locked and unlocked
+		r.manager.SetAway(rng.Intn(3) == 0, rng.Intn(4) == 0)
+		r.manager.Resync()
+		time.Sleep(3 * time.Millisecond)
+	})
+	run(func(rng *rand.Rand) { // a guest is plugged in, plays and is unplugged
+		d := newFakeDevice("Guest", control.DeviceKeyboard)
+		r.devices <- d
+		for range rng.Intn(10) {
+			select {
+			case d.events <- control.Event{Code: control.Key(uint16(40 + rng.Intn(10))), Value: 1}:
+			case <-time.After(time.Millisecond):
+			}
+		}
+		d.stop(errors.New("unplugged"))
+		time.Sleep(time.Millisecond)
+	})
 	run(func(rng *rand.Rand) {
 		// break endpoints, feed external notes
 		r.mu.Lock()
@@ -119,6 +136,7 @@ func TestStress(t *testing.T) {
 	close(stop)
 	wg.Wait()
 	// Settle and check that nothing is stuck.
+	r.manager.SetAway(false, false)
 	r.mu.Lock()
 	r.openErr = nil
 	for _, e := range r.endpoints {
@@ -185,5 +203,5 @@ func TestStress(t *testing.T) {
 			t.Errorf("a device is still grabbed after stop (fake Close does not release; informational)")
 		}
 	}
-	t.Logf("goroutines before %d, after %d", before, runtime.NumGoroutine())
+	eventually(t, "what was started to end", func() bool { return runtime.NumGoroutine() <= before+1 })
 }
