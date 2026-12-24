@@ -1,0 +1,14 @@
+[
+  {
+    "name": "Pad \"odd\"",
+    "type": "gamepad",
+    "port": 1,
+    "lent": true
+  },
+  {
+    "name": "Keychron K2",
+    "type": "keyboard",
+    "location": "usb-0000:00:14.0-1/input0",
+    "port": 3
+  }
+]

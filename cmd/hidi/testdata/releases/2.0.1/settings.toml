@@ -1,0 +1,168 @@
+# HIDI's own settings. The profiles, which say how a device plays, are the
+# files in the directory "profiles" beside this one.
+#
+# HIDI reads this file when it starts. A setting that is left out keeps its
+# default; options given on the command line come before what is here.
+
+schema = 1
+
+[input]
+# What turns HIDI off and on. Left empty, every profile says it for the
+# devices that play with it: a key, or several pressed together, bound to
+# "hidi_global_toggle". The keyboard profile HIDI comes with uses Caps Lock.
+# Keys named here are the toggle for every device instead, whatever the
+# profiles say: ["KEY_SCROLLLOCK"], or several to be pressed together.
+toggle = ["KEY_F12", "KEY_LEFTCTRL"]
+
+# Keep keyboards from typing while HIDI is on. A keyboard that has no
+# toggle, by its profile or by the line above, is left typing all the
+# same: nothing on it could turn HIDI off again.
+grab_keyboards = false
+
+# Also keep game controllers from other programs while HIDI is on.
+# Windows cannot do that.
+grab_gamepads = true
+
+# Whether HIDI is on when it starts.
+start_on = true
+
+# Pass a toggle of one key, such as Caps Lock, through to the system when
+# it is held. Tapped, pressed and let go within half a second, the key
+# turns HIDI off or on and is hidden from the system; held for longer, it
+# does not toggle and does what it normally does. Turned off, the key turns
+# HIDI off or on as it is pressed, and is HIDI's alone: Caps Lock then
+# never switches capitals. Either way the key is kept from the system
+# only while keyboards are grabbed (grab_keyboards), on Linux by typing
+# every other key again on a keyboard of HIDI's own, which needs access
+# to /dev/uinput. A toggle of several keys is pressed, whatever this says.
+toggle_tap = false
+
+# Learning mode makes every axis stand still until it is moved by this many
+# hundredths of the longest way it can go from where it stands: a stick from
+# the middle to an end, a trigger all its way. It is for teaching a program
+# which controller or note to listen to, when the program takes the first
+# one that changes at all. 1 to 75.
+learn_threshold = 55
+
+# The hysteresis of an axis that acts as a button, in hundredths of its
+# travel. An axis that plays a note or runs a command does so when it
+# passes a point, half of its way unless the profile says otherwise. With
+# a hysteresis it has to pass the point by half of this to count as
+# pressed, and to come back behind the point by half of this to count as
+# let go, so that an axis that rests near the point does not trigger over
+# and over. Neither goes past the ends of the travel: 100 means pressed at
+# the far end and let go at rest, wherever the point is. 0 turns it off.
+hysteresis = 7
+
+# How far velocity_up and velocity_down move the velocity of the notes.
+# The velocity goes along the values this far apart from the velocity the
+# profile starts with, and stops at 127 and 1; the step back from either
+# end goes to the value before, so the profile's velocity is always
+# reached again.
+velocity_step = 21
+
+[devices]
+# Which devices become instruments, by their names as HIDI shows them.
+# With "blacklist" every keyboard and game controller plays except the
+# listed ones; with "whitelist" only the listed ones do.
+mode = "whitelist"
+list = ["Keychron K2", "A \"quoted\" pad"]
+
+# Which kinds of device, "keyboard" and "gamepad", HIDI remembers by their
+# model rather than by the port they are plugged into: whether one is
+# turned off by itself, and what is done with its lights. Such a device
+# keeps that in any port, and every device of one model shares it: two
+# keyboards of one model are turned off and on together.
+by_model = ["gamepad"]
+
+[output]
+# Existing MIDI ports that every instrument also sends to, by a part of
+# their name or by their ID as "hidi ports" lists them.
+connect = ["FLUID Synth"]
+
+# Give every instrument a Virtual Raw MIDI port of its own too, for
+# programs that read raw MIDI devices only and not the ports of other
+# programs, such as Bitwig Studio. Linux only; the kernel module
+# snd-virmidi makes the ports, at most four on a card:
+# "modprobe snd-virmidi enable=1,1 midi_devs=4,4" makes eight, on two.
+raw_midi = true
+
+# What turning HIDI off does to what the instruments sent, beside ending
+# every note. The pitch bend goes back to no bend, so that nothing stays
+# out of tune. Controllers stay as they were last sent, a volume for one,
+# unless reset_controllers is true: then every controller goes back to
+# its rest as well.
+reset_pitch_bend = false
+reset_controllers = true
+
+[lights]
+# Light the keys of keyboards to show what they play, through an OpenRGB
+# server, which is a program of its own that has to be running.
+openrgb = true
+
+# Where the OpenRGB server listens. Empty means the usual place,
+# 127.0.0.1:6742.
+address = "192.0.2.1:6743"
+
+# The colours of the keys, each as "#rrggbb". Keys that change the MIDI
+# channel take the colour of the channel instead, and a note another
+# program sends on another channel that of its channel.
+[lights.colours]
+# keys that play white keys
+white = "#154015"
+# keys that play black keys
+black = "#151540"
+# keys that play a C
+c = "#404015"
+# keys that do nothing
+unbound = "#511515"
+# a key whose note sounds, or that sends while held
+playing = "#eaeaea"
+# a note another program sent
+external = "#eaeaea"
+# command keys, at their brightest
+command = "#ea15ea"
+# the panic key
+panic = "#ea1515"
+# the learning key, at its brightest
+learn = "#eac515"
+# the velocity keys, at their brightest
+velocity = "#15f5ea"
+# keys that send something else
+other = "#152525"
+# keys left to the system
+passthrough = "#555555"
+# every key while HIDI is off
+idle = "#0d0d0d"
+# a key held while HIDI is off, or one left to the system
+pressed = "#eaeaea"
+
+[window]
+# Open the window when HIDI starts. Without this HIDI starts as an icon in
+# the tray, and the window is opened from there.
+show_at_start = false
+
+# Draw the window at most this many times a second. 0 sets no limit: the
+# window then keeps to the refresh rate of the monitor it is on, which is
+# also the most it is ever drawn.
+fps = 5
+
+# The same limit for while the window is not the one in use: another
+# window has the focus. 60 as HIDI comes; 0 sets no limit of its own.
+background_fps = 65
+
+# The size of everything the window draws, in hundredths of its ordinary
+# size: 125 makes it a quarter larger.
+scale = 105
+
+# Ask GitHub now and then whether a newer HIDI has been released, and say
+# so in the corner of the window. Nothing is downloaded or installed, and
+# nothing about you or your devices is sent: it is one request for the
+# newest release of the project. Off unless you turn it on.
+check_updates = true
+
+# The buttons and axes of a game controller are numbered in the window,
+# from 0, in an order that is the same whenever a controller of that kind
+# is plugged in. With this the names profiles use for them, such as
+# BTN_SOUTH and ABS_X, stand beside the numbers.
+control_names = true

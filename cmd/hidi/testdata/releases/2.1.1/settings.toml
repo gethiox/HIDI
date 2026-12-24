@@ -1,0 +1,173 @@
+# HIDI settings. Device profiles are stored in the "profiles" directory next
+# to this file.
+#
+# Read at startup. Missing settings use their defaults. Command line options
+# override the values in this file.
+
+schema = 1
+
+[input]
+# Global toggle key, or a key combination, that turns HIDI on and off from
+# every device: ["KEY_SCROLLLOCK"]. Leave empty to use the key bound to
+# "hidi_global_toggle" in each profile (default keyboard profile: Caps Lock).
+toggle = ["KEY_F12", "KEY_LEFTCTRL"]
+
+# Block keyboard typing while HIDI is on. Not applied to keyboards without a
+# toggle key, because they could not turn HIDI off again.
+grab_keyboards = false
+
+# Block game controller input for other applications while HIDI is on.
+# Linux only.
+grab_gamepads = true
+
+# Turn HIDI on at startup.
+start_on = true
+
+# HIDI is suspended while the screen is locked, another user session is
+# active or the system is asleep, and turns on again afterwards if it was on.
+# Set to true to keep it off instead.
+stay_off_after_lock = true
+
+# Tap the toggle key to turn HIDI on or off; hold it for more than half a
+# second to pass it through to the system. If false, HIDI toggles as soon as
+# the key is pressed and the key is never passed through. Not used for key
+# combinations. If grab_keyboards is false, the system always receives the
+# key. Requires access to /dev/uinput on Linux.
+toggle_tap = false
+
+# Learning mode threshold: how far an axis must move from its current
+# position before it sends anything, in percent of the available travel.
+# Range: 1 to 75.
+learn_threshold = 55
+
+# Hysteresis for axes used as buttons, in percent of the axis travel. The axis
+# must pass the trigger point by half of this value to press or release the
+# button, which prevents repeated triggering near that point. 0 disables it.
+hysteresis = 7
+
+# Step size of the velocity_up and velocity_down commands, 1 to 127.
+velocity_step = 21
+
+[vknobs]
+# Virtual knobs are controllers or pitch bends defined in the [vknobs] section
+# of a profile and operated by keys or by the mouse/touchpad.
+#
+# Change per key press when stepping a knob, in controller steps, 1 to 64.
+step_size = 13
+
+# Time to turn a knob over its full range while a key is held, in
+# milliseconds.
+turn_time = 1005
+
+# Pointer distance for the full range of a knob, in mouse counts, 50 to 10000.
+# The full width of a touchpad equals 600.
+pointer_travel = 605
+
+# Lock the pointer position while it turns a knob.
+lock_pointer = false
+
+# If true, pointer movement past the end of a knob must be reversed before the
+# knob turns back. If false, the knob turns back immediately.
+anchor_pointer = true
+
+# Right-click releases the pointer from all virtual knobs. The click is not
+# passed to the system.
+right_button_releases = false
+
+[devices]
+# Active devices, by the names shown in HIDI. "blacklist" enables all
+# keyboards and game controllers except the listed ones; "whitelist" enables
+# only the listed ones.
+mode = "whitelist"
+list = ["Keychron K2", "A \"quoted\" pad"]
+
+# Device types ("keyboard", "gamepad") whose on/off state, key lighting and
+# raw MIDI port are stored per model instead of per USB port. All devices of
+# the same model then share these settings.
+by_model = ["gamepad"]
+
+[output]
+# Additional MIDI outputs for all instruments: part of the port name, or the
+# port ID as listed by "hidi ports".
+connect = ["FLUID Synth"]
+
+# Also connect every instrument to a virtual raw MIDI port, for applications
+# that require raw MIDI (e.g. Bitwig Studio). Linux only. Requires the
+# snd-virmidi kernel module, which supports up to 4 ports per card (for 8
+# ports: "modprobe snd-virmidi enable=1,1 midi_devs=4,4").
+raw_midi = true
+
+# Raw MIDI port assignment. "automatic": a port is assigned to every
+# instrument, unless one is selected in the window. "manual": only ports
+# selected in the window are used.
+raw_midi_ports = "manual"
+
+# Reset pitch bend or controllers to their rest position when HIDI is turned
+# off. Notes are always stopped.
+reset_pitch_bend = false
+reset_controllers = true
+
+[lights]
+# Key lighting through OpenRGB. Requires a running OpenRGB SDK server.
+openrgb = true
+
+# Address of the OpenRGB server. Empty uses the default, 127.0.0.1:6742.
+address = "192.0.2.1:6743"
+
+# Key colours as "#rrggbb". Channel keys and notes received on another channel
+# use the colour of that channel.
+[lights.colours]
+# White notes
+white = "#154015"
+# Black notes
+black = "#151540"
+# C notes
+c = "#404015"
+# Keys that do nothing
+unbound = "#511515"
+# Currently active keys
+playing = "#eaeaea"
+# Notes received from other applications
+external = "#eaeaea"
+# Command keys (maximum brightness)
+command = "#ea15ea"
+# Panic key
+panic = "#ea1515"
+# Learning mode key (maximum brightness)
+learn = "#eac515"
+# Velocity keys (maximum brightness)
+velocity = "#15f5ea"
+# Virtual knob keys. On the keyboard, X is red and Y is green.
+vknob = "#ea8515"
+# Keys with other MIDI functions
+other = "#152525"
+# Keys passed through to the system
+passthrough = "#555555"
+# All keys while HIDI is off
+idle = "#0d0d0d"
+# Keys pressed while HIDI is off, and pressed system keys
+pressed = "#eaeaea"
+
+[window]
+# Open the window at startup. If false, HIDI starts in the tray.
+show_at_start = false
+
+# Frame rate limit of the window. 0 uses the refresh rate of the monitor.
+fps = 5
+
+# Frame rate limit while the window is not focused. 0 disables this limit.
+background_fps = 65
+
+# Interface scale in percent.
+scale = 105
+
+# Check GitHub for new releases once a day. Nothing is downloaded, and no
+# information about you or your devices is sent.
+check_updates = true
+
+# Show control names such as BTN_SOUTH and ABS_X next to the numbers of game
+# controller buttons and axes.
+control_names = true
+
+# Remember the window position and size.
+remember_place = false

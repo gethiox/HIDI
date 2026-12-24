@@ -607,6 +607,18 @@ CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -o HIDI.exe ./cmd/hidi
   `libraylib.so.6.2.0` next to the program. Without them raylib is written
   to `$TMPDIR` at every start.
 
+### Before a release
+
+`cmd/hidi/testdata/releases` keeps the settings, profiles and notes every
+released version wrote, and what its profiles played. `TestUpgrade` checks
+that HIDI reads them all as that version did. For a new version, copy
+`profiles/user` of the version before, add what is new to a profile, and
+write the rest:
+
+```bash
+HIDI_WRITE_RELEASE=2.2.0 go test -run TestWriteRelease ./cmd/hidi
+```
+
 ### Checking a release
 
 Releases are reproducible: `scripts/release.sh` builds the same files byte

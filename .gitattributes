@@ -1,0 +1,2 @@
+# The files of released versions, byte for byte as they wrote them.
+/cmd/hidi/testdata/releases/** -text

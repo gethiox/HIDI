@@ -1,0 +1,73 @@
+schema = 1
+name = "Everything of HIDI 2.0.1"
+
+[match]
+type = "keyboard"
+vendor = 0x3434
+product = 0x0220
+
+[defaults]
+octave = 1
+transpose = -2
+channel = 15
+velocity = 90
+layout = "Second"
+axis_on_change = "rest"
+axis_rate = 250
+axis_threshold = 0.02
+deadzone = 0.05
+
+[global]
+"KEY_LEFTCTRL+KEY_CAPSLOCK" = "hidi_global_toggle"
+KEY_PAUSE = "hidi_device_toggle"
+
+[[layout]]
+name = "First"
+
+[layout.bindings]
+KEY_ESC = "panic"
+KEY_F1 = "octave_down"
+KEY_F2 = "octave_up"
+"KEY_LEFTSHIFT+KEY_F1" = "transpose_down"
+"KEY_LEFTSHIFT+KEY_F2" = "transpose_up"
+KEY_F3 = "channel_down"
+KEY_F4 = "channel_up"
+KEY_F5 = "velocity_down"
+KEY_F6 = "velocity_up"
+KEY_F7 = "nothing"
+KEY_F8 = "passthrough"
+KEY_F9 = "chord"
+KEY_F10 = "learn"
+KEY_F11 = "layout_previous"
+KEY_F12 = "layout_next"
+KEY_Z = "C1"
+KEY_S = "C#1"
+KEY_X = 38
+KEY_C = "Eb1"
+KEY_V = "C-2"
+KEY_B = "G8"
+KEY_Q = { note = "D#3", channel_offset = 1, velocity = 127 }
+KEY_SPACE = { cc = 64 }
+KEY_1 = { program = 5, channel_offset = 2 }
+KEY_2 = { command = "panic" }
+KEY_3 = { pitch_bend = true }
+KEY_4 = { pitch_bend = "down" }
+KEY_0x2f5 = "C2"
+ABS_X = { pitch_bend = true, centered = true, deadzone = 0.1, invert = true }
+"ABS_Y+" = { cc = 1, deadzone = 0.25 }
+"ABS_Y-" = { pitch_bend = "down" }
+ABS_Z = { note = "C3", threshold = 0.2 }
+ABS_RZ = { note = "C1", touch = true }
+"ABS_RX+" = { command = "octave_up", threshold = 0.8 }
+"ABS_RX-" = { program = 7 }
+ABS_RY = { cc = 20, centered = true }
+ABS_THROTTLE = { cc = 7 }
+"Touchpad:ABS_X" = { cc = 10 }
+
+[[layout]]
+name = "Second"
+
+[layout.bindings]
+KEY_F12 = "layout_next"
+KEY_Z = "C5"
+ABS_X = { cc = 16 }

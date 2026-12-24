@@ -1,0 +1,318 @@
+[global] KEY_CAPSLOCK: |1 |0 |1 |0
+[Piano] KEY_0: |1 [on 51/64 channel 1] |0 [off 51 channel 1] |1 [on 51/64 channel 1] |0 [off 51 channel 1]
+[Piano] KEY_2: |1 [on 37/64 channel 1] |0 [off 37 channel 1] |1 [on 37/64 channel 1] |0 [off 37 channel 1]
+[Piano] KEY_3: |1 [on 39/64 channel 1] |0 [off 39 channel 1] |1 [on 39/64 channel 1] |0 [off 39 channel 1]
+[Piano] KEY_5: |1 [on 42/64 channel 1] |0 [off 42 channel 1] |1 [on 42/64 channel 1] |0 [off 42 channel 1]
+[Piano] KEY_6: |1 [on 44/64 channel 1] |0 [off 44 channel 1] |1 [on 44/64 channel 1] |0 [off 44 channel 1]
+[Piano] KEY_7: |1 [on 46/64 channel 1] |0 [off 46 channel 1] |1 [on 46/64 channel 1] |0 [off 46 channel 1]
+[Piano] KEY_9: |1 [on 49/64 channel 1] |0 [off 49 channel 1] |1 [on 49/64 channel 1] |0 [off 49 channel 1]
+[Piano] KEY_B: |1 [on 31/64 channel 1] |0 [off 31 channel 1] |1 [on 31/64 channel 1] |0 [off 31 channel 1]
+[Piano] KEY_BACKSLASH: |1 [on 57/64 channel 1] |0 [off 57 channel 1] |1 [on 57/64 channel 1] |0 [off 57 channel 1]
+[Piano] KEY_BACKSPACE: |1 [on 56/64 channel 1] |0 [off 56 channel 1] |1 [on 56/64 channel 1] |0 [off 56 channel 1]
+[Piano] KEY_C: |1 [on 28/64 channel 1] |0 [off 28 channel 1] |1 [on 28/64 channel 1] |0 [off 28 channel 1]
+[Piano] KEY_COMMA: |1 [on 36/64 channel 1] |0 [off 36 channel 1] |1 [on 36/64 channel 1] |0 [off 36 channel 1]
+[Piano] KEY_COMPOSE: |1 |0 |1 |0
+[Piano] KEY_D: |1 [on 27/64 channel 1] |0 [off 27 channel 1] |1 [on 27/64 channel 1] |0 [off 27 channel 1]
+[Piano] KEY_DELETE: |1 |0 |1 |0
+[Piano] KEY_DOT: |1 [on 38/64 channel 1] |0 [off 38 channel 1] |1 [on 38/64 channel 1] |0 [off 38 channel 1]
+[Piano] KEY_DOWN: |1 |0 |1 |0
+[Piano] KEY_E: |1 [on 40/64 channel 1] |0 [off 40 channel 1] |1 [on 40/64 channel 1] |0 [off 40 channel 1]
+[Piano] KEY_END: |1 |0 |1 |0
+[Piano] KEY_ENTER: |1 [on 42/64 channel 1] |0 [off 42 channel 1] |1 [on 42/64 channel 1] |0 [off 42 channel 1]
+[Piano] KEY_EQUAL: |1 [on 54/64 channel 1] |0 [off 54 channel 1] |1 [on 54/64 channel 1] |0 [off 54 channel 1]
+[Piano] KEY_ESC: |1 [off 0 channel 1] [off 1 channel 1] [off 2 channel 1] [off 3 channel 1] [off 4 channel 1] [off 5 channel 1] [off 6 channel 1] [off 7 channel 1] [off 8 channel 1] [off 9 channel 1] [off 10 channel 1] [off 11 channel 1] [off 12 channel 1] [off 13 channel 1] [off 14 channel 1] [off 15 channel 1] [off 16 channel 1] [off 17 channel 1] [off 18 channel 1] [off 19 channel 1] [off 20 channel 1] [off 21 channel 1] [off 22 channel 1] [off 23 channel 1] [off 24 channel 1] [off 25 channel 1] [off 26 channel 1] [off 27 channel 1] [off 28 channel 1] [off 29 channel 1] [off 30 channel 1] [off 31 channel 1] [off 32 channel 1] [off 33 channel 1] [off 34 channel 1] [off 35 channel 1] [off 36 channel 1] [off 37 channel 1] [off 38 channel 1] [off 39 channel 1] [off 40 channel 1] [off 41 channel 1] [off 42 channel 1] [off 43 channel 1] [off 44 channel 1] [off 45 channel 1] [off 46 channel 1] [off 47 channel 1] [off 48 channel 1] [off 49 channel 1] [off 50 channel 1] [off 51 channel 1] [off 52 channel 1] [off 53 channel 1] [off 54 channel 1] [off 55 channel 1] [off 56 channel 1] [off 57 channel 1] [off 58 channel 1] [off 59 channel 1] [off 60 channel 1] [off 61 channel 1] [off 62 channel 1] [off 63 channel 1] [off 64 channel 1] [off 65 channel 1] [off 66 channel 1] [off 67 channel 1] [off 68 channel 1] [off 69 channel 1] [off 70 channel 1] [off 71 channel 1] [off 72 channel 1] [off 73 channel 1] [off 74 channel 1] [off 75 channel 1] [off 76 channel 1] [off 77 channel 1] [off 78 channel 1] [off 79 channel 1] [off 80 channel 1] [off 81 channel 1] [off 82 channel 1] [off 83 channel 1] [off 84 channel 1] [off 85 channel 1] [off 86 channel 1] [off 87 channel 1] [off 88 channel 1] [off 89 channel 1] [off 90 channel 1] [off 91 channel 1] [off 92 channel 1] [off 93 channel 1] [off 94 channel 1] [off 95 channel 1] [off 96 channel 1] [off 97 channel 1] [off 98 channel 1] [off 99 channel 1] [off 100 channel 1] [off 101 channel 1] [off 102 channel 1] [off 103 channel 1] [off 104 channel 1] [off 105 channel 1] [off 106 channel 1] [off 107 channel 1] [off 108 channel 1] [off 109 channel 1] [off 110 channel 1] [off 111 channel 1] [off 112 channel 1] [off 113 channel 1] [off 114 channel 1] [off 115 channel 1] [off 116 channel 1] [off 117 channel 1] [off 118 channel 1] [off 119 channel 1] [off 120 channel 1] [off 121 channel 1] [off 122 channel 1] [off 123 channel 1] [off 124 channel 1] [off 125 channel 1] [off 126 channel 1] [off 127 channel 1] [cc123=0 channel 1] [cc120=0 channel 1] |0 |1 [off 0 channel 1] [off 1 channel 1] [off 2 channel 1] [off 3 channel 1] [off 4 channel 1] [off 5 channel 1] [off 6 channel 1] [off 7 channel 1] [off 8 channel 1] [off 9 channel 1] [off 10 channel 1] [off 11 channel 1] [off 12 channel 1] [off 13 channel 1] [off 14 channel 1] [off 15 channel 1] [off 16 channel 1] [off 17 channel 1] [off 18 channel 1] [off 19 channel 1] [off 20 channel 1] [off 21 channel 1] [off 22 channel 1] [off 23 channel 1] [off 24 channel 1] [off 25 channel 1] [off 26 channel 1] [off 27 channel 1] [off 28 channel 1] [off 29 channel 1] [off 30 channel 1] [off 31 channel 1] [off 32 channel 1] [off 33 channel 1] [off 34 channel 1] [off 35 channel 1] [off 36 channel 1] [off 37 channel 1] [off 38 channel 1] [off 39 channel 1] [off 40 channel 1] [off 41 channel 1] [off 42 channel 1] [off 43 channel 1] [off 44 channel 1] [off 45 channel 1] [off 46 channel 1] [off 47 channel 1] [off 48 channel 1] [off 49 channel 1] [off 50 channel 1] [off 51 channel 1] [off 52 channel 1] [off 53 channel 1] [off 54 channel 1] [off 55 channel 1] [off 56 channel 1] [off 57 channel 1] [off 58 channel 1] [off 59 channel 1] [off 60 channel 1] [off 61 channel 1] [off 62 channel 1] [off 63 channel 1] [off 64 channel 1] [off 65 channel 1] [off 66 channel 1] [off 67 channel 1] [off 68 channel 1] [off 69 channel 1] [off 70 channel 1] [off 71 channel 1] [off 72 channel 1] [off 73 channel 1] [off 74 channel 1] [off 75 channel 1] [off 76 channel 1] [off 77 channel 1] [off 78 channel 1] [off 79 channel 1] [off 80 channel 1] [off 81 channel 1] [off 82 channel 1] [off 83 channel 1] [off 84 channel 1] [off 85 channel 1] [off 86 channel 1] [off 87 channel 1] [off 88 channel 1] [off 89 channel 1] [off 90 channel 1] [off 91 channel 1] [off 92 channel 1] [off 93 channel 1] [off 94 channel 1] [off 95 channel 1] [off 96 channel 1] [off 97 channel 1] [off 98 channel 1] [off 99 channel 1] [off 100 channel 1] [off 101 channel 1] [off 102 channel 1] [off 103 channel 1] [off 104 channel 1] [off 105 channel 1] [off 106 channel 1] [off 107 channel 1] [off 108 channel 1] [off 109 channel 1] [off 110 channel 1] [off 111 channel 1] [off 112 channel 1] [off 113 channel 1] [off 114 channel 1] [off 115 channel 1] [off 116 channel 1] [off 117 channel 1] [off 118 channel 1] [off 119 channel 1] [off 120 channel 1] [off 121 channel 1] [off 122 channel 1] [off 123 channel 1] [off 124 channel 1] [off 125 channel 1] [off 126 channel 1] [off 127 channel 1] [cc123=0 channel 1] [cc120=0 channel 1] |0
+[Piano] KEY_F1: |1 (octave -1 transpose 0 channel 1 velocity 64 layout "Piano") |0 |1 (octave -2 transpose 0 channel 1 velocity 64 layout "Piano") |0
+[Piano] KEY_F10: |1 |0 |1 |0
+[Piano] KEY_F11: |1 |0 |1 |0
+[Piano] KEY_F12: |1 (octave 0 transpose 0 channel 1 velocity 64 layout "Chromatic") |0 |1 (octave 0 transpose 0 channel 1 velocity 64 layout "Control") |0
+[Piano] KEY_F2: |1 (octave 1 transpose 0 channel 1 velocity 64 layout "Piano") |0 |1 (octave 2 transpose 0 channel 1 velocity 64 layout "Piano") |0
+[Piano] KEY_F3: |1 (octave 0 transpose -1 channel 1 velocity 64 layout "Piano") |0 |1 (octave 0 transpose -2 channel 1 velocity 64 layout "Piano") |0
+[Piano] KEY_F4: |1 (octave 0 transpose 1 channel 1 velocity 64 layout "Piano") |0 |1 (octave 0 transpose 2 channel 1 velocity 64 layout "Piano") |0
+[Piano] KEY_F5: |1 |0 |1 |0
+[Piano] KEY_F6: |1 (octave 0 transpose 0 channel 2 velocity 64 layout "Piano") |0 |1 (octave 0 transpose 0 channel 3 velocity 64 layout "Piano") |0
+[Piano] KEY_F7: |1 (octave 0 transpose 0 channel 1 velocity 48 layout "Piano") |0 |1 (octave 0 transpose 0 channel 1 velocity 32 layout "Piano") |0
+[Piano] KEY_F8: |1 (octave 0 transpose 0 channel 1 velocity 80 layout "Piano") |0 |1 (octave 0 transpose 0 channel 1 velocity 96 layout "Piano") |0
+[Piano] KEY_F9: |1 |0 |1 |0
+[Piano] KEY_G: |1 [on 30/64 channel 1] |0 [off 30 channel 1] |1 [on 30/64 channel 1] |0 [off 30 channel 1]
+[Piano] KEY_H: |1 [on 32/64 channel 1] |0 [off 32 channel 1] |1 [on 32/64 channel 1] |0 [off 32 channel 1]
+[Piano] KEY_HOME: |1 |0 |1 |0
+[Piano] KEY_I: |1 [on 48/64 channel 1] |0 [off 48 channel 1] |1 [on 48/64 channel 1] |0 [off 48 channel 1]
+[Piano] KEY_INSERT: |1 |0 |1 |0
+[Piano] KEY_J: |1 [on 34/64 channel 1] |0 [off 34 channel 1] |1 [on 34/64 channel 1] |0 [off 34 channel 1]
+[Piano] KEY_KP0: |1 [on 27/64 channel 1] |0 [off 27 channel 1] |1 [on 27/64 channel 1] |0 [off 27 channel 1]
+[Piano] KEY_KP1: |1 [on 24/64 channel 1] |0 [off 24 channel 1] |1 [on 24/64 channel 1] |0 [off 24 channel 1]
+[Piano] KEY_KP2: |1 [on 25/64 channel 1] |0 [off 25 channel 1] |1 [on 25/64 channel 1] |0 [off 25 channel 1]
+[Piano] KEY_KP3: |1 [on 26/64 channel 1] |0 [off 26 channel 1] |1 [on 26/64 channel 1] |0 [off 26 channel 1]
+[Piano] KEY_KP4: |1 [on 28/64 channel 1] |0 [off 28 channel 1] |1 [on 28/64 channel 1] |0 [off 28 channel 1]
+[Piano] KEY_KP5: |1 [on 29/64 channel 1] |0 [off 29 channel 1] |1 [on 29/64 channel 1] |0 [off 29 channel 1]
+[Piano] KEY_KP6: |1 [on 30/64 channel 1] |0 [off 30 channel 1] |1 [on 30/64 channel 1] |0 [off 30 channel 1]
+[Piano] KEY_KP7: |1 [on 32/64 channel 1] |0 [off 32 channel 1] |1 [on 32/64 channel 1] |0 [off 32 channel 1]
+[Piano] KEY_KP8: |1 [on 33/64 channel 1] |0 [off 33 channel 1] |1 [on 33/64 channel 1] |0 [off 33 channel 1]
+[Piano] KEY_KP9: |1 [on 34/64 channel 1] |0 [off 34 channel 1] |1 [on 34/64 channel 1] |0 [off 34 channel 1]
+[Piano] KEY_KPASTERISK: |1 [on 38/64 channel 1] |0 [off 38 channel 1] |1 [on 38/64 channel 1] |0 [off 38 channel 1]
+[Piano] KEY_KPENTER: |1 [on 31/64 channel 1] |0 [off 31 channel 1] |1 [on 31/64 channel 1] |0 [off 31 channel 1]
+[Piano] KEY_KPMINUS: |1 [on 39/64 channel 1] |0 [off 39 channel 1] |1 [on 39/64 channel 1] |0 [off 39 channel 1]
+[Piano] KEY_KPPLUS: |1 [on 35/64 channel 1] |0 [off 35 channel 1] |1 [on 35/64 channel 1] |0 [off 35 channel 1]
+[Piano] KEY_KPSLASH: |1 [on 37/64 channel 1] |0 [off 37 channel 1] |1 [on 37/64 channel 1] |0 [off 37 channel 1]
+[Piano] KEY_L: |1 [on 37/64 channel 1] |0 [off 37 channel 1] |1 [on 37/64 channel 1] |0 [off 37 channel 1]
+[Piano] KEY_LEFT: |1 |0 |1 |0
+[Piano] KEY_LEFTALT: |1 |0 |1 |0
+[Piano] KEY_LEFTBRACE: |1 [on 53/64 channel 1] |0 [off 53 channel 1] |1 [on 53/64 channel 1] |0 [off 53 channel 1]
+[Piano] KEY_LEFTCTRL: |1 |0 |1 |0
+[Piano] KEY_LEFTMETA: |1 |0 |1 |0
+[Piano] KEY_LEFTSHIFT: |1 |0 |1 |0
+[Piano] KEY_M: |1 [on 35/64 channel 1] |0 [off 35 channel 1] |1 [on 35/64 channel 1] |0 [off 35 channel 1]
+[Piano] KEY_MUTE: |1 |0 |1 |0
+[Piano] KEY_N: |1 [on 33/64 channel 1] |0 [off 33 channel 1] |1 [on 33/64 channel 1] |0 [off 33 channel 1]
+[Piano] KEY_NEXTSONG: |1 |0 |1 |0
+[Piano] KEY_NUMLOCK: |1 [on 36/64 channel 1] |0 [off 36 channel 1] |1 [on 36/64 channel 1] |0 [off 36 channel 1]
+[Piano] KEY_O: |1 [on 50/64 channel 1] |0 [off 50 channel 1] |1 [on 50/64 channel 1] |0 [off 50 channel 1]
+[Piano] KEY_P: |1 [on 52/64 channel 1] |0 [off 52 channel 1] |1 [on 52/64 channel 1] |0 [off 52 channel 1]
+[Piano] KEY_PAGEDOWN: |1 |0 |1 |0
+[Piano] KEY_PAGEUP: |1 |0 |1 |0
+[Piano] KEY_PAUSE: |1 |0 |1 |0
+[Piano] KEY_PLAYPAUSE: |1 |0 |1 |0
+[Piano] KEY_PREVIOUSSONG: |1 |0 |1 |0
+[Piano] KEY_Q: |1 [on 36/64 channel 1] |0 [off 36 channel 1] |1 [on 36/64 channel 1] |0 [off 36 channel 1]
+[Piano] KEY_R: |1 [on 41/64 channel 1] |0 [off 41 channel 1] |1 [on 41/64 channel 1] |0 [off 41 channel 1]
+[Piano] KEY_RIGHT: |1 |0 |1 |0
+[Piano] KEY_RIGHTALT: |1 |0 |1 |0
+[Piano] KEY_RIGHTBRACE: |1 [on 55/64 channel 1] |0 [off 55 channel 1] |1 [on 55/64 channel 1] |0 [off 55 channel 1]
+[Piano] KEY_RIGHTCTRL: |1 |0 |1 |0
+[Piano] KEY_RIGHTMETA: |1 |0 |1 |0
+[Piano] KEY_RIGHTSHIFT: |1 [on 41/64 channel 1] |0 [off 41 channel 1] |1 [on 41/64 channel 1] |0 [off 41 channel 1]
+[Piano] KEY_S: |1 [on 25/64 channel 1] |0 [off 25 channel 1] |1 [on 25/64 channel 1] |0 [off 25 channel 1]
+[Piano] KEY_SCROLLLOCK: |1 |0 |1 |0
+[Piano] KEY_SEMICOLON: |1 [on 39/64 channel 1] |0 [off 39 channel 1] |1 [on 39/64 channel 1] |0 [off 39 channel 1]
+[Piano] KEY_SLASH: |1 [on 40/64 channel 1] |0 [off 40 channel 1] |1 [on 40/64 channel 1] |0 [off 40 channel 1]
+[Piano] KEY_SPACE: |1 |0 |1 |0
+[Piano] KEY_STOPCD: |1 |0 |1 |0
+[Piano] KEY_SYSRQ: |1 |0 |1 |0
+[Piano] KEY_T: |1 [on 43/64 channel 1] |0 [off 43 channel 1] |1 [on 43/64 channel 1] |0 [off 43 channel 1]
+[Piano] KEY_TAB: |1 |0 |1 |0
+[Piano] KEY_U: |1 [on 47/64 channel 1] |0 [off 47 channel 1] |1 [on 47/64 channel 1] |0 [off 47 channel 1]
+[Piano] KEY_UP: |1 |0 |1 |0
+[Piano] KEY_V: |1 [on 29/64 channel 1] |0 [off 29 channel 1] |1 [on 29/64 channel 1] |0 [off 29 channel 1]
+[Piano] KEY_VOLUMEDOWN: |1 |0 |1 |0
+[Piano] KEY_VOLUMEUP: |1 |0 |1 |0
+[Piano] KEY_W: |1 [on 38/64 channel 1] |0 [off 38 channel 1] |1 [on 38/64 channel 1] |0 [off 38 channel 1]
+[Piano] KEY_X: |1 [on 26/64 channel 1] |0 [off 26 channel 1] |1 [on 26/64 channel 1] |0 [off 26 channel 1]
+[Piano] KEY_Y: |1 [on 45/64 channel 1] |0 [off 45 channel 1] |1 [on 45/64 channel 1] |0 [off 45 channel 1]
+[Piano] KEY_Z: |1 [on 24/64 channel 1] |0 [off 24 channel 1] |1 [on 24/64 channel 1] |0 [off 24 channel 1]
+[Chromatic] KEY_0: |1 [on 50/64 channel 1] |0 [off 50 channel 1] |1 [on 50/64 channel 1] |0 [off 50 channel 1]
+[Chromatic] KEY_1: |1 [on 23/64 channel 1] |0 [off 23 channel 1] |1 [on 23/64 channel 1] |0 [off 23 channel 1]
+[Chromatic] KEY_2: |1 [on 26/64 channel 1] |0 [off 26 channel 1] |1 [on 26/64 channel 1] |0 [off 26 channel 1]
+[Chromatic] KEY_3: |1 [on 29/64 channel 1] |0 [off 29 channel 1] |1 [on 29/64 channel 1] |0 [off 29 channel 1]
+[Chromatic] KEY_4: |1 [on 32/64 channel 1] |0 [off 32 channel 1] |1 [on 32/64 channel 1] |0 [off 32 channel 1]
+[Chromatic] KEY_5: |1 [on 35/64 channel 1] |0 [off 35 channel 1] |1 [on 35/64 channel 1] |0 [off 35 channel 1]
+[Chromatic] KEY_6: |1 [on 38/64 channel 1] |0 [off 38 channel 1] |1 [on 38/64 channel 1] |0 [off 38 channel 1]
+[Chromatic] KEY_7: |1 [on 41/64 channel 1] |0 [off 41 channel 1] |1 [on 41/64 channel 1] |0 [off 41 channel 1]
+[Chromatic] KEY_8: |1 [on 44/64 channel 1] |0 [off 44 channel 1] |1 [on 44/64 channel 1] |0 [off 44 channel 1]
+[Chromatic] KEY_9: |1 [on 47/64 channel 1] |0 [off 47 channel 1] |1 [on 47/64 channel 1] |0 [off 47 channel 1]
+[Chromatic] KEY_A: |1 [on 25/64 channel 1] |0 [off 25 channel 1] |1 [on 25/64 channel 1] |0 [off 25 channel 1]
+[Chromatic] KEY_APOSTROPHE: |1 [on 55/64 channel 1] |0 [off 55 channel 1] |1 [on 55/64 channel 1] |0 [off 55 channel 1]
+[Chromatic] KEY_B: |1 [on 38/64 channel 1] |0 [off 38 channel 1] |1 [on 38/64 channel 1] |0 [off 38 channel 1]
+[Chromatic] KEY_BACKSLASH: |1 [on 60/64 channel 1] |0 [off 60 channel 1] |1 [on 60/64 channel 1] |0 [off 60 channel 1]
+[Chromatic] KEY_BACKSPACE: |1 [on 59/64 channel 1] |0 [off 59 channel 1] |1 [on 59/64 channel 1] |0 [off 59 channel 1]
+[Chromatic] KEY_C: |1 [on 32/64 channel 1] |0 [off 32 channel 1] |1 [on 32/64 channel 1] |0 [off 32 channel 1]
+[Chromatic] KEY_COMMA: |1 [on 47/64 channel 1] |0 [off 47 channel 1] |1 [on 47/64 channel 1] |0 [off 47 channel 1]
+[Chromatic] KEY_COMPOSE: |1 |0 |1 |0
+[Chromatic] KEY_D: |1 [on 31/64 channel 1] |0 [off 31 channel 1] |1 [on 31/64 channel 1] |0 [off 31 channel 1]
+[Chromatic] KEY_DELETE: |1 |0 |1 |0
+[Chromatic] KEY_DOT: |1 [on 50/64 channel 1] |0 [off 50 channel 1] |1 [on 50/64 channel 1] |0 [off 50 channel 1]
+[Chromatic] KEY_DOWN: |1 |0 |1 |0
+[Chromatic] KEY_E: |1 [on 30/64 channel 1] |0 [off 30 channel 1] |1 [on 30/64 channel 1] |0 [off 30 channel 1]
+[Chromatic] KEY_END: |1 |0 |1 |0
+[Chromatic] KEY_ENTER: |1 [on 58/64 channel 1] |0 [off 58 channel 1] |1 [on 58/64 channel 1] |0 [off 58 channel 1]
+[Chromatic] KEY_EQUAL: |1 [on 56/64 channel 1] |0 [off 56 channel 1] |1 [on 56/64 channel 1] |0 [off 56 channel 1]
+[Chromatic] KEY_ESC: |1 [off 0 channel 1] [off 1 channel 1] [off 2 channel 1] [off 3 channel 1] [off 4 channel 1] [off 5 channel 1] [off 6 channel 1] [off 7 channel 1] [off 8 channel 1] [off 9 channel 1] [off 10 channel 1] [off 11 channel 1] [off 12 channel 1] [off 13 channel 1] [off 14 channel 1] [off 15 channel 1] [off 16 channel 1] [off 17 channel 1] [off 18 channel 1] [off 19 channel 1] [off 20 channel 1] [off 21 channel 1] [off 22 channel 1] [off 23 channel 1] [off 24 channel 1] [off 25 channel 1] [off 26 channel 1] [off 27 channel 1] [off 28 channel 1] [off 29 channel 1] [off 30 channel 1] [off 31 channel 1] [off 32 channel 1] [off 33 channel 1] [off 34 channel 1] [off 35 channel 1] [off 36 channel 1] [off 37 channel 1] [off 38 channel 1] [off 39 channel 1] [off 40 channel 1] [off 41 channel 1] [off 42 channel 1] [off 43 channel 1] [off 44 channel 1] [off 45 channel 1] [off 46 channel 1] [off 47 channel 1] [off 48 channel 1] [off 49 channel 1] [off 50 channel 1] [off 51 channel 1] [off 52 channel 1] [off 53 channel 1] [off 54 channel 1] [off 55 channel 1] [off 56 channel 1] [off 57 channel 1] [off 58 channel 1] [off 59 channel 1] [off 60 channel 1] [off 61 channel 1] [off 62 channel 1] [off 63 channel 1] [off 64 channel 1] [off 65 channel 1] [off 66 channel 1] [off 67 channel 1] [off 68 channel 1] [off 69 channel 1] [off 70 channel 1] [off 71 channel 1] [off 72 channel 1] [off 73 channel 1] [off 74 channel 1] [off 75 channel 1] [off 76 channel 1] [off 77 channel 1] [off 78 channel 1] [off 79 channel 1] [off 80 channel 1] [off 81 channel 1] [off 82 channel 1] [off 83 channel 1] [off 84 channel 1] [off 85 channel 1] [off 86 channel 1] [off 87 channel 1] [off 88 channel 1] [off 89 channel 1] [off 90 channel 1] [off 91 channel 1] [off 92 channel 1] [off 93 channel 1] [off 94 channel 1] [off 95 channel 1] [off 96 channel 1] [off 97 channel 1] [off 98 channel 1] [off 99 channel 1] [off 100 channel 1] [off 101 channel 1] [off 102 channel 1] [off 103 channel 1] [off 104 channel 1] [off 105 channel 1] [off 106 channel 1] [off 107 channel 1] [off 108 channel 1] [off 109 channel 1] [off 110 channel 1] [off 111 channel 1] [off 112 channel 1] [off 113 channel 1] [off 114 channel 1] [off 115 channel 1] [off 116 channel 1] [off 117 channel 1] [off 118 channel 1] [off 119 channel 1] [off 120 channel 1] [off 121 channel 1] [off 122 channel 1] [off 123 channel 1] [off 124 channel 1] [off 125 channel 1] [off 126 channel 1] [off 127 channel 1] [cc123=0 channel 1] [cc120=0 channel 1] |0 |1 [off 0 channel 1] [off 1 channel 1] [off 2 channel 1] [off 3 channel 1] [off 4 channel 1] [off 5 channel 1] [off 6 channel 1] [off 7 channel 1] [off 8 channel 1] [off 9 channel 1] [off 10 channel 1] [off 11 channel 1] [off 12 channel 1] [off 13 channel 1] [off 14 channel 1] [off 15 channel 1] [off 16 channel 1] [off 17 channel 1] [off 18 channel 1] [off 19 channel 1] [off 20 channel 1] [off 21 channel 1] [off 22 channel 1] [off 23 channel 1] [off 24 channel 1] [off 25 channel 1] [off 26 channel 1] [off 27 channel 1] [off 28 channel 1] [off 29 channel 1] [off 30 channel 1] [off 31 channel 1] [off 32 channel 1] [off 33 channel 1] [off 34 channel 1] [off 35 channel 1] [off 36 channel 1] [off 37 channel 1] [off 38 channel 1] [off 39 channel 1] [off 40 channel 1] [off 41 channel 1] [off 42 channel 1] [off 43 channel 1] [off 44 channel 1] [off 45 channel 1] [off 46 channel 1] [off 47 channel 1] [off 48 channel 1] [off 49 channel 1] [off 50 channel 1] [off 51 channel 1] [off 52 channel 1] [off 53 channel 1] [off 54 channel 1] [off 55 channel 1] [off 56 channel 1] [off 57 channel 1] [off 58 channel 1] [off 59 channel 1] [off 60 channel 1] [off 61 channel 1] [off 62 channel 1] [off 63 channel 1] [off 64 channel 1] [off 65 channel 1] [off 66 channel 1] [off 67 channel 1] [off 68 channel 1] [off 69 channel 1] [off 70 channel 1] [off 71 channel 1] [off 72 channel 1] [off 73 channel 1] [off 74 channel 1] [off 75 channel 1] [off 76 channel 1] [off 77 channel 1] [off 78 channel 1] [off 79 channel 1] [off 80 channel 1] [off 81 channel 1] [off 82 channel 1] [off 83 channel 1] [off 84 channel 1] [off 85 channel 1] [off 86 channel 1] [off 87 channel 1] [off 88 channel 1] [off 89 channel 1] [off 90 channel 1] [off 91 channel 1] [off 92 channel 1] [off 93 channel 1] [off 94 channel 1] [off 95 channel 1] [off 96 channel 1] [off 97 channel 1] [off 98 channel 1] [off 99 channel 1] [off 100 channel 1] [off 101 channel 1] [off 102 channel 1] [off 103 channel 1] [off 104 channel 1] [off 105 channel 1] [off 106 channel 1] [off 107 channel 1] [off 108 channel 1] [off 109 channel 1] [off 110 channel 1] [off 111 channel 1] [off 112 channel 1] [off 113 channel 1] [off 114 channel 1] [off 115 channel 1] [off 116 channel 1] [off 117 channel 1] [off 118 channel 1] [off 119 channel 1] [off 120 channel 1] [off 121 channel 1] [off 122 channel 1] [off 123 channel 1] [off 124 channel 1] [off 125 channel 1] [off 126 channel 1] [off 127 channel 1] [cc123=0 channel 1] [cc120=0 channel 1] |0
+[Chromatic] KEY_F: |1 [on 34/64 channel 1] |0 [off 34 channel 1] |1 [on 34/64 channel 1] |0 [off 34 channel 1]
+[Chromatic] KEY_F1: |1 (octave -1 transpose 0 channel 1 velocity 64 layout "Chromatic") |0 |1 (octave -2 transpose 0 channel 1 velocity 64 layout "Chromatic") |0
+[Chromatic] KEY_F10: |1 |0 |1 |0
+[Chromatic] KEY_F11: |1 (octave 0 transpose 0 channel 1 velocity 64 layout "Piano") |0 |1 |0
+[Chromatic] KEY_F12: |1 (octave 0 transpose 0 channel 1 velocity 64 layout "Control") |0 |1 |0
+[Chromatic] KEY_F2: |1 (octave 1 transpose 0 channel 1 velocity 64 layout "Chromatic") |0 |1 (octave 2 transpose 0 channel 1 velocity 64 layout "Chromatic") |0
+[Chromatic] KEY_F3: |1 (octave 0 transpose -1 channel 1 velocity 64 layout "Chromatic") |0 |1 (octave 0 transpose -2 channel 1 velocity 64 layout "Chromatic") |0
+[Chromatic] KEY_F4: |1 (octave 0 transpose 1 channel 1 velocity 64 layout "Chromatic") |0 |1 (octave 0 transpose 2 channel 1 velocity 64 layout "Chromatic") |0
+[Chromatic] KEY_F5: |1 |0 |1 |0
+[Chromatic] KEY_F6: |1 (octave 0 transpose 0 channel 2 velocity 64 layout "Chromatic") |0 |1 (octave 0 transpose 0 channel 3 velocity 64 layout "Chromatic") |0
+[Chromatic] KEY_F7: |1 (octave 0 transpose 0 channel 1 velocity 48 layout "Chromatic") |0 |1 (octave 0 transpose 0 channel 1 velocity 32 layout "Chromatic") |0
+[Chromatic] KEY_F8: |1 (octave 0 transpose 0 channel 1 velocity 80 layout "Chromatic") |0 |1 (octave 0 transpose 0 channel 1 velocity 96 layout "Chromatic") |0
+[Chromatic] KEY_F9: |1 |0 |1 |0
+[Chromatic] KEY_G: |1 [on 37/64 channel 1] |0 [off 37 channel 1] |1 [on 37/64 channel 1] |0 [off 37 channel 1]
+[Chromatic] KEY_H: |1 [on 40/64 channel 1] |0 [off 40 channel 1] |1 [on 40/64 channel 1] |0 [off 40 channel 1]
+[Chromatic] KEY_HOME: |1 |0 |1 |0
+[Chromatic] KEY_I: |1 [on 45/64 channel 1] |0 [off 45 channel 1] |1 [on 45/64 channel 1] |0 [off 45 channel 1]
+[Chromatic] KEY_INSERT: |1 |0 |1 |0
+[Chromatic] KEY_J: |1 [on 43/64 channel 1] |0 [off 43 channel 1] |1 [on 43/64 channel 1] |0 [off 43 channel 1]
+[Chromatic] KEY_K: |1 [on 46/64 channel 1] |0 [off 46 channel 1] |1 [on 46/64 channel 1] |0 [off 46 channel 1]
+[Chromatic] KEY_KP0: |1 [on 27/64 channel 1] |0 [off 27 channel 1] |1 [on 27/64 channel 1] |0 [off 27 channel 1]
+[Chromatic] KEY_KP1: |1 [on 24/64 channel 1] |0 [off 24 channel 1] |1 [on 24/64 channel 1] |0 [off 24 channel 1]
+[Chromatic] KEY_KP2: |1 [on 25/64 channel 1] |0 [off 25 channel 1] |1 [on 25/64 channel 1] |0 [off 25 channel 1]
+[Chromatic] KEY_KP3: |1 [on 26/64 channel 1] |0 [off 26 channel 1] |1 [on 26/64 channel 1] |0 [off 26 channel 1]
+[Chromatic] KEY_KP4: |1 [on 28/64 channel 1] |0 [off 28 channel 1] |1 [on 28/64 channel 1] |0 [off 28 channel 1]
+[Chromatic] KEY_KP5: |1 [on 29/64 channel 1] |0 [off 29 channel 1] |1 [on 29/64 channel 1] |0 [off 29 channel 1]
+[Chromatic] KEY_KP6: |1 [on 30/64 channel 1] |0 [off 30 channel 1] |1 [on 30/64 channel 1] |0 [off 30 channel 1]
+[Chromatic] KEY_KP7: |1 [on 32/64 channel 1] |0 [off 32 channel 1] |1 [on 32/64 channel 1] |0 [off 32 channel 1]
+[Chromatic] KEY_KP8: |1 [on 33/64 channel 1] |0 [off 33 channel 1] |1 [on 33/64 channel 1] |0 [off 33 channel 1]
+[Chromatic] KEY_KP9: |1 [on 34/64 channel 1] |0 [off 34 channel 1] |1 [on 34/64 channel 1] |0 [off 34 channel 1]
+[Chromatic] KEY_KPASTERISK: |1 [on 38/64 channel 1] |0 [off 38 channel 1] |1 [on 38/64 channel 1] |0 [off 38 channel 1]
+[Chromatic] KEY_KPENTER: |1 [on 31/64 channel 1] |0 [off 31 channel 1] |1 [on 31/64 channel 1] |0 [off 31 channel 1]
+[Chromatic] KEY_KPMINUS: |1 [on 39/64 channel 1] |0 [off 39 channel 1] |1 [on 39/64 channel 1] |0 [off 39 channel 1]
+[Chromatic] KEY_KPPLUS: |1 [on 35/64 channel 1] |0 [off 35 channel 1] |1 [on 35/64 channel 1] |0 [off 35 channel 1]
+[Chromatic] KEY_KPSLASH: |1 [on 37/64 channel 1] |0 [off 37 channel 1] |1 [on 37/64 channel 1] |0 [off 37 channel 1]
+[Chromatic] KEY_L: |1 [on 49/64 channel 1] |0 [off 49 channel 1] |1 [on 49/64 channel 1] |0 [off 49 channel 1]
+[Chromatic] KEY_LEFT: |1 |0 |1 |0
+[Chromatic] KEY_LEFTALT: |1 |0 |1 |0
+[Chromatic] KEY_LEFTBRACE: |1 [on 54/64 channel 1] |0 [off 54 channel 1] |1 [on 54/64 channel 1] |0 [off 54 channel 1]
+[Chromatic] KEY_LEFTCTRL: |1 |0 |1 |0
+[Chromatic] KEY_LEFTMETA: |1 |0 |1 |0
+[Chromatic] KEY_LEFTSHIFT: |1 |0 |1 |0
+[Chromatic] KEY_M: |1 [on 44/64 channel 1] |0 [off 44 channel 1] |1 [on 44/64 channel 1] |0 [off 44 channel 1]
+[Chromatic] KEY_MINUS: |1 [on 53/64 channel 1] |0 [off 53 channel 1] |1 [on 53/64 channel 1] |0 [off 53 channel 1]
+[Chromatic] KEY_MUTE: |1 |0 |1 |0
+[Chromatic] KEY_N: |1 [on 41/64 channel 1] |0 [off 41 channel 1] |1 [on 41/64 channel 1] |0 [off 41 channel 1]
+[Chromatic] KEY_NEXTSONG: |1 |0 |1 |0
+[Chromatic] KEY_NUMLOCK: |1 [on 36/64 channel 1] |0 [off 36 channel 1] |1 [on 36/64 channel 1] |0 [off 36 channel 1]
+[Chromatic] KEY_O: |1 [on 48/64 channel 1] |0 [off 48 channel 1] |1 [on 48/64 channel 1] |0 [off 48 channel 1]
+[Chromatic] KEY_P: |1 [on 51/64 channel 1] |0 [off 51 channel 1] |1 [on 51/64 channel 1] |0 [off 51 channel 1]
+[Chromatic] KEY_PAGEDOWN: |1 |0 |1 |0
+[Chromatic] KEY_PAGEUP: |1 |0 |1 |0
+[Chromatic] KEY_PAUSE: |1 |0 |1 |0
+[Chromatic] KEY_PLAYPAUSE: |1 |0 |1 |0
+[Chromatic] KEY_PREVIOUSSONG: |1 |0 |1 |0
+[Chromatic] KEY_Q: |1 [on 24/64 channel 1] |0 [off 24 channel 1] |1 [on 24/64 channel 1] |0 [off 24 channel 1]
+[Chromatic] KEY_R: |1 [on 33/64 channel 1] |0 [off 33 channel 1] |1 [on 33/64 channel 1] |0 [off 33 channel 1]
+[Chromatic] KEY_RIGHT: |1 |0 |1 |0
+[Chromatic] KEY_RIGHTALT: |1 |0 |1 |0
+[Chromatic] KEY_RIGHTBRACE: |1 [on 57/64 channel 1] |0 [off 57 channel 1] |1 [on 57/64 channel 1] |0 [off 57 channel 1]
+[Chromatic] KEY_RIGHTCTRL: |1 |0 |1 |0
+[Chromatic] KEY_RIGHTMETA: |1 |0 |1 |0
+[Chromatic] KEY_RIGHTSHIFT: |1 [on 56/64 channel 1] |0 [off 56 channel 1] |1 [on 56/64 channel 1] |0 [off 56 channel 1]
+[Chromatic] KEY_S: |1 [on 28/64 channel 1] |0 [off 28 channel 1] |1 [on 28/64 channel 1] |0 [off 28 channel 1]
+[Chromatic] KEY_SCROLLLOCK: |1 |0 |1 |0
+[Chromatic] KEY_SEMICOLON: |1 [on 52/64 channel 1] |0 [off 52 channel 1] |1 [on 52/64 channel 1] |0 [off 52 channel 1]
+[Chromatic] KEY_SLASH: |1 [on 53/64 channel 1] |0 [off 53 channel 1] |1 [on 53/64 channel 1] |0 [off 53 channel 1]
+[Chromatic] KEY_SPACE: |1 |0 |1 |0
+[Chromatic] KEY_STOPCD: |1 |0 |1 |0
+[Chromatic] KEY_SYSRQ: |1 |0 |1 |0
+[Chromatic] KEY_T: |1 [on 36/64 channel 1] |0 [off 36 channel 1] |1 [on 36/64 channel 1] |0 [off 36 channel 1]
+[Chromatic] KEY_TAB: |1 |0 |1 |0
+[Chromatic] KEY_U: |1 [on 42/64 channel 1] |0 [off 42 channel 1] |1 [on 42/64 channel 1] |0 [off 42 channel 1]
+[Chromatic] KEY_UP: |1 |0 |1 |0
+[Chromatic] KEY_V: |1 [on 35/64 channel 1] |0 [off 35 channel 1] |1 [on 35/64 channel 1] |0 [off 35 channel 1]
+[Chromatic] KEY_VOLUMEDOWN: |1 |0 |1 |0
+[Chromatic] KEY_VOLUMEUP: |1 |0 |1 |0
+[Chromatic] KEY_W: |1 [on 27/64 channel 1] |0 [off 27 channel 1] |1 [on 27/64 channel 1] |0 [off 27 channel 1]
+[Chromatic] KEY_X: |1 [on 29/64 channel 1] |0 [off 29 channel 1] |1 [on 29/64 channel 1] |0 [off 29 channel 1]
+[Chromatic] KEY_Y: |1 [on 39/64 channel 1] |0 [off 39 channel 1] |1 [on 39/64 channel 1] |0 [off 39 channel 1]
+[Chromatic] KEY_Z: |1 [on 26/64 channel 1] |0 [off 26 channel 1] |1 [on 26/64 channel 1] |0 [off 26 channel 1]
+[Control] KEY_0: |1 [on 36/64 channel 1] |0 [off 36 channel 1] |1 [on 36/64 channel 1] |0 [off 36 channel 1]
+[Control] KEY_1: |1 [on 0/64 channel 1] |0 [off 0 channel 1] |1 [on 0/64 channel 1] |0 [off 0 channel 1]
+[Control] KEY_2: |1 [on 4/64 channel 1] |0 [off 4 channel 1] |1 [on 4/64 channel 1] |0 [off 4 channel 1]
+[Control] KEY_3: |1 [on 8/64 channel 1] |0 [off 8 channel 1] |1 [on 8/64 channel 1] |0 [off 8 channel 1]
+[Control] KEY_4: |1 [on 12/64 channel 1] |0 [off 12 channel 1] |1 [on 12/64 channel 1] |0 [off 12 channel 1]
+[Control] KEY_5: |1 [on 16/64 channel 1] |0 [off 16 channel 1] |1 [on 16/64 channel 1] |0 [off 16 channel 1]
+[Control] KEY_6: |1 [on 20/64 channel 1] |0 [off 20 channel 1] |1 [on 20/64 channel 1] |0 [off 20 channel 1]
+[Control] KEY_7: |1 [on 24/64 channel 1] |0 [off 24 channel 1] |1 [on 24/64 channel 1] |0 [off 24 channel 1]
+[Control] KEY_8: |1 [on 28/64 channel 1] |0 [off 28 channel 1] |1 [on 28/64 channel 1] |0 [off 28 channel 1]
+[Control] KEY_9: |1 [on 32/64 channel 1] |0 [off 32 channel 1] |1 [on 32/64 channel 1] |0 [off 32 channel 1]
+[Control] KEY_A: |1 [on 2/64 channel 1] |0 [off 2 channel 1] |1 [on 2/64 channel 1] |0 [off 2 channel 1]
+[Control] KEY_APOSTROPHE: |1 [on 42/64 channel 1] |0 [off 42 channel 1] |1 [on 42/64 channel 1] |0 [off 42 channel 1]
+[Control] KEY_B: |1 [on 19/64 channel 1] |0 [off 19 channel 1] |1 [on 19/64 channel 1] |0 [off 19 channel 1]
+[Control] KEY_BACKSLASH: |1 [on 47/64 channel 1] |0 [off 47 channel 1] |1 [on 47/64 channel 1] |0 [off 47 channel 1]
+[Control] KEY_BACKSPACE: |1 [on 46/64 channel 1] |0 [off 46 channel 1] |1 [on 46/64 channel 1] |0 [off 46 channel 1]
+[Control] KEY_C: |1 [on 11/64 channel 1] |0 [off 11 channel 1] |1 [on 11/64 channel 1] |0 [off 11 channel 1]
+[Control] KEY_COMMA: |1 [on 31/64 channel 1] |0 [off 31 channel 1] |1 [on 31/64 channel 1] |0 [off 31 channel 1]
+[Control] KEY_COMPOSE: |1 [on 57/64 channel 1] |0 [off 57 channel 1] |1 [on 57/64 channel 1] |0 [off 57 channel 1]
+[Control] KEY_D: |1 [on 10/64 channel 1] |0 [off 10 channel 1] |1 [on 10/64 channel 1] |0 [off 10 channel 1]
+[Control] KEY_DELETE: |1 [on 65/64 channel 1] |0 [off 65 channel 1] |1 [on 65/64 channel 1] |0 [off 65 channel 1]
+[Control] KEY_DOT: |1 [on 35/64 channel 1] |0 [off 35 channel 1] |1 [on 35/64 channel 1] |0 [off 35 channel 1]
+[Control] KEY_DOWN: |1 [on 61/64 channel 1] |0 [off 61 channel 1] |1 [on 61/64 channel 1] |0 [off 61 channel 1]
+[Control] KEY_E: |1 [on 9/64 channel 1] |0 [off 9 channel 1] |1 [on 9/64 channel 1] |0 [off 9 channel 1]
+[Control] KEY_END: |1 [on 67/64 channel 1] |0 [off 67 channel 1] |1 [on 67/64 channel 1] |0 [off 67 channel 1]
+[Control] KEY_ENTER: |1 [on 45/64 channel 1] |0 [off 45 channel 1] |1 [on 45/64 channel 1] |0 [off 45 channel 1]
+[Control] KEY_EQUAL: |1 [on 43/64 channel 1] |0 [off 43 channel 1] |1 [on 43/64 channel 1] |0 [off 43 channel 1]
+[Control] KEY_ESC: |1 [off 0 channel 1] [off 1 channel 1] [off 2 channel 1] [off 3 channel 1] [off 4 channel 1] [off 5 channel 1] [off 6 channel 1] [off 7 channel 1] [off 8 channel 1] [off 9 channel 1] [off 10 channel 1] [off 11 channel 1] [off 12 channel 1] [off 13 channel 1] [off 14 channel 1] [off 15 channel 1] [off 16 channel 1] [off 17 channel 1] [off 18 channel 1] [off 19 channel 1] [off 20 channel 1] [off 21 channel 1] [off 22 channel 1] [off 23 channel 1] [off 24 channel 1] [off 25 channel 1] [off 26 channel 1] [off 27 channel 1] [off 28 channel 1] [off 29 channel 1] [off 30 channel 1] [off 31 channel 1] [off 32 channel 1] [off 33 channel 1] [off 34 channel 1] [off 35 channel 1] [off 36 channel 1] [off 37 channel 1] [off 38 channel 1] [off 39 channel 1] [off 40 channel 1] [off 41 channel 1] [off 42 channel 1] [off 43 channel 1] [off 44 channel 1] [off 45 channel 1] [off 46 channel 1] [off 47 channel 1] [off 48 channel 1] [off 49 channel 1] [off 50 channel 1] [off 51 channel 1] [off 52 channel 1] [off 53 channel 1] [off 54 channel 1] [off 55 channel 1] [off 56 channel 1] [off 57 channel 1] [off 58 channel 1] [off 59 channel 1] [off 60 channel 1] [off 61 channel 1] [off 62 channel 1] [off 63 channel 1] [off 64 channel 1] [off 65 channel 1] [off 66 channel 1] [off 67 channel 1] [off 68 channel 1] [off 69 channel 1] [off 70 channel 1] [off 71 channel 1] [off 72 channel 1] [off 73 channel 1] [off 74 channel 1] [off 75 channel 1] [off 76 channel 1] [off 77 channel 1] [off 78 channel 1] [off 79 channel 1] [off 80 channel 1] [off 81 channel 1] [off 82 channel 1] [off 83 channel 1] [off 84 channel 1] [off 85 channel 1] [off 86 channel 1] [off 87 channel 1] [off 88 channel 1] [off 89 channel 1] [off 90 channel 1] [off 91 channel 1] [off 92 channel 1] [off 93 channel 1] [off 94 channel 1] [off 95 channel 1] [off 96 channel 1] [off 97 channel 1] [off 98 channel 1] [off 99 channel 1] [off 100 channel 1] [off 101 channel 1] [off 102 channel 1] [off 103 channel 1] [off 104 channel 1] [off 105 channel 1] [off 106 channel 1] [off 107 channel 1] [off 108 channel 1] [off 109 channel 1] [off 110 channel 1] [off 111 channel 1] [off 112 channel 1] [off 113 channel 1] [off 114 channel 1] [off 115 channel 1] [off 116 channel 1] [off 117 channel 1] [off 118 channel 1] [off 119 channel 1] [off 120 channel 1] [off 121 channel 1] [off 122 channel 1] [off 123 channel 1] [off 124 channel 1] [off 125 channel 1] [off 126 channel 1] [off 127 channel 1] [cc123=0 channel 1] [cc120=0 channel 1] |0 |1 [off 0 channel 1] [off 1 channel 1] [off 2 channel 1] [off 3 channel 1] [off 4 channel 1] [off 5 channel 1] [off 6 channel 1] [off 7 channel 1] [off 8 channel 1] [off 9 channel 1] [off 10 channel 1] [off 11 channel 1] [off 12 channel 1] [off 13 channel 1] [off 14 channel 1] [off 15 channel 1] [off 16 channel 1] [off 17 channel 1] [off 18 channel 1] [off 19 channel 1] [off 20 channel 1] [off 21 channel 1] [off 22 channel 1] [off 23 channel 1] [off 24 channel 1] [off 25 channel 1] [off 26 channel 1] [off 27 channel 1] [off 28 channel 1] [off 29 channel 1] [off 30 channel 1] [off 31 channel 1] [off 32 channel 1] [off 33 channel 1] [off 34 channel 1] [off 35 channel 1] [off 36 channel 1] [off 37 channel 1] [off 38 channel 1] [off 39 channel 1] [off 40 channel 1] [off 41 channel 1] [off 42 channel 1] [off 43 channel 1] [off 44 channel 1] [off 45 channel 1] [off 46 channel 1] [off 47 channel 1] [off 48 channel 1] [off 49 channel 1] [off 50 channel 1] [off 51 channel 1] [off 52 channel 1] [off 53 channel 1] [off 54 channel 1] [off 55 channel 1] [off 56 channel 1] [off 57 channel 1] [off 58 channel 1] [off 59 channel 1] [off 60 channel 1] [off 61 channel 1] [off 62 channel 1] [off 63 channel 1] [off 64 channel 1] [off 65 channel 1] [off 66 channel 1] [off 67 channel 1] [off 68 channel 1] [off 69 channel 1] [off 70 channel 1] [off 71 channel 1] [off 72 channel 1] [off 73 channel 1] [off 74 channel 1] [off 75 channel 1] [off 76 channel 1] [off 77 channel 1] [off 78 channel 1] [off 79 channel 1] [off 80 channel 1] [off 81 channel 1] [off 82 channel 1] [off 83 channel 1] [off 84 channel 1] [off 85 channel 1] [off 86 channel 1] [off 87 channel 1] [off 88 channel 1] [off 89 channel 1] [off 90 channel 1] [off 91 channel 1] [off 92 channel 1] [off 93 channel 1] [off 94 channel 1] [off 95 channel 1] [off 96 channel 1] [off 97 channel 1] [off 98 channel 1] [off 99 channel 1] [off 100 channel 1] [off 101 channel 1] [off 102 channel 1] [off 103 channel 1] [off 104 channel 1] [off 105 channel 1] [off 106 channel 1] [off 107 channel 1] [off 108 channel 1] [off 109 channel 1] [off 110 channel 1] [off 111 channel 1] [off 112 channel 1] [off 113 channel 1] [off 114 channel 1] [off 115 channel 1] [off 116 channel 1] [off 117 channel 1] [off 118 channel 1] [off 119 channel 1] [off 120 channel 1] [off 121 channel 1] [off 122 channel 1] [off 123 channel 1] [off 124 channel 1] [off 125 channel 1] [off 126 channel 1] [off 127 channel 1] [cc123=0 channel 1] [cc120=0 channel 1] |0
+[Control] KEY_F: |1 [on 14/64 channel 1] |0 [off 14 channel 1] |1 [on 14/64 channel 1] |0 [off 14 channel 1]
+[Control] KEY_F1: |1 (octave -1 transpose 0 channel 1 velocity 64 layout "Control") |0 |1 (octave -2 transpose 0 channel 1 velocity 64 layout "Control") |0
+[Control] KEY_F10: |1 |0 |1 |0
+[Control] KEY_F11: |1 (octave 0 transpose 0 channel 1 velocity 64 layout "Chromatic") |0 |1 (octave 0 transpose 0 channel 1 velocity 64 layout "Piano") |0
+[Control] KEY_F12: |1 |0 |1 |0
+[Control] KEY_F2: |1 (octave 1 transpose 0 channel 1 velocity 64 layout "Control") |0 |1 (octave 2 transpose 0 channel 1 velocity 64 layout "Control") |0
+[Control] KEY_F3: |1 (octave 0 transpose -1 channel 1 velocity 64 layout "Control") |0 |1 (octave 0 transpose -2 channel 1 velocity 64 layout "Control") |0
+[Control] KEY_F4: |1 (octave 0 transpose 1 channel 1 velocity 64 layout "Control") |0 |1 (octave 0 transpose 2 channel 1 velocity 64 layout "Control") |0
+[Control] KEY_F5: |1 |0 |1 |0
+[Control] KEY_F6: |1 (octave 0 transpose 0 channel 2 velocity 64 layout "Control") |0 |1 (octave 0 transpose 0 channel 3 velocity 64 layout "Control") |0
+[Control] KEY_F7: |1 (octave 0 transpose 0 channel 1 velocity 48 layout "Control") |0 |1 (octave 0 transpose 0 channel 1 velocity 32 layout "Control") |0
+[Control] KEY_F8: |1 (octave 0 transpose 0 channel 1 velocity 80 layout "Control") |0 |1 (octave 0 transpose 0 channel 1 velocity 96 layout "Control") |0
+[Control] KEY_F9: |1 |0 |1 |0
+[Control] KEY_G: |1 [on 18/64 channel 1] |0 [off 18 channel 1] |1 [on 18/64 channel 1] |0 [off 18 channel 1]
+[Control] KEY_GRAVE: |1 [on 48/64 channel 1] |0 [off 48 channel 1] |1 [on 48/64 channel 1] |0 [off 48 channel 1]
+[Control] KEY_H: |1 [on 22/64 channel 1] |0 [off 22 channel 1] |1 [on 22/64 channel 1] |0 [off 22 channel 1]
+[Control] KEY_HOME: |1 [on 66/64 channel 1] |0 [off 66 channel 1] |1 [on 66/64 channel 1] |0 [off 66 channel 1]
+[Control] KEY_I: |1 [on 29/64 channel 1] |0 [off 29 channel 1] |1 [on 29/64 channel 1] |0 [off 29 channel 1]
+[Control] KEY_INSERT: |1 [on 64/64 channel 1] |0 [off 64 channel 1] |1 [on 64/64 channel 1] |0 [off 64 channel 1]
+[Control] KEY_J: |1 [on 26/64 channel 1] |0 [off 26 channel 1] |1 [on 26/64 channel 1] |0 [off 26 channel 1]
+[Control] KEY_K: |1 [on 30/64 channel 1] |0 [off 30 channel 1] |1 [on 30/64 channel 1] |0 [off 30 channel 1]
+[Control] KEY_KP0: |1 [on 94/64 channel 1] |0 [off 94 channel 1] |1 [on 94/64 channel 1] |0 [off 94 channel 1]
+[Control] KEY_KP1: |1 [on 90/64 channel 1] |0 [off 90 channel 1] |1 [on 90/64 channel 1] |0 [off 90 channel 1]
+[Control] KEY_KP2: |1 [on 91/64 channel 1] |0 [off 91 channel 1] |1 [on 91/64 channel 1] |0 [off 91 channel 1]
+[Control] KEY_KP3: |1 [on 92/64 channel 1] |0 [off 92 channel 1] |1 [on 92/64 channel 1] |0 [off 92 channel 1]
+[Control] KEY_KP4: |1 [on 87/64 channel 1] |0 [off 87 channel 1] |1 [on 87/64 channel 1] |0 [off 87 channel 1]
+[Control] KEY_KP5: |1 [on 88/64 channel 1] |0 [off 88 channel 1] |1 [on 88/64 channel 1] |0 [off 88 channel 1]
+[Control] KEY_KP6: |1 [on 89/64 channel 1] |0 [off 89 channel 1] |1 [on 89/64 channel 1] |0 [off 89 channel 1]
+[Control] KEY_KP7: |1 [on 83/64 channel 1] |0 [off 83 channel 1] |1 [on 83/64 channel 1] |0 [off 83 channel 1]
+[Control] KEY_KP8: |1 [on 84/64 channel 1] |0 [off 84 channel 1] |1 [on 84/64 channel 1] |0 [off 84 channel 1]
+[Control] KEY_KP9: |1 [on 85/64 channel 1] |0 [off 85 channel 1] |1 [on 85/64 channel 1] |0 [off 85 channel 1]
+[Control] KEY_KPASTERISK: |1 [on 81/64 channel 1] |0 [off 81 channel 1] |1 [on 81/64 channel 1] |0 [off 81 channel 1]
+[Control] KEY_KPDOT: |1 [on 95/64 channel 1] |0 [off 95 channel 1] |1 [on 95/64 channel 1] |0 [off 95 channel 1]
+[Control] KEY_KPENTER: |1 [on 93/64 channel 1] |0 [off 93 channel 1] |1 [on 93/64 channel 1] |0 [off 93 channel 1]
+[Control] KEY_KPMINUS: |1 [on 82/64 channel 1] |0 [off 82 channel 1] |1 [on 82/64 channel 1] |0 [off 82 channel 1]
+[Control] KEY_KPPLUS: |1 [on 86/64 channel 1] |0 [off 86 channel 1] |1 [on 86/64 channel 1] |0 [off 86 channel 1]
+[Control] KEY_KPSLASH: |1 [on 80/64 channel 1] |0 [off 80 channel 1] |1 [on 80/64 channel 1] |0 [off 80 channel 1]
+[Control] KEY_L: |1 [on 34/64 channel 1] |0 [off 34 channel 1] |1 [on 34/64 channel 1] |0 [off 34 channel 1]
+[Control] KEY_LEFT: |1 [on 62/64 channel 1] |0 [off 62 channel 1] |1 [on 62/64 channel 1] |0 [off 62 channel 1]
+[Control] KEY_LEFTALT: |1 [on 54/64 channel 1] |0 [off 54 channel 1] |1 [on 54/64 channel 1] |0 [off 54 channel 1]
+[Control] KEY_LEFTBRACE: |1 [on 41/64 channel 1] |0 [off 41 channel 1] |1 [on 41/64 channel 1] |0 [off 41 channel 1]
+[Control] KEY_LEFTCTRL: |1 [on 52/64 channel 1] |0 [off 52 channel 1] |1 [on 52/64 channel 1] |0 [off 52 channel 1]
+[Control] KEY_LEFTMETA: |1 [on 53/64 channel 1] |0 [off 53 channel 1] |1 [on 53/64 channel 1] |0 [off 53 channel 1]
+[Control] KEY_LEFTSHIFT: |1 [on 51/64 channel 1] |0 [off 51 channel 1] |1 [on 51/64 channel 1] |0 [off 51 channel 1]
+[Control] KEY_M: |1 [on 27/64 channel 1] |0 [off 27 channel 1] |1 [on 27/64 channel 1] |0 [off 27 channel 1]
+[Control] KEY_MINUS: |1 [on 40/64 channel 1] |0 [off 40 channel 1] |1 [on 40/64 channel 1] |0 [off 40 channel 1]
+[Control] KEY_MUTE: |1 [on 76/64 channel 1] |0 [off 76 channel 1] |1 [on 76/64 channel 1] |0 [off 76 channel 1]
+[Control] KEY_N: |1 [on 23/64 channel 1] |0 [off 23 channel 1] |1 [on 23/64 channel 1] |0 [off 23 channel 1]
+[Control] KEY_NEXTSONG: |1 [on 75/64 channel 1] |0 [off 75 channel 1] |1 [on 75/64 channel 1] |0 [off 75 channel 1]
+[Control] KEY_NUMLOCK: |1 [on 79/64 channel 1] |0 [off 79 channel 1] |1 [on 79/64 channel 1] |0 [off 79 channel 1]
+[Control] KEY_O: |1 [on 33/64 channel 1] |0 [off 33 channel 1] |1 [on 33/64 channel 1] |0 [off 33 channel 1]
+[Control] KEY_P: |1 [on 37/64 channel 1] |0 [off 37 channel 1] |1 [on 37/64 channel 1] |0 [off 37 channel 1]
+[Control] KEY_PAGEDOWN: |1 [on 69/64 channel 1] |0 [off 69 channel 1] |1 [on 69/64 channel 1] |0 [off 69 channel 1]
+[Control] KEY_PAGEUP: |1 [on 68/64 channel 1] |0 [off 68 channel 1] |1 [on 68/64 channel 1] |0 [off 68 channel 1]
+[Control] KEY_PAUSE: |1 [on 72/64 channel 1] |0 [off 72 channel 1] |1 [on 72/64 channel 1] |0 [off 72 channel 1]
+[Control] KEY_PLAYPAUSE: |1 [on 74/64 channel 1] |0 [off 74 channel 1] |1 [on 74/64 channel 1] |0 [off 74 channel 1]
+[Control] KEY_PREVIOUSSONG: |1 [on 73/64 channel 1] |0 [off 73 channel 1] |1 [on 73/64 channel 1] |0 [off 73 channel 1]
+[Control] KEY_Q: |1 [on 1/64 channel 1] |0 [off 1 channel 1] |1 [on 1/64 channel 1] |0 [off 1 channel 1]
+[Control] KEY_R: |1 [on 13/64 channel 1] |0 [off 13 channel 1] |1 [on 13/64 channel 1] |0 [off 13 channel 1]
+[Control] KEY_RIGHT: |1 [on 63/64 channel 1] |0 [off 63 channel 1] |1 [on 63/64 channel 1] |0 [off 63 channel 1]
+[Control] KEY_RIGHTALT: |1 [on 96/64 channel 1] |0 [off 96 channel 1] |1 [on 96/64 channel 1] |0 [off 96 channel 1]
+[Control] KEY_RIGHTBRACE: |1 [on 44/64 channel 1] |0 [off 44 channel 1] |1 [on 44/64 channel 1] |0 [off 44 channel 1]
+[Control] KEY_RIGHTCTRL: |1 [on 58/64 channel 1] |0 [off 58 channel 1] |1 [on 58/64 channel 1] |0 [off 58 channel 1]
+[Control] KEY_RIGHTMETA: |1 [on 56/64 channel 1] |0 [off 56 channel 1] |1 [on 56/64 channel 1] |0 [off 56 channel 1]
+[Control] KEY_RIGHTSHIFT: |1 [on 59/64 channel 1] |0 [off 59 channel 1] |1 [on 59/64 channel 1] |0 [off 59 channel 1]
+[Control] KEY_S: |1 [on 6/64 channel 1] |0 [off 6 channel 1] |1 [on 6/64 channel 1] |0 [off 6 channel 1]
+[Control] KEY_SCROLLLOCK: |1 [on 71/64 channel 1] |0 [off 71 channel 1] |1 [on 71/64 channel 1] |0 [off 71 channel 1]
+[Control] KEY_SEMICOLON: |1 [on 38/64 channel 1] |0 [off 38 channel 1] |1 [on 38/64 channel 1] |0 [off 38 channel 1]
+[Control] KEY_SLASH: |1 [on 39/64 channel 1] |0 [off 39 channel 1] |1 [on 39/64 channel 1] |0 [off 39 channel 1]
+[Control] KEY_SPACE: |1 [on 55/64 channel 1] |0 [off 55 channel 1] |1 [on 55/64 channel 1] |0 [off 55 channel 1]
+[Control] KEY_SYSRQ: |1 [on 70/64 channel 1] |0 [off 70 channel 1] |1 [on 70/64 channel 1] |0 [off 70 channel 1]
+[Control] KEY_T: |1 [on 17/64 channel 1] |0 [off 17 channel 1] |1 [on 17/64 channel 1] |0 [off 17 channel 1]
+[Control] KEY_TAB: |1 [on 49/64 channel 1] |0 [off 49 channel 1] |1 [on 49/64 channel 1] |0 [off 49 channel 1]
+[Control] KEY_U: |1 [on 25/64 channel 1] |0 [off 25 channel 1] |1 [on 25/64 channel 1] |0 [off 25 channel 1]
+[Control] KEY_UP: |1 [on 60/64 channel 1] |0 [off 60 channel 1] |1 [on 60/64 channel 1] |0 [off 60 channel 1]
+[Control] KEY_V: |1 [on 15/64 channel 1] |0 [off 15 channel 1] |1 [on 15/64 channel 1] |0 [off 15 channel 1]
+[Control] KEY_VOLUMEDOWN: |1 [on 78/64 channel 1] |0 [off 78 channel 1] |1 [on 78/64 channel 1] |0 [off 78 channel 1]
+[Control] KEY_VOLUMEUP: |1 [on 77/64 channel 1] |0 [off 77 channel 1] |1 [on 77/64 channel 1] |0 [off 77 channel 1]
+[Control] KEY_W: |1 [on 5/64 channel 1] |0 [off 5 channel 1] |1 [on 5/64 channel 1] |0 [off 5 channel 1]
+[Control] KEY_X: |1 [on 7/64 channel 1] |0 [off 7 channel 1] |1 [on 7/64 channel 1] |0 [off 7 channel 1]
+[Control] KEY_Y: |1 [on 21/64 channel 1] |0 [off 21 channel 1] |1 [on 21/64 channel 1] |0 [off 21 channel 1]
+[Control] KEY_Z: |1 [on 3/64 channel 1] |0 [off 3 channel 1] |1 [on 3/64 channel 1] |0 [off 3 channel 1]

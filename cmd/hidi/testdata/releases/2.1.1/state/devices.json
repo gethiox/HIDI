@@ -1,0 +1,16 @@
+[
+  {
+    "name": "Keychron K2",
+    "type": "keyboard",
+    "location": "usb-0000:00:14.0-1/input0",
+    "off": true,
+    "lights": "simulated",
+    "raw_midi_port": 3
+  },
+  {
+    "name": "Pad \"odd\"",
+    "type": "gamepad",
+    "lights": "off",
+    "raw_midi_port": -1
+  }
+]

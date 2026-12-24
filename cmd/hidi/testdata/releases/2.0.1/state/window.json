@@ -1,0 +1,10 @@
+{
+  "show_input": [
+    "a"
+  ],
+  "show_output": [
+    "a",
+    "b"
+  ],
+  "held_as_one_seen": true
+}
