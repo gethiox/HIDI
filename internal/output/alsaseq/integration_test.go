@@ -690,3 +690,28 @@ func TestVirtualRawMIDI(t *testing.T) {
 		t.Errorf("the raw MIDI device read % x, want % x", got, want)
 	}
 }
+
+// A device stays for a moment after what it sent last, for those who hear
+// of its end sooner than they read what it sent; one that said nothing
+// lately goes at once.
+func TestCloseLeavesTimeToHear(t *testing.T) {
+	requireSequencer(t)
+	for _, talks := range []bool{true, false} {
+		e, err := Open("HIDI test hearing")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if talks {
+			if err := e.Send([]midi.Message{midi.NoteOff(0, 60, 0)}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		before := time.Now()
+		if err := e.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if took := time.Since(before); took > hearing/2 != talks {
+			t.Errorf("closing took %v, having sent something just before: %t", took, talks)
+		}
+	}
+}

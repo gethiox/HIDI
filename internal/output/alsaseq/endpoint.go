@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"time"
 
 	"golang.org/x/sys/unix"
 
@@ -19,6 +20,8 @@ type Endpoint struct {
 	client *client // nil once closed
 	port   addr
 	buf    []event
+	// sent is when something was sent last.
+	sent time.Time
 	// notes is where the guard finds what sounds, if there is a guard.
 	notes *sounding
 
@@ -152,14 +155,26 @@ func (e *Endpoint) Send(msgs []midi.Message) error {
 	e.notes.before(msgs)
 	err := e.client.write(e.buf)
 	e.notes.after(msgs)
+	if len(e.buf) > 0 {
+		e.sent = time.Now()
+	}
 	return err
 }
 
-// Close removes the device. Closing an endpoint twice is not an error.
+// hearing is how long a device stays after what it sent last. PipeWire and
+// a2jmidid, which brings the sequencer to JACK, learn at once that a device
+// is gone and forget it, but only pick up what it sent once per period of
+// theirs, and throw away what comes from a device they forgot: the end of
+// notes, when a device is unplugged or HIDI stops. A period is 21 ms as
+// PipeWire comes, and hardly anywhere above 85 ms, 4096 frames at 48 kHz.
+const hearing = 150 * time.Millisecond
+
+// Close removes the device, once those connected to it had the time to hear
+// what it sent last. Closing an endpoint twice is not an error.
 func (e *Endpoint) Close() error {
 	e.mu.Lock()
 	c := e.client
-	notes := e.notes
+	notes, sent := e.notes, e.sent
 	e.client, e.notes = nil, nil
 	e.mu.Unlock()
 	if c == nil {
@@ -174,6 +189,7 @@ func (e *Endpoint) Close() error {
 		unix.Close(e.wake[1])
 		e.receiving.Unlock()
 	}
+	time.Sleep(time.Until(sent.Add(hearing)))
 	notes.letGo()
 	return c.close()
 }

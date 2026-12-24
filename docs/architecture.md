@@ -453,6 +453,12 @@ bends are on is noted in memory both share, without a call into the system. On
 Windows a MIDI device cannot outlive the process it belongs to, so there is no
 guard.
 
+A MIDI device stays for 150 ms after what it sent last, whether HIDI or the
+guard closes it. PipeWire and `a2jmidid`, which brings the sequencer to JACK,
+forget a device the moment it goes and read what it sent only once per period
+of theirs, so the end of the notes would be lost. On Windows HIDI leaves a
+device alone before it removes it for a reason of its own (`winmidi.Settle`).
+
 What a crash leaves is its reason. The Go runtime prints it to the terminal,
 and `crashlog` has it written to a file in HIDI's state directory too; the
 next `hidi run` says that the last one did not end properly and names the

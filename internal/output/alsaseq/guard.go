@@ -277,6 +277,7 @@ func RunGuard() int {
 			unix.Sendmsg(conn, buf, nil, nil, unix.MSG_NOSIGNAL)
 		}
 	}
+	ended := false
 	for _, d := range devices {
 		var events []event
 		for _, m := range ends(d.mem) {
@@ -284,7 +285,13 @@ func RunGuard() int {
 				events = append(events, ev)
 			}
 		}
-		d.client.write(events)
+		if len(events) > 0 {
+			d.client.write(events)
+			ended = true
+		}
+	}
+	if ended {
+		time.Sleep(hearing) // the devices go with this process
 	}
 	return 0
 }
