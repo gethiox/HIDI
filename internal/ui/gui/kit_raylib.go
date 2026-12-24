@@ -80,6 +80,11 @@ type kit struct {
 	// clips are the parts of the window that drawing, and the pointer,
 	// are held to, each inside the one before; the last is in force.
 	clips []rl.Rectangle
+
+	// onDrawn is told of the texts of every frame, if it is set, and texts
+	// are those of the frame being drawn; see [Options.Drawn].
+	onDrawn func([]Text)
+	texts   []Text
 }
 
 // The sizes of the fonts, in points.
@@ -158,6 +163,10 @@ func (k *kit) end() {
 	k.drawQuestion()
 	k.drawHint(time.Now())
 	rl.EndDrawing()
+	if k.onDrawn != nil {
+		k.onDrawn(k.texts)
+		k.texts = nil
+	}
 	k.applyCursor()
 	k.forgetTypings()
 	k.typed, k.typingNow = k.typingNow, false
@@ -183,6 +192,21 @@ func (k *kit) text(font rl.Font, s string, x, y, size float32, c rl.Color) {
 	// Whole pixels keep the letters sharp: those of the display.
 	x, y = k.snap(x), k.snap(y)
 	rl.DrawTextEx(font, s, rl.NewVector2(x, y), size, 0, c)
+	if k.onDrawn != nil {
+		k.note(s, rl.NewRectangle(x, y, width(font, s, size), size))
+	}
+}
+
+// note keeps a text for the test that asked, if its middle can be seen.
+func (k *kit) note(s string, r rl.Rectangle) {
+	middle := rl.NewVector2(r.X+r.Width/2, r.Y+r.Height/2)
+	view := rl.NewRectangle(0, 0, k.wide, k.high)
+	if n := len(k.clips); n > 0 {
+		view = k.clips[n-1]
+	}
+	if s != "" && rl.CheckCollisionPointRec(middle, view) {
+		k.texts = append(k.texts, Text{s, r.X * k.scale, r.Y * k.scale, r.Width * k.scale, r.Height * k.scale, k.deaf || k.inert || k.blocked})
+	}
 }
 
 // width returns how wide a text is.

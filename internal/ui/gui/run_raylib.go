@@ -222,7 +222,7 @@ func Run(ctx context.Context, hidi Controller, opts Options) error {
 
 	w := &window{hidi: hidi, model: model, opts: opts, ctx: ctx, toggling: make(chan struct{}, 1), commands: make(chan deviceCommand, 32)}
 	go w.sendCommands()
-	w.scale = 1
+	w.scale, w.onDrawn = 1, opts.Drawn
 	w.profiles.hand = func(file, text string) {
 		ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 		defer cancel()

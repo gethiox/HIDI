@@ -86,4 +86,18 @@ type Options struct {
 	// EditProfile, if set, is a profile file the window opens with, ready
 	// to be changed.
 	EditProfile string
+	// Drawn, if set, is told of every frame: the texts that can be seen,
+	// in the order they were drawn. It is for tests, which find in it what
+	// to click on and what came of it.
+	Drawn func([]Text)
+}
+
+// Text is a text in the window, and where: in the points the pointer is
+// measured in.
+type Text struct {
+	Text                string
+	X, Y, Width, Height float32
+	// Covered says that the pointer does not reach it, since something
+	// else is in front, or since it does not apply as things are.
+	Covered bool
 }
