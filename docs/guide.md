@@ -667,6 +667,13 @@ it could not run for lack of a tool. Its parts can be run alone:
 | `scripts/window-test.sh` | opens the window on a display nobody sees and clicks through it, then uses it at random | Xvfb, xdotool, Mesa |
 | `scripts/fuzz.sh` | feeds random data to whatever reads files, MIDI and reports of devices | – |
 
+Two more are run by hand:
+
+| Script | What it does | Needs |
+|---|---|---|
+| `scripts/windows-midi-test.sh` | runs HIDI on Windows and listens to it as another program does; CI runs it too | Windows 11 25H2, Git Bash |
+| `go run ./scripts/mutate DIRECTORY` | puts small faults into the code, one at a time, and lists those no test of the package notices; minutes for a package | – |
+
 `HIDI_TEST_SECONDS` says for how long the first two go on at random; they
 take a few seconds unless it is set, as in CI. CI also runs staticcheck, `go mod
 tidy`, a headless build, 32-bit tests, tests on Windows and on ARM, and looks
