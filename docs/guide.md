@@ -134,7 +134,8 @@ mouse or touchpad moves them, and the pitch bend springs back on release.
 
 ### Game controllers
 
-Any controller works without a profile of its own:
+Any controller works without a profile of its own, also pedals and
+handbrakes that have no button:
 
 - Buttons play notes from C1 up, in button order. Hat and D-pad directions
   count as buttons.
@@ -523,6 +524,7 @@ Windows MIDI Services was found.
 |---|---|
 | A device plays the wrong things | `hidi devices` shows which profile it uses. |
 | Some keys do not sound when several are held | [Key rollover](#key-rollover) of the keyboard. |
+| A device is missing, or taken for another kind | `hidi devices` shows what HIDI takes each device for. Please report a wrong one, with its name and model. |
 | A profile is ignored | `hidi profiles` lists what is wrong with it. |
 | Nothing in the DAW (Linux) | `aconnect -l` lists HIDI's MIDI ports. |
 | HIDI crashed | The next start names a crash report file; attach it to your bug report. |

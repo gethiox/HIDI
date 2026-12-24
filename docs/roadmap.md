@@ -176,13 +176,14 @@ history are in `docs/plans/analog-controls.md`.
 - **2.0.0** (November 2026): HIDI 2, written anew.
 - **2.1.0** (December 2026): virtual knobs, latches and glides; off while
   the user is away; the buttons on the cards; the window's place and size.
-- **After 2.1.0, not released yet:** fixed channels; names and order of
-  knobs; raw MIDI ports that stay the same and can be chosen; a keyboard
-  and a mouse in one device on Linux; the layout's buttons on the card; a
-  desktop entry that works; release files named `HIDI` in capitals; axes
-  that share a full MIDI connection evenly; keyboards and mice no longer
-  taken for game controllers, and pedals and handbrakes without a button
-  recognised on Linux.
+- **2.1.1** (December 2026): fixed channels; names and order of knobs, and
+  names for axes, both also on the cards; raw MIDI ports that stay the same
+  and can be chosen; a keyboard and a mouse in one device on Linux; the
+  layout's buttons on the card; a desktop entry that works; release files
+  named `HIDI` in capitals; axes that share a full MIDI connection evenly;
+  Bluetooth keyboards that are recognised, on Linux and Windows; keyboards,
+  mice and tablets no longer taken for game controllers, and pedals and
+  handbrakes without a button, on Linux.
 
 ## Known limits
 

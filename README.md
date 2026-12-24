@@ -24,8 +24,9 @@ synthesizer can use. Ultimate successor of [keyboard2000](https://github.com/get
 - **Precise input handling logic** that will let you safely and reliably modify
   octave/transposition/channel while actively playing, no stranded pressed notes
   or wrong channel note emission should ever happen.
-- **Any keyboard or game controller** (pad, flight stick, throttle, wheel)
-  becomes a named MIDI device that can be plugged in and out at any time.
+- **Any keyboard or game controller** (pad, flight stick, throttle, wheel,
+  pedals) becomes a named MIDI device that can be plugged in and out at any
+  time.
 - **Virtual knobs.** Keys step, turn and set controllers or the pitch bend;
   you can control them with mouse movement as well, while a keyboard key is
   held or toggled on.

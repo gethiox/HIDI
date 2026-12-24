@@ -236,6 +236,31 @@ is only opened that way when the lights are on, because a device that
 accepts MIDI has to keep reading it. What arrives is only looked at for
 which notes are on; it is not passed on anywhere.
 
+### What a device is
+
+Whether hardware is a keyboard, a game controller, a mouse or none of them
+decides whether it plays and which profile it gets. Windows says so itself.
+Linux only lists the keys and axes of each evdev node, so `input/evdev`
+works it out (`group.go`):
+
+- A node with a key for every letter and no stick is a keyboard.
+  Drivers give special keys and extra mouse buttons the codes of a game
+  controller's buttons, so those that only carry on another numbering do
+  not count.
+- Axes without a button are the pedals or the handbrake of a game
+  controller only where nothing else explains them: connected by USB, with
+  the axes of a controller, and without the properties of a motion sensor
+  or a touch surface.
+- udev is asked about whatever looks like a game controller, and only to
+  rule it out (`udev.go`): its hardware database knows devices, such as the
+  LED controllers of some mainboards, that report a joystick they do not
+  have. Without udev the rules stand alone.
+- The nodes of one piece of hardware are then put together by kind, so that
+  a keyboard with a joystick in it is an instrument of each.
+
+`TestRealDevices` checks the rules against what 156 real devices report,
+taken from the tests of SDL and libinput.
+
 ### Taking input away from the operating system
 
 While an instrument is active its device does not type or click.
