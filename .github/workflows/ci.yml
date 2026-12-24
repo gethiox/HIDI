@@ -149,6 +149,12 @@ jobs:
         run: go vet ./...
       - name: go test
         run: go test ./...
+      # The ARM machines have a Windows with MIDI Services, 11 25H2; the
+      # others are servers without.
+      - name: MIDI
+        if: matrix.runner == 'windows-11-arm'
+        shell: bash
+        run: scripts/windows-midi-test.sh
 
   build:
     name: Build ${{ matrix.goos }}/${{ matrix.goarch }}
