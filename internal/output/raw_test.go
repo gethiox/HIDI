@@ -454,3 +454,102 @@ func TestIsRawBridge(t *testing.T) {
 		t.Error("raw MIDI ports are told by VirMIDI in their name")
 	}
 }
+
+// The rules that meet only now and then, one by one.
+func TestRawCorners(t *testing.T) {
+	t.Run("a chosen port moves its owner for good", func(t *testing.T) {
+		g := newRawRig(t, rawPortsAt(24, 3)...)
+		g.add("A", "B")
+		g.settle()
+		g.choose("B", 1)
+		g.want("chosen", "A2 B1")
+		// Chosen where it already is, the port is its own from then on.
+		g.choose("A", 2)
+		g.choose("A", RawByMode)
+		g.restart()
+		g.add("C", "A", "B")
+		g.settle()
+		g.want("after a restart", "A2 B1 C3")
+	})
+	t.Run("a connection taken away by hand comes back", func(t *testing.T) {
+		g := newRawRig(t, rawPortsAt(24, 1)...)
+		g.add("A")
+		g.settle()
+		clear(g.conns["A"].connected)
+		g.r.Sync()
+		g.want("at the next look", "A1")
+	})
+	t.Run("a port that cannot be let go of holds up the next", func(t *testing.T) {
+		g := newRawRig(t, rawPortsAt(24, 2)...)
+		g.add("A")
+		g.settle()
+		g.conns["A"].refuse = 1
+		g.choose("A", 2)
+		g.want("refused", "A1")
+		g.r.Sync()
+		g.want("at the next look", "A2")
+	})
+	t.Run("without a port nothing is remembered", func(t *testing.T) {
+		g := newRawRig(t, rawPortsAt(24, 2)...)
+		g.add("A")
+		g.settle()
+		g.choose("A", RawNone)
+		if len(g.memory) != 0 {
+			t.Errorf("remembered: %+v", g.memory)
+		}
+		// While the ports are turned off the memory stays.
+		g.choose("A", RawByMode)
+		g.settle()
+		g.choose("A", RawNone)
+		g.choose("A", RawByMode)
+		g.settle()
+		g.r.SetRawMode(RawOff)
+		g.choose("A", RawNone)
+		if len(g.memory) != 1 {
+			t.Errorf("turned off, remembered: %+v", g.memory)
+		}
+	})
+	t.Run("a remembered port that is not there", func(t *testing.T) {
+		device := func(n string) RawDevice { return RawDevice{Name: n, Type: "keyboard", Location: "at " + n} }
+		g := newRawRig(t, rawPortsAt(24, 2)...)
+		// The numbers of files changed by hand, too.
+		g.memory = []RawMemory{{device("A"), 3, false}, {device("B"), 0, false}, {device("C"), -1, true}, {device("D"), 9, true}}
+		g.restart()
+		g.add("A", "B", "C", "D")
+		g.settle()
+		if got := g.has(); strings.Count(got, "0") != 2 {
+			t.Errorf("two ports for four: %s", got)
+		}
+	})
+	t.Run("every change is told", func(t *testing.T) {
+		g := newRawRig(t, rawPortsAt(24, 2)...)
+		g.add("A")
+		g.settle()
+		for what, do := range map[string]func(){
+			"a port is given": func() { g.choose("A", 2) },
+			"the ports go":    func() { g.s.set(nil); clear(g.conns["A"].connected); g.r.Sync() },
+		} {
+			before := g.changes
+			if do(); g.changes == before {
+				t.Errorf("%s: nobody was told", what)
+			}
+		}
+		before := g.changes
+		g.r.Sync()
+		g.r.Sync()
+		if g.changes != before {
+			t.Error("told of a change where nothing changed")
+		}
+	})
+	t.Run("nothing is given out before its time", func(t *testing.T) {
+		g := newRawRig(t, rawPortsAt(24, 2)...)
+		g.add("A")
+		for step := time.Duration(0); step < rawSettle; step += rawSettle / 4 {
+			g.r.Sync()
+			g.want("just arrived", "A0")
+			g.time = g.time.Add(rawSettle / 4)
+		}
+		g.r.Sync()
+		g.want("settled", "A1")
+	})
+}
