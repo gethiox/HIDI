@@ -1,7 +1,33 @@
-# What real devices report, for TestRealDevices: name | kind | keys and buttons | axes | relative axes,
-# in hexadecimal ranges. Taken from test/testevdev.c of SDL (https://github.com/libsdl-org/SDL,
-# Copyright (C) 2020-2022 Collabora Ltd. and contributors, zlib licence), without the made-up ones; the
-# kind is the one SDL expects. Those marked "other" are neither a keyboard, a mouse nor a game controller to SDL.
+# What real devices report, for TestRealDevices:
+# name | kind | keys and buttons | axes | relative axes, in hexadecimal ranges.
+#
+# The data comes from SDL (Simple DirectMedia Layer), https://www.libsdl.org:
+# the test cases in test/testevdev.c of https://github.com/libsdl-org/SDL.
+# This is an altered version, not SDL's own file: it is converted to the format
+# above, only has what HIDI looks at, and leaves the made-up devices out. The
+# kind is the one SDL expects; "other" is neither a keyboard, a mouse nor a
+# game controller to SDL. The notice of the original:
+#
+#   Copyright (C) 1997-2026 Sam Lantinga <slouken@libsdl.org>
+#   Copyright (C) 2020-2022 Collabora Ltd.
+#
+#   This software is provided 'as-is', without any express or implied
+#   warranty.  In no event will the authors be held liable for any damages
+#   arising from the use of this software.
+#
+#   Permission is granted to anyone to use this software for any purpose,
+#   including commercial applications, and to alter it and redistribute it
+#   freely.
+#
+# SDL as a whole is under the zlib licence, which adds these conditions:
+#
+#   1. The origin of this software must not be misrepresented; you must not
+#      claim that you wrote the original software. If you use this software
+#      in a product, an acknowledgment in the product documentation would be
+#      appreciated but is not required.
+#   2. Altered source versions must be plainly marked as such, and must not be
+#      misrepresented as being the original software.
+#   3. This notice may not be removed or altered from any source distribution.
 Xbox 360 wired USB controller | gamepad | 130-131,133-134,136-137,13a-13e | 0-5,10-11 | -
 X-Box One Elite | gamepad | 130-131,133-134,136-137,13a-13e | 0-5,10-11 | -
 X-Box One Elite 2 via USB | gamepad | 130-131,133-134,136-137,13a-13e,2c4-2c7 | 0-5,10-11 | -

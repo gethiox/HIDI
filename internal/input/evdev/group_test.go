@@ -72,8 +72,8 @@ func codeRange(from, to uint16) (codes []control.Code) {
 	return codes
 }
 
-// realDevices is in the program, since the tests are also run away from the
-// source.
+// realDevices is data from SDL, credited with its licence in the file. It is
+// in the test program, since the tests are also run away from the source.
 //
 //go:embed testdata/devices.txt
 var realDevices string
