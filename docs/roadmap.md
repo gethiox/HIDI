@@ -301,7 +301,6 @@ that stands still while moved. Two candidates if that starts to hurt:
 
 ## Not yet checked on real hardware
 
-- The MIDI devices through PipeWire and JACK.
 - `--connect` with a real USB MIDI interface, unplugged and plugged back,
   and with more axes moving than its cable carries.
 - The icon in GNOME (with the AppIndicator extension) and KDE.

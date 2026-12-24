@@ -34,7 +34,7 @@ formatted() { local files; files=$(gofmt -l .) && [ -z "$files" ] || { echo "to 
 windows() { GOOS=windows CGO_ENABLED=0 go vet ./... && GOOS=windows CGO_ENABLED=0 go build -o /dev/null ./cmd/hidi; }
 headless() { CGO_ENABLED=0 go vet -tags headless ./...; }
 vet() { CGO_ENABLED=0 go vet ./...; }
-vm() { HIDI_VM_DIR=/var/tmp/hidi-check-$1 HIDI_TEST_SECONDS=60 scripts/vm-test.sh -test.run "'$2'"; }
+vm() { HIDI_VM_DIR=/var/tmp/hidi-check-$1 HIDI_TEST_SECONDS=60 scripts/vm-test.sh -test.run "'$2'" -test.skip "'${3:-none}'"; }
 
 part format formatted &
 part vet vet &
@@ -49,9 +49,16 @@ wait
 part test go test -race ./...
 
 if command -v vng > /dev/null && ls /boot/vmlinuz-*-generic > /dev/null 2>&1; then
-	part vm-1 vm 1 '^Test([A-K]|R|S[a-s])' &
+	servers='^Test(PipeWire|JACK)$'
+	part vm-1 vm 1 '^Test([A-K]|R|S[a-s])' "$servers" &
 	sleep 3 # two at the very same moment get in each other's way
-	part vm-2 vm 2 '^Test([L-Q]|S[t-z]|[T-Z])' &
+	part vm-2 vm 2 '^Test([L-Q]|S[t-z]|[T-Z])' "$servers" &
+	if command -v wireplumber > /dev/null && command -v pw-jack > /dev/null && command -v jackd > /dev/null && command -v a2jmidid > /dev/null; then
+		sleep 3
+		part vm-3 vm 3 "$servers" &
+	else
+		missing+=("the tests with PipeWire and JACK")
+	fi
 else
 	missing+=("the tests in a virtual machine")
 fi

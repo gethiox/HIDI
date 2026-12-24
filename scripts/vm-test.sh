@@ -9,6 +9,10 @@
 #
 #   apt-get install virtme-ng qemu-system-x86 linux-image-generic udev zstd
 #
+# The tests with PipeWire and JACK are skipped unless these are there too:
+#
+#   apt-get install pipewire pipewire-jack wireplumber jackd2 a2jmidid
+#
 # Usage: scripts/vm-test.sh [go test flags, such as -test.run TestName]
 set -eu
 

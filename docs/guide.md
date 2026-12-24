@@ -663,7 +663,7 @@ it could not run for lack of a tool. Its parts can be run alone:
 
 | Script | What it does | Needs |
 |---|---|---|
-| `scripts/vm-test.sh` | the tests with the kernel's input and MIDI interfaces, in a virtual machine: HIDI is played, killed, stopped, and used at random | virtme-ng, QEMU and a generic kernel |
+| `scripts/vm-test.sh` | the tests with the kernel's input and MIDI interfaces, in a virtual machine: HIDI is played, killed, stopped, used at random, and heard through PipeWire and JACK | virtme-ng, QEMU, a generic kernel; PipeWire, WirePlumber, JACK 2 and a2jmidid |
 | `scripts/window-test.sh` | opens the window on a display nobody sees and clicks through it, then uses it at random | Xvfb, xdotool, Mesa |
 | `scripts/fuzz.sh` | feeds random data to whatever reads files, MIDI and reports of devices | – |
 
