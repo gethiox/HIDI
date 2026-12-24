@@ -553,3 +553,51 @@ func TestRawCorners(t *testing.T) {
 		g.want("settled", "A1")
 	})
 }
+
+// While nothing changes nobody loses a port, not even for a moment, and
+// nothing is said: a port taken and given back at every look would cut
+// what is playing.
+func TestRawStaysAsItIs(t *testing.T) {
+	for _, mode := range []RawMode{RawAutomatic, RawManual} {
+		// The system lists the ports in any order: they go by their number.
+		ports := rawPortsAt(98, 5)
+		ports[0], ports[1], ports[2], ports[4] = ports[2], ports[4], ports[1], ports[0]
+		g := newRawRig(t, ports...)
+		g.mode = mode
+		g.r.SetRawMode(mode)
+		g.add("A", "B", "C", "D", "E", "F")
+		if _, names := g.r.RawPorts(); len(names) != 5 {
+			t.Fatalf("ports: %v", names)
+		}
+		g.choose("B", 3)
+		g.choose("C", 3)
+		g.choose("D", RawNone)
+		g.choose("F", 9)
+		g.settle()
+		log, changes, had := g.log.String(), g.changes, map[string]string{}
+		for name := range g.ends {
+			had[name] = g.r.RawPort(name)
+		}
+		if had["B"] != had["C"] || had["B"] == "" || (had["A"] == "") != (mode == RawManual) {
+			t.Errorf("mode %v: %v", mode, had)
+		}
+		if mode == RawAutomatic && (!strings.HasSuffix(had["A"], "2-0") || !strings.HasSuffix(had["B"], "2-2")) {
+			t.Errorf("the ports do not go by their numbers: %v", had)
+		}
+		for _, c := range g.conns {
+			c.ended = nil
+		}
+		g.settle()
+		for name := range g.ends {
+			if now := g.r.RawPort(name); now != had[name] {
+				t.Errorf("mode %v: %s had %q and has %q", mode, name, had[name], now)
+			}
+			if n := len(g.conns[name].ended); n != 0 {
+				t.Errorf("mode %v: %s was disconnected %d times", mode, name, n)
+			}
+		}
+		if g.changes != changes || g.log.String() != log {
+			t.Errorf("mode %v: %d changes were told, and said:\n%s", mode, g.changes-changes, strings.TrimPrefix(g.log.String(), log))
+		}
+	}
+}

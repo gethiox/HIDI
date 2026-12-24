@@ -376,3 +376,28 @@ func TestRouterLinesOfChains(t *testing.T) {
 		t.Error("one that is not in the chain is on its line")
 	}
 }
+
+// What went wrong and was right again in between is said again.
+func TestRouterSaysItAgain(t *testing.T) {
+	s := &system{ports: []Port{usb}}
+	r, log := newTestRouter(s, "usb")
+	c := &fakeDisconnector{}
+	c.connectErr = errors.New("refused")
+	r.Add("Keyboard", c)
+	for range 2 {
+		s.set(errors.New("no list"))
+		r.Sync()
+		r.Sync()
+		s.set(nil) // the port is gone, and is back at the next look
+		r.Sync()
+		s.set(nil, usb)
+		r.Sync()
+		r.Sync()
+	}
+	if n := strings.Count(log.String(), "failed to list MIDI ports"); n != 2 {
+		t.Errorf("failed to list, said %d times:\n%s", n, log)
+	}
+	if n := strings.Count(log.String(), "failed to connect to MIDI port"); n != 3 {
+		t.Errorf("failed to connect, said %d times:\n%s", n, log)
+	}
+}
