@@ -6,65 +6,18 @@ import (
 	"slices"
 	"testing"
 	"time"
-	"unsafe"
-
-	"golang.org/x/sys/windows"
 
 	"github.com/gethiox/HIDI/internal/midi"
+	"github.com/gethiox/HIDI/internal/output/winmidi/winmm"
 )
-
-// The MIDI input of Windows that programs have used since the nineties. It
-// sees HIDI's devices as they do.
-var (
-	winmm           = windows.NewLazySystemDLL("winmm.dll")
-	midiInNumDevs   = winmm.NewProc("midiInGetNumDevs")
-	midiInDevCaps   = winmm.NewProc("midiInGetDevCapsW")
-	midiInOpen      = winmm.NewProc("midiInOpen")
-	midiInStart     = winmm.NewProc("midiInStart")
-	midiInReset     = winmm.NewProc("midiInReset")
-	midiInClose     = winmm.NewProc("midiInClose")
-	midiInReceived  = make(chan string, 1024)
-	midiInOnMessage = windows.NewCallback(func(_, what, _, data, _ uintptr) uintptr {
-		const short = 0x3C3 // MIM_DATA
-		if what == short {
-			midiInReceived <- fmt.Sprintf("%02x %02x %02x", byte(data), byte(data>>8), byte(data>>16))
-		}
-		return 0
-	})
-)
-
-// midiInputs lists the names of the MIDI inputs programs are offered.
-func midiInputs() (names []string) {
-	n, _, _ := midiInNumDevs.Call()
-	for id := range n {
-		var caps struct {
-			manufacturer, product uint16
-			version               uint32
-			name                  [32]uint16
-			support               uint32
-		}
-		if r, _, _ := midiInDevCaps.Call(id, uintptr(unsafe.Pointer(&caps)), unsafe.Sizeof(caps)); r == 0 {
-			names = append(names, windows.UTF16ToString(caps.name[:]))
-		}
-	}
-	return names
-}
-
-func await(t *testing.T, what string, cond func() bool) {
-	t.Helper()
-	for deadline := time.Now().Add(15 * time.Second); !cond(); time.Sleep(50 * time.Millisecond) {
-		if time.Now().After(deadline) {
-			t.Fatalf("timed out waiting for %s; MIDI inputs: %q", what, midiInputs())
-		}
-	}
-}
 
 // A device of HIDI's is there for the programs of Windows, what it sends
 // reaches them, to the last message, and it goes away when it is closed:
 // twice after the program that listened, and once before it.
 //
 // It needs Windows 11 25H2 with Windows.Devices.Midi2.dll beside the test
-// program; HIDI_REQUIRE_WINMIDI makes it a failure if that is missing.
+// program, and is skipped otherwise; scripts/windows-midi-test.sh sees to
+// that, and has it fail instead.
 //
 // The MIDI service of a Windows without the repair [errStuck] speaks of may
 // stop answering once a device is removed. The test then ends there, without
@@ -82,14 +35,10 @@ func TestWindowsProgramsReceive(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		id := -1
-		await(t, name, func() bool { id = slices.Index(midiInputs(), name); return id >= 0 })
-		var in uintptr
-		const callbackFunction = 0x30000
-		if r, _, _ := midiInOpen.Call(uintptr(unsafe.Pointer(&in)), uintptr(id), midiInOnMessage, 0, callbackFunction); r != 0 {
-			t.Fatalf("round %d: opening the MIDI input: error %d", round, r)
+		in, err := winmm.Listen(name, 15*time.Second)
+		if err != nil {
+			t.Fatal(err)
 		}
-		midiInStart.Call(in)
 
 		var want []string
 		for n := range uint8(50) {
@@ -104,28 +53,28 @@ func TestWindowsProgramsReceive(t *testing.T) {
 		}
 		expect(t, append(want, "b0 40 7f", "ef 00 00")...)
 
-		// stopListening ends the program that listened, as far as Windows
-		// answers it.
-		stopListening := func() bool {
-			return within(closeTimeout, func() { midiInReset.Call(in); midiInClose.Call(in) })
-		}
-		if round < rounds-1 && !stopListening() {
+		last := round == rounds-1
+		if !last && !within(closeTimeout, in.Close) {
 			t.Skipf("round %d: Windows does not close the MIDI input", round)
 		}
 		if err := e.Send([]midi.Message{midi.NoteOff(0, 60, 0)}); err != nil {
 			t.Fatal(err)
 		}
-		if err := e.Close(); err != nil {
-			if round == rounds-1 {
-				expect(t, "80 3c 00") // sent just before
-			}
+		err = e.Close()
+		if last {
+			expect(t, "80 3c 00") // sent just before the end
+		}
+		if err != nil {
 			t.Skipf("round %d: the MIDI service of this Windows does not remove the device: %v", round, err)
 		}
-		if round == rounds-1 {
-			expect(t, "80 3c 00")
-			stopListening()
+		if last {
+			within(closeTimeout, in.Close)
 		}
-		await(t, name+" to go away", func() bool { return !slices.Contains(midiInputs(), name) })
+		for deadline := time.Now().Add(15 * time.Second); slices.Contains(winmm.Inputs(), name); time.Sleep(50 * time.Millisecond) {
+			if time.Now().After(deadline) {
+				t.Fatalf("round %d: the device is still there after it was closed", round)
+			}
+		}
 	}
 }
 
@@ -134,7 +83,7 @@ func expect(t *testing.T, want ...string) {
 	t.Helper()
 	for i, w := range want {
 		select {
-		case got := <-midiInReceived:
+		case got := <-winmm.Received():
 			if got != w {
 				t.Fatalf("message %d of %d: received %s, want %s", i+1, len(want), got, w)
 			}

@@ -154,6 +154,8 @@ jobs:
       - name: MIDI
         if: matrix.runner == 'windows-11-arm'
         shell: bash
+        env:
+          HIDI_KILL_MIDISRV: 1
         run: scripts/windows-midi-test.sh
 
   build:
