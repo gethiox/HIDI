@@ -75,6 +75,8 @@ type liveSettings struct {
 	playing instrument.Playing
 	local   bool
 	remote  rtpmidi.Config
+	// bluetooth says that the instruments send over Bluetooth.
+	bluetooth bool
 }
 
 func newLiveSettings(o runOptions, s settings.Settings, manager *instrument.Manager, hub *light.Hub, address *atomic.Pointer[string], router *output.Router, network *network, log *slog.Logger, showToggle func([]control.Code), changed func()) *liveSettings {
@@ -90,6 +92,8 @@ func newLiveSettings(o runOptions, s settings.Settings, manager *instrument.Mana
 		playing: playingOf(s),
 		local:   s.Output.LocalMIDI,
 		remote:  networkOf(s),
+
+		bluetooth: s.Output.BluetoothMIDI,
 	}
 }
 
@@ -209,7 +213,7 @@ func (l *liveSettings) apply(s settings.Settings) {
 		l.log.Info("settings changed", "connect", strings.Join(l.connect, ", "))
 	}
 	remote := networkOf(s)
-	if s.Output.LocalMIDI != l.local || remote.Enabled != l.remote.Enabled {
+	if s.Output.LocalMIDI != l.local || remote.Enabled != l.remote.Enabled || s.Output.BluetoothMIDI != l.bluetooth {
 		warnSilent(s, l.log)
 	}
 	if s.Output.LocalMIDI != l.local {
@@ -223,6 +227,11 @@ func (l *liveSettings) apply(s settings.Settings) {
 		l.remote = remote
 		l.network.session.Set(remote)
 		l.log.Info("settings changed", "network_midi", remote.Enabled, "network_connect", strings.Join(remote.Connect, ", "))
+	}
+	if s.Output.BluetoothMIDI != l.bluetooth {
+		l.bluetooth = s.Output.BluetoothMIDI
+		l.network.bluetooth.Set(l.bluetooth)
+		l.log.Info("settings changed", "bluetooth_midi", l.bluetooth)
 	}
 	raw := s.Output.RawMIDI
 	if o.given["raw-midi"] {

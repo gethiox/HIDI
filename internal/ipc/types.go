@@ -38,6 +38,8 @@ type Snapshot struct {
 	RawMIDI *RawMIDI `json:"raw_midi,omitempty"`
 	// Network is about MIDI over the network; nil while it is off.
 	Network *Network `json:"network,omitempty"`
+	// Bluetooth is about MIDI over Bluetooth; nil while it is off.
+	Bluetooth *Bluetooth `json:"bluetooth,omitempty"`
 	// NoLocalMIDI says that the instruments have no MIDI devices on this
 	// system, as the settings ask for.
 	NoLocalMIDI bool `json:"no_local_midi,omitempty"`
@@ -63,6 +65,19 @@ type Receiver struct {
 	// DelayMS is how long MIDI takes to get there, in milliseconds, 0
 	// until it is known.
 	DelayMS float64 `json:"delay_ms,omitempty"`
+}
+
+// Bluetooth is how HIDI stands as a Bluetooth MIDI device.
+type Bluetooth struct {
+	// Name is what others see it as. Unless it is Ready they do not, and
+	// Problem says why.
+	Name    string `json:"name"`
+	Ready   bool   `json:"ready,omitempty"`
+	Problem string `json:"problem,omitempty"`
+	// Pairing says that a new device can be paired at the moment.
+	Pairing bool `json:"pairing,omitempty"`
+	// Receivers are the names of the devices connected.
+	Receivers []string `json:"receivers"`
 }
 
 // RawMIDI is how the instruments come by Virtual Raw MIDI ports.
@@ -387,6 +402,9 @@ type Host struct {
 	// [Instrument.ID], in one step like Toggle. Nil for a host that
 	// cannot.
 	ToggleDevice func(id string)
+	// Pair lets a new Bluetooth device be paired for a few minutes. It may
+	// be nil.
+	Pair func() error
 	// DeviceCommand makes one device, named by its [Instrument.MIDIName],
 	// carry out a command named as in a profile, as a key of its own
 	// would; the [Instrument.ID] names every device that shares it. A

@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -68,6 +69,14 @@ func serveFake(t *testing.T) (socket string, state *ipc.Snapshot, mu *sync.Mutex
 			mu.Unlock()
 			changes.Notify()
 		},
+		Pair: func() error {
+			mu.Lock()
+			defer mu.Unlock()
+			if state.Bluetooth == nil {
+				return errors.New("pairing unavailable; Bluetooth MIDI is disabled")
+			}
+			return nil
+		},
 		Changes: changes,
 		LogLines: func(from, to int) []ipc.LogLine {
 			if from <= 0 && to >= 1 {
@@ -114,6 +123,15 @@ func TestControlCommands(t *testing.T) {
 	if code, stdout, _ = hidi("toggle"); code != 0 || !strings.Contains(stdout, "is on") {
 		t.Errorf("toggle: code %d, stdout %q", code, stdout)
 	}
+	if code, _, stderr = hidi("pair"); code != 1 || !strings.Contains(stderr, "Bluetooth MIDI is disabled") {
+		t.Errorf("pair: code %d, stderr %q", code, stderr)
+	}
+	mu.Lock()
+	state.Bluetooth = &ipc.Bluetooth{Name: "HIDI pi", Ready: true}
+	mu.Unlock()
+	if code, stdout, _ = hidi("pair"); code != 0 || !strings.Contains(stdout, `allowed for 3 minutes. Connect to "HIDI pi"`) {
+		t.Errorf("pair: code %d, stdout %q", code, stdout)
+	}
 	if code, stdout, _ = hidi("on"); code != 0 || !strings.Contains(stdout, "is on") {
 		t.Errorf("on: code %d, stdout %q", code, stdout)
 	}
@@ -121,7 +139,7 @@ func TestControlCommands(t *testing.T) {
 
 func TestControlCommandsWithoutHIDI(t *testing.T) {
 	socket := filepath.Join(t.TempDir(), "control.sock")
-	for _, command := range []string{"status", "on", "off", "toggle", "monitor"} {
+	for _, command := range []string{"status", "on", "off", "toggle", "pair", "monitor"} {
 		var stdout, stderr bytes.Buffer
 		code := run(t.Context(), []string{command, "--socket", socket}, &stdout, &stderr)
 		if code != 1 || !strings.Contains(stderr.String(), "HIDI is not running") || stdout.Len() != 0 {

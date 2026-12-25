@@ -180,6 +180,8 @@ type Output struct {
 	// addresses in NetworkConnect.
 	NetworkMIDI    bool
 	NetworkConnect []string
+	// BluetoothMIDI makes HIDI a Bluetooth MIDI device others connect to.
+	BluetoothMIDI bool
 	// Connect names existing MIDI ports every instrument also sends to.
 	Connect []string
 	// RawMIDI gives every instrument a Virtual Raw MIDI port of its own
@@ -286,6 +288,7 @@ type file struct {
 		LocalMIDI        *bool     `toml:"local_midi"`
 		NetworkMIDI      *bool     `toml:"network_midi"`
 		NetworkConnect   *[]string `toml:"network_connect"`
+		BluetoothMIDI    *bool     `toml:"bluetooth_midi"`
 		Connect          *[]string `toml:"connect"`
 		RawMIDI          *bool     `toml:"raw_midi"`
 		RawMIDIPorts     *string   `toml:"raw_midi_ports"`
@@ -368,6 +371,7 @@ func Parse(data []byte) (Settings, error) {
 	set(&s.Output.LocalMIDI, f.Output.LocalMIDI)
 	set(&s.Output.NetworkMIDI, f.Output.NetworkMIDI)
 	set(&s.Output.NetworkConnect, f.Output.NetworkConnect)
+	set(&s.Output.BluetoothMIDI, f.Output.BluetoothMIDI)
 	set(&s.Output.Connect, f.Output.Connect)
 	set(&s.Output.RawMIDI, f.Output.RawMIDI)
 	set(&s.Output.RawMIDIPorts, f.Output.RawMIDIPorts)
@@ -599,7 +603,7 @@ by_model = %s
 
 [output]
 # Create a MIDI device on this system for every instrument. If false,
-# instruments only send to the network.
+# instruments only send to the network and over Bluetooth.
 local_midi = %t
 
 # Send to the network as RTP-MIDI (AppleMIDI). All instruments share one
@@ -611,6 +615,11 @@ network_midi = %t
 # (default: 5004): ["studio.local", "192.168.1.20:5004"]. Unavailable
 # receivers are retried. Others can still connect to HIDI.
 network_connect = %s
+
+# Act as a Bluetooth MIDI device, under the same name as on the network. New
+# devices can pair for three minutes after "hidi pair" or a click on "Pair new
+# device" in the settings window. Linux only.
+bluetooth_midi = %t
 
 # Additional MIDI outputs for all instruments: part of the port name, or the
 # port ID as listed by "hidi ports".
@@ -669,7 +678,7 @@ remember_place = %t
 `, Schema, list(toggle), s.Input.GrabKeyboards, s.Input.GrabGamepads, s.Input.StartOn, s.Input.StayOffAfterLock, s.Input.ToggleTap, s.Input.LearnThreshold, s.Input.Hysteresis, s.Input.VelocityStep,
 		s.Knobs.StepSize, s.Knobs.TurnTime, s.Knobs.PointerTravel, s.Knobs.LockPointer, s.Knobs.AnchorPointer, s.Knobs.RightButtonReleases,
 		tomlString(s.Devices.Mode), list(s.Devices.List), list(s.Devices.ByModel),
-		s.Output.LocalMIDI, s.Output.NetworkMIDI, list(s.Output.NetworkConnect),
+		s.Output.LocalMIDI, s.Output.NetworkMIDI, list(s.Output.NetworkConnect), s.Output.BluetoothMIDI,
 		list(s.Output.Connect), s.Output.RawMIDI, tomlString(s.Output.RawMIDIPorts), s.Output.ResetPitchBend, s.Output.ResetControllers, s.Lights.OpenRGB, tomlString(s.Lights.Address), colours.String(),
 		s.Window.ShowAtStart, s.Window.FPS, s.Window.BackgroundFPS, s.Window.Scale,
 		s.Window.CheckUpdates, s.Window.ControlNames, s.Window.RememberPlace)

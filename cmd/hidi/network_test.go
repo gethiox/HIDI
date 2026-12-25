@@ -19,7 +19,7 @@ import (
 func TestLiveNetwork(t *testing.T) {
 	log := slog.New(slog.DiscardHandler)
 	s := settings.Default()
-	n := newNetwork(s, log, func() {})
+	n := newNetwork(s, log, log, func() {})
 	router := output.NewRouter(func() ([]output.Port, error) { return nil, nil }, output.MatchPorts(nil), nil)
 	var address atomic.Pointer[string]
 	live := newLiveSettings(runOptions{given: map[string]bool{}}, s, instrument.NewManager(instrument.Options{}), light.NewHub(light.Options{Disabled: true}), &address, router, n,
@@ -37,10 +37,31 @@ func TestLiveNetwork(t *testing.T) {
 	if !now.NoLocalMIDI || now.Network == nil || !strings.HasPrefix(now.Network.Name, "HIDI") {
 		t.Errorf("turned on: %+v", now)
 	}
+	if now.Bluetooth != nil {
+		t.Errorf("Bluetooth is on: %+v", now.Bluetooth)
+	}
+	if err := n.pair(); err == nil || !strings.Contains(err.Error(), "bluetooth_midi") {
+		t.Errorf("pairing while Bluetooth is off: %v", err)
+	}
+	s.Output.BluetoothMIDI = true
+	live.try(s)
+	now = ipc.Snapshot{}
+	n.describe(&now)
+	if now.Bluetooth == nil || now.Bluetooth.Name != now.Network.Name || now.Bluetooth.Pairing {
+		t.Errorf("with Bluetooth: %+v", now.Bluetooth)
+	}
+	if err := n.pair(); err != nil {
+		t.Error(err)
+	}
+	now = ipc.Snapshot{}
+	n.describe(&now)
+	if !now.Bluetooth.Pairing {
+		t.Error("nobody can pair")
+	}
 	live.try(settings.Default())
 	now = ipc.Snapshot{}
 	n.describe(&now)
-	if now.NoLocalMIDI || now.Network != nil {
+	if now.NoLocalMIDI || now.Network != nil || now.Bluetooth != nil {
 		t.Errorf("turned off: %+v", now)
 	}
 }
@@ -57,6 +78,9 @@ func TestDescribeOutputs(t *testing.T) {
 		{ipc.Snapshot{Network: &ipc.Network{Name: "HIDI pi", Port: 5004, Missing: []string{"mac.local"},
 			Receivers: []ipc.Receiver{{Name: "iPad", Address: "10.0.0.5:5004", DelayMS: 2.25}, {Name: "Mac", Address: "10.0.0.6:5004"}}}},
 			[]string{`Network MIDI "HIDI pi", port 5004`, "  connected: iPad (10.0.0.5:5004), 2.2 ms", "  connected: Mac (10.0.0.6:5004)", "  unavailable: mac.local"}},
+		{ipc.Snapshot{Bluetooth: &ipc.Bluetooth{Name: "HIDI pi", Problem: "no Bluetooth adapter found"}}, []string{"Bluetooth MIDI is unavailable: no Bluetooth adapter found"}},
+		{ipc.Snapshot{Bluetooth: &ipc.Bluetooth{Name: "HIDI pi", Ready: true, Pairing: true}}, []string{`Bluetooth MIDI "HIDI pi"`, "  pairing allowed", "  no receivers connected"}},
+		{ipc.Snapshot{Bluetooth: &ipc.Bluetooth{Name: "HIDI pi", Ready: true, Receivers: []string{"Pixel"}}}, []string{`Bluetooth MIDI "HIDI pi"`, "  connected: Pixel"}},
 	} {
 		var b strings.Builder
 		describeOutputs(&b, c.s)

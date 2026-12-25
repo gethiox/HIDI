@@ -49,6 +49,8 @@ Commands:
   monitor   show live status and log
   on, off, toggle
             turn the running HIDI on or off
+  pair      let a phone or another device pair with the running HIDI over
+            Bluetooth
   gui       open the window of the running HIDI: the instruments, what is
             played, the log and the settings
   tray      show an icon for the running HIDI in the tray
@@ -154,7 +156,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	switch args[0] {
 	case "devices":
 		return cmdDevices(args[1:], stdout, stderr)
-	case "status", "on", "off", "toggle":
+	case "status", "on", "off", "toggle", "pair":
 		return cmdControl(ctx, args[0], args[1:], stdout, stderr)
 	case "monitor":
 		return cmdMonitor(ctx, args[1:], stdout, stderr)
@@ -401,12 +403,12 @@ func cmdRun(ctx context.Context, args []string, stderr io.Writer, app bool) int 
 		log.Warn("notes may keep sounding if HIDI is killed; failed to start the helper process", "error", err)
 	}
 	go router.Run(ctx, time.Second)
-	remote := newNetwork(pl.settings, logs.Logger("network"), changes.Notify)
+	remote := newNetwork(pl.settings, logs.Logger("network"), logs.Logger("bluetooth"), changes.Notify)
 	endNetwork := remote.start()
 	defer endNetwork()
 	openEndpoint := func(name string) (output.Endpoint, error) {
 		if !remote.local.Load() {
-			return output.WithBuses(nil, remote.session), nil
+			return output.WithBuses(nil, remote.session, remote.bluetooth), nil
 		}
 		// Two-way MIDI devices, so that the notes other programs send
 		// show on the keys when the lights are on.
@@ -414,7 +416,7 @@ func cmdRun(ctx context.Context, args []string, stderr io.Writer, app bool) int 
 		if err != nil {
 			return nil, err
 		}
-		return output.WithBuses(router.Add(strings.TrimPrefix(name, instrument.EndpointPrefix), e), remote.session), nil
+		return output.WithBuses(router.Add(strings.TrimPrefix(name, instrument.EndpointPrefix), e), remote.session, remote.bluetooth), nil
 	}
 	if len(o.connect) > 0 {
 		log.Info("additional MIDI outputs enabled", "ports", strings.Join(o.connect, ", "))
@@ -485,6 +487,7 @@ func cmdRun(ctx context.Context, args []string, stderr io.Writer, app bool) int 
 	// their files.
 	tried := &previews{profiles: profiles, use: manager.SetProfiles}
 	host := controlHost(manager, router, logs, &changes, &seenDevices{})
+	host.Pair = remote.pair
 	withLights := host.Snapshot
 	host.Snapshot = func() ipc.Snapshot {
 		s := withLights()

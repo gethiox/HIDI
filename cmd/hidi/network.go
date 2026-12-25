@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"os"
 	"sync"
@@ -10,21 +11,23 @@ import (
 
 	"github.com/gethiox/HIDI/internal/ipc"
 	"github.com/gethiox/HIDI/internal/mdns"
+	"github.com/gethiox/HIDI/internal/output/blemidi"
 	"github.com/gethiox/HIDI/internal/output/rtpmidi"
 	"github.com/gethiox/HIDI/internal/settings"
 )
 
 // network is where the instruments send besides, or in place of, their own
-// MIDI devices.
+// MIDI devices: over the network and over Bluetooth.
 type network struct {
-	session *rtpmidi.Session
-	name    string
+	session   *rtpmidi.Session
+	bluetooth *blemidi.Session
+	name      string // what others see on both
 	// local says that the instruments have MIDI devices of their own.
 	local atomic.Bool
 }
 
 // newNetwork returns the network side as the settings have it.
-func newNetwork(s settings.Settings, log *slog.Logger, changed func()) *network {
+func newNetwork(s settings.Settings, log, bluetoothLog *slog.Logger, changed func()) *network {
 	host, _ := os.Hostname()
 	// Several machines of one user may run HIDI, so the name tells them
 	// apart. The host of the announcement is not the machine's own name:
@@ -45,14 +48,16 @@ func newNetwork(s settings.Settings, log *slog.Logger, changed func()) *network 
 		Logger:  log,
 	})
 	n.session.Set(networkOf(s))
+	n.bluetooth = blemidi.New(blemidi.Options{Name: name, Changed: changed, Logger: bluetoothLog})
+	n.bluetooth.Set(s.Output.BluetoothMIDI)
 	warnSilent(s, log)
 	return n
 }
 
 // warnSilent says so where the settings leave the instruments nowhere to send.
 func warnSilent(s settings.Settings, log *slog.Logger) {
-	if !s.Output.LocalMIDI && !s.Output.NetworkMIDI {
-		log.Warn("no MIDI output enabled; set local_midi or network_midi to true")
+	if !s.Output.LocalMIDI && !s.Output.NetworkMIDI && !s.Output.BluetoothMIDI {
+		log.Warn("no MIDI output enabled; set local_midi, network_midi or bluetooth_midi to true")
 	}
 }
 
@@ -61,14 +66,17 @@ func networkOf(s settings.Settings) rtpmidi.Config {
 	return rtpmidi.Config{Enabled: s.Output.NetworkMIDI, Connect: s.Output.NetworkConnect}
 }
 
-// start begins the session. It goes on until the returned function is called,
+// start begins the sessions. They go on until the returned function is called,
 // which is to be after the instruments sent their last.
 func (n *network) start() (end func()) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		n.session.Run(ctx)
+		var sessions sync.WaitGroup
+		sessions.Go(func() { n.session.Run(ctx) })
+		sessions.Go(func() { n.bluetooth.Run(ctx) })
+		sessions.Wait()
 	}()
 	return sync.OnceFunc(func() {
 		cancel()
@@ -79,9 +87,20 @@ func (n *network) start() (end func()) {
 	})
 }
 
-// describe adds the network to a snapshot.
+// pair lets a new Bluetooth device be paired for a while.
+func (n *network) pair() error {
+	if !n.bluetooth.Pair() {
+		return errors.New("pairing unavailable; Bluetooth MIDI is disabled (enable it in the settings or set bluetooth_midi to true)")
+	}
+	return nil
+}
+
+// describe adds the network and Bluetooth to a snapshot.
 func (n *network) describe(s *ipc.Snapshot) {
 	s.NoLocalMIDI = !n.local.Load()
+	if now := n.bluetooth.Status(); now.Enabled {
+		s.Bluetooth = &ipc.Bluetooth{Name: n.name, Ready: now.Ready, Problem: now.Problem, Pairing: !now.Pairing.IsZero(), Receivers: append([]string{}, now.Receivers...)}
+	}
 	now := n.session.Status()
 	if !now.Enabled {
 		return

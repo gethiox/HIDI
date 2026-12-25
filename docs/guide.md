@@ -15,6 +15,7 @@ The details behind the [README](../README.md). The file formats are in the
 - [Files](#files)
 - [Hardware MIDI interfaces](#hardware-midi-interfaces)
 - [Network MIDI](#network-midi)
+- [Bluetooth MIDI](#bluetooth-midi)
 - [DAWs under Linux](#daws-under-linux)
 - [Key lighting](#key-lighting)
 - [Windows](#windows)
@@ -365,7 +366,7 @@ Turn HIDI off before Ctrl+C, or use `--no-grab`, so your keyboard still
 types.
 
 From another terminal: `hidi status`, `hidi monitor`, `hidi on`/`off`/`toggle`,
-`hidi gui` (window for a running HIDI) and `hidi tray` (icon for a running
+`hidi pair` (see [Bluetooth MIDI](#bluetooth-midi)), `hidi gui` (window for a running HIDI) and `hidi tray` (icon for a running
 HIDI). All commands: `hidi --help`.
 
 ### Starting with the system
@@ -477,6 +478,66 @@ machine it runs on, so that it sends to the network only.
 
 ```bash
 sudo iw wlan0 set power_save off
+```
+
+## Bluetooth MIDI
+
+On Linux, HIDI can act as a Bluetooth MIDI device: a Raspberry Pi with a
+keyboard becomes a wireless MIDI keyboard for a phone, a tablet or a computer.
+It uses the computer's own Bluetooth or a USB adapter, with BlueZ 5.63 or
+newer. Turn on **Bluetooth MIDI** under **MIDI** in the settings, or in
+`settings.toml`:
+
+```toml
+[output]
+bluetooth_midi = true
+```
+
+A new device has to be paired once. Click **Pair new device** in the settings,
+or run:
+
+```bash
+hidi pair
+```
+
+For three minutes, or until a device has paired, HIDI accepts a new one.
+Paired devices can connect at any time. Look for "HIDI" followed by the host
+name, for example "HIDI raspberrypi"; some systems show the host name alone.
+
+- **Android**: connect from the Bluetooth MIDI list of a music app. For apps
+  without one, use an app that connects Bluetooth MIDI devices for others,
+  such as MIDI BLE Connect. The Bluetooth page of the Android settings alone
+  is not enough.
+- **iPad and iPhone**: connect from the Bluetooth MIDI list of a music app,
+  such as GarageBand, not from the Bluetooth page of the system's settings.
+- **macOS**: open Audio MIDI Setup, then its Bluetooth window, and click
+  Connect.
+- **Windows**: pair HIDI under Bluetooth in the settings of Windows. Which
+  apps can use it depends on the version of Windows; Bluetooth in
+  [Windows MIDI Services](https://microsoft.github.io/MIDI/) is a preview
+  feature.
+
+Good to know:
+
+- One device can be connected at a time.
+- All instruments share the connection. Give them different MIDI channels to
+  tell them apart.
+- `hidi status` shows who is connected.
+- If a device has forgotten HIDI and cannot pair again, HIDI's computer still
+  knows it. Remove it there with `bluetoothctl remove` and its address, which
+  `bluetoothctl devices` lists, and pair again.
+- If Bluetooth cannot be turned on, it may be blocked: `sudo rfkill unblock
+  bluetooth`.
+
+The other device decides how often it listens. BlueZ asks for every 30 to
+50 ms, which can be felt while playing. To ask for 11 to 15 ms, put this into
+`/etc/bluetooth/main.conf`, under the existing `[LE]`, and restart Bluetooth
+with `sudo systemctl restart bluetooth`:
+
+```ini
+[LE]
+MinConnectionInterval=9
+MaxConnectionInterval=12
 ```
 
 ## DAWs under Linux

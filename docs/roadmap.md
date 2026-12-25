@@ -135,7 +135,7 @@ to be is in the pull requests and, for 2.1, in `docs/plans`.
 
 - `hidi --headless`, with the state of HIDI and its instruments kept in
   the last lines and the log above; `hidi status`, `monitor`, `on`, `off`,
-  `toggle`, `devices`, `ports`, `config`, `profiles`, `doctor`, `gui`,
+  `toggle`, `pair`, `devices`, `ports`, `config`, `profiles`, `doctor`, `gui`,
   `tray`.
 
 ### Release
@@ -276,7 +276,7 @@ Playing:
 - An arpeggiator and a sequencer.
 - Analog keyboards through their vendors' SDKs.
 
-Further away: Bluetooth MIDI, receiving MIDI over the network, MIDI 2.0
+Further away: receiving MIDI over the network and over Bluetooth, MIDI 2.0
 messages, macOS.
 
 Decided against for now: the wheel and two-finger scrolling as knob input,

@@ -3,6 +3,7 @@
 package gui
 
 import (
+	"context"
 	"fmt"
 	"math"
 	"os"
@@ -649,18 +650,43 @@ func (sh *sheet) network(state *ipc.Snapshot) {
 	}
 	sh.y = max(items.y+chipH+22, sh.y+46)
 
-	vx = sh.row("Network status", "")
 	text, problem := networkText(now)
+	sh.status("Network status", text, problem, 0)
+	sh.y += 38
+}
+
+// status draws how an output stands, with room left free at the end of the
+// line.
+func (sh *sheet) status(name, text string, problem bool, free float32) {
+	vx := sh.row(name, "")
 	ink := col(colFaint)
 	if problem {
 		ink = col(AnsiColour(91))
 	}
-	w.fitText(w.sans, text, vx, sh.y+2, sizeText, sh.right-vx, ink)
+	sh.fitText(sh.sans, text, vx, sh.y+2, sizeText, sh.right-vx-free, ink)
+}
+
+// bluetooth draws how HIDI stands as a Bluetooth MIDI device, and the button
+// that lets a new device pair.
+func (sh *sheet) bluetooth(state *ipc.Snapshot) {
+	if state == nil || state.Bluetooth == nil {
+		return
+	}
+	w, now := sh.window, state.Bluetooth
+	const pair = "Pair new device"
+	room := w.buttonWidth(pair)
+	text, problem := bluetoothText(now)
+	sh.status("Bluetooth status", text, problem, room+12)
+	if now.Ready && !now.Pairing {
+		if hit, _ := w.button(pair, sh.right-room, sh.y-2); hit {
+			w.ask(func(ctx context.Context) { w.hidi.Pair(ctx) })
+		}
+	}
 	sh.y += 38
 }
 
 // midi draws where the instruments send: to MIDI devices of their own, to
-// the network, and to the ports that exist, or that the settings name though
+// the network, to Bluetooth devices, and to the ports that exist, or that the settings name though
 // they do not. A click on a port adds or removes it.
 func (sh *sheet) midi(state *ipc.Snapshot) {
 	w, v := sh.window, &sh.window.settings
@@ -668,7 +694,9 @@ func (sh *sheet) midi(state *ipc.Snapshot) {
 	sh.switches(
 		toggleItem{"Local MIDI devices", "a MIDI device on this computer for each instrument", &sh.s.Output.LocalMIDI, ""},
 		toggleItem{"Network MIDI", "RTP-MIDI (AppleMIDI); no password, use in trusted networks", &sh.s.Output.NetworkMIDI, ""},
+		toggleItem{"Bluetooth MIDI", "for phones, tablets and computers; Linux only", &sh.s.Output.BluetoothMIDI, "linux"},
 	)
+	sh.bluetooth(state)
 	sh.network(state)
 	vx := sh.row("Extra MIDI outputs", "")
 	ports := newFlow(vx, sh.right, sh.y, chipH+6, 6)

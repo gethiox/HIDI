@@ -32,6 +32,8 @@ type Controller interface {
 	// ToggleDevice turns one device off or on by itself, named by its
 	// ID in the snapshot.
 	ToggleDevice(ctx context.Context, id string) (ipc.Snapshot, error)
+	// Pair lets a new Bluetooth device be paired for a few minutes.
+	Pair(ctx context.Context) (ipc.Snapshot, error)
 	// DeviceCommand makes one device, named by its MIDI device's name in
 	// the snapshot, carry out a command named as in a profile, as a key of its own
 	// would.

@@ -26,6 +26,7 @@ import (
 	"github.com/gethiox/HIDI/internal/logging"
 	"github.com/gethiox/HIDI/internal/midi"
 	"github.com/gethiox/HIDI/internal/output"
+	"github.com/gethiox/HIDI/internal/output/blemidi"
 	"github.com/gethiox/HIDI/internal/settings"
 )
 
@@ -339,6 +340,7 @@ func describeOutputs(w io.Writer, s ipc.Snapshot) {
 	if s.NoLocalMIDI {
 		fmt.Fprintln(w, "\nLocal MIDI devices are disabled")
 	}
+	describeBluetooth(w, s.Bluetooth)
 	n := s.Network
 	switch {
 	case n == nil:
@@ -363,6 +365,26 @@ func describeOutputs(w io.Writer, s ipc.Snapshot) {
 	}
 }
 
+func describeBluetooth(w io.Writer, b *ipc.Bluetooth) {
+	switch {
+	case b == nil:
+		return
+	case !b.Ready:
+		fmt.Fprintln(w, "\nBluetooth MIDI is unavailable:", cmp.Or(b.Problem, "starting"))
+		return
+	}
+	fmt.Fprintf(w, "\nBluetooth MIDI %q\n", b.Name)
+	if b.Pairing {
+		fmt.Fprintln(w, "  pairing allowed")
+	}
+	for _, name := range b.Receivers {
+		fmt.Fprintf(w, "  connected: %s\n", name)
+	}
+	if len(b.Receivers) == 0 {
+		fmt.Fprintln(w, "  no receivers connected")
+	}
+}
+
 // controlError explains why the running HIDI could not be reached.
 func controlError(stderr io.Writer, command string, err error) int {
 	if errors.Is(err, ipc.ErrNotRunning) {
@@ -373,7 +395,7 @@ func controlError(stderr io.Writer, command string, err error) int {
 	return 1
 }
 
-// cmdControl implements status, on, off and toggle.
+// cmdControl implements status, on, off, toggle and pair.
 func cmdControl(ctx context.Context, command string, args []string, stdout, stderr io.Writer) int {
 	fs := pflag.NewFlagSet(command, pflag.ContinueOnError)
 	socket := socketFlag(fs)
@@ -392,9 +414,15 @@ func cmdControl(ctx context.Context, command string, args []string, stdout, stde
 		s, err = client.SetActive(ctx, false)
 	case "toggle":
 		s, err = client.Toggle(ctx)
+	case "pair":
+		s, err = client.Pair(ctx)
 	}
 	if err != nil {
 		return controlError(stderr, command, err)
+	}
+	if command == "pair" && s.Bluetooth != nil && s.Bluetooth.Ready {
+		fmt.Fprintf(stdout, "Pairing is allowed for %d minutes. Connect to %q from the other device.\n", int(blemidi.PairingTime.Minutes()), s.Bluetooth.Name)
+		return 0
 	}
 	describe(stdout, s)
 	return 0

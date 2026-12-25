@@ -126,6 +126,24 @@ func addAddress(list []string, address string) ([]string, bool) {
 	return append(slices.Clone(list), address), true
 }
 
+// bluetoothText says in a line how HIDI stands as a Bluetooth MIDI device, and
+// whether that is a problem.
+func bluetoothText(b *ipc.Bluetooth) (text string, problem bool) {
+	switch {
+	case b == nil:
+		return "disabled", false
+	case b.Problem != "":
+		return b.Problem, true
+	case !b.Ready:
+		return "starting", false
+	case b.Pairing:
+		return fmt.Sprintf("pairing allowed; connect to %q from the other device", b.Name), false
+	case len(b.Receivers) == 0:
+		return "no receivers connected", false
+	}
+	return "connected: " + strings.Join(b.Receivers, ", "), false
+}
+
 // networkText says in a line how MIDI over the network stands, and whether
 // that is a problem.
 func networkText(n *ipc.Network) (text string, problem bool) {

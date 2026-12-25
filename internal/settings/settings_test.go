@@ -713,11 +713,11 @@ func TestRawMIDIPorts(t *testing.T) {
 
 func TestNetwork(t *testing.T) {
 	s, err := Parse([]byte("schema = 1\n"))
-	if err != nil || !s.Output.LocalMIDI || s.Output.NetworkMIDI || len(s.Output.NetworkConnect) > 0 {
+	if err != nil || !s.Output.LocalMIDI || s.Output.NetworkMIDI || len(s.Output.NetworkConnect) > 0 || s.Output.BluetoothMIDI {
 		t.Fatalf("%+v, %v", s.Output, err)
 	}
-	s, err = Parse([]byte("schema = 1\n[output]\nlocal_midi = false\nnetwork_midi = true\nnetwork_connect = [\"studio.local\", \"10.0.0.5:5010\"]\n"))
-	if err != nil || s.Output.LocalMIDI || !s.Output.NetworkMIDI || len(s.Output.NetworkConnect) != 2 {
+	s, err = Parse([]byte("schema = 1\n[output]\nlocal_midi = false\nnetwork_midi = true\nnetwork_connect = [\"studio.local\", \"10.0.0.5:5010\"]\nbluetooth_midi = true\n"))
+	if err != nil || s.Output.LocalMIDI || !s.Output.NetworkMIDI || len(s.Output.NetworkConnect) != 2 || !s.Output.BluetoothMIDI {
 		t.Fatalf("%+v, %v", s.Output, err)
 	}
 	if back, err := Parse(s.Text()); err != nil || string(back.Text()) != string(s.Text()) {

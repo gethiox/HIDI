@@ -131,7 +131,7 @@ func openDesk(t *testing.T, change func(*gui.Options)) *desk {
 	hub := light.NewHub(light.Options{Changed: changes.Notify, Disabled: true})
 	tried := &previews{profiles: profiles, use: d.manager.SetProfiles}
 	host := controlHost(d.manager, router, logs, &changes, &seenDevices{})
-	remote := newNetwork(pl.settings, slog.New(slog.DiscardHandler), changes.Notify)
+	remote := newNetwork(pl.settings, slog.New(slog.DiscardHandler), slog.New(slog.DiscardHandler), changes.Notify)
 	t.Cleanup(remote.start())
 	snapshot := host.Snapshot
 	host.Snapshot = func() ipc.Snapshot {

@@ -206,6 +206,10 @@ func (c *Client) SetActive(ctx context.Context, active bool) (Snapshot, error) {
 // state afterwards.
 func (c *Client) Toggle(ctx context.Context) (Snapshot, error) { return c.ask(ctx, "toggle") }
 
+// Pair lets a new Bluetooth device be paired for a few minutes, and returns
+// the state afterwards.
+func (c *Client) Pair(ctx context.Context) (Snapshot, error) { return c.ask(ctx, "pair") }
+
 // Watch follows the running HIDI: it calls onSnapshot with the state now
 // and after every change. With logs above zero it also calls onLog with
 // the last so many log lines and then with every new one. The functions

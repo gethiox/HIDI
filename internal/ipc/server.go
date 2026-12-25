@@ -237,6 +237,16 @@ func handle(ctx context.Context, conn net.Conn, host Host) {
 		}
 		host.ToggleDevice(req.ID)
 		snapshot()
+	case "pair":
+		if host.Pair == nil {
+			out.Encode(response{Error: notSupported})
+			return
+		}
+		if err := host.Pair(); err != nil {
+			out.Encode(response{Error: err.Error()})
+			return
+		}
+		snapshot()
 	case "device_command":
 		if host.DeviceCommand == nil {
 			out.Encode(response{Error: notSupported})

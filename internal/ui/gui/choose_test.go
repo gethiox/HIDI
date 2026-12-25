@@ -8,6 +8,25 @@ import (
 	"github.com/gethiox/HIDI/internal/output"
 )
 
+func TestBluetoothText(t *testing.T) {
+	for _, c := range []struct {
+		b       *ipc.Bluetooth
+		want    string
+		problem bool
+	}{
+		{nil, "disabled", false},
+		{&ipc.Bluetooth{}, "starting", false},
+		{&ipc.Bluetooth{Problem: "no Bluetooth adapter found"}, "no Bluetooth adapter found", true},
+		{&ipc.Bluetooth{Ready: true}, "no receivers connected", false},
+		{&ipc.Bluetooth{Ready: true, Name: "HIDI pi", Pairing: true, Receivers: []string{"Pixel"}}, `pairing allowed; connect to "HIDI pi" from the other device`, false},
+		{&ipc.Bluetooth{Ready: true, Receivers: []string{"Pixel", "iPad"}}, "connected: Pixel, iPad", false},
+	} {
+		if got, problem := bluetoothText(c.b); got != c.want || problem != c.problem {
+			t.Errorf("%+v: %q, %v", c.b, got, problem)
+		}
+	}
+}
+
 func TestCapture(t *testing.T) {
 	var c capture
 	one := func(keys ...string) map[string][]string { return map[string][]string{"kbd": keys} }
