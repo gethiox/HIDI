@@ -525,13 +525,16 @@ func TestRawCorners(t *testing.T) {
 		g := newRawRig(t, rawPortsAt(24, 2)...)
 		g.add("A")
 		g.settle()
-		for what, do := range map[string]func(){
-			"a port is given": func() { g.choose("A", 2) },
-			"the ports go":    func() { g.s.set(nil); clear(g.conns["A"].connected); g.r.Sync() },
+		for _, change := range []struct {
+			what string
+			do   func()
+		}{
+			{"a port is given", func() { g.choose("A", 2) }},
+			{"the ports go", func() { g.s.set(nil); clear(g.conns["A"].connected); g.r.Sync() }},
 		} {
 			before := g.changes
-			if do(); g.changes == before {
-				t.Errorf("%s: nobody was told", what)
+			if change.do(); g.changes == before {
+				t.Errorf("%s: nobody was told", change.what)
 			}
 		}
 		before := g.changes
