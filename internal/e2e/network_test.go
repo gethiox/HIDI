@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -92,66 +93,87 @@ func (c *computer) expect(want string) {
 	}
 }
 
-// TestNetworkMIDI plays over the network: first there alone, then on a MIDI
-// device too, which the settings bring back while HIDI runs.
-func TestNetworkMIDI(t *testing.T) {
-	binary := binaryOf(t)
-	const name = "Network Keyboard"
-	kbd := newKeyboard(t, name, 0x0e39)
-	studio := newComputer(t, 5304)
+// hidi is the program run with settings that the test may change.
+type hidi struct {
+	t        *testing.T
+	settings string
+	socket   string
+	cmd      *exec.Cmd
+	log      syncBuffer
+	binary   string
+}
 
+// run starts HIDI with the settings, and env besides the environment.
+func run(t *testing.T, settings string, env ...string) *hidi {
+	t.Helper()
+	h := &hidi{t: t, binary: binaryOf(t), socket: filepath.Join(t.TempDir(), "s")}
 	root := filepath.Join(t.TempDir(), "HIDI")
 	if err := os.MkdirAll(root, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	set := func(local bool) {
-		t.Helper()
-		text := fmt.Sprintf("schema = 1\n[output]\nlocal_midi = %t\nnetwork_midi = true\nnetwork_connect = [\"127.0.0.1:5304\"]\n", local)
-		if err := os.WriteFile(filepath.Join(root, "settings.toml"), []byte(text), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	set(false)
-
-	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
-	defer cancel()
-	socket := filepath.Join(t.TempDir(), "s")
-	var log syncBuffer
-	hidi := exec.CommandContext(ctx, binary, "run", "-v", "--on", "--no-color", "--config", root, "--socket", socket)
-	hidi.Stdout, hidi.Stderr = &log, &log
-	hidi.Cancel = func() error { return hidi.Process.Signal(os.Interrupt) }
-	hidi.WaitDelay = 10 * time.Second
-	if err := hidi.Start(); err != nil {
+	h.settings = filepath.Join(root, "settings.toml")
+	h.set(settings)
+	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
+	h.cmd = exec.CommandContext(ctx, h.binary, "run", "-v", "--on", "--no-color", "--config", root, "--socket", h.socket)
+	h.cmd.Env = append(os.Environ(), env...)
+	h.cmd.Stdout, h.cmd.Stderr = &h.log, &h.log
+	h.cmd.Cancel = func() error { return h.cmd.Process.Signal(os.Interrupt) }
+	h.cmd.WaitDelay = 10 * time.Second
+	if err := h.cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
-	defer func() {
+	t.Cleanup(func() {
 		cancel()
-		hidi.Wait()
+		h.cmd.Wait()
 		if t.Failed() {
-			t.Logf("the log of hidi run:\n%s", log.String())
+			t.Logf("the log of hidi run:\n%s", h.log.String())
 		}
-	}()
-	status := func(what string, wants ...string) {
-		t.Helper()
-		var out []byte
-		eventually(t, what, func() bool {
-			out, _ = exec.Command(binary, "status", "--socket", socket).CombinedOutput()
-			for _, want := range wants {
-				if !strings.Contains(string(out), want) {
-					return false
-				}
-			}
-			return true
-		})
+	})
+	return h
+}
+
+// set changes the settings, which HIDI follows.
+func (h *hidi) set(settings string) {
+	h.t.Helper()
+	if err := os.WriteFile(h.settings, []byte("schema = 1\n"+settings), 0o644); err != nil {
+		h.t.Fatal(err)
 	}
+}
+
+// ask runs a command that talks to the running HIDI.
+func (h *hidi) ask(command string) string {
+	out, _ := exec.Command(h.binary, command, "--socket", h.socket).CombinedOutput()
+	return string(out)
+}
+
+// status waits until hidi status says all of it.
+func (h *hidi) status(what string, wants ...string) {
+	h.t.Helper()
+	eventually(h.t, what, func() bool {
+		out := h.ask("status")
+		return !slices.ContainsFunc(wants, func(want string) bool { return !strings.Contains(out, want) })
+	})
+}
+
+// TestNetworkMIDI plays over the network: first there alone, then on a MIDI
+// device too, which the settings bring back while HIDI runs.
+func TestNetworkMIDI(t *testing.T) {
+	binaryOf(t)
+	const name = "Network Keyboard"
+	kbd := newKeyboard(t, name, 0x0e39)
+	studio := newComputer(t, 5304)
+	settings := func(local bool) string {
+		return fmt.Sprintf("[output]\nlocal_midi = %t\nnetwork_midi = true\nnetwork_connect = [\"127.0.0.1:5304\"]\n", local)
+	}
+	h := run(t, settings(false))
 	key := func(down bool) {
 		t.Helper()
-		if err := kbd.Key(44, down); err != nil { // C0, Z on the keyboard
+		if err := kbd.Key(keyZ, down); err != nil {
 			t.Fatal(err)
 		}
 	}
 
-	status("the connection", "Local MIDI devices are disabled", "connected: studio (127.0.0.1:5304)", name)
+	h.status("the connection", "Local MIDI devices are disabled", "connected: studio (127.0.0.1:5304)", name)
 	if _, found := findSource(t, "HIDI "+name); found {
 		t.Error("there is a MIDI device, though the settings say none")
 	}
@@ -159,7 +181,7 @@ func TestNetworkMIDI(t *testing.T) {
 	studio.expect("90 18 40")
 
 	// The device comes, and the note that is held ends with the change.
-	set(true)
+	h.set(settings(true))
 	eventually(t, "the MIDI device", func() bool {
 		_, found := findSource(t, "HIDI "+name)
 		return found
@@ -171,7 +193,7 @@ func TestNetworkMIDI(t *testing.T) {
 	studio.expect("90 18 40")
 
 	// Leaving ends the note and says goodbye.
-	hidi.Process.Signal(os.Interrupt)
+	h.cmd.Process.Signal(os.Interrupt)
 	studio.expect("80 18 00")
 	studio.expect("BY")
 }

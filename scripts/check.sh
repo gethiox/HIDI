@@ -62,6 +62,8 @@ if command -v vng > /dev/null && ls /boot/vmlinuz-*-generic > /dev/null 2>&1; th
 else
 	missing+=("the tests in a virtual machine")
 fi
+command -v btvirt > /dev/null && [ -x /usr/libexec/bluetooth/bluetoothd ] || missing+=("the test with Bluetooth")
+command -v rtpmidid > /dev/null || missing+=("the test with rtpmidid")
 if command -v xvfb-run > /dev/null && command -v xdotool > /dev/null; then
 	HIDI_TEST_SECONDS=60 part window scripts/window-test.sh &
 else
