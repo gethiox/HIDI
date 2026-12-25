@@ -1081,6 +1081,18 @@ func (m *Manager) Command(name string, c engine.Command) bool {
 	return found
 }
 
+// ReopenOutputs has every instrument close its output and open it anew: what
+// OpenEndpoint makes is now something else. Notes that sound are ended before.
+func (m *Manager) ReopenOutputs() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for r := range m.running {
+		r.reopen.Store(true)
+		r.asked.Add(1)
+		r.poke()
+	}
+}
+
 // KeyboardsHeld returns the names of the keyboards that are connected,
 // whether they play or not, ordered by name, and reports whether one of
 // them is kept from the rest of the system. Where the system can keep
@@ -1188,7 +1200,9 @@ type runner struct {
 	// away says that the user is away from the session; see
 	// [Manager.SetAway].
 	away atomic.Bool
-	wake chan struct{}
+	// reopen asks for the output to be opened anew.
+	reopen atomic.Bool
+	wake   chan struct{}
 	// asked counts what the manager asked for, and answered how much of
 	// it the runner's goroutine had seen when it was last done: see
 	// [Manager.Settle].

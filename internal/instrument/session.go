@@ -37,6 +37,7 @@ type session struct {
 	out      []midi.Message
 	active   bool // the instrument is on, and grabbed if it should be
 	failed   bool // the endpoint broke; a new one is being tried for
+	reopened bool // the endpoint did not break but was asked to be another
 	events   <-chan control.Event
 
 	// limit thins out axis input; due collects what it releases, and
@@ -225,6 +226,19 @@ func (s *session) fail() {
 	s.retry = time.After(s.retryWait)
 	s.regrab()
 	s.grip()
+}
+
+// renew ends what sounds on the output, closes it and arranges for it to be
+// opened anew at once, if that was asked for.
+func (s *session) renew() {
+	if !s.reopen.Swap(false) || s.endpoint == nil {
+		return // what is opened later is the new kind anyway
+	}
+	if s.active {
+		s.send(s.endpoint, s.eng.Reset(s.out[:0]))
+	}
+	s.fail()
+	s.reopened, s.retry = true, time.After(0)
 }
 
 // regrab makes the way the device is held fit the rules and the state of
@@ -739,6 +753,7 @@ func (s *session) apply() {
 	defer s.sends(true, nil)
 	defer s.grip()
 	defer s.commanded() // after the rest: on what the instrument now is
+	s.renew()
 	s.reassign()
 	s.mu.Lock()
 	mode := s.lightMode
@@ -1316,7 +1331,12 @@ loop:
 			}
 			e, err := s.open(s.endpointName)
 			if err != nil {
-				s.log.Debug("MIDI device still unavailable; retrying", "error", err)
+				if s.reopened {
+					s.log.Error("failed to create MIDI device; retrying", "error", err)
+				} else {
+					s.log.Debug("MIDI device still unavailable; retrying", "error", err)
+				}
+				s.reopened = false
 				s.retryWait = min(s.retryWait*2, maxRetryOutput)
 				s.retry = time.After(s.retryWait)
 				break
@@ -1330,7 +1350,10 @@ loop:
 			// Whatever was held when the old device broke is forgotten.
 			s.eng.Reset(s.out[:0])
 			s.clearHeld()
-			s.log.Info("MIDI device restored")
+			if !s.reopened {
+				s.log.Info("MIDI device restored")
+			}
+			s.reopened = false
 			// What the manager asked for meanwhile first: HIDI may have
 			// been turned off, and the device is then not taken again
 			// for a moment, nor anything played.
