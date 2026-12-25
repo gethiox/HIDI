@@ -279,10 +279,10 @@ names** adds names such as `BTN_SOUTH`. Hardware that
 is several devices (a flight stick with keys) gets one card per part.
 
 At the top: the on/off switch, **learning mode**, the MIDI version in use
-(yellow if MIDI 2.0 is enabled but unavailable; hover for the reason), and
-how much comes in and goes out. In learning mode an axis sends nothing until
-it moves half its range (setting: **Learning mode threshold**), so a DAW's
-MIDI learn picks up only the control you mean.
+(green for MIDI 2.0; yellow if it is enabled but unavailable, hover for the
+reason), and how much comes in and goes out. In learning mode an axis sends
+nothing until it moves half its range (setting: **Learning mode
+threshold**), so a DAW's MIDI learn picks up only the control you mean.
 
 The status bar at the bottom shows the last log line; click or drag it up
 for the full log. On its right is what is known of new releases (with

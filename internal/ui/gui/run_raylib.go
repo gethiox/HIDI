@@ -667,16 +667,19 @@ func (w *window) drawHeader(state *ipc.Snapshot, sw float32) {
 		w.text(w.sans, rate.label, rx, 27, sizeText, col(colFaint))
 		rx -= 16
 	}
-	// Before those the version of MIDI, yellow where it is not the one
-	// asked for.
+	// Before those the version of MIDI, green for 2.0, and yellow where it
+	// is not the one asked for.
 	midi, about, problem := midiVersion(state)
 	mw := width(w.sans, midi, sizeText)
 	if rx -= mw + 6; rx < leftEnd {
 		return
 	}
 	ink = colFaint
-	if problem {
+	switch {
+	case problem:
 		ink = colUnsaved
+	case state.MIDI2:
+		ink = colInputText
 	}
 	w.text(w.sans, midi, rx, 27, sizeText, col(ink))
 	w.hint(rl.NewRectangle(rx, 22, mw, 24), about)
