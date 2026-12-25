@@ -97,6 +97,22 @@ func TestPacket(t *testing.T) {
 	if _, rest := appendPacket(nil, []stamped{{midi.NoteOn(0, 60, 1), 0}, {midi.NoteOff(0, 60, 0), 128 * time.Millisecond}}); len(rest) != 1 {
 		t.Error("times that cannot be told apart share a packet")
 	}
+	if _, rest := appendPacket(nil, []stamped{{midi.NoteOn(0, 60, 1), 0}, {midi.NoteOff(0, 60, 0), 127 * time.Millisecond}}); len(rest) != 0 {
+		t.Error("times that can be told apart are in two packets")
+	}
+	// As much as every device takes, and not a byte more.
+	var chord []stamped
+	for n := range midi.Note(4) {
+		chord = append(chord, stamped{Message: midi.NoteOn(0, 60+n, midi.From7(100))})
+	}
+	full := append(slices.Clone(chord), stamped{Message: midi.ProgramChange(0, 5)})
+	if packet, rest := appendPacket(nil, full); len(packet) != maxPacket || len(rest) != 0 {
+		t.Errorf("what fits is %d bytes, with %d messages left over", len(packet), len(rest))
+	}
+	over := append(chord, stamped{Message: midi.NoteOn(0, 70, midi.From7(100))})
+	if packet, rest := appendPacket(nil, over); len(packet) != 17 || len(rest) != 1 {
+		t.Errorf("what does not fit is %d bytes, with %d messages left over", len(packet), len(rest))
+	}
 }
 
 func TestThin(t *testing.T) {

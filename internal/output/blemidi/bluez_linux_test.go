@@ -4,12 +4,14 @@ import (
 	"bufio"
 	"context"
 	"errors"
+	"log/slog"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -34,6 +36,8 @@ type fakeBluez struct {
 	hidi    string // the name of HIDI on the bus
 	agent   bool
 	sent    []string
+	refuse  string // the method that fails
+	turned  bool   // the adapter was turned on
 }
 
 // newBus starts a private bus and returns the address of it.
@@ -59,7 +63,8 @@ func newBus(t *testing.T) string {
 	return strings.TrimSpace(address)
 }
 
-func newFakeBluez(t *testing.T, address string, adapter map[string]values) *fakeBluez {
+// newFakeBluez has an adapter, if any, and the phones it knows from before.
+func newFakeBluez(t *testing.T, address string, adapter map[string]values, phones ...map[string]values) *fakeBluez {
 	t.Helper()
 	conn, err := dbus.Connect(address)
 	if err != nil {
@@ -70,13 +75,16 @@ func newFakeBluez(t *testing.T, address string, adapter map[string]values) *fake
 	if adapter != nil {
 		f.all[testAdapter] = adapter
 	}
+	for _, phone := range phones {
+		f.all[testPhone] = phone
+	}
 	conn.ExportMethodTable(map[string]any{"GetManagedObjects": func() (objects, *dbus.Error) { return f.all, nil }}, "/", objectManager)
 	conn.ExportMethodTable(map[string]any{
 		"RegisterApplication": func(sender dbus.Sender, path dbus.ObjectPath, _ values) *dbus.Error {
 			f.mu.Lock()
 			defer f.mu.Unlock()
 			f.hidi, f.app = string(sender), path
-			return nil
+			return f.answer("RegisterApplication")
 		},
 		"UnregisterApplication": func(dbus.ObjectPath) *dbus.Error { return nil },
 	}, testAdapter, gattManager)
@@ -85,15 +93,23 @@ func newFakeBluez(t *testing.T, address string, adapter map[string]values) *fake
 			f.mu.Lock()
 			defer f.mu.Unlock()
 			f.ad = path
-			return nil
+			return f.answer("RegisterAdvertisement")
 		},
 		"UnregisterAdvertisement": func(dbus.ObjectPath) *dbus.Error { return nil },
 	}, testAdapter, adManager)
+	conn.ExportMethodTable(map[string]any{
+		"Set": func(iface, name string, value dbus.Variant) *dbus.Error {
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			f.turned = iface == adapterIface && name == "Powered" && value.Value() == true
+			return f.answer("Set")
+		},
+	}, testAdapter, propertiesIface)
 	allow := func(on bool) *dbus.Error {
 		f.mu.Lock()
 		defer f.mu.Unlock()
 		f.agent = on
-		return nil
+		return f.answer("RegisterAgent")
 	}
 	conn.ExportMethodTable(map[string]any{
 		"RegisterAgent":       func(dbus.ObjectPath, string) *dbus.Error { return allow(true) },
@@ -121,6 +137,14 @@ func newFakeBluez(t *testing.T, address string, adapter map[string]values) *fake
 		t.Fatal(err)
 	}
 	return f
+}
+
+// answer is that of a method, which may have to fail.
+func (f *fakeBluez) answer(method string) *dbus.Error {
+	if f.refuse == method {
+		return dbus.NewError("org.bluez.Error.Failed", []any{"not today"})
+	}
+	return nil
 }
 
 // device tells of a device what is new.
@@ -155,9 +179,14 @@ func goodAdapter() map[string]values {
 // begin runs a session with the bus at the address in place of the system's.
 func begin(t *testing.T, address string) *Session {
 	t.Helper()
+	return beginWith(t, address, Options{Name: "HIDI a machine with a very long näme"})
+}
+
+func beginWith(t *testing.T, address string, opts Options) *Session {
+	t.Helper()
 	bus, again := systemBus, retry
 	systemBus, retry = func() (*dbus.Conn, error) { return dbus.Connect(address) }, 20*time.Millisecond
-	s := New(Options{Name: "HIDI a machine with a very long näme"})
+	s := New(opts)
 	s.Set(true)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
@@ -249,6 +278,10 @@ func TestSession(t *testing.T) {
 	f.device(values{"Connected": dbus.MakeVariant(false)})
 	await(t, "the loss", func() bool { return len(s.Status().Receivers) == 0 })
 	f.device(values{"Connected": dbus.MakeVariant(true)})
+	time.Sleep(20 * time.Millisecond)
+	if len(s.Status().Receivers) > 0 {
+		t.Error("a device that is back is a receiver before it asked for MIDI")
+	}
 	listen()
 	await(t, "the end of the note", func() bool { return f.heard(midi.NoteOff(0, 62, 0).String()) })
 
@@ -285,6 +318,145 @@ func TestPairingEnds(t *testing.T) {
 	s.update(func(now *Status) { now.Pairing = time.Now().Add(20 * time.Millisecond) })
 	poke(s.changed)
 	await(t, "the end of the pairing", func() bool { return !f.pairs() })
+	s.Pair()
+	await(t, "the pairing again", f.pairs)
+	s.Set(false)
+	if !s.Status().Pairing.IsZero() {
+		t.Error("pairs on after it was turned off")
+	}
+}
+
+// lines is a log.
+type lines struct {
+	mu sync.Mutex
+	b  strings.Builder
+}
+
+func (l *lines) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.b.Write(p)
+}
+
+func (l *lines) count(text string) int {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return strings.Count(l.b.String(), text)
+}
+
+// A device that has forgotten the pairing connects and leaves. The user is
+// told what to do, and only when they want to pair.
+func TestForgottenPairing(t *testing.T) {
+	address, log := newBus(t), &lines{}
+	f := newFakeBluez(t, address, goodAdapter(), map[string]values{deviceIface: {"Alias": dbus.MakeVariant("Phone"), "Paired": dbus.MakeVariant(true)}})
+	s := beginWith(t, address, Options{Name: "HIDI", Logger: slog.New(slog.NewTextHandler(log, nil))})
+	await(t, "the service", func() bool { return s.Status().Ready })
+	visit := func() {
+		f.device(values{"Connected": dbus.MakeVariant(true)})
+		f.device(values{"Connected": dbus.MakeVariant(false)})
+	}
+	const warning = "bluetoothctl remove F0:F1:F2:F3:F4:01"
+	visit()
+	time.Sleep(20 * time.Millisecond)
+	if log.count(warning) > 0 {
+		t.Error("warned though nobody wants to pair")
+	}
+	s.Pair()
+	await(t, "the pairing", f.pairs)
+	visit()
+	await(t, "the warning", func() bool { return log.count(warning) == 1 })
+	if !f.pairs() {
+		t.Error("a device that was paired before ended the pairing")
+	}
+	// Its name is known from before.
+	if err := f.ask(charPath, charIface+".ReadValue", values{"device": dbus.MakeVariant(testPhone)}).Err; err != nil {
+		t.Fatal(err)
+	}
+	await(t, "the receiver", func() bool { return slices.Equal(s.Status().Receivers, []string{"Phone"}) })
+}
+
+// An adapter that is off is turned on, and one that is taken away is missed
+// only if it is the one in use.
+func TestAdapters(t *testing.T) {
+	address := newBus(t)
+	adapter := goodAdapter()
+	adapter[adapterIface]["Powered"] = dbus.MakeVariant(false)
+	f := newFakeBluez(t, address, adapter)
+	var changes atomic.Int32
+	s := beginWith(t, address, Options{Name: "HIDI", Changed: func() { changes.Add(1) }})
+	await(t, "the service", func() bool { return s.Status().Ready })
+	f.mu.Lock()
+	if !f.turned {
+		t.Error("the adapter stays off")
+	}
+	f.mu.Unlock()
+	if changes.Load() == 0 {
+		t.Error("nobody is told that Bluetooth is ready")
+	}
+	f.conn.Emit("/", objectManager+".InterfacesRemoved", dbus.ObjectPath("/org/bluez/hci7"), []string{adapterIface})
+	f.conn.Emit("/", objectManager+".InterfacesRemoved", testAdapter, []string{"org.bluez.Media1"})
+	time.Sleep(20 * time.Millisecond)
+	if !s.Status().Ready {
+		t.Error("another adapter was removed, and HIDI is gone")
+	}
+	was := changes.Load()
+	s.update(func(*Status) {})
+	if changes.Load() != was {
+		t.Error("told of a change that is none")
+	}
+
+	on, off := goodAdapter(), adapter
+	for _, c := range []struct {
+		first, second map[string]values
+		want          dbus.ObjectPath
+	}{{on, on, "/org/bluez/hci0"}, {off, on, "/org/bluez/hci1"}, {on, off, "/org/bluez/hci0"}, {off, off, "/org/bluez/hci0"}} {
+		if got, err := chooseAdapter(objects{"/org/bluez/hci0": c.first, "/org/bluez/hci1": c.second}); got != c.want || err != nil {
+			t.Errorf("chose %s, %v, want %s", got, err, c.want)
+		}
+	}
+}
+
+// What BlueZ refuses is said, once and not at every try.
+func TestRefused(t *testing.T) {
+	for method, want := range map[string]string{
+		"RegisterApplication":   "registering the MIDI service",
+		"RegisterAdvertisement": "announcing over Bluetooth",
+		"Set":                   "turning on the Bluetooth adapter",
+	} {
+		t.Run(method, func(t *testing.T) {
+			address, log := newBus(t), &lines{}
+			adapter := goodAdapter()
+			adapter[adapterIface]["Powered"] = dbus.MakeVariant(false)
+			f := newFakeBluez(t, address, adapter)
+			f.mu.Lock()
+			f.refuse = method
+			f.mu.Unlock()
+			s := beginWith(t, address, Options{Name: "HIDI", Logger: slog.New(slog.NewTextHandler(log, nil))})
+			await(t, "the problem", func() bool {
+				p := s.Status().Problem
+				return strings.Contains(p, want) && strings.Contains(p, "not today")
+			})
+			time.Sleep(10 * retry)
+			if n := log.count("Bluetooth MIDI unavailable"); n != 1 {
+				t.Errorf("said %d times", n)
+			}
+			f.mu.Lock()
+			f.refuse = ""
+			f.mu.Unlock()
+			await(t, "the service", func() bool { return s.Status().Ready && s.Status().Problem == "" })
+		})
+	}
+	t.Run("RegisterAgent", func(t *testing.T) {
+		address := newBus(t)
+		f := newFakeBluez(t, address, goodAdapter())
+		s := begin(t, address)
+		await(t, "the service", func() bool { return s.Status().Ready })
+		f.mu.Lock()
+		f.refuse = "RegisterAgent"
+		f.mu.Unlock()
+		s.Pair()
+		await(t, "the pairing to be given up", func() bool { return s.Status().Pairing.IsZero() })
+	})
 }
 
 // A device may ask before HIDI took in that there is one.
