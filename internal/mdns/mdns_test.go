@@ -1,9 +1,11 @@
 package mdns
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"log/slog"
+	"net"
 	"net/netip"
 	"slices"
 	"strings"
@@ -102,6 +104,18 @@ func TestMessage(t *testing.T) {
 	if !slices.Equal(got, want) || !h.Response || !h.Authoritative {
 		t.Errorf("%+v\n%s", h, strings.Join(got, "\n"))
 	}
+	for what, want := range map[question]int{askKinds: 1, askInstance: 3, askHost: 1} {
+		b, _ := n.message(service, what, addrs, lifeLong, dnsmessage.Header{}, nil)
+		if _, got := records(t, b); len(got) != want {
+			t.Errorf("asked for %b: %q", what, got)
+		}
+	}
+	// The old way: with the question, and no mark that the records are all.
+	question := dnsmessage.Question{Name: n.host, Type: dnsmessage.TypeA, Class: dnsmessage.ClassINET}
+	b, _ = n.message(service, askHost, addrs, lifeLegacy, dnsmessage.Header{ID: 77}, []dnsmessage.Question{question})
+	if h, got := records(t, b); h.ID != 77 || !slices.Equal(got, []string{fmt.Sprintf("hidi-pi.local. 1 %d 10.0.0.7", lifeLegacy)}) {
+		t.Errorf("the old way: %+v %q", h, got)
+	}
 	// That it is gone.
 	b, _ = n.message(service, askKind, addrs, 0, dnsmessage.Header{}, nil)
 	if _, got := records(t, b); !strings.Contains(got[0], " 1 0 ") || !strings.Contains(got[3], " 8001 0 ") {
@@ -116,30 +130,114 @@ func TestNames(t *testing.T) {
 	}
 }
 
-// Announced and found, over the network this machine is on.
-func TestAnnounceAndLookup(t *testing.T) {
-	if len(interfaces()) == 0 {
-		t.Skip("not on a network")
+// observer takes part in multicast DNS with nothing but sockets, on one of the
+// networks of this machine. The test is skipped if there is none on which a
+// program hears another one here.
+func observer(t *testing.T) (*net.UDPConn, face) {
+	for _, i := range interfaces() {
+		conn, err := net.ListenMulticastUDP("udp4", &i.Interface, net.UDPAddrFromAddrPort(group))
+		if err != nil {
+			continue
+		}
+		t.Cleanup(func() { conn.Close() })
+		out, err := net.ListenUDP("udp4", &net.UDPAddr{IP: i.addrs[0].AsSlice()})
+		if err != nil {
+			continue
+		}
+		defer out.Close()
+		probe := query(t, dnsmessage.Header{ID: uint16(time.Now().UnixNano())}, nil)
+		if _, err := out.WriteToUDPAddrPort(probe, group); err != nil {
+			continue
+		}
+		conn.SetReadDeadline(time.Now().Add(500 * time.Millisecond))
+		buf := make([]byte, 9000)
+		for {
+			n, _, err := conn.ReadFromUDPAddrPort(buf)
+			if err != nil {
+				break
+			}
+			if bytes.Equal(buf[:n], probe) {
+				return conn, i
+			}
+		}
 	}
-	s := service
-	s.Host = fmt.Sprintf("hidi-test-%d", time.Now().UnixNano())
+	t.Skip("no network on which multicast comes back")
+	return nil, face{}
+}
+
+// Announced, asked for, found and gone, over the network this machine is on.
+func TestAnnounceAndLookup(t *testing.T) {
+	conn, on := observer(t)
+	unique := time.Now().UnixNano()
+	s := Service{Name: fmt.Sprint("HIDI test ", unique), Type: "_hidi-test._udp", Host: fmt.Sprint("hidi-test-", unique), Port: 5004}
+	// told waits for a message about the service, and returns how long it is
+	// to be remembered.
+	told := func(what string) uint32 {
+		t.Helper()
+		conn.SetReadDeadline(time.Now().Add(3 * time.Second))
+		buf := make([]byte, 9000)
+		for {
+			n, _, err := conn.ReadFromUDPAddrPort(buf)
+			if err != nil {
+				t.Fatalf("%s: %v", what, err)
+			}
+			var m dnsmessage.Message
+			if m.Unpack(buf[:n]) != nil || !m.Response || len(m.Answers) == 0 || m.Answers[0].Header.Name.String() != "_hidi-test._udp.local." {
+				continue
+			}
+			if a, ok := addressOf(dnsmessage.MustNewName(s.Host+".local."), buf[:n]); !ok || !slices.Contains(on.addrs, a) {
+				t.Errorf("%s: the address is %v, want one of %v", what, a, on.addrs)
+			}
+			return m.Answers[0].Header.TTL
+		}
+	}
+
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
 	done := make(chan struct{})
 	go func() { defer close(done); Announce(ctx, s, slog.New(slog.DiscardHandler)) }()
-	at, err := Lookup(ctx, s.Host+".local")
-	if err != nil {
-		t.Skip("multicast does not come back here: ", err)
+	began := time.Now()
+	if life := told("the announcement"); life != lifeLong {
+		t.Errorf("announced for %d s", life)
 	}
-	if !slices.ContainsFunc(slices.Collect(faces()), func(a netip.Addr) bool { return a == at }) {
-		t.Errorf("found at %v, which is not here", at)
+	if told("the second one"); time.Since(began) < 500*time.Millisecond {
+		t.Error("announced twice at once")
+	}
+	prepare(conn) // to be heard by others here
+	conn.WriteToUDPAddrPort(query(t, dnsmessage.Header{}, nil, "_hidi-test._udp.local.|PTR"), group)
+	if life := told("the answer"); life != lifeLong {
+		t.Errorf("answered for %d s", life)
+	}
+
+	at, err := Lookup(ctx, s.Host+".local")
+	if err != nil || !slices.ContainsFunc(slices.Collect(faces()), func(a netip.Addr) bool { return a == at }) {
+		t.Errorf("found at %v, %v, which is not here", at, err)
 	}
 	cancel()
+	if life := told("the end"); life != 0 {
+		t.Errorf("left with a life of %d s", life)
+	}
 	<-done
 	ctx, cancel = context.WithTimeout(t.Context(), 300*time.Millisecond)
 	defer cancel()
-	if at, err := Lookup(ctx, s.Host+".local"); err == nil {
-		t.Errorf("still found at %v", at)
+	if at, err := Lookup(ctx, s.Host+".local"); err != ErrNotFound {
+		t.Errorf("still found at %v, %v", at, err)
+	}
+}
+
+func TestAddressOf(t *testing.T) {
+	n, _ := service.names()
+	addr := netip.MustParseAddr("10.0.0.7")
+	b, _ := n.message(service, askKind, []netip.Addr{addr}, lifeLong, dnsmessage.Header{}, nil)
+	if got, ok := addressOf(dnsmessage.MustNewName("HIDI-pi.local."), b); !ok || got != addr {
+		t.Errorf("%v, %v", got, ok)
+	}
+	if got, ok := addressOf(dnsmessage.MustNewName("other.local."), b); ok {
+		t.Errorf("another host is at %v", got)
+	}
+	// Somebody else's question, of which the known answers are no answer.
+	if got, ok := addressOf(n.host, query(t, dnsmessage.Header{}, nil, "hidi-pi.local.|A")); ok {
+		t.Errorf("a question says %v", got)
 	}
 }
 
