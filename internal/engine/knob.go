@@ -989,7 +989,7 @@ func (e *Engine) knobAxisOut(k *knobState, i int, instant bool, out []midi.Messa
 	t := e.knobTarget(ax)
 	if !ax.Endless() {
 		value, rest := placeValue(ax, k.pos[i]), placeValue(ax, ax.Rest)
-		if e.targets[t] == nil && t.sameOnWire(value, rest) {
+		if e.targets[t] == nil && e.same(t, value, rest) {
 			return out // nothing was sent, and it is at rest
 		}
 		glide := k.glide(i)

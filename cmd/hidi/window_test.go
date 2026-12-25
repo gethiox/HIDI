@@ -122,7 +122,7 @@ func openDesk(t *testing.T, change func(*gui.Options)) *desk {
 	var changes ipc.Notifier
 	d.manager = instrument.NewManager(instrument.Options{
 		Profiles: profiles, Logger: logs.Logger("instrument"), Changed: changes.Notify, StartInactive: true, Toggle: o.toggle,
-		Grab: grabPolicy(true, true), Allow: allowed(pl.settings.Devices), Playing: playingOf(pl.settings),
+		Grab: grabPolicy(true, true), Allow: allowed(pl.settings.Devices), Playing: playingOf(pl.settings, false),
 		OpenEndpoint: func(name string) (output.Endpoint, error) {
 			return router.Add(strings.TrimPrefix(name, instrument.EndpointPrefix), &d.synth), nil
 		},

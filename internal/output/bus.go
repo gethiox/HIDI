@@ -8,7 +8,7 @@ import (
 )
 
 // Bus is an output that all instruments share, such as the network. They are
-// told apart by their MIDI channels there.
+// told apart by their MIDI channels there. A bus carries MIDI 1.0.
 type Bus interface {
 	// Send passes messages on. It must not wait for anything: the
 	// instrument plays on its own MIDI device at the same time.
@@ -21,7 +21,7 @@ type Bus interface {
 // Closing the endpoint ends the notes it left sounding on the buses. On a MIDI
 // device they end with the device, but a bus goes on.
 func WithBuses(e Endpoint, buses ...Bus) Endpoint {
-	return &shared{own: e, buses: buses, sounding: map[[2]uint8]bool{}, closed: make(chan struct{})}
+	return &shared{own: e, buses: buses, sounding: map[[2]uint8]bool{}, last: map[midi.Message]uint32{}, closed: make(chan struct{})}
 }
 
 type shared struct {
@@ -30,6 +30,10 @@ type shared struct {
 
 	mu       sync.Mutex
 	sounding map[[2]uint8]bool // by channel and note
+	// last is the last value of every controller, pressure and pitch bend, by
+	// the message without its value.
+	last     map[midi.Message]uint32
+	out      []midi.Message
 	isClosed bool
 	closed   chan struct{}
 }
@@ -42,6 +46,7 @@ func (s *shared) Send(msgs []midi.Message) error {
 		s.mu.Unlock()
 		return errClosed
 	}
+	s.out = s.out[:0]
 	for _, m := range msgs {
 		switch key := [2]uint8{m.Channel, m.Index}; m.Kind {
 		case midi.KindNoteOn:
@@ -49,15 +54,39 @@ func (s *shared) Send(msgs []midi.Message) error {
 		case midi.KindNoteOff:
 			delete(s.sounding, key)
 		}
+		if !s.unchanged(m) {
+			s.out = append(s.out, m)
+		}
 	}
-	for _, b := range s.buses {
-		b.Send(msgs)
+	if len(s.out) > 0 {
+		for _, b := range s.buses {
+			b.Send(s.out)
+		}
 	}
 	s.mu.Unlock()
 	if s.own == nil {
 		return nil
 	}
 	return s.own.Send(msgs)
+}
+
+// unchanged reports whether a message is a value that changed by less than MIDI
+// 1.0 can tell, and remembers the value. One that comes again just as it was is
+// meant to: an endless knob says the same for every step.
+func (s *shared) unchanged(m midi.Message) bool {
+	shift := 32 - 7
+	switch m.Kind {
+	case midi.KindPitchBend:
+		shift = 32 - 14
+	case midi.KindControlChange, midi.KindPolyPressure, midi.KindChannelPressure:
+	default:
+		return false
+	}
+	what := m
+	what.Value = 0
+	was, known := s.last[what]
+	s.last[what] = m.Value
+	return known && was != m.Value && was>>shift == m.Value>>shift
 }
 
 func (s *shared) Close() error {

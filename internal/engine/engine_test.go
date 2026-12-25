@@ -417,6 +417,35 @@ func TestControlChangeFromTrigger(t *testing.T) {
 	r.set(trigger, -3, "ControlChange ch=1 controller=7 value=0")
 }
 
+// For outputs that carry more than MIDI 1.0 does, the steps are finer. What
+// rests is still what MIDI 1.0 takes for it: a trigger that hardly moves does
+// not hold the controller from another control.
+func TestFineValues(t *testing.T) {
+	r := newRig(t, baseProfile(
+		Binding{Source: Source{Code: trigger}, Action: ControlChange{Controller: 7}},
+		Binding{Source: Source{Code: stickX}, Action: ControlChange{Controller: 7}},
+	))
+	r.e.SetFineValues(true)
+	send := func(code control.Code, x float64, want ...uint32) {
+		t.Helper()
+		var got []uint32
+		for _, m := range r.e.Handle(control.Event{Code: code, Value: x}, nil) {
+			got = append(got, m.Value)
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%v at %v sent %#x, want %#x", code, x, got, want)
+		}
+	}
+	send(trigger, 0.5, midi.Unit(0.5))
+	send(trigger, 0.501, midi.Unit(0.501)) // the same in 7 bits
+	send(trigger, 0.501001)                // the same in 16
+	send(trigger, 0.001, midi.Unit(0.001))
+	send(stickX, 0.76, midi.Unit(0.76))
+	send(trigger, 0.002) // the stick holds it
+	r.e.SetFineValues(false)
+	send(stickX, 0.761)
+}
+
 func TestInvert(t *testing.T) {
 	r := newRig(t, baseProfile(Binding{
 		Source: Source{Code: trigger, Invert: true},

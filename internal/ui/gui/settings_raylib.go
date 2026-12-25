@@ -686,13 +686,14 @@ func (sh *sheet) bluetooth(state *ipc.Snapshot) {
 }
 
 // midi draws where the instruments send: to MIDI devices of their own, to
-// the network, to Bluetooth devices, and to the ports that exist, or that the settings name though
-// they do not. A click on a port adds or removes it.
+// the network, to Bluetooth devices, and to the ports that exist, or that the
+// settings name though they do not. A click on a port adds or removes it.
 func (sh *sheet) midi(state *ipc.Snapshot) {
 	w, v := sh.window, &sh.window.settings
 	sh.section("MIDI")
 	sh.switches(
 		toggleItem{"Local MIDI devices", "a MIDI device on this computer for each instrument", &sh.s.Output.LocalMIDI, ""},
+		toggleItem{"MIDI 2.0", "full resolution on local devices, for apps that support it", &sh.s.Output.MIDI2, ""},
 		toggleItem{"Network MIDI", "RTP-MIDI (AppleMIDI); no password, use in trusted networks", &sh.s.Output.NetworkMIDI, ""},
 		toggleItem{"Bluetooth MIDI", "for phones, tablets and computers; Linux only", &sh.s.Output.BluetoothMIDI, "linux"},
 	)

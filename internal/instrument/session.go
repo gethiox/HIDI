@@ -798,6 +798,7 @@ func (s *session) apply() {
 		s.eng.SetHysteresis(s.rule.playing.Hysteresis)
 		s.eng.SetVelocityStep(s.rule.playing.VelocityStep)
 		s.eng.SetPace(s.rule.playing.Pace)
+		s.eng.SetFineValues(s.rule.playing.FineValues)
 		s.publish(s.eng, &s.state)
 	}
 	want := s.wanted.Load()

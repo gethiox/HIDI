@@ -30,7 +30,7 @@ type Input struct {
 // until it is connected to a source, by [Input.Connect] or by another
 // program.
 func OpenInput(name string) (*Input, error) {
-	c, port, err := openDevice(name, unix.O_RDWR|unix.O_NONBLOCK, portCapWrite|portCapSubsWrite)
+	c, port, err := openDevice(name, unix.O_RDWR|unix.O_NONBLOCK, portCapWrite|portCapSubsWrite, false)
 	if err != nil {
 		return nil, err
 	}
@@ -80,7 +80,7 @@ func (in *Input) Read(out []midi.Message) ([]midi.Message, error) {
 		}
 		return out, fmt.Errorf("reading from the ALSA sequencer: %w", err)
 	}
-	return decodeAll(in.buf[:n], out), nil
+	return decodeAll(in.buf[:n], false, out), nil
 }
 
 // The two bits of an event's flags that say how long it is, and their
@@ -93,14 +93,26 @@ const (
 // decodeAll converts what one read returned: whole events, of which one
 // that carries data of its own, a system exclusive message for instance,
 // is followed by that data, filled up to a whole number of events. The
-// data is passed over; read as events it would be taken for notes.
-func decodeAll(buf []byte, out []midi.Message) []midi.Message {
-	for off := 0; off+eventSize <= len(buf); off += eventSize {
+// data is passed over; read as events it would be taken for notes. For a
+// client that speaks MIDI 2.0 every event is as long as one with a packet.
+func decodeAll(buf []byte, midi2 bool, out []midi.Message) []midi.Message {
+	size := eventSize
+	if midi2 {
+		size = umpEventSize
+	}
+	for off := 0; off+size <= len(buf); off += size {
 		ev := (*event)(unsafe.Pointer(&buf[off]))
+		if ev.Flags&flagUMP != 0 {
+			words := [2]uint32{native.Uint32(ev.Data[0:]), native.Uint32(ev.Data[4:])}
+			if m, _, err := midi.DecodeUMP(words[:]); err == nil {
+				out = append(out, m)
+			}
+			continue
+		}
 		if ev.Flags&lengthMask == lengthVariable {
 			// The length, without the two bits the kernel keeps there.
 			length := int(native.Uint32(ev.Data[0:4]) &^ (3 << 30))
-			off += (length + eventSize - 1) / eventSize * eventSize
+			off += (length + size - 1) / size * size
 			continue
 		}
 		if m, ok := decode(*ev); ok {

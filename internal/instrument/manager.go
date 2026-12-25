@@ -120,6 +120,9 @@ type Playing struct {
 	// Pace is how fast keys move knobs; see [engine.Engine.SetPace]. The
 	// zero value is the engine's default.
 	Pace engine.Pace
+	// FineValues says that the MIDI devices carry finer values than MIDI
+	// 1.0; see [engine.Engine.SetFineValues].
+	FineValues bool
 	// Travel is how far the pointer moves to turn a knob a key grips all
 	// the way, in the counts of a mouse. A finger across the whole of a
 	// touchpad counts as [DefaultTravel]. Zero is DefaultTravel.

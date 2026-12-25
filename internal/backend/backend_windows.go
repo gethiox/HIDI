@@ -72,15 +72,19 @@ func Ports() ([]output.Port, error) {
 
 // OpenEndpoint creates a virtual MIDI device with the given name.
 func OpenEndpoint(name string) (output.Endpoint, error) {
-	return winmidi.Open(name)
+	return winmidi.Open(name, false)
 }
 
 // OpenDuplexEndpoint creates a virtual MIDI device. Receiving what other
 // programs send to it is not implemented for Windows yet, so the device
-// only sends.
-func OpenDuplexEndpoint(name string) (output.Endpoint, error) {
-	return winmidi.Open(name)
+// only sends. With midi2 it sends MIDI 2.0 messages.
+func OpenDuplexEndpoint(name string, midi2 bool) (output.Endpoint, error) {
+	return winmidi.Open(name, midi2)
 }
+
+// CheckMIDI2 returns nothing: the MIDI devices of Windows MIDI Services can
+// all send MIDI 2.0.
+func CheckMIDI2() error { return nil }
 
 // CheckInput reports to w whether the input devices can be read. Here
 // there is nothing that could keep HIDI from them.
@@ -116,7 +120,7 @@ func SetRemoval(how string, wait time.Duration) error {
 // OpenTraced creates a virtual MIDI device and reports every stage to w.
 func OpenTraced(w io.Writer, name string) (output.Endpoint, error) {
 	fmt.Fprintf(w, "Creating the MIDI device %q:\n", name)
-	return winmidi.OpenTraced(name, w)
+	return winmidi.OpenTraced(name, false, w)
 }
 
 // CheckOutput reports to w whether virtual MIDI devices can be created, and
@@ -131,7 +135,7 @@ func CheckOutput(w io.Writer, name string) (output.Endpoint, error) {
 	fmt.Fprintf(w, "The API is part of Windows: %v\n", st.SystemProvided)
 	fmt.Fprintf(w, "The MIDI service is available: %v\n", st.ServiceAvailable)
 	fmt.Fprintf(w, "Creating the MIDI device %q:\n", name)
-	return winmidi.OpenTraced(name, w)
+	return winmidi.OpenTraced(name, false, w)
 }
 
 // Container returns the identifier of the piece of hardware the device at

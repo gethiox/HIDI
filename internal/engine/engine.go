@@ -241,6 +241,8 @@ type Engine struct {
 	learnAsked     bool
 	// hysteresis is described at [Engine.SetHysteresis].
 	hysteresis float64
+	// fine is described at [Engine.SetFineValues].
+	fine bool
 
 	// knobs holds the knobs of the profile by name, knobOrder in the
 	// order of their names and knobsShown in that of the profile. What is
@@ -956,6 +958,8 @@ func (e *Engine) drive(st *sourceState, b *Binding, x float64, out []midi.Messag
 		out = e.abandon(st, out)
 	}
 	st.driving, st.target, st.centering = true, t, b.Source.selfCentering()
+	// Also with fine values, a position MIDI 1.0 cannot tell from rest holds
+	// nothing.
 	atRest := t.sameOnWire(value, rest)
 	if atRest && e.heldElsewhere(t, st) {
 		return out // another source holds the target away from rest
@@ -1007,7 +1011,7 @@ func channelOn(a Action, selected uint8) uint8 {
 // [Engine.Tick].
 func (e *Engine) aim(t target, value, rest uint32, glide time.Duration, out []midi.Message) []midi.Message {
 	ts := e.targets[t]
-	if glide <= 0 || e.now.IsZero() || ts == nil && t.sameOnWire(value, rest) {
+	if glide <= 0 || e.now.IsZero() || ts == nil && e.same(t, value, rest) {
 		e.stopGlide(ts)
 		return e.send(t, value, rest, out)
 	}
@@ -1019,7 +1023,7 @@ func (e *Engine) aim(t target, value, rest uint32, glide time.Duration, out []mi
 		e.targetOrder = append(e.targetOrder, t)
 	}
 	ts.rest = rest
-	if ts.gliding && t.sameOnWire(ts.to, value) {
+	if ts.gliding && e.same(t, ts.to, value) {
 		// On its way there already: a control that went on past its
 		// end, as the pointer does, sends the end again and again, and
 		// the glide keeps its time rather than begin anew each time.
@@ -1029,7 +1033,7 @@ func (e *Engine) aim(t target, value, rest uint32, glide time.Duration, out []mi
 	if ts.gliding {
 		from, speed = ts.at(e.now)
 	}
-	if t.sameOnWire(uint32(from), value) {
+	if e.same(t, uint32(from), value) {
 		e.stopGlide(ts)
 		return e.send(t, value, rest, out)
 	}
@@ -1110,7 +1114,7 @@ func (e *Engine) send(t target, value, rest uint32, out []midi.Message) []midi.M
 		ts = &targetState{}
 		e.targets[t] = ts
 		e.targetOrder = append(e.targetOrder, t)
-	} else if t.sameOnWire(ts.value, value) {
+	} else if e.same(t, ts.value, value) {
 		ts.rest = rest
 		return out
 	}
@@ -1119,6 +1123,20 @@ func (e *Engine) send(t target, value, rest uint32, out []midi.Message) []midi.M
 		return append(out, midi.PitchBend(t.channel, value))
 	}
 	return append(out, midi.ControlChange(t.channel, t.controller, value))
+}
+
+// SetFineValues says whether the outputs carry more of a value than MIDI 1.0
+// does, as MIDI 2.0 does. A value is then sent again for a change of one part
+// in 65536, where it otherwise is for one of 128, or 16384 for the pitch bend.
+func (e *Engine) SetFineValues(on bool) { e.fine = on }
+
+// same reports whether a target's value need not be sent when it goes from a
+// to b, or from b to a.
+func (e *Engine) same(t target, a, b uint32) bool {
+	if e.fine {
+		return a>>16 == b>>16
+	}
+	return t.sameOnWire(a, b)
 }
 
 // sameOnWire reports whether two values are indistinguishable at the

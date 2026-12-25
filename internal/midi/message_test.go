@@ -48,7 +48,7 @@ func TestDecodeRoundTrip(t *testing.T) {
 			if err != nil || got != tt.msg {
 				t.Errorf("DecodeBytes(% X) = %+v, %v; want %+v", tt.bytes, got, err, tt.msg)
 			}
-			got, group, err := DecodeUMP(tt.ump | 0x5<<24)
+			got, group, err := DecodeUMP([]uint32{tt.ump | 0x5<<24})
 			if err != nil || got != tt.msg || group != 5 {
 				t.Errorf("DecodeUMP = %+v, group %d, %v; want %+v, group 5", got, group, err, tt.msg)
 			}
@@ -71,6 +71,53 @@ func TestUMPGroup(t *testing.T) {
 	}
 }
 
+func TestUMP2(t *testing.T) {
+	tests := []struct {
+		name  string
+		msg   Message
+		words [2]uint32
+	}{
+		{"note on", NoteOn(1, 60, 0x12345678), [2]uint32{0x40913C00, 0x12340000}},
+		{"note on, silent", NoteOn(1, 60, 5), [2]uint32{0x40913C00, 0x02000000}},
+		{"note off", NoteOff(15, 127, ValueMax), [2]uint32{0x408F7F00, 0xFFFF0000}},
+		{"poly pressure", PolyPressure(2, 61, 0x12345678), [2]uint32{0x40A23D00, 0x12345678}},
+		{"control change", ControlChange(1, 7, 0x12345678), [2]uint32{0x40B10700, 0x12345678}},
+		{"channel pressure", ChannelPressure(3, 0x12345678), [2]uint32{0x40D30000, 0x12345678}},
+		{"pitch bend", PitchBend(4, ValueCenter), [2]uint32{0x40E40000, 0x80000000}},
+	}
+	for _, tt := range tests {
+		words, ok := tt.msg.UMP2(0)
+		if !ok || words != tt.words {
+			t.Errorf("%s: UMP2(0) = %#x, %t; want %#x", tt.name, words, ok, tt.words)
+		}
+		words, _ = tt.msg.UMP2(5)
+		want := tt.msg
+		if want.Kind == KindNoteOn || want.Kind == KindNoteOff {
+			want.Value = tt.words[1]
+		}
+		if got, group, err := DecodeUMP(words[:]); got != want || group != 5 || err != nil {
+			t.Errorf("%s: DecodeUMP(%#x) = %+v, group %d, %v; want %+v, group 5", tt.name, words, got, group, err, want)
+		}
+	}
+	for _, m := range []Message{{}, ProgramChange(0, 5), ControlChange(0, 0, 0), ControlChange(0, 38, 0), ControlChange(0, 101, 0)} {
+		if words, ok := m.UMP2(0); ok {
+			t.Errorf("UMP2 of %v = %#x, want none", m, words)
+		}
+	}
+	if got, _, err := DecodeUMP([]uint32{0x40C30000, 0x2A000000}); err != nil || got != ProgramChange(3, 42) {
+		t.Errorf("MIDI 2.0 program change: %v, %v", got, err)
+	}
+	// A registered controller, which MIDI 1.0 has no message for.
+	if _, _, err := DecodeUMP([]uint32{0x40200000, 0}); !errors.Is(err, ErrNotChannelVoice) {
+		t.Errorf("registered controller: %v", err)
+	}
+	for _, words := range [][]uint32{nil, {0x40903C00}} {
+		if _, _, err := DecodeUMP(words); err == nil {
+			t.Errorf("DecodeUMP(%#x) succeeds", words)
+		}
+	}
+}
+
 // A note on must never encode with velocity zero, which MIDI 1.0 reads as a
 // note off.
 func TestNoteOnVelocityNeverZero(t *testing.T) {
@@ -90,7 +137,7 @@ func TestDecodeNoteOnZeroVelocityIsNoteOff(t *testing.T) {
 	if got, err := DecodeBytes([]byte{0x93, 60, 0}); err != nil || got != want {
 		t.Errorf("DecodeBytes = %+v, %v; want %+v", got, err, want)
 	}
-	if got, _, err := DecodeUMP(0x20933C00); err != nil || got != want {
+	if got, _, err := DecodeUMP([]uint32{0x20933C00}); err != nil || got != want {
 		t.Errorf("DecodeUMP = %+v, %v; want %+v", got, err, want)
 	}
 }
@@ -142,10 +189,10 @@ func TestDecodeBytesErrors(t *testing.T) {
 }
 
 func TestDecodeUMPErrors(t *testing.T) {
-	if _, _, err := DecodeUMP(0x40903C64); !errors.Is(err, ErrNotChannelVoice) {
+	if _, _, err := DecodeUMP([]uint32{0x10F80000}); !errors.Is(err, ErrNotChannelVoice) {
 		t.Errorf("MIDI 2.0 packet: err = %v, want ErrNotChannelVoice", err)
 	}
-	if _, _, err := DecodeUMP(0x20103C64); err == nil || errors.Is(err, ErrNotChannelVoice) {
+	if _, _, err := DecodeUMP([]uint32{0x20103C64}); err == nil || errors.Is(err, ErrNotChannelVoice) {
 		t.Errorf("invalid status: err = %v, want a format error", err)
 	}
 }

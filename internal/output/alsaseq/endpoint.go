@@ -19,7 +19,7 @@ type Endpoint struct {
 	mu     sync.Mutex
 	client *client // nil once closed
 	port   addr
-	buf    []event
+	buf    events
 	// sent is when something was sent last.
 	sent time.Time
 	// notes is where the guard finds what sounds, if there is a guard.
@@ -42,7 +42,7 @@ type Endpoint struct {
 // client that accepts events must also read them; [OpenDuplex] makes one
 // that does.
 func Open(name string) (*Endpoint, error) {
-	c, port, err := openDevice(name, unix.O_WRONLY, portCapRead|portCapSubsRead)
+	c, port, err := openDevice(name, unix.O_WRONLY, portCapRead|portCapSubsRead, false)
 	if err != nil {
 		return nil, err
 	}
@@ -52,18 +52,39 @@ func Open(name string) (*Endpoint, error) {
 // OpenDuplex creates a virtual MIDI device that other programs can read
 // from and also send to. What they send is read with [Endpoint.Receive],
 // and has to be: the sequencer keeps what is not read, up to a limit.
-func OpenDuplex(name string) (*Endpoint, error) {
-	c, port, err := openDevice(name, unix.O_RDWR, portCapRead|portCapSubsRead|portCapWrite|portCapSubsWrite)
+//
+// With midi2 the device sends MIDI 2.0 messages, and the kernel translates for
+// the programs that know only MIDI 1.0. On a kernel that cannot, the device
+// is one of MIDI 1.0; [CheckMIDI2] tells.
+func OpenDuplex(name string, midi2 bool) (*Endpoint, error) {
+	const capability = portCapRead | portCapSubsRead | portCapWrite | portCapSubsWrite
+	c, port, err := openDevice(name, unix.O_RDWR, capability, midi2)
+	if errors.Is(err, ErrNoMIDI2) {
+		c, port, err = openDevice(name, unix.O_RDWR, capability, false)
+	}
 	if err != nil {
 		return nil, err
 	}
-	e := &Endpoint{client: c, port: port, duplex: true, inbuf: make([]byte, 64*eventSize)}
+	e := &Endpoint{client: c, port: port, duplex: true, inbuf: make([]byte, 64*umpEventSize)}
 	if err := unix.Pipe2(e.wake[:], unix.O_CLOEXEC|unix.O_NONBLOCK); err != nil {
 		c.close()
 		return nil, fmt.Errorf("making the pipe that ends a waiting read: %w", err)
 	}
 	e.notes = guard.Load().hold(c, port)
 	return e, nil
+}
+
+// ErrNoMIDI2 says that the kernel has no MIDI 2.0.
+var ErrNoMIDI2 = errors.New("not supported by this Linux kernel; needs 6.5 or newer, built with CONFIG_SND_SEQ_UMP")
+
+// CheckMIDI2 returns an error where MIDI devices cannot send MIDI 2.0
+// messages.
+func CheckMIDI2() error {
+	c, _, err := openDevice("HIDI", unix.O_WRONLY, portCapNoExport, true)
+	if err != nil {
+		return err
+	}
+	return c.close()
 }
 
 // ErrSendOnly is returned by [Endpoint.Receive] for an endpoint that was
@@ -119,7 +140,7 @@ func (e *Endpoint) Receive(out []midi.Message) ([]midi.Message, error) {
 		if err != nil {
 			return out, fmt.Errorf("reading from the ALSA sequencer: %w", err)
 		}
-		return decodeAll(e.inbuf[:n], out), nil
+		return decodeAll(e.inbuf[:n], c.midi2, out), nil
 	}
 }
 
@@ -148,9 +169,7 @@ func (e *Endpoint) Send(msgs []midi.Message) error {
 	}
 	e.buf = e.buf[:0]
 	for _, m := range msgs {
-		if ev, ok := encode(m, e.port); ok {
-			e.buf = append(e.buf, ev)
-		}
+		e.buf = e.buf.appendMessage(m, e.port, e.client.midi2)
 	}
 	e.notes.before(msgs)
 	err := e.client.write(e.buf)
@@ -192,6 +211,27 @@ func (e *Endpoint) Close() error {
 	time.Sleep(time.Until(sent.Add(hearing)))
 	notes.letGo()
 	return c.close()
+}
+
+// appendMessage appends the event for a message, sent from the given port to
+// all of its subscribers: a MIDI 2.0 packet for one that has such a form, if
+// midi2 says so. The kernel makes of the others, for programs that know MIDI
+// 2.0, what they are there: a bank and a program for instance become one
+// message. A message that has no sequencer equivalent appends nothing.
+func (e events) appendMessage(m midi.Message, source addr, midi2 bool) events {
+	ev, ok := encode(m, source)
+	if !ok {
+		return e
+	}
+	if midi2 {
+		if words, ok := m.UMP2(0); ok {
+			ev.Type, ev.Flags, ev.Data = 0, flagUMP, [12]byte{}
+			native.PutUint32(ev.Data[0:], words[0])
+			native.PutUint32(ev.Data[4:], words[1])
+			return e.appendPacket(umpEvent{event: ev})
+		}
+	}
+	return e.append(ev)
 }
 
 // encode converts a message to a sequencer event sent from the given port to

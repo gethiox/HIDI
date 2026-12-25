@@ -9,6 +9,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/gethiox/HIDI/internal/backend"
 	"github.com/gethiox/HIDI/internal/ipc"
 	"github.com/gethiox/HIDI/internal/mdns"
 	"github.com/gethiox/HIDI/internal/output/blemidi"
@@ -22,8 +23,10 @@ type network struct {
 	session   *rtpmidi.Session
 	bluetooth *blemidi.Session
 	name      string // what others see on both
-	// local says that the instruments have MIDI devices of their own.
-	local atomic.Bool
+	// local says that the instruments have MIDI devices of their own, and
+	// midi2 that these send MIDI 2.0.
+	local, midi2 atomic.Bool
+	log          *slog.Logger
 }
 
 // newNetwork returns the network side as the settings have it.
@@ -37,8 +40,9 @@ func newNetwork(s settings.Settings, log, bluetoothLog *slog.Logger, changed fun
 	if label != "" {
 		name, alias = "HIDI "+label, "hidi-"+label
 	}
-	n := &network{name: name}
+	n := &network{name: name, log: log}
 	n.local.Store(s.Output.LocalMIDI)
+	n.setMIDI2(s.Output.MIDI2)
 	n.session = rtpmidi.New(rtpmidi.Options{
 		Name: name,
 		Announce: func(ctx context.Context, port int) {
@@ -52,6 +56,19 @@ func newNetwork(s settings.Settings, log, bluetoothLog *slog.Logger, changed fun
 	n.bluetooth.Set(s.Output.BluetoothMIDI)
 	warnSilent(s, log)
 	return n
+}
+
+// setMIDI2 has the MIDI devices opened from now on send MIDI 2.0, or not, and
+// reports whether that is a change. Where the system cannot, they go on with
+// MIDI 1.0 and that is logged.
+func (n *network) setMIDI2(on bool) (changed bool) {
+	if on {
+		if err := backend.CheckMIDI2(); err != nil {
+			n.log.Warn("MIDI 2.0 unavailable; using MIDI 1.0", "error", err)
+			on = false
+		}
+	}
+	return n.midi2.Swap(on) != on
 }
 
 // warnSilent says so where the settings leave the instruments nowhere to send.

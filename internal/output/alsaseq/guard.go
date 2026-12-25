@@ -279,14 +279,14 @@ func RunGuard() int {
 	}
 	ended := false
 	for _, d := range devices {
-		var events []event
+		// Those of MIDI 1.0 will do, also from a device that sends MIDI
+		// 2.0 ones.
+		var buf events
 		for _, m := range ends(d.mem) {
-			if ev, ok := encode(m, d.port); ok {
-				events = append(events, ev)
-			}
+			buf = buf.appendMessage(m, d.port, false)
 		}
-		if len(events) > 0 {
-			d.client.write(events)
+		if len(buf) > 0 {
+			d.client.write(buf)
 			ended = true
 		}
 	}

@@ -262,6 +262,7 @@ type Endpoint struct {
 	device       object // IMidiVirtualDevice
 	connectionID windows.GUID
 	words        []uint32
+	midi2        bool // send MIDI 2.0 messages
 	trace        *tracer
 	// used is when the device was last asked for something: its creation
 	// or a send, in nanoseconds since 1970.
@@ -283,12 +284,16 @@ func (e *Endpoint) Check() error {
 // ErrClosed is returned by [Endpoint.Send] after the endpoint was closed.
 var ErrClosed = errors.New("MIDI endpoint is closed")
 
-// Open creates a virtual MIDI device with the given name.
-func Open(name string) (*Endpoint, error) { return open(name, &tracer{}) }
+// Open creates a virtual MIDI device with the given name. With midi2 it sends
+// MIDI 2.0 messages, which Windows translates for the programs that know only
+// MIDI 1.0.
+func Open(name string, midi2 bool) (*Endpoint, error) { return open(name, midi2, &tracer{}) }
 
 // OpenTraced is Open, reporting every stage to w. It is for the diagnostic
 // command, which exists to find the stage that fails on a given machine.
-func OpenTraced(name string, w io.Writer) (*Endpoint, error) { return open(name, &tracer{w: w}) }
+func OpenTraced(name string, midi2 bool, w io.Writer) (*Endpoint, error) {
+	return open(name, midi2, &tracer{w: w})
+}
 
 // service is held by whatever creates or removes a device. Windows MIDI
 // Services did not answer at all when ten devices were created at once;
@@ -321,7 +326,7 @@ var HowToRemove = RemoveBySession
 // returned, and made no difference. The diagnostic command can set it.
 var Settle time.Duration
 
-func open(name string, t *tracer) (_ *Endpoint, err error) {
+func open(name string, midi2 bool, t *tracer) (_ *Endpoint, err error) {
 	service.Lock()
 	defer service.Unlock()
 	if stuck.is(time.Now()) {
@@ -332,7 +337,7 @@ func open(name string, t *tracer) (_ *Endpoint, err error) {
 	if _, err := Check(); err != nil {
 		return nil, err
 	}
-	e := &Endpoint{trace: t, born: born}
+	e := &Endpoint{midi2: midi2, trace: t, born: born}
 	defer func() {
 		if err != nil {
 			e.closeLocked()
@@ -376,7 +381,7 @@ func open(name string, t *tracer) (_ *Endpoint, err error) {
 		// sending jitter-reduction timestamps, static function blocks,
 		// number of function blocks, UMP version 1.1.
 		hr := f.call(slotEndpointInfoCreateInstance, uintptr(hName), uintptr(hInstance),
-			boolArg(true), boolArg(false), boolArg(false), boolArg(false), boolArg(true),
+			boolArg(true), boolArg(midi2), boolArg(false), boolArg(false), boolArg(true),
 			1, 1, 1, uintptr(unsafe.Pointer(&info.ptr)))
 		return check(hr, info)
 	})
@@ -664,6 +669,12 @@ func (e *Endpoint) Send(msgs []midi.Message) error {
 	}
 	e.words = e.words[:0]
 	for _, m := range msgs {
+		if e.midi2 {
+			if words, ok := m.UMP2(0); ok {
+				e.words = append(e.words, words[:]...)
+				continue
+			}
+		}
 		// A message that cannot be encoded comes back as zero.
 		if word := m.UMP(0); word != 0 {
 			e.words = append(e.words, word)
@@ -681,9 +692,8 @@ func (e *Endpoint) Send(msgs []midi.Message) error {
 	// A timestamp of zero means now. A long burst, a panic on every
 	// channel for one, goes in parts: nothing says how many words one
 	// call may carry, and a call that is refused would cost the device.
-	// Every message is one word, so no part cuts one.
 	for words := e.words; len(words) > 0; {
-		part := words[:min(len(words), sendPart)]
+		part := wholePackets(words, sendPart)
 		words = words[len(part):]
 		var hr hresult
 		if !within(sendTimeout, func() {

@@ -412,7 +412,7 @@ func cmdRun(ctx context.Context, args []string, stderr io.Writer, app bool) int 
 		}
 		// Two-way MIDI devices, so that the notes other programs send
 		// show on the keys when the lights are on.
-		e, err := backend.OpenDuplexEndpoint(name)
+		e, err := backend.OpenDuplexEndpoint(name, remote.midi2.Load())
 		if err != nil {
 			return nil, err
 		}
@@ -437,7 +437,7 @@ func cmdRun(ctx context.Context, args []string, stderr io.Writer, app bool) int 
 		SavePrefs:      prefs.save,
 		Allow:          allowed(pl.settings.Devices),
 		LearnThreshold: float64(pl.settings.Input.LearnThreshold) / 100,
-		Playing:        playingOf(pl.settings),
+		Playing:        playingOf(pl.settings, remote.midi2.Load()),
 		Profiles:       profiles,
 		OpenEndpoint:   openEndpoint,
 		Logger:         logs.Logger("instrument"),

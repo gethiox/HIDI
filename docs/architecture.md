@@ -109,9 +109,8 @@ the settings say so, when HIDI or the device is turned off.
 ### MIDI messages
 
 Messages are typed values with full-resolution fields. Output backends encode
-them as MIDI 1.0 bytes or as Universal MIDI Packets. HIDI generates
-MIDI 1.0 channel voice messages; the representation leaves room for MIDI 2.0
-resolution later.
+them as MIDI 1.0 bytes or as Universal MIDI Packets, of MIDI 1.0 or, with
+`midi_2`, of MIDI 2.0. HIDI generates channel voice messages only.
 
 ### Outputs
 
@@ -171,8 +170,8 @@ it is, the end of a note included. So `instrument/pace.go` shares it out:
 
 This comes after `axis_rate`, which thins out each axis by itself.
 
-What all instruments share, the network and Bluetooth, is an `output.Bus`. A bus is
-no endpoint: it never fails and never waits, so that a slow network holds up
+What all instruments share, the network and Bluetooth, is an `output.Bus`. A
+bus is no endpoint: it never fails and never waits, so that a slow network holds up
 no local MIDI device. `output.WithBuses` puts an instrument's own endpoint
 and the buses together into the one endpoint the instrument sees. Without
 `local_midi` it stands for the buses alone.
@@ -196,6 +195,18 @@ only when a device begins to listen, and it takes a paired device that comes
 back for one that still does. BlueZ keeps everything it gets until the radio
 took it, so positions are sent at most every 8 ms, and only the last one;
 notes go at once. The tests have a BlueZ of their own on a private bus.
+
+With `midi_2` the MIDI devices send MIDI 2.0. On Linux the sequencer client then
+writes Universal MIDI Packets, and the kernel translates for clients without
+MIDI 2.0. What has no MIDI 2.0 message of its own (`Message.UMP2`), a program
+change or a controller that selects a bank or a parameter, goes out as a MIDI
+1.0 event, of which the kernel makes the right one. A kernel built without
+packets is found out by writing one before anything is connected. On Windows
+the device sends both kinds of packet, and MIDI Services translates. The engine
+sends a value again for a smaller change then (`Engine.SetFineValues`), and
+`output.WithBuses` keeps from the buses what MIDI 1.0 cannot tell apart. How much
+goes out in a second stays as `pacer` has it: an instrument cannot know whether
+a cable is at the other end.
 
 An output can break while HIDI runs: on Windows, a virtual device lives in
 the MIDI service and is gone when that service's process ends. An

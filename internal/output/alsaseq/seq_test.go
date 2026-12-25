@@ -3,6 +3,7 @@
 package alsaseq
 
 import (
+	"slices"
 	"testing"
 	"unsafe"
 
@@ -21,6 +22,7 @@ func TestStructLayout(t *testing.T) {
 	}{
 		{"snd_seq_addr", unsafe.Sizeof(addr{}), 2},
 		{"snd_seq_event", unsafe.Sizeof(event{}), 28},
+		{"snd_seq_ump_event", unsafe.Sizeof(umpEvent{}), 32},
 		{"snd_seq_client_info", unsafe.Sizeof(clientInfo{}), 188},
 		{"snd_seq_port_info", unsafe.Sizeof(portInfo{}), 96 + unsafe.Sizeof(uintptr(0)) + 64}, // 168, or 164 with pointers of 4 bytes
 		{"snd_seq_port_subscribe", unsafe.Sizeof(portSubscribe{}), 80},
@@ -39,6 +41,8 @@ func TestStructLayout(t *testing.T) {
 		{"snd_seq_event.dest", unsafe.Offsetof(event{}.Dest), 14},
 		{"snd_seq_event.data", unsafe.Offsetof(event{}.Data), 16},
 		{"snd_seq_client_info.name", unsafe.Offsetof(clientInfo{}.Name), 8},
+		{"snd_seq_client_info.filter", unsafe.Offsetof(clientInfo{}.Filter), 72},
+		{"snd_seq_client_info.midi_version", unsafe.Offsetof(clientInfo{}.MIDIVersion), 132},
 		{"snd_seq_port_info.name", unsafe.Offsetof(portInfo{}.Name), 2},
 		{"snd_seq_port_info.capability", unsafe.Offsetof(portInfo{}.Capability), 68},
 		{"snd_seq_port_info.type", unsafe.Offsetof(portInfo{}.Type), 72},
@@ -66,7 +70,9 @@ func TestStructLayout(t *testing.T) {
 		request uintptr
 		size    uintptr
 	}{
+		{"PVERSION", ioctlVersion, 4},
 		{"CLIENT_ID", ioctlClientID, 4},
+		{"USER_PVERSION", ioctlUserVersion, 4},
 		{"GET_CLIENT_INFO", ioctlGetClientInfo, unsafe.Sizeof(clientInfo{})},
 		{"SET_CLIENT_INFO", ioctlSetClientInfo, unsafe.Sizeof(clientInfo{})},
 		{"CREATE_PORT", ioctlCreatePort, unsafe.Sizeof(portInfo{})},
@@ -272,12 +278,63 @@ func TestDecodeAllSkipsData(t *testing.T) {
 	add(note)
 	add(note) // and a real note after it
 
-	got := decodeAll(buf, nil)
+	got := decodeAll(buf, false, nil)
 	if len(got) != 1 || got[0].String() != "NoteOn ch=1 note=C3 velocity=100" {
 		t.Errorf("decodeAll = %v, want the one note after the data", got)
 	}
 	// Data that is cut off ends the reading without a fault.
-	if got := decodeAll(buf[:2*eventSize], nil); len(got) != 0 {
+	if got := decodeAll(buf[:2*eventSize], false, nil); len(got) != 0 {
 		t.Errorf("decodeAll of a cut-off message = %v", got)
+	}
+}
+
+// What a MIDI 2.0 client writes: packets, and events for what has no packet
+// of its own. A dropped one is as long as it is.
+func TestAppendMessage(t *testing.T) {
+	msgs := []midi.Message{
+		midi.NoteOn(1, 60, 0x12345678),
+		midi.ProgramChange(1, 5),
+		midi.ControlChange(1, 0, midi.From7(3)), // selects a bank
+		midi.PitchBend(1, 0x9ABCDEF0),
+	}
+	var buf events
+	var ends []int
+	for _, m := range msgs {
+		buf = buf.appendMessage(m, addr{Client: 130}, true)
+		ends = append(ends, len(buf))
+	}
+	want := []int{umpEventSize, umpEventSize + eventSize, umpEventSize + 2*eventSize, 2*umpEventSize + 2*eventSize}
+	if !slices.Equal(ends, want) {
+		t.Fatalf("the events end at %v, want %v", ends, want)
+	}
+	for i, rest := range ends {
+		buf = buf.skip()
+		if left := ends[len(ends)-1] - rest; len(buf) != left {
+			t.Errorf("%d bytes are left after event %d, want %d", len(buf), i, left)
+		}
+	}
+	if buf := (events{}).appendMessage(msgs[0], addr{}, false); len(buf) != eventSize {
+		t.Errorf("a MIDI 1.0 client writes %d bytes for a note, want %d", len(buf), eventSize)
+	}
+}
+
+// Read by a MIDI 2.0 client, events and packets come in one size, and data
+// is filled up to it.
+func TestDecodeAllOfMIDI2(t *testing.T) {
+	var buf events
+	slot := func(ev event) { buf = buf.appendPacket(umpEvent{event: ev}) }
+	note, _ := encode(midi.NoteOn(0, 60, midi.From7(100)), addr{Client: 130})
+	slot(note)
+	sysex := event{Type: 130, Flags: lengthVariable, Source: addr{Client: 130}}
+	native.PutUint32(sysex.Data[0:], 40)
+	slot(sysex)
+	slot(note) // the data
+	slot(note)
+	want := midi.PitchBend(2, 0x9ABCDEF0)
+	buf = buf.appendMessage(want, addr{Client: 130}, true)
+
+	got := decodeAll(buf, true, nil)
+	if !slices.Equal(got, []midi.Message{midi.NoteOn(0, 60, midi.From7(100)), want}) {
+		t.Errorf("decodeAll = %v", got)
 	}
 }

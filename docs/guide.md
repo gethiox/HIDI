@@ -16,6 +16,7 @@ The details behind the [README](../README.md). The file formats are in the
 - [Hardware MIDI interfaces](#hardware-midi-interfaces)
 - [Network MIDI](#network-midi)
 - [Bluetooth MIDI](#bluetooth-midi)
+- [MIDI 2.0](#midi-20)
 - [DAWs under Linux](#daws-under-linux)
 - [Key lighting](#key-lighting)
 - [Windows](#windows)
@@ -539,6 +540,33 @@ with `sudo systemctl restart bluetooth`:
 MinConnectionInterval=9
 MaxConnectionInterval=12
 ```
+
+## MIDI 2.0
+
+MIDI 1.0 divides the travel of a stick, a trigger or a virtual knob into 128
+steps. With MIDI 2.0, HIDI sends its whole resolution, so that slow filter
+sweeps have no audible steps. Turn on **MIDI 2.0** under **MIDI** in the
+settings, or in `settings.toml`:
+
+```toml
+[output]
+midi_2 = true
+```
+
+Applications without MIDI 2.0 support work as before: the system translates
+for them. Turning it on or off makes HIDI's MIDI devices disappear for a
+moment, and an application may have to be connected again.
+
+- **Linux**: needs kernel 6.5 or newer, built with MIDI 2.0 support
+  (`CONFIG_SND_SEQ_UMP`), as Ubuntu's is. The kernel of Raspberry Pi OS is
+  built without it. HIDI then logs "MIDI 2.0 unavailable" and uses MIDI 1.0.
+  PipeWire 1.4 or newer receives MIDI 2.0.
+- **Windows**: needs an application made for Windows MIDI Services. Others
+  receive MIDI 1.0.
+- Network MIDI and Bluetooth MIDI always send MIDI 1.0.
+- Notes keep HIDI's velocities from 1 to 127.
+- HIDI announces its devices as MIDI 2.0 ones but does not negotiate with other
+  devices (MIDI-CI).
 
 ## DAWs under Linux
 

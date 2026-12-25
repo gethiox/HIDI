@@ -115,6 +115,7 @@ by_model = []
 
 [output]
 local_midi = true
+midi_2 = false
 network_midi = false
 network_connect = []
 bluetooth_midi = false
@@ -176,6 +177,7 @@ remember_place = true
 | `vknobs.right_button_releases` | `true`, as HIDI comes, has a right click give the pointer back to the system while a virtual knob holds it: every knob the pointer moves is let go of, a key that grips grips again only at its next press, and a grip that toggles is off. The click itself goes neither to the system nor to an instrument. `false` leaves the right button to the mouse. See "Virtual knobs". | |
 | `vknobs.anchor_pointer` | `true` keeps what the pointer moves a knob past an end while a key grips it: having gone 100 counts past the top, the pointer comes back those 100 before the knob turns down, as a slider stuck at its end would. `false`, as HIDI comes, turns the knob back at once, however far the pointer went past. A new grip starts afresh. | |
 | `output.local_midi` | Create a MIDI device on this system for every instrument. `true` as HIDI comes. With `false`, instruments send only to the network and over Bluetooth. | |
+| `output.midi_2` | Send MIDI 2.0 messages on these devices: controllers and pitch bend in full resolution. The system translates for applications without MIDI 2.0. On Linux it takes kernel 6.5 or newer, built with MIDI 2.0 support; without, HIDI logs a warning and uses MIDI 1.0. Network and Bluetooth MIDI always use MIDI 1.0. `false` as HIDI comes. See "MIDI 2.0" in the [guide](guide.md#midi-20). | |
 | `output.network_midi` | Send to the network as RTP-MIDI (AppleMIDI). All instruments share one session and are told apart by their MIDI channels. There is no password: anyone on the network can connect. `false` as HIDI comes. See "Network MIDI" in the [guide](guide.md#network-midi). | |
 | `output.network_connect` | Receivers HIDI connects to by itself, by host name or IP address, with an optional port (5004 without one): `["studio.local", "192.168.1.20:5004"]`. One that is not there is tried again every few seconds. Others can still connect to HIDI. | |
 | `output.bluetooth_midi` | Act as a Bluetooth MIDI device, which phones, tablets and computers connect to. New ones can pair for three minutes after `hidi pair`, or a click on **Pair new device** in the settings. Linux only. `false` as HIDI comes. See "Bluetooth MIDI" in the [guide](guide.md#bluetooth-midi). | |

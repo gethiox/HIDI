@@ -176,6 +176,8 @@ type Output struct {
 	// LocalMIDI gives every instrument a MIDI device of its own on this
 	// system.
 	LocalMIDI bool
+	// MIDI2 has those devices send MIDI 2.0 messages.
+	MIDI2 bool
 	// NetworkMIDI sends to whoever connects over the network, and to the
 	// addresses in NetworkConnect.
 	NetworkMIDI    bool
@@ -286,6 +288,7 @@ type file struct {
 	} `toml:"devices"`
 	Output struct {
 		LocalMIDI        *bool     `toml:"local_midi"`
+		MIDI2            *bool     `toml:"midi_2"`
 		NetworkMIDI      *bool     `toml:"network_midi"`
 		NetworkConnect   *[]string `toml:"network_connect"`
 		BluetoothMIDI    *bool     `toml:"bluetooth_midi"`
@@ -371,6 +374,7 @@ func Parse(data []byte) (Settings, error) {
 	set(&s.Output.LocalMIDI, f.Output.LocalMIDI)
 	set(&s.Output.NetworkMIDI, f.Output.NetworkMIDI)
 	set(&s.Output.NetworkConnect, f.Output.NetworkConnect)
+	set(&s.Output.MIDI2, f.Output.MIDI2)
 	set(&s.Output.BluetoothMIDI, f.Output.BluetoothMIDI)
 	set(&s.Output.Connect, f.Output.Connect)
 	set(&s.Output.RawMIDI, f.Output.RawMIDI)
@@ -606,6 +610,12 @@ by_model = %s
 # instruments only send to the network and over Bluetooth.
 local_midi = %t
 
+# Send MIDI 2.0 messages on these devices: controllers and pitch bend in full
+# resolution. Applications without MIDI 2.0 support still receive MIDI 1.0. On
+# Linux, this requires kernel 6.5 or newer, built with MIDI 2.0 support.
+# Network and Bluetooth MIDI always use MIDI 1.0.
+midi_2 = %t
+
 # Send to the network as RTP-MIDI (AppleMIDI). All instruments share one
 # session, which other devices find under the name "HIDI" followed by the host
 # name. Anyone on the network can connect; there is no password.
@@ -678,7 +688,7 @@ remember_place = %t
 `, Schema, list(toggle), s.Input.GrabKeyboards, s.Input.GrabGamepads, s.Input.StartOn, s.Input.StayOffAfterLock, s.Input.ToggleTap, s.Input.LearnThreshold, s.Input.Hysteresis, s.Input.VelocityStep,
 		s.Knobs.StepSize, s.Knobs.TurnTime, s.Knobs.PointerTravel, s.Knobs.LockPointer, s.Knobs.AnchorPointer, s.Knobs.RightButtonReleases,
 		tomlString(s.Devices.Mode), list(s.Devices.List), list(s.Devices.ByModel),
-		s.Output.LocalMIDI, s.Output.NetworkMIDI, list(s.Output.NetworkConnect), s.Output.BluetoothMIDI,
+		s.Output.LocalMIDI, s.Output.MIDI2, s.Output.NetworkMIDI, list(s.Output.NetworkConnect), s.Output.BluetoothMIDI,
 		list(s.Output.Connect), s.Output.RawMIDI, tomlString(s.Output.RawMIDIPorts), s.Output.ResetPitchBend, s.Output.ResetControllers, s.Lights.OpenRGB, tomlString(s.Lights.Address), colours.String(),
 		s.Window.ShowAtStart, s.Window.FPS, s.Window.BackgroundFPS, s.Window.Scale,
 		s.Window.CheckUpdates, s.Window.ControlNames, s.Window.RememberPlace)

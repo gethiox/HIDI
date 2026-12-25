@@ -152,6 +152,8 @@ jobs:
       # others are servers without.
       - name: MIDI
         if: matrix.runner == 'windows-11-arm'
+        # It takes a minute. Windows may keep a program from ending.
+        timeout-minutes: 10
         shell: bash
         env:
           HIDI_KILL_MIDISRV: 1

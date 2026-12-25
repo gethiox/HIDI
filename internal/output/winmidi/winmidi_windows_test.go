@@ -84,7 +84,7 @@ func TestCheckAndOpenReportWhatIsMissing(t *testing.T) {
 	}
 	if err == nil {
 		// A machine with MIDI Services: the real thing can be tried.
-		e, err := Open("HIDI unit test")
+		e, err := Open("HIDI unit test", false)
 		if err != nil {
 			t.Fatalf("Open on a machine with MIDI Services: %v", err)
 		}
@@ -99,7 +99,7 @@ func TestCheckAndOpenReportWhatIsMissing(t *testing.T) {
 		}
 		return
 	}
-	if _, err := Open("HIDI unit test"); err == nil {
+	if _, err := Open("HIDI unit test", false); err == nil {
 		t.Error("Open succeeded although Check failed")
 	}
 }

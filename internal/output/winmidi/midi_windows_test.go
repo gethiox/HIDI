@@ -30,13 +30,16 @@ func TestWindowsProgramsReceive(t *testing.T) {
 		}
 		t.Skipf("Windows MIDI Services are not there: %v", err)
 	}
+	if !playMIDI2(t) {
+		return
+	}
 	const name, rounds = "HIDI Test Keys", 3
 	for round := range rounds {
-		e, err := OpenTraced(name, t.Output())
+		e, err := OpenTraced(name, false, t.Output())
 		// A service that has only just started refuses the first device.
 		for try := 0; err != nil && !errors.Is(err, errStuck) && try < 5; try++ {
 			time.Sleep(2 * time.Second)
-			e, err = OpenTraced(name, t.Output())
+			e, err = OpenTraced(name, false, t.Output())
 		}
 		if errors.Is(err, errStuck) {
 			t.Skipf("round %d: %v", round, err)
@@ -85,6 +88,42 @@ func TestWindowsProgramsReceive(t *testing.T) {
 			}
 		}
 	}
+}
+
+// playMIDI2 checks that a device that sends MIDI 2.0 is heard by a program that
+// knows only MIDI 1.0. The device goes with the test program, as the service may
+// stop answering once one is removed. Nothing listens any more then: a program
+// with an input that Windows does not close never ends. It reports false where
+// the service did not answer from the start.
+func playMIDI2(t *testing.T) bool {
+	const name = "HIDI Test MIDI 2"
+	e, err := OpenTraced(name, true, t.Output())
+	for try := 0; err != nil && !errors.Is(err, errStuck) && try < 5; try++ {
+		time.Sleep(2 * time.Second)
+		e, err = OpenTraced(name, true, t.Output())
+	}
+	if errors.Is(err, errStuck) {
+		t.Logf("MIDI 2.0: %v", err)
+		return false
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	in, err := winmm.Listen(name, 15*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := e.Send([]midi.Message{
+		midi.NoteOn(1, 60, midi.From7(100)),
+		midi.ControlChange(1, 74, midi.From7(20)+1<<20),
+		midi.PitchBend(1, midi.From14(5000)+1<<10),
+		midi.NoteOff(1, 60, 0),
+		midi.ProgramChange(1, 12),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	expect(t, "91 3c 64", "b1 4a 14", "e1 08 27", "81 3c 00", "c1 0c 00")
+	return within(closeTimeout, in.Close)
 }
 
 // expect waits for exactly these messages, in this order.

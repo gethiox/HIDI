@@ -25,7 +25,7 @@ to be is in the pull requests and, for 2.1, in `docs/plans`.
 | Language | Go, with no cgo anywhere: the window calls raylib through purego and libffi. |
 | Platforms | Linux and Windows 11 (25H2 or later). macOS is out of scope for now. |
 | Devices | Every input device is one independent instrument with its own MIDI device, which appears and disappears with the hardware. Merging several devices into one instrument is out of scope. |
-| MIDI | MIDI 1.0 messages. Values are kept at full resolution internally so that MIDI 2.0 output can be added later. HIDI has its own MIDI code and no MIDI library. |
+| MIDI | MIDI 1.0 messages, and MIDI 2.0 ones as an option. Values are kept at full resolution internally. HIDI has its own MIDI code and no MIDI library. |
 | Linux output | ALSA sequencer, through the kernel interface. A virtual device is the default; sending to an existing port stays possible for single-board computers, and a Virtual Raw MIDI port for programs that read raw MIDI devices only. |
 | Windows output | Windows MIDI Services through the `Windows.Devices.Midi2` API, with no fallback. Windows' own copy of the API is used where Windows has one; until it does, Microsoft's preview copy sits beside `HIDI.exe`. |
 | Windows input | While HIDI is on, all keyboard input is suppressed, and devices are told apart through Raw Input. Suppressing one keyboard and not another would need a driver and is left for later. |
@@ -276,8 +276,8 @@ Playing:
 - An arpeggiator and a sequencer.
 - Analog keyboards through their vendors' SDKs.
 
-Further away: receiving MIDI over the network and over Bluetooth, MIDI 2.0
-messages, macOS.
+Further away: receiving MIDI over the network and over Bluetooth,
+macOS.
 
 Decided against for now: the wheel and two-finger scrolling as knob input,
 and LFOs.

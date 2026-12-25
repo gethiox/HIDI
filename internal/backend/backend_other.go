@@ -39,9 +39,12 @@ func OpenEndpoint(name string) (output.Endpoint, error) {
 
 // OpenDuplexEndpoint creates a virtual MIDI device that other programs can
 // also send to. It is not implemented for this platform yet.
-func OpenDuplexEndpoint(name string) (output.Endpoint, error) {
+func OpenDuplexEndpoint(name string, midi2 bool) (output.Endpoint, error) {
 	return nil, errUnsupported
 }
+
+// CheckMIDI2 returns an error: no MIDI device is ever opened.
+func CheckMIDI2() error { return errUnsupported }
 
 // CheckInput reports to w whether the input devices can be read. Here
 // there is nothing that could keep HIDI from them.

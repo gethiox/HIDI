@@ -85,3 +85,27 @@ func TestBusesAlone(t *testing.T) {
 		t.Error("receiving goes on")
 	}
 }
+
+// A bus carries MIDI 1.0: a change it cannot tell is not worth sending there.
+// The device gets it, and an endless knob, which says the same for every step,
+// is heard for every step.
+func TestFineValuesAndBuses(t *testing.T) {
+	own, bus := &ownEndpoint{}, &noting{}
+	e := WithBuses(own, bus)
+	at := midi.From7(20)
+	for _, m := range []midi.Message{
+		midi.ControlChange(0, 1, at), midi.ControlChange(0, 1, at+1), midi.ControlChange(0, 1, at+2),
+		midi.ControlChange(1, 1, at+2), midi.ControlChange(0, 2, at+2), // others
+		midi.ControlChange(0, 1, midi.From7(21)),
+		midi.ControlChange(0, 2, at+2), // the same again
+		midi.PitchBend(0, midi.ValueCenter), midi.PitchBend(0, midi.ValueCenter+1), midi.PitchBend(0, midi.ValueCenter+1<<18),
+		midi.NoteOn(0, 60, at), midi.NoteOn(0, 60, at+1),
+	} {
+		if err := e.Send([]midi.Message{m}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(own.got) != 12 || len(bus.got) != 9 {
+		t.Errorf("%d messages reached the device, want 12, and %d the bus, want 9:\n%q", len(own.got), len(bus.got), bus.got)
+	}
+}

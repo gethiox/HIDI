@@ -80,10 +80,14 @@ func OpenEndpoint(name string) (output.Endpoint, error) {
 }
 
 // OpenDuplexEndpoint creates a virtual MIDI device that other programs
-// can also send to; it is an [output.Receiver].
-func OpenDuplexEndpoint(name string) (output.Endpoint, error) {
-	return alsaseq.OpenDuplex(name)
+// can also send to; it is an [output.Receiver]. With midi2 it sends MIDI 2.0
+// messages, where [CheckMIDI2] finds nothing against it.
+func OpenDuplexEndpoint(name string, midi2 bool) (output.Endpoint, error) {
+	return alsaseq.OpenDuplex(name, midi2)
 }
+
+// CheckMIDI2 returns an error where MIDI devices cannot send MIDI 2.0.
+func CheckMIDI2() error { return alsaseq.CheckMIDI2() }
 
 // GuardName is the name the process of the guard runs by, in place of the
 // program's.

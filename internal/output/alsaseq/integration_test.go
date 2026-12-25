@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -435,7 +436,7 @@ func TestInputCloseInterruptsRead(t *testing.T) {
 func TestDuplexEndpoint(t *testing.T) {
 	requireSequencer(t)
 
-	ep, err := OpenDuplex("HIDI test duplex")
+	ep, err := OpenDuplex("HIDI test duplex", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -523,7 +524,7 @@ func TestDuplexEndpoint(t *testing.T) {
 func TestReceivingTooMuchEndsAllNotes(t *testing.T) {
 	requireSequencer(t)
 
-	ep, err := OpenDuplex("HIDI test flooded")
+	ep, err := OpenDuplex("HIDI test flooded", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -712,6 +713,112 @@ func TestCloseLeavesTimeToHear(t *testing.T) {
 		}
 		if took := time.Since(before); took > hearing/2 != talks {
 			t.Errorf("closing took %v, having sent something just before: %t", took, talks)
+		}
+	}
+}
+
+// A device that sends MIDI 2.0 messages reaches a program that speaks MIDI
+// 2.0 with every bit, and one that knows only MIDI 1.0 as any other device
+// does. It still receives from both.
+func TestMIDI2(t *testing.T) {
+	requireSequencer(t)
+	if err := CheckMIDI2(); err != nil {
+		if os.Getenv("HIDI_REQUIRE_ALSA") != "" {
+			t.Fatal(err)
+		}
+		t.Skip(err)
+	}
+	ep, err := OpenDuplex("HIDI test MIDI 2.0", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ep.Close()
+	if !ep.client.midi2 {
+		t.Fatal("the device speaks MIDI 1.0")
+	}
+
+	const capability = portCapWrite | portCapSubsWrite | portCapRead | portCapSubsRead
+	listen := func(midi2 bool) (*client, addr) {
+		c, port, err := openDevice("HIDI test program", unix.O_RDWR, capability, midi2)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { c.close() })
+		if err := c.subscribe(ep.port, port); err != nil {
+			t.Fatal(err)
+		}
+		return c, port
+	}
+	program1, port1 := listen(false)
+	program2, port2 := listen(true)
+	read := func(c *client, n int) (got []midi.Message) {
+		t.Helper()
+		buf := make([]byte, 64*umpEventSize)
+		for deadline := time.Now().Add(2 * time.Second); len(got) < n && time.Now().Before(deadline); {
+			fds := []unix.PollFd{{Fd: int32(c.fd), Events: unix.POLLIN}}
+			if unix.Poll(fds, 100); fds[0].Revents == 0 {
+				continue
+			}
+			size, err := unix.Read(c.fd, buf)
+			if err != nil {
+				t.Fatal(err)
+			}
+			got = decodeAll(buf[:size], c.midi2, got)
+		}
+		return got
+	}
+
+	sent := []midi.Message{
+		midi.NoteOn(1, 60, 0x81230000),
+		midi.PolyPressure(1, 60, 0x12345678),
+		midi.ControlChange(1, 74, 0x23456789),
+		midi.ChannelPressure(1, 0x3456789A),
+		midi.PitchBend(1, 0x456789AB),
+		midi.NoteOff(1, 60, 0x56780000),
+		midi.NoteOn(1, 61, 0), // still a note on
+		midi.NoteOff(1, 61, 0),
+		midi.ProgramChange(1, 12),
+	}
+	if err := ep.Send(sent); err != nil {
+		t.Fatal(err)
+	}
+	want1, want2 := slices.Clone(sent), slices.Clone(sent)
+	want2[6].Value = midi.From7(1)
+	for i, m := range want1 {
+		want1[i], _ = midi.DecodeBytes(m.AppendBytes(nil))
+	}
+	if got := read(program1, len(sent)); !slices.Equal(got, want1) {
+		t.Errorf("a MIDI 1.0 program received\n%v, want\n%v", got, want1)
+	}
+	if got := read(program2, len(sent)); !slices.Equal(got, want2) {
+		t.Errorf("a MIDI 2.0 program received\n%#v, want\n%#v", got, want2)
+	}
+	if n := ep.client.dropped.Load(); n != 0 {
+		t.Errorf("%d events were dropped", n)
+	}
+
+	// The other way.
+	for c, port := range map[*client]addr{program1: port1, program2: port2} {
+		if err := c.subscribe(port, ep.port); err != nil {
+			t.Fatal(err)
+		}
+		m := midi.NoteOn(3, 64, midi.From7(90))
+		if err := c.write(events(nil).appendMessage(m, port, c.midi2)); err != nil {
+			t.Fatal(err)
+		}
+		got, err := ep.Receive(nil)
+		if err != nil || len(got) != 1 || got[0].AppendBytes(nil)[2] != 90 || got[0].Index != 64 {
+			t.Errorf("received %v, %v from a program (MIDI 2.0: %t), want %v", got, err, c.midi2, m)
+		}
+	}
+
+	// The end of notes as the guard sends it, which are MIDI 1.0 events.
+	if err := ep.client.write(events(nil).appendMessage(midi.NoteOff(1, 60, 0), ep.port, false)); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []*client{program1, program2} {
+		if got := read(c, 1); len(got) != 1 || got[0] != midi.NoteOff(1, 60, 0) {
+			t.Errorf("received %v (MIDI 2.0: %t), want the end of the note", got, c.midi2)
 		}
 	}
 }

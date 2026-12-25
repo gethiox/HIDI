@@ -22,7 +22,9 @@ const devicePath = "/dev/snd/seq"
 // Raspberry Pi. The requests for it are worked out from its size, and the
 // kernel answers only the one that fits.
 const (
+	ioctlVersion       = 0x80045300
 	ioctlClientID      = 0x80045301
+	ioctlUserVersion   = 0x40045304
 	ioctlGetClientInfo = 0xc0bc5310
 	ioctlSetClientInfo = 0x40bc5311
 	ioctlCreatePort    = 0xc0005320 | unsafe.Sizeof(portInfo{})<<16
@@ -81,16 +83,41 @@ type event struct {
 	Data [12]byte
 }
 
-const eventSize = int(unsafe.Sizeof(event{}))
-
-// clientInfo is struct snd_seq_client_info. Only the leading fields are
-// used; the rest is carried through unchanged.
-type clientInfo struct {
-	Client int32
-	Type   int32
-	Name   [64]byte
-	_      [116]byte
+// umpEvent is struct snd_seq_ump_event, which holds a Universal MIDI Packet
+// in place of the event's data. The bit flagUMP of its flags tells it from an
+// event, in what is written and in what is read.
+type umpEvent struct {
+	event         // Type and Data unused
+	_     [4]byte // the packet is longer than Data
 }
+
+const (
+	eventSize    = int(unsafe.Sizeof(event{}))
+	umpEventSize = int(unsafe.Sizeof(umpEvent{}))
+	flagUMP      = 1 << 5
+)
+
+// clientInfo is struct snd_seq_client_info.
+type clientInfo struct {
+	Client      int32
+	Type        int32
+	Name        [64]byte
+	Filter      uint32
+	_           [56]byte // what else is filtered, and what is only read
+	MIDIVersion uint32
+	_           [52]byte // group_filter, reserved
+}
+
+const (
+	// filterNoConvert has a client be sent what others send as it is,
+	// instead of everything as Universal MIDI Packets.
+	filterNoConvert = 1 << 30
+	// clientMIDI2 is the MIDI version of a client that speaks MIDI 2.0.
+	clientMIDI2 = 2
+	// versionUMP is the version of the sequencer's interface that came with
+	// Universal MIDI Packets, 1.0.3 of Linux 6.5.
+	versionUMP = 1<<16 | 0<<8 | 3
+)
 
 // portInfo is struct snd_seq_port_info. Only the leading fields are used;
 // the pointer the kernel keeps to itself is there for the size and the
@@ -116,6 +143,8 @@ type portSubscribe struct {
 type client struct {
 	fd int
 	id uint8
+	// midi2 says that the client speaks MIDI 2.0; see speakMIDI2.
+	midi2 bool
 	// dropped counts the events a listener had no room for; see write.
 	dropped atomic.Uint64
 }
@@ -169,6 +198,52 @@ func (c *client) ioctl(request uintptr, arg unsafe.Pointer) error {
 	}
 }
 
+// speakMIDI2 has the client send Universal MIDI Packets, those of MIDI 2.0
+// among them. The kernel translates for the clients that know only MIDI 1.0.
+// Reading, the client gets events as well as packets, all of the size of a
+// packet's event.
+func (c *client) speakMIDI2() error {
+	var version int32
+	if err := c.ioctl(ioctlVersion, unsafe.Pointer(&version)); err != nil {
+		return fmt.Errorf("reading the version of the ALSA sequencer: %w", err)
+	}
+	if version < versionUMP {
+		return ErrNoMIDI2
+	}
+	if err := c.ioctl(ioctlUserVersion, unsafe.Pointer(&version)); err != nil {
+		return fmt.Errorf("choosing the version of the ALSA sequencer: %w", err)
+	}
+	info := clientInfo{Client: int32(c.id)}
+	if err := c.ioctl(ioctlGetClientInfo, unsafe.Pointer(&info)); err != nil {
+		return fmt.Errorf("reading the sequencer client info: %w", err)
+	}
+	info.MIDIVersion = clientMIDI2
+	info.Filter |= filterNoConvert
+	if err := c.ioctl(ioctlSetClientInfo, unsafe.Pointer(&info)); err != nil {
+		if errors.Is(err, unix.EINVAL) {
+			return ErrNoMIDI2
+		}
+		return fmt.Errorf("switching the sequencer client to MIDI 2.0: %w", err)
+	}
+	c.midi2 = true
+	return nil
+}
+
+// takesPackets reports whether the kernel takes packets from a port that
+// nothing is connected to yet. Built without the support for them, some
+// versions let a client speak MIDI 2.0 and then read a packet as an empty
+// event, which is shorter: that is how it shows.
+func (c *client) takesPackets(port addr) bool {
+	empty := umpEvent{event: event{Flags: flagUMP, Queue: queueDirect, Source: port, Dest: addr{Client: addressSubscribers, Port: addressUnknown}}}
+	for {
+		n, err := unix.Write(c.fd, unsafe.Slice((*byte)(unsafe.Pointer(&empty)), umpEventSize))
+		if errors.Is(err, unix.EINTR) {
+			continue
+		}
+		return err == nil && n == umpEventSize
+	}
+}
+
 // createPort adds a port to the client and returns its address.
 func (c *client) createPort(name string, capability, typ uint32) (addr, error) {
 	info := portInfo{Addr: addr{Client: c.id}, Capability: capability, Type: typ}
@@ -181,16 +256,27 @@ func (c *client) createPort(name string, capability, typ uint32) (addr, error) {
 
 // openDevice opens a client with one port, both called name, which is how
 // HIDI's MIDI devices appear to other programs. flags are those of
-// openClient.
-func openDevice(name string, flags int, capability uint32) (*client, addr, error) {
+// openClient. midi2 has it speak MIDI 2.0, and fail with [ErrNoMIDI2] where
+// the kernel does not.
+func openDevice(name string, flags int, capability uint32, midi2 bool) (*client, addr, error) {
 	c, err := openClient(name, flags)
 	if err != nil {
 		return nil, addr{}, err
+	}
+	if midi2 {
+		if err := c.speakMIDI2(); err != nil {
+			c.close()
+			return nil, addr{}, err
+		}
 	}
 	port, err := c.createPort(name, capability, portTypeMIDIGeneric|portTypeSoftware|portTypeApplication)
 	if err != nil {
 		c.close()
 		return nil, addr{}, err
+	}
+	if midi2 && !c.takesPackets(port) {
+		c.close()
+		return nil, addr{}, ErrNoMIDI2
 	}
 	return c, port, nil
 }
@@ -217,6 +303,27 @@ func (c *client) unsubscribe(sender, dest addr) error {
 	return nil
 }
 
+// events are encoded events one after the other, those with a packet longer
+// than the others, as the kernel reads them.
+type events []byte
+
+func (e events) append(ev event) events {
+	return append(e, unsafe.Slice((*byte)(unsafe.Pointer(&ev)), eventSize)...)
+}
+
+func (e events) appendPacket(ev umpEvent) events {
+	return append(e, unsafe.Slice((*byte)(unsafe.Pointer(&ev)), umpEventSize)...)
+}
+
+// skip returns the events without the first one.
+func (e events) skip() events {
+	size := eventSize
+	if e[1]&flagUMP != 0 {
+		size = umpEventSize
+	}
+	return e[min(size, len(e)):]
+}
+
 // write sends events. The kernel accepts any number of whole events per
 // write and may accept fewer than offered.
 //
@@ -226,11 +333,7 @@ func (c *client) unsubscribe(sender, dest addr) error {
 // event with EAGAIN, after the event has reached every other listener.
 // That event is passed over, and the ones after it are still sent. One
 // frozen program must not silence an instrument for all the others.
-func (c *client) write(events []event) error {
-	if len(events) == 0 {
-		return nil
-	}
-	buf := unsafe.Slice((*byte)(unsafe.Pointer(&events[0])), len(events)*eventSize)
+func (c *client) write(buf events) error {
 	for len(buf) > 0 {
 		n, err := unix.Write(c.fd, buf)
 		if errors.Is(err, unix.EINTR) {
@@ -238,7 +341,7 @@ func (c *client) write(events []event) error {
 		}
 		if errors.Is(err, unix.EAGAIN) || errors.Is(err, unix.ENOMEM) || errors.Is(err, unix.ENOSPC) {
 			c.dropped.Add(1)
-			buf = buf[min(eventSize, len(buf)):]
+			buf = buf.skip()
 			continue
 		}
 		if err != nil {
@@ -251,7 +354,7 @@ func (c *client) write(events []event) error {
 			// does not count it: sent again, they would get it twice,
 			// a note played twice. It is dropped, as a refused one is.
 			c.dropped.Add(1)
-			buf = buf[min(eventSize, len(buf)):]
+			buf = buf.skip()
 		}
 	}
 	return nil

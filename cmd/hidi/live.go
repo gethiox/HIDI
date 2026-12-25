@@ -74,6 +74,7 @@ type liveSettings struct {
 	learn   int
 	playing instrument.Playing
 	local   bool
+	midi2   bool
 	remote  rtpmidi.Config
 	// bluetooth says that the instruments send over Bluetooth.
 	bluetooth bool
@@ -89,8 +90,9 @@ func newLiveSettings(o runOptions, s settings.Settings, manager *instrument.Mana
 		connect: o.connect,
 		rawMode: o.rawMode,
 		learn:   s.Input.LearnThreshold,
-		playing: playingOf(s),
+		playing: playingOf(s, network.midi2.Load()),
 		local:   s.Output.LocalMIDI,
+		midi2:   s.Output.MIDI2,
 		remote:  networkOf(s),
 
 		bluetooth: s.Output.BluetoothMIDI,
@@ -98,9 +100,10 @@ func newLiveSettings(o runOptions, s settings.Settings, manager *instrument.Mana
 }
 
 // playingOf is how every instrument plays beside its profile, by the
-// settings.
-func playingOf(s settings.Settings) instrument.Playing {
+// settings. fine says that the MIDI devices send MIDI 2.0.
+func playingOf(s settings.Settings, fine bool) instrument.Playing {
 	return instrument.Playing{
+		FineValues:   fine,
 		Hysteresis:   float64(s.Input.Hysteresis) / 100,
 		VelocityStep: s.Input.VelocityStep,
 		Rest:         engine.Rest{PitchBend: s.Output.ResetPitchBend, Controllers: s.Output.ResetControllers},
@@ -180,7 +183,13 @@ func (l *liveSettings) apply(s settings.Settings) {
 		l.manager.SetLearnThreshold(float64(l.learn) / 100)
 		l.log.Info("settings changed", "learn_threshold", l.learn)
 	}
-	if playing := playingOf(s); playing != l.playing {
+	reopen := s.Output.LocalMIDI != l.local
+	if s.Output.MIDI2 != l.midi2 {
+		l.midi2 = s.Output.MIDI2
+		reopen = l.network.setMIDI2(l.midi2) || reopen
+		l.log.Info("settings changed", "midi_2", l.midi2)
+	}
+	if playing := playingOf(s, l.network.midi2.Load()); playing != l.playing {
 		l.playing = playing
 		l.manager.SetPlaying(playing)
 		l.log.Info("settings changed", "hysteresis", s.Input.Hysteresis, "velocity_step", s.Input.VelocityStep,
@@ -219,9 +228,11 @@ func (l *liveSettings) apply(s settings.Settings) {
 	if s.Output.LocalMIDI != l.local {
 		l.local = s.Output.LocalMIDI
 		l.network.local.Store(l.local)
+		l.log.Info("settings changed", "local_midi", l.local)
+	}
+	if reopen {
 		l.manager.ReopenOutputs()
 		l.changed()
-		l.log.Info("settings changed", "local_midi", l.local)
 	}
 	if remote.Enabled != l.remote.Enabled || !slices.Equal(remote.Connect, l.remote.Connect) {
 		l.remote = remote
