@@ -160,6 +160,7 @@ func clone(s settings.Settings) settings.Settings {
 	s.Devices.List = slices.Clone(s.Devices.List)
 	s.Devices.ByModel = slices.Clone(s.Devices.ByModel)
 	s.Output.Connect = slices.Clone(s.Output.Connect)
+	s.Output.NetworkConnect = slices.Clone(s.Output.NetworkConnect)
 	return s
 }
 
@@ -167,7 +168,7 @@ func clone(s settings.Settings) settings.Settings {
 // whether it is there or not.
 func normal(s settings.Settings) settings.Settings {
 	s = clone(s)
-	for _, list := range []*[]string{&s.Devices.List, &s.Devices.ByModel, &s.Output.Connect} {
+	for _, list := range []*[]string{&s.Devices.List, &s.Devices.ByModel, &s.Output.Connect, &s.Output.NetworkConnect} {
 		if len(*list) == 0 {
 			*list = nil
 		}

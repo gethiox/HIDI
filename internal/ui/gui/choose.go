@@ -1,12 +1,14 @@
 package gui
 
 import (
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
 
 	"github.com/gethiox/HIDI/internal/ipc"
 	"github.com/gethiox/HIDI/internal/output"
+	"github.com/gethiox/HIDI/internal/output/rtpmidi"
 )
 
 // maxToggleKeys is the most keys a toggle combination is taken to have.
@@ -113,4 +115,37 @@ func flip(list []string, name string) []string {
 		return slices.Delete(slices.Clone(list), i, i+1)
 	}
 	return append(slices.Clone(list), name)
+}
+
+// addAddress adds the address of a network receiver to a list and reports
+// whether that could be done: it has to be an address, and a new one.
+func addAddress(list []string, address string) ([]string, bool) {
+	if _, _, err := rtpmidi.SplitAddress(address); err != nil || slices.Contains(list, address) {
+		return list, false
+	}
+	return append(slices.Clone(list), address), true
+}
+
+// networkText says in a line how MIDI over the network stands, and whether
+// that is a problem.
+func networkText(n *ipc.Network) (text string, problem bool) {
+	switch {
+	case n == nil:
+		return "disabled", false
+	case n.Problem != "":
+		return n.Problem, true
+	case n.Port == 0:
+		return "starting", false
+	case len(n.Receivers) == 0:
+		return fmt.Sprintf("visible as %q, no receivers connected", n.Name), false
+	}
+	var names []string
+	for _, r := range n.Receivers {
+		name := r.Name
+		if r.DelayMS > 0 {
+			name += fmt.Sprintf(" (%.1f ms)", r.DelayMS)
+		}
+		names = append(names, name)
+	}
+	return "connected: " + strings.Join(names, ", "), false
 }

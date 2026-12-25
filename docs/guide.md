@@ -433,8 +433,8 @@ updated equally often, and notes go first.
 
 HIDI can send MIDI over the network with RTP-MIDI, also called AppleMIDI,
 which macOS and iOS have built in. A Raspberry Pi with a keyboard can play a
-computer or a tablet in the same network this way. Turn it on in
-`settings.toml`:
+computer or a tablet in the same network this way. Turn on **Network MIDI**
+under **MIDI** in the settings, or, without a window, in `settings.toml`:
 
 ```toml
 [output]
@@ -454,7 +454,7 @@ example "HIDI raspberrypi". Connect to it from the other side:
   [Windows MIDI Services](https://microsoft.github.io/MIDI/).
 
 HIDI can also connect by itself, and connects again whenever the other side
-comes back:
+comes back. Add the address under **Network receivers**, or in the file:
 
 ```toml
 [output]

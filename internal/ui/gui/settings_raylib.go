@@ -52,6 +52,9 @@ type settingsView struct {
 	// address is the field the address of the OpenRGB server is typed
 	// into.
 	address typing
+	// receiver is the field the address of a network receiver to add is
+	// typed into.
+	receiver typing
 }
 
 const settingsRefresh = 2 * time.Second
@@ -441,7 +444,7 @@ func (w *window) drawSettings(state *ipc.Snapshot, area rl.Rectangle) {
 	sh.general(state)
 	sh.windowSettings()
 	sh.devices(state)
-	sh.midi()
+	sh.midi(state)
 	sh.lights(state)
 	sh.profiles()
 }
@@ -604,11 +607,69 @@ func (sh *sheet) devices(state *ipc.Snapshot) {
 	)
 }
 
-// midi draws where else the instruments send: the ports that exist, and
-// those the settings name that do not. A click adds or removes one.
-func (sh *sheet) midi() {
+// network draws whom HIDI sends to over the network: the receivers it
+// connects to by itself, which a click removes, a field to add one, and how
+// the session stands.
+func (sh *sheet) network(state *ipc.Snapshot) {
+	w, v := sh.window, &sh.window.settings
+	var now *ipc.Network
+	if state != nil {
+		now = state.Network
+	}
+	vx := sh.row("Network receivers", "HIDI connects to these; others can connect to HIDI")
+	items := newFlow(vx, sh.right, sh.y, chipH+6, 6)
+	for i, address := range sh.s.Output.NetworkConnect {
+		label := address
+		if now != nil && slices.Contains(now.Missing, address) {
+			label += " (unavailable)"
+		}
+		px, py := items.put(w.chipWidth(label))
+		if w.chip(label, true, px, py) && sh.editable {
+			sh.s.Output.NetworkConnect = slices.Delete(slices.Clone(sh.s.Output.NetworkConnect), i, i+1)
+			sh.changed()
+			break
+		}
+	}
+	const fieldW = 200
+	addW := w.buttonWidth("Add")
+	fx, fy := items.put(fieldW + 8 + addW)
+	add, _ := w.button("Add", fx+fieldW+8, fy-2)
+	typed := ""
+	look := fieldLook{hint: "host name or IP address", locked: !sh.editable, valid: func(s string) bool { _, ok := addAddress(nil, s); return ok },
+		rules: fieldRules{most: 80, accept: func(c rune) bool { return c > 0x20 && c < 0x7f }},
+		with:  []rl.Rectangle{rl.NewRectangle(fx+fieldW+8, fy-2, addW, 24)}}
+	if add && v.receiver.on {
+		typed, v.receiver.on = v.receiver.text(), false
+	} else if _, end := w.field(&v.receiver, rl.NewRectangle(fx, fy-2, fieldW, 24), &typed, look); end != accepted {
+		typed = ""
+	}
+	if list, ok := addAddress(sh.s.Output.NetworkConnect, typed); ok && sh.editable {
+		sh.s.Output.NetworkConnect = list
+		sh.changed()
+	}
+	sh.y = max(items.y+chipH+22, sh.y+46)
+
+	vx = sh.row("Network status", "")
+	text, problem := networkText(now)
+	ink := col(colFaint)
+	if problem {
+		ink = col(AnsiColour(91))
+	}
+	w.fitText(w.sans, text, vx, sh.y+2, sizeText, sh.right-vx, ink)
+	sh.y += 38
+}
+
+// midi draws where the instruments send: to MIDI devices of their own, to
+// the network, and to the ports that exist, or that the settings name though
+// they do not. A click on a port adds or removes it.
+func (sh *sheet) midi(state *ipc.Snapshot) {
 	w, v := sh.window, &sh.window.settings
 	sh.section("MIDI")
+	sh.switches(
+		toggleItem{"Local MIDI devices", "a MIDI device on this computer for each instrument", &sh.s.Output.LocalMIDI, ""},
+		toggleItem{"Network MIDI", "RTP-MIDI (AppleMIDI); no password, use in trusted networks", &sh.s.Output.NetworkMIDI, ""},
+	)
+	sh.network(state)
 	vx := sh.row("Extra MIDI outputs", "")
 	ports := newFlow(vx, sh.right, sh.y, chipH+6, 6)
 	portChip := func(label string, on bool) bool {

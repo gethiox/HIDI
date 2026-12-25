@@ -30,6 +30,7 @@ import (
 	"github.com/gethiox/HIDI/internal/logging"
 	"github.com/gethiox/HIDI/internal/midi"
 	"github.com/gethiox/HIDI/internal/output"
+	"github.com/gethiox/HIDI/internal/output/rtpmidi"
 	"github.com/gethiox/HIDI/internal/settings"
 	"github.com/gethiox/HIDI/internal/ui/gui"
 )
@@ -130,7 +131,15 @@ func openDesk(t *testing.T, change func(*gui.Options)) *desk {
 	hub := light.NewHub(light.Options{Changed: changes.Notify, Disabled: true})
 	tried := &previews{profiles: profiles, use: d.manager.SetProfiles}
 	host := controlHost(d.manager, router, logs, &changes, &seenDevices{})
-	live := newLiveSettings(o, pl.settings, d.manager, hub, new(atomic.Pointer[string]), router, newNetwork(settings.Default(), slog.New(slog.DiscardHandler), func() {}), logs.Logger("config"), func([]control.Code) {}, changes.Notify)
+	remote := newNetwork(pl.settings, slog.New(slog.DiscardHandler), changes.Notify)
+	t.Cleanup(remote.start())
+	snapshot := host.Snapshot
+	host.Snapshot = func() ipc.Snapshot {
+		s := snapshot()
+		remote.describe(&s)
+		return s
+	}
+	live := newLiveSettings(o, pl.settings, d.manager, hub, new(atomic.Pointer[string]), router, remote, logs.Logger("config"), func([]control.Code) {}, changes.Notify)
 	host.Settings = live.text
 	d.live = func() string {
 		s, err := settings.Parse([]byte(live.text()))
@@ -332,6 +341,22 @@ func (d *desk) flip(text string) {
 	d.clickAt(x.X-30, x.Y+x.Height/2)
 }
 
+// scrollTo turns the wheel until the page shows a text: down, and then up.
+func (d *desk) scrollTo(text string) {
+	d.t.Helper()
+	d.do("mousemove --window %s 480 400", d.id)
+	for _, button := range []int{5, 4} {
+		for range 40 {
+			if _, ok := d.see(text, 1); ok {
+				time.Sleep(500 * time.Millisecond) // until the page has come to rest
+				return
+			}
+			d.act("click %d", button)
+		}
+	}
+	d.t.Fatalf("the page does not show %q", text)
+}
+
 func (d *desk) press(key string) {
 	d.t.Helper()
 	d.act("keydown %s", key)
@@ -417,10 +442,37 @@ func TestWindowSettings(t *testing.T) {
 		t.Error("what was saved is not what HIDI goes by")
 	}
 
+	d.network()
+
 	// Larger, everything is further apart.
 	small, _ := d.see("Window", 1)
 	d.click("150%", 1)
 	d.await("a larger interface", func() bool { x, ok := d.see("Window", 1); return ok && x.Width > small.Width*1.3 })
+}
+
+// network adds a receiver on the settings page, has HIDI connect to it, and
+// takes it out again.
+func (d *desk) network() {
+	d.t.Helper()
+	const port = 5404
+	studio := rtpmidi.New(rtpmidi.Options{Name: "studio", Port: port})
+	studio.Set(rtpmidi.Config{Enabled: true})
+	go studio.Run(d.t.Context())
+	d.await("the receiver", func() bool { return studio.Status().Port == port })
+
+	const address = "127.0.0.1:5404"
+	d.scrollTo("Extra MIDI outputs")
+	d.click("host name or IP address", 1)
+	d.do("type --window %s %s", d.id, address)
+	d.awaitText(address)
+	d.press("Return")
+	d.awaitText("host name or IP address")
+	d.flip("Network MIDI")
+	d.await("the connection", func() bool { return strings.Contains(d.shown(), "\"connected: studio") })
+	d.click(address, 1)
+	d.await("the end of the connection", func() bool { return strings.Contains(d.shown(), "no receivers connected") })
+	d.flip("Network MIDI")
+	d.scrollTo("General")
 }
 
 // A profile is copied, a key is given another note, which is played at

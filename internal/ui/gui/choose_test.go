@@ -93,3 +93,33 @@ func TestTogglePort(t *testing.T) {
 		t.Errorf("absentPorts = %v, want %v", got, want)
 	}
 }
+
+func TestAddAddress(t *testing.T) {
+	list := []string{"studio.local"}
+	if got, ok := addAddress(list, "10.0.0.5:5010"); !ok || len(got) != 2 || got[1] != "10.0.0.5:5010" || len(list) != 1 {
+		t.Errorf("%q, %v", got, ok)
+	}
+	for _, bad := range []string{"", "studio.local", "mac:midi"} {
+		if got, ok := addAddress(list, bad); ok || len(got) != 1 {
+			t.Errorf("%q was added: %q", bad, got)
+		}
+	}
+}
+
+func TestNetworkText(t *testing.T) {
+	for _, c := range []struct {
+		n       *ipc.Network
+		want    string
+		problem bool
+	}{
+		{nil, "disabled", false},
+		{&ipc.Network{Name: "HIDI pi"}, "starting", false},
+		{&ipc.Network{Name: "HIDI pi", Problem: "address already in use"}, "address already in use", true},
+		{&ipc.Network{Name: "HIDI pi", Port: 5004}, `visible as "HIDI pi", no receivers connected`, false},
+		{&ipc.Network{Name: "HIDI pi", Port: 5004, Receivers: []ipc.Receiver{{Name: "iPad", DelayMS: 2.24}, {Name: "Mac"}}}, "connected: iPad (2.2 ms), Mac", false},
+	} {
+		if got, problem := networkText(c.n); got != c.want || problem != c.problem {
+			t.Errorf("%+v: %q, %v", c.n, got, problem)
+		}
+	}
+}
