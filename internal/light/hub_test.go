@@ -319,6 +319,7 @@ func TestHubKeepsToThePaceOfTheKeyboard(t *testing.T) {
 
 	// Two hundred changes in far less time than the keyboard takes for a
 	// few; the last one is a held key.
+	began := time.Now()
 	for i := range 200 {
 		s := Scene{Active: false}
 		if i%2 == 1 {
@@ -331,8 +332,12 @@ func TestHubKeepsToThePaceOfTheKeyboard(t *testing.T) {
 		got, _ := server.lights()
 		return len(got) == 4 && got[0] == openrgb.RGB(c.Pressed)
 	})
-	if _, sends := server.lights(); sends > 12 {
-		t.Errorf("%d scenes were sent to a keyboard that takes 30 ms for each", sends)
+	// Beside those there was time for, there are the first one and the one
+	// under way. How long the changes take depends on the system, whose
+	// shortest pause may be much longer than the one asked for.
+	most := int(time.Since(began)/server.slow) + 2
+	if _, sends := server.lights(); sends > most {
+		t.Errorf("%d scenes were sent, want at most %d to a keyboard that takes 30 ms for each", sends, most)
 	}
 }
 
