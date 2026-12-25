@@ -2,6 +2,7 @@ package rtpmidi
 
 import (
 	"context"
+	"errors"
 	"net"
 	"net/netip"
 	"reflect"
@@ -313,6 +314,175 @@ func TestCalls(t *testing.T) {
 	o.quiet()
 }
 
+// call has HIDI invite others by its settings, and them accept.
+func (s *stage) call(others ...*other) {
+	s.t.Helper()
+	var addresses []string
+	for _, o := range others {
+		addresses = append(addresses, o.address())
+	}
+	s.dial(addresses)
+	s.tick(s.ctx)
+	for range others {
+		s.resolved(<-s.answers)
+	}
+	s.tick(s.ctx)
+	for _, o := range others {
+		c, _ := o.command(o.control, cmdInvite)
+		s.from(o, onControl, command{name: cmdAccept, token: c.token})
+		s.tick(s.ctx)
+		o.command(o.data, cmdInvite)
+		s.from(o, onData, command{name: cmdAccept, token: c.token})
+		s.tick(s.ctx)
+		o.command(o.data, cmdSync)
+	}
+}
+
+// Each receiver is on its own: what happens to one does not touch another.
+func TestCallsSeveral(t *testing.T) {
+	s, a, b := newStage(t), newOther(t, "a", 1), newOther(t, "b", 2)
+	s.call(b, a)
+	s.peersAre("a", "b")
+
+	s.from(a, onControl, command{name: cmdEnd})
+	s.peersAre("b")
+	s.wait(callAgainLet - time.Second)
+	a.quiet()
+	s.wait(time.Second)
+	s.resolved(<-s.answers)
+	s.tick(s.ctx)
+	a.command(a.control, cmdInvite)
+	if got, _ := b.read(b.control); got != nil {
+		t.Errorf("b, which is connected, was sent % x", got)
+	}
+
+	// Taken out of the settings, a connected one is told, and what sounds
+	// there is ended. The one that stays is not invited again.
+	b, c := newOther(t, "b", 4), newOther(t, "c", 3)
+	s = newStage(t)
+	s.call(b, c)
+	s.send([]midi.Message{on(60)})
+	s.dial([]string{b.address()})
+	s.show()
+	s.peersAre("b")
+	c.midi()
+	c.command(c.control, cmdEnd)
+	if want := map[string]int{"note 0 60": 0}; !reflect.DeepEqual(c.got.state, want) {
+		t.Errorf("received %v", c.got.state)
+	}
+	s.wait(time.Second)
+	if got, _ := b.read(b.control); got != nil {
+		t.Errorf("b, which is connected, was sent % x", got)
+	}
+}
+
+// Somebody else on the network cannot end a session or take it over.
+func TestFromElsewhere(t *testing.T) {
+	s, o := newStage(t), newOther(t, "phone", 1)
+	elsewhere := netip.MustParseAddrPort("127.0.0.2:5004")
+	s.invite(o, 7)
+	s.receive(packet{data: command{name: cmdEnd, token: 7, ssrc: o.ssrc}.append(nil), from: elsewhere})
+	s.show()
+	s.peersAre("phone")
+
+	mac := newOther(t, "mac", 2)
+	s.dial([]string{mac.address()})
+	s.tick(s.ctx)
+	s.resolved(<-s.answers)
+	s.tick(s.ctx)
+	c, _ := mac.command(mac.control, cmdInvite)
+	for _, name := range []string{cmdReject, cmdAccept} {
+		s.receive(packet{data: command{name: name, token: c.token, ssrc: 9}.append(nil), from: elsewhere})
+	}
+	if call := s.calls[0]; call.state != callControl || call.missing {
+		t.Errorf("the call is %+v", call)
+	}
+}
+
+func TestUnknownAddress(t *testing.T) {
+	s := newStage(t)
+	s.opts.Resolve = func(context.Context, string) (netip.Addr, error) { return netip.Addr{}, errors.New("no such host") }
+	s.dial([]string{"nowhere.local"})
+	s.tick(s.ctx)
+	s.resolved(<-s.answers)
+	s.show()
+	if got := s.Status().Missing; !slices.Equal(got, []string{"nowhere.local"}) {
+		t.Errorf("missing are %q", got)
+	}
+}
+
+// The clocks are compared fast at first, then now and then, and HIDI wakes up
+// for it.
+func TestSyncs(t *testing.T) {
+	s, o := newStage(t), newOther(t, "mac", 1)
+	s.call(o)
+	for i := range syncFast + 2 {
+		every := syncFirst
+		if i > syncFast {
+			every = syncEvery
+		}
+		if i > 0 {
+			if d := s.due().Sub(s.now); d != every {
+				t.Fatalf("sync %d is due after %v, want %v", i, d, every)
+			}
+			s.wait(every)
+			o.command(o.data, cmdSync)
+		}
+		s.from(o, onData, command{name: cmdSync, count: 1, times: [3]uint64{s.clock()}})
+		o.command(o.data, cmdSync)
+	}
+
+	// One who invited HIDI does this itself. Whatever it sends counts as a
+	// sign of life, and when none comes HIDI notices in time.
+	s = newStage(t)
+	s.invite(o, 7)
+	s.wait(silentCaller - time.Second)
+	s.from(o, onData, command{name: cmdSync})
+	if d := s.due().Sub(s.now); d != silentCaller {
+		t.Errorf("gone after %v, want %v", d, silentCaller)
+	}
+	s.wait(silentCaller - time.Second)
+	s.peersAre("mac")
+	s.wait(time.Second)
+	s.peersAre()
+}
+
+func TestMeasured(t *testing.T) {
+	p := &peer{}
+	for _, c := range []struct {
+		ticks uint64
+		want  time.Duration
+	}{
+		{100, 5 * time.Millisecond},
+		{60, 3 * time.Millisecond},         // the shortest counts
+		{220, 4 * time.Millisecond},        // a longer one moves it by an eighth
+		{100_001, 4 * time.Millisecond},    // nonsense
+		{1<<64 - 50, 4 * time.Millisecond}, // a time that is still to come
+		{0, 100 * time.Microsecond},        // too short to tell
+	} {
+		if p.measured(c.ticks); p.delay != c.want {
+			t.Errorf("after %d the delay is %v, want %v", c.ticks, p.delay, c.want)
+		}
+	}
+}
+
+// A feedback about an earlier packet does not confirm the last one.
+func TestTellsAgainAfterEarlierFeedback(t *testing.T) {
+	s, o := newStage(t), newOther(t, "phone", 1)
+	s.invite(o, 7)
+	s.send([]midi.Message{on(60)})
+	o.midi()
+	s.send([]midi.Message{off(60)})
+	if b, _ := o.read(o.data); b == nil { // lost
+		t.Fatal("no MIDI")
+	}
+	s.from(o, onControl, command{name: cmdFeedback, received: uint32(o.got.highest)})
+	s.wait(guardFirst)
+	if o.midi(); o.got.state["note 0 60"] != 0 {
+		t.Error("the note still sounds")
+	}
+}
+
 // Somebody who invited HIDI and is in its settings too gets everything once.
 func TestNobodyTwice(t *testing.T) {
 	s, o := newStage(t), newOther(t, "mac", 1)
@@ -391,7 +561,7 @@ func TestLeaves(t *testing.T) {
 	s.send([]midi.Message{on(60), on(61), off(61), midi.ControlChange(3, 7, midi.From7(5))})
 	s.Send([]midi.Message{on(62)}) // still waiting
 	s.end()
-	if n := o.midi(); n < 3 {
+	if n := o.midi(); n != 5 { // the two, the end of the notes, and that twice more
 		t.Errorf("%d packets", n)
 	}
 	if want := map[string]int{"note 0 60": 0, "note 0 61": 0, "note 0 62": 0, "cc 3 7": 5}; !reflect.DeepEqual(o.got.state, want) {
@@ -406,7 +576,27 @@ func TestLeaves(t *testing.T) {
 func TestRun(t *testing.T) {
 	announced := make(chan int, 4)
 	changed := make(chan struct{}, 1)
-	s := New(Options{Name: "HIDI test", Port: 22000, Changed: func() { poke(changed) },
+	// Two pairs of ports that are free, and then half of the first is taken.
+	first := 22000
+	for {
+		control, data, port, err := listen(first)
+		if err != nil {
+			t.Fatal(err)
+		}
+		control2, data2, port2, err := listen(port + 2)
+		if err != nil {
+			t.Fatal(err)
+		}
+		control.Close()
+		control2.Close()
+		data2.Close()
+		defer data.Close()
+		if first = port; port2 == port+2 {
+			break
+		}
+		first = port2
+	}
+	s := New(Options{Name: "HIDI test", Port: first, Changed: func() { poke(changed) },
 		Announce: func(ctx context.Context, port int) { announced <- port; <-ctx.Done(); announced <- 0 }})
 	ctx, cancel := context.WithCancel(t.Context())
 	defer cancel()
@@ -426,15 +616,10 @@ func TestRun(t *testing.T) {
 	s.Send([]midi.Message{on(1)}) // to nobody
 
 	o := newOther(t, "mac", 1)
-	taken, err := net.ListenUDP("udp", &net.UDPAddr{Port: 22001})
-	if err != nil {
-		t.Skip(err)
-	}
-	defer taken.Close()
 	s.Set(Config{Enabled: true, Connect: []string{o.address()}})
 	port := <-announced
-	if port != 22002 {
-		t.Errorf("the port is %d, though half of 22000 is taken", port)
+	if port != first+2 {
+		t.Errorf("the port is %d, though half of %d is taken", port, first)
 	}
 	var c command
 	for port, conn := range []*net.UDPConn{o.control, o.data} {
@@ -482,6 +667,8 @@ func TestSplitAddress(t *testing.T) {
 		{"mac.local:6000", "mac.local", 6000},
 		{"fe80::1", "fe80::1", 5004},
 		{"[fe80::1]:5010", "fe80::1", 5010},
+		{"a:1", "a", 1},
+		{"a:65534", "a", 65534},
 	} {
 		if host, port, err := SplitAddress(c.in); err != nil || host != c.host || port != c.port {
 			t.Errorf("%q: %q, %d, %v", c.in, host, port, err)
@@ -515,6 +702,10 @@ func TestParseCommand(t *testing.T) {
 	b := []byte("\xff\xffIN\x00\x00\x00\x02\x11\x22\x33\x44\xaa\xbb\xcc\xddMacBook\x00")
 	if got, _ := parseCommand(b); got.token != 0x11223344 || got.ssrc != 0xaabbccdd || got.peerName != "MacBook" {
 		t.Errorf("%+v", got)
+	}
+	most := strings.Repeat("o", 63)
+	if got := New(Options{Name: most + "o"}).opts.Name; got != most || shortName(most) != most {
+		t.Errorf("%q", got)
 	}
 	if got := shortName(strings.Repeat("ö", 40)); len(got) > 63 || !strings.HasPrefix(got, "öö") || strings.ContainsRune(got, 0xFFFD) {
 		t.Errorf("%q", got)

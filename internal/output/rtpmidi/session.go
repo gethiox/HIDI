@@ -503,9 +503,6 @@ func (r *run) receive(p packet) {
 		if peer := r.known(c.ssrc, p.from); peer != nil && peer.live {
 			peer.confirms = true
 			peer.journal.confirm(c.received)
-			if !peer.journal.pending() {
-				peer.guardAt = time.Time{}
-			}
 		}
 	}
 }

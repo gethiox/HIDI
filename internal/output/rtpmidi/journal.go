@@ -283,13 +283,10 @@ func (c *channelLog) append(dst []byte, channel uint8, from, sent uint64, now ti
 			}
 			dst = append(dst, first|note, play|l.value)
 		}
-		if ends == [16]uint8{} {
-			low, high = 15, 0
-			if on == 127 {
-				high = 1 // with 0 the 127 would stand for 128
-			}
-		} else {
+		if low <= high {
 			dst = append(dst, ends[low:high+1]...)
+		} else if on == 127 {
+			high = 1 // with 0 the 127 would stand for 128
 		}
 		dst[at] |= uint8(min(on, 127))
 		dst[at+1] = low<<4 | high

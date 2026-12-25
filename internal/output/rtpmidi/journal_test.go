@@ -1,9 +1,12 @@
 package rtpmidi
 
 import (
+	"bytes"
 	"encoding/binary"
 	"fmt"
 	"math/rand/v2"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -304,6 +307,11 @@ func TestJournalMakesUpForLoss(t *testing.T) {
 				t.Fatalf("seed %d: %s is %d, want %d", seed, key, got.state[key], want)
 			}
 		}
+		for key, value := range got.state {
+			if value != sent.state[key] && !strings.HasPrefix(key, "bank ") {
+				t.Fatalf("seed %d: %s is %d, though it was not sent", seed, key, value)
+			}
+		}
 	}
 	if repaired < 250 {
 		t.Errorf("only %d losses to make up for", repaired)
@@ -325,6 +333,56 @@ func TestJournalStaysSmall(t *testing.T) {
 			}
 			return msgs
 		})
+	}
+}
+
+// What is told is what counts most, in the order it was sent.
+func TestJournalContents(t *testing.T) {
+	cc := func(number, value uint8) midi.Message { return midi.ControlChange(0, number, midi.From7(value)) }
+	program := midi.ProgramChange(0, 5)
+	for _, c := range []struct {
+		what string
+		sent []midi.Message
+		want []byte // the contents of the channel
+	}{
+		{"a program alone", []midi.Message{program}, []byte{hasProgram, 5, 0, 0}},
+		{"a program of a bank", []midi.Message{cc(0, 1), cc(32, 2), program, cc(0, 9)},
+			[]byte{hasProgram | hasControllers, 5, 0x81, 2, 1, 32, 2, 0, 9}},
+		{"a bank without its low part", []midi.Message{cc(32, 2), cc(0, 1), program},
+			[]byte{hasProgram | hasControllers, 5, 0x81, 0, 1, 32, 2, 0, 1}},
+		{"a parameter", []midi.Message{cc(101, 0), cc(100, 1), cc(6, 2)}, []byte{hasControllers, 2, 101, 0, 100, 1, 6, 2}},
+		{"a reset after a bend", []midi.Message{midi.PitchBend(0, 0), cc(121, 0)}, []byte{hasControllers, 0, 121, 0xC1}},
+	} {
+		j, now := newJournal(1), time.Now()
+		j.packet(nil, c.sent, 0, 1, now)
+		// After the head of the journal and the length of the channel.
+		if got := j.append(nil, now)[5:]; !bytes.Equal(got, c.want) {
+			t.Errorf("%s: % x, want % x", c.what, got, c.want)
+		}
+	}
+
+	// Of more than fits, what was sent last is told.
+	j, now := newJournal(1), time.Now()
+	for channel := range uint8(8) {
+		for n := range midi.Note(128) {
+			j.packet(nil, []midi.Message{midi.NoteOn(channel, n, midi.From7(9))}, 0, 1, now)
+		}
+	}
+	b := j.append(nil, now)
+	if len(b) < maxJournal/4 || len(b) > maxJournal || b[len(b)-2] != 127 {
+		t.Errorf("% x", b)
+	}
+}
+
+func TestPacketSizes(t *testing.T) {
+	for commands, want := range map[int][]byte{0: {0x40}, 15: {0x4F}, 16: {0xC0, 16}, 600: {0xC2, 0x58}} {
+		if got := appendHeader(nil, 0, 0, 0, commands)[12:]; !bytes.Equal(got, want) {
+			t.Errorf("%d bytes of commands are % x, want % x", commands, got, want)
+		}
+	}
+	list, taken, rest := takeCommands(nil, slices.Repeat([]midi.Message{midi.NoteOn(0, 60, 1)}, 200))
+	if len(list) > maxCommands || len(list) < maxCommands-4 || len(taken)+len(rest) != 200 {
+		t.Errorf("%d bytes for %d messages, %d left", len(list), len(taken), len(rest))
 	}
 }
 
