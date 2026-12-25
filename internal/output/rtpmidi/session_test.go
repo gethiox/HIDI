@@ -43,7 +43,8 @@ func (o *other) read(conn *net.UDPConn) ([]byte, netip.AddrPort) {
 	if err != nil {
 		return nil, from
 	}
-	return buf[:n], from
+	// Where there is IPv6 as well, an IPv4 address comes in its form.
+	return buf[:n], netip.AddrPortFrom(from.Addr().Unmap(), from.Port())
 }
 
 // command returns the next packet on a port, which has to be this command.
