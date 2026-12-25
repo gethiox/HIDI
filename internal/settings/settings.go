@@ -16,6 +16,7 @@ import (
 
 	"github.com/gethiox/HIDI/internal/control"
 	"github.com/gethiox/HIDI/internal/light"
+	"github.com/gethiox/HIDI/internal/output/rtpmidi"
 )
 
 // MaxLearnThreshold is the most learn_threshold may be, in hundredths: of
@@ -170,8 +171,15 @@ const (
 	turnTimeOf  = 1000
 )
 
-// Output says where the instruments send, besides their own MIDI devices.
+// Output says where the instruments send.
 type Output struct {
+	// LocalMIDI gives every instrument a MIDI device of its own on this
+	// system.
+	LocalMIDI bool
+	// NetworkMIDI sends to whoever connects over the network, and to the
+	// addresses in NetworkConnect.
+	NetworkMIDI    bool
+	NetworkConnect []string
 	// Connect names existing MIDI ports every instrument also sends to.
 	Connect []string
 	// RawMIDI gives every instrument a Virtual Raw MIDI port of its own
@@ -238,7 +246,7 @@ func Default() Settings {
 			VelocityStep:   16,
 		},
 		Knobs:   Knobs{StepSize: knobStepOf, TurnTime: turnTimeOf, PointerTravel: travelOf, LockPointer: true, RightButtonReleases: true},
-		Output:  Output{RawMIDIPorts: RawAutomatic, ResetPitchBend: true},
+		Output:  Output{LocalMIDI: true, RawMIDIPorts: RawAutomatic, ResetPitchBend: true},
 		Devices: Devices{Mode: Blacklist},
 		Lights:  Lights{Colours: light.DefaultColours()},
 		Window:  Window{Scale: 100, ShowAtStart: true, BackgroundFPS: 60, RememberPlace: true},
@@ -275,6 +283,9 @@ type file struct {
 		ByModel *[]string `toml:"by_model"`
 	} `toml:"devices"`
 	Output struct {
+		LocalMIDI        *bool     `toml:"local_midi"`
+		NetworkMIDI      *bool     `toml:"network_midi"`
+		NetworkConnect   *[]string `toml:"network_connect"`
 		Connect          *[]string `toml:"connect"`
 		RawMIDI          *bool     `toml:"raw_midi"`
 		RawMIDIPorts     *string   `toml:"raw_midi_ports"`
@@ -354,6 +365,9 @@ func Parse(data []byte) (Settings, error) {
 	if s.Devices.Mode != Blacklist && s.Devices.Mode != Whitelist {
 		problems = append(problems, fmt.Sprintf("devices.mode: unknown mode %q; use %q or %q", s.Devices.Mode, Blacklist, Whitelist))
 	}
+	set(&s.Output.LocalMIDI, f.Output.LocalMIDI)
+	set(&s.Output.NetworkMIDI, f.Output.NetworkMIDI)
+	set(&s.Output.NetworkConnect, f.Output.NetworkConnect)
 	set(&s.Output.Connect, f.Output.Connect)
 	set(&s.Output.RawMIDI, f.Output.RawMIDI)
 	set(&s.Output.RawMIDIPorts, f.Output.RawMIDIPorts)
@@ -451,6 +465,11 @@ func FormatColour(c light.RGB) string { return fmt.Sprintf("#%02x%02x%02x", c.R,
 // Check returns what is wrong with settings that each make sense alone.
 func (s Settings) Check() []string {
 	var problems []string
+	for _, address := range s.Output.NetworkConnect {
+		if _, _, err := rtpmidi.SplitAddress(address); err != nil {
+			problems = append(problems, fmt.Sprintf("output.network_connect: %v; use a host name or an IP address, optionally with a port, e.g. \"studio.local\" or \"192.168.1.20:5004\"", err))
+		}
+	}
 	host, port, err := net.SplitHostPort(s.Lights.Endpoint())
 	if n, perr := strconv.Atoi(port); err != nil || host == "" || perr != nil || n < 1 || n > 65535 {
 		problems = append(problems, fmt.Sprintf("lights.address: invalid address %q; use host:port, e.g. %q", s.Lights.Address, DefaultOpenRGBAddress))
@@ -579,6 +598,20 @@ list = %s
 by_model = %s
 
 [output]
+# Create a MIDI device on this system for every instrument. If false,
+# instruments only send to the network.
+local_midi = %t
+
+# Send to the network as RTP-MIDI (AppleMIDI). All instruments share one
+# session, which other devices find under the name "HIDI" followed by the host
+# name. Anyone on the network can connect; there is no password.
+network_midi = %t
+
+# Receivers to connect to, by host name or IP address, with an optional port
+# (default: 5004): ["studio.local", "192.168.1.20:5004"]. Unavailable
+# receivers are retried. Others can still connect to HIDI.
+network_connect = %s
+
 # Additional MIDI outputs for all instruments: part of the port name, or the
 # port ID as listed by "hidi ports".
 connect = %s
@@ -636,6 +669,7 @@ remember_place = %t
 `, Schema, list(toggle), s.Input.GrabKeyboards, s.Input.GrabGamepads, s.Input.StartOn, s.Input.StayOffAfterLock, s.Input.ToggleTap, s.Input.LearnThreshold, s.Input.Hysteresis, s.Input.VelocityStep,
 		s.Knobs.StepSize, s.Knobs.TurnTime, s.Knobs.PointerTravel, s.Knobs.LockPointer, s.Knobs.AnchorPointer, s.Knobs.RightButtonReleases,
 		tomlString(s.Devices.Mode), list(s.Devices.List), list(s.Devices.ByModel),
+		s.Output.LocalMIDI, s.Output.NetworkMIDI, list(s.Output.NetworkConnect),
 		list(s.Output.Connect), s.Output.RawMIDI, tomlString(s.Output.RawMIDIPorts), s.Output.ResetPitchBend, s.Output.ResetControllers, s.Lights.OpenRGB, tomlString(s.Lights.Address), colours.String(),
 		s.Window.ShowAtStart, s.Window.FPS, s.Window.BackgroundFPS, s.Window.Scale,
 		s.Window.CheckUpdates, s.Window.ControlNames, s.Window.RememberPlace)

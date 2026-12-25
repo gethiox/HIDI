@@ -16,6 +16,7 @@ import (
 	"github.com/gethiox/HIDI/internal/light"
 	"github.com/gethiox/HIDI/internal/logging"
 	"github.com/gethiox/HIDI/internal/output"
+	"github.com/gethiox/HIDI/internal/output/rtpmidi"
 	"github.com/gethiox/HIDI/internal/settings"
 )
 
@@ -54,6 +55,7 @@ type liveSettings struct {
 	hub        *light.Hub
 	address    *atomic.Pointer[string] // where the hub looks for OpenRGB
 	router     *output.Router
+	network    *network
 	log        *slog.Logger
 	showToggle func([]control.Code)
 	changed    func()
@@ -71,11 +73,13 @@ type liveSettings struct {
 	rawMode output.RawMode
 	learn   int
 	playing instrument.Playing
+	local   bool
+	remote  rtpmidi.Config
 }
 
-func newLiveSettings(o runOptions, s settings.Settings, manager *instrument.Manager, hub *light.Hub, address *atomic.Pointer[string], router *output.Router, log *slog.Logger, showToggle func([]control.Code), changed func()) *liveSettings {
+func newLiveSettings(o runOptions, s settings.Settings, manager *instrument.Manager, hub *light.Hub, address *atomic.Pointer[string], router *output.Router, network *network, log *slog.Logger, showToggle func([]control.Code), changed func()) *liveSettings {
 	return &liveSettings{
-		started: o, manager: manager, hub: hub, address: address, router: router, log: log, showToggle: showToggle, changed: changed,
+		started: o, manager: manager, hub: hub, address: address, router: router, network: network, log: log, showToggle: showToggle, changed: changed,
 		current: s, file: s,
 		input:   fmt.Sprint(o.toggle, o.grabKeyboards, o.grabGamepads, o.toggleTap),
 		devices: s.Devices,
@@ -84,6 +88,8 @@ func newLiveSettings(o runOptions, s settings.Settings, manager *instrument.Mana
 		rawMode: o.rawMode,
 		learn:   s.Input.LearnThreshold,
 		playing: playingOf(s),
+		local:   s.Output.LocalMIDI,
+		remote:  networkOf(s),
 	}
 }
 
@@ -201,6 +207,22 @@ func (l *liveSettings) apply(s settings.Settings) {
 		l.connect = slices.Clone(s.Output.Connect)
 		l.router.Choose(l.connect)
 		l.log.Info("settings changed", "connect", strings.Join(l.connect, ", "))
+	}
+	remote := networkOf(s)
+	if s.Output.LocalMIDI != l.local || remote.Enabled != l.remote.Enabled {
+		warnSilent(s, l.log)
+	}
+	if s.Output.LocalMIDI != l.local {
+		l.local = s.Output.LocalMIDI
+		l.network.local.Store(l.local)
+		l.manager.ReopenOutputs()
+		l.changed()
+		l.log.Info("settings changed", "local_midi", l.local)
+	}
+	if remote.Enabled != l.remote.Enabled || !slices.Equal(remote.Connect, l.remote.Connect) {
+		l.remote = remote
+		l.network.session.Set(remote)
+		l.log.Info("settings changed", "network_midi", remote.Enabled, "network_connect", strings.Join(remote.Connect, ", "))
 	}
 	raw := s.Output.RawMIDI
 	if o.given["raw-midi"] {

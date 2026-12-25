@@ -401,14 +401,20 @@ func cmdRun(ctx context.Context, args []string, stderr io.Writer, app bool) int 
 		log.Warn("notes may keep sounding if HIDI is killed; failed to start the helper process", "error", err)
 	}
 	go router.Run(ctx, time.Second)
+	remote := newNetwork(pl.settings, logs.Logger("network"), changes.Notify)
+	endNetwork := remote.start()
+	defer endNetwork()
 	openEndpoint := func(name string) (output.Endpoint, error) {
+		if !remote.local.Load() {
+			return output.WithBuses(nil, remote.session), nil
+		}
 		// Two-way MIDI devices, so that the notes other programs send
 		// show on the keys when the lights are on.
 		e, err := backend.OpenDuplexEndpoint(name)
 		if err != nil {
 			return nil, err
 		}
-		return router.Add(strings.TrimPrefix(name, instrument.EndpointPrefix), e), nil
+		return output.WithBuses(router.Add(strings.TrimPrefix(name, instrument.EndpointPrefix), e), remote.session), nil
 	}
 	if len(o.connect) > 0 {
 		log.Info("additional MIDI outputs enabled", "ports", strings.Join(o.connect, ", "))
@@ -483,11 +489,12 @@ func cmdRun(ctx context.Context, args []string, stderr io.Writer, app bool) int 
 	host.Snapshot = func() ipc.Snapshot {
 		s := withLights()
 		s.OpenRGB, s.OpenRGBProblem = openRGBState(hub.Connection())
+		remote.describe(&s)
 		return s
 	}
 	// The settings HIDI runs by. The window changes them as the user
 	// does, without writing anything; a changed file changes them too.
-	live := newLiveSettings(o, pl.settings, manager, hub, &address, router, configLog, showToggle, changes.Notify)
+	live := newLiveSettings(o, pl.settings, manager, hub, &address, router, remote, configLog, showToggle, changes.Notify)
 	host.TrySettings = func(text string) error {
 		s, err := settings.Parse([]byte(text))
 		if err != nil {
@@ -594,6 +601,7 @@ func cmdRun(ctx context.Context, args []string, stderr io.Writer, app bool) int 
 	go watchFrozen(ctx, frozenCheck, manager.Answer, endFrozen)
 	manager.Run(ctx, source.Devices)
 	quit() // also when the manager ended by itself
+	endNetwork()
 	<-footerDone
 	<-served
 	<-desktopDone

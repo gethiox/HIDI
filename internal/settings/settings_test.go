@@ -710,3 +710,21 @@ func TestRawMIDIPorts(t *testing.T) {
 		t.Error("anything is taken")
 	}
 }
+
+func TestNetwork(t *testing.T) {
+	s, err := Parse([]byte("schema = 1\n"))
+	if err != nil || !s.Output.LocalMIDI || s.Output.NetworkMIDI || len(s.Output.NetworkConnect) > 0 {
+		t.Fatalf("%+v, %v", s.Output, err)
+	}
+	s, err = Parse([]byte("schema = 1\n[output]\nlocal_midi = false\nnetwork_midi = true\nnetwork_connect = [\"studio.local\", \"10.0.0.5:5010\"]\n"))
+	if err != nil || s.Output.LocalMIDI || !s.Output.NetworkMIDI || len(s.Output.NetworkConnect) != 2 {
+		t.Fatalf("%+v, %v", s.Output, err)
+	}
+	if back, err := Parse(s.Text()); err != nil || string(back.Text()) != string(s.Text()) {
+		t.Errorf("written and read: %+v, %v", back.Output, err)
+	}
+	_, err = Parse([]byte("schema = 1\n[output]\nnetwork_connect = [\"mac:midi\"]\n"))
+	if err == nil || !strings.Contains(err.Error(), "output.network_connect: invalid port in address \"mac:midi\"") {
+		t.Errorf("a bad address: %v", err)
+	}
+}

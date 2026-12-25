@@ -52,7 +52,8 @@ All packages live under `internal/`; HIDI does not offer a Go API.
 | `engine` | exists | Turns control events into MIDI messages for one instrument. Pure and deterministic. |
 | `config` | exists | Profiles: their format and its version, reading, validation, editing. |
 | `input` | exists | Input device interface, with one subpackage per platform: `evdev` on Linux, and on Windows `rawinput` for keyboards and most game controllers and `xinput` for Xbox controllers. |
-| `output` | exists | MIDI output backend interface and the router that connects endpoints to existing ports and gives out the raw MIDI ports, with one subpackage per transport: `alsaseq` on Linux, `winmidi` (Windows MIDI Services) on Windows. The router, sending to existing ports, is Linux only so far. |
+| `output` | exists | MIDI output backend interface and the router that connects endpoints to existing ports and gives out the raw MIDI ports, with one subpackage per transport: `alsaseq` on Linux, `winmidi` (Windows MIDI Services) on Windows, and `rtpmidi` for the network on both. The router, sending to existing ports, is Linux only so far. |
+| `mdns` | exists | Announces a service on the local network, and finds the address of a `.local` name. |
 | `instrument` | exists | Device lifecycle: matches devices to profiles, starts and stops instruments, turns them on and off, and grabs their devices. Before the engine it thins out axis input and drops the trembling of resting axes, and it shares out what a MIDI connection carries; it counts what comes in and goes out. |
 | `backend` | exists | Selects the input and output implementations for the platform. |
 | `logging` | exists | `log/slog` handler with coloured output and an in-memory buffer for the UIs, and the footer that keeps lines at the bottom of a terminal while the log runs above. |
@@ -170,8 +171,20 @@ it is, the end of a note included. So `instrument/pace.go` shares it out:
 
 This comes after `axis_rate`, which thins out each axis by itself.
 
-Network and Bluetooth MIDI outputs would be further implementations of the
-same interface.
+What all instruments share, the network so far, is an `output.Bus`. A bus is
+no endpoint: it never fails and never waits, so that a slow network holds up
+no local MIDI device. `output.WithBuses` puts an instrument's own endpoint
+and the buses together into the one endpoint the instrument sees. Without
+`local_midi` it stands for the buses alone.
+
+`output/rtpmidi` is that bus for the network: one AppleMIDI session with up
+to 16 receivers, those that connect to HIDI and those HIDI connects to. MIDI
+travels in RTP packets with the recovery journal of RFC 6295: every packet
+also says what state the receiver should be in, for as long as it did not
+confirm that it knows. After the last note HIDI repeats that a few times, so
+that a lost note off never leaves a note hanging. One goroutine owns the
+session, and its clock is a value, so that the tests move the time
+themselves. HIDI receives no MIDI from the network.
 
 An output can break while HIDI runs: on Windows, a virtual device lives in
 the MIDI service and is gone when that service's process ends. An

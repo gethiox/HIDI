@@ -308,6 +308,7 @@ func describe(w io.Writer, s ipc.Snapshot) {
 		state = "off"
 	}
 	fmt.Fprintf(w, "%s is %s\n", s.Version, state)
+	describeOutputs(w, s)
 	if len(s.Instruments) == 0 {
 		fmt.Fprintln(w, "\nNo instruments. Connect a keyboard or a game controller.")
 		return
@@ -329,6 +330,36 @@ func describe(w io.Writer, s ipc.Snapshot) {
 		if in.Learning {
 			fmt.Fprintln(w, "  learning mode: small axis movements are ignored")
 		}
+	}
+}
+
+// describeOutputs writes where the instruments send, where that is not their
+// own MIDI devices alone.
+func describeOutputs(w io.Writer, s ipc.Snapshot) {
+	if s.NoLocalMIDI {
+		fmt.Fprintln(w, "\nLocal MIDI devices are disabled")
+	}
+	n := s.Network
+	switch {
+	case n == nil:
+		return
+	case n.Port == 0:
+		fmt.Fprintln(w, "\nNetwork MIDI is unavailable:", cmp.Or(n.Problem, "starting"))
+		return
+	}
+	fmt.Fprintf(w, "\nNetwork MIDI %q, port %d\n", n.Name, n.Port)
+	for _, r := range n.Receivers {
+		fmt.Fprintf(w, "  connected: %s (%s)", r.Name, r.Address)
+		if r.DelayMS > 0 {
+			fmt.Fprintf(w, ", %.1f ms", r.DelayMS)
+		}
+		fmt.Fprintln(w)
+	}
+	if len(n.Receivers) == 0 {
+		fmt.Fprintln(w, "  no receivers connected")
+	}
+	for _, address := range n.Missing {
+		fmt.Fprintf(w, "  unavailable: %s\n", address)
 	}
 }
 

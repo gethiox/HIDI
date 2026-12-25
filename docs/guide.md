@@ -14,6 +14,7 @@ The details behind the [README](../README.md). The file formats are in the
 - [Headless mode](#headless-mode)
 - [Files](#files)
 - [Hardware MIDI interfaces](#hardware-midi-interfaces)
+- [Network MIDI](#network-midi)
 - [DAWs under Linux](#daws-under-linux)
 - [Key lighting](#key-lighting)
 - [Windows](#windows)
@@ -396,6 +397,56 @@ MIDI outputs** in the settings.
 Several devices can send to one port. When all their sticks and levers
 together have more to say than the MIDI cable carries, every axis is
 updated equally often, and notes go first.
+
+## Network MIDI
+
+HIDI can send MIDI over the network with RTP-MIDI, also called AppleMIDI,
+which macOS and iOS have built in. A Raspberry Pi with a keyboard can play a
+computer or a tablet in the same network this way. Turn it on in
+`settings.toml`:
+
+```toml
+[output]
+network_midi = true
+```
+
+HIDI then appears on the network as "HIDI" followed by the host name, for
+example "HIDI raspberrypi". Connect to it from the other side:
+
+- **macOS**: open Audio MIDI Setup, then the MIDI Studio window and its
+  network settings. Turn on a session, choose HIDI in the directory and click
+  Connect.
+- **iPad and iPhone**: use an app that lists network MIDI devices.
+- **Linux**: run [rtpmidid](https://github.com/davidmoreno/rtpmidid). It
+  finds HIDI and offers it as an ALSA port.
+- **Windows**: network MIDI is a preview feature of
+  [Windows MIDI Services](https://microsoft.github.io/MIDI/).
+
+HIDI can also connect by itself, and connects again whenever the other side
+comes back:
+
+```toml
+[output]
+network_midi = true
+network_connect = ["studio.local", "192.168.1.20:5004"]
+```
+
+All instruments share one connection. Give them different MIDI channels to
+tell them apart. `local_midi = false` turns off HIDI's own MIDI devices on the
+machine it runs on, so that it sends to the network only.
+
+`hidi status` shows who is connected and how long MIDI takes to arrive.
+
+- There is no password and no encryption: use it in networks you trust.
+- HIDI uses the UDP ports 5004 and 5005, or the next free pair, and 5353 to
+  be found. A firewall has to let them in.
+- Cable is better than Wi-Fi. Lost packets do not leave notes hanging, but
+  they are late. On a Raspberry Pi with Wi-Fi, turn power saving off, which
+  can add a tenth of a second:
+
+```bash
+sudo iw wlan0 set power_save off
+```
 
 ## DAWs under Linux
 

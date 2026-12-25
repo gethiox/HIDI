@@ -276,7 +276,8 @@ Playing:
 - An arpeggiator and a sequencer.
 - Analog keyboards through their vendors' SDKs.
 
-Further away: Bluetooth and network MIDI, MIDI 2.0 messages, macOS.
+Further away: Bluetooth MIDI, receiving MIDI over the network, MIDI 2.0
+messages, macOS.
 
 Decided against for now: the wheel and two-finger scrolling as knob input,
 and LFOs.

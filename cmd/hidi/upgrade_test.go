@@ -460,10 +460,11 @@ func otherwise(t *testing.T, at string, v reflect.Value) {
 		".Output.RawMIDIPorts": "manual",
 	}
 	lists := map[string]any{
-		".Input.Toggle":    []control.Code{control.Key(88), control.Key(29)}, // F12, left Ctrl
-		".Devices.List":    []string{"Keychron K2", "A \"quoted\" pad"},
-		".Devices.ByModel": []string{"gamepad"},
-		".Output.Connect":  []string{"FLUID Synth"},
+		".Input.Toggle":          []control.Code{control.Key(88), control.Key(29)}, // F12, left Ctrl
+		".Devices.List":          []string{"Keychron K2", "A \"quoted\" pad"},
+		".Devices.ByModel":       []string{"gamepad"},
+		".Output.Connect":        []string{"FLUID Synth"},
+		".Output.NetworkConnect": []string{"studio.local", "192.0.2.5:5010"},
 	}
 	switch v.Kind() {
 	case reflect.Struct:

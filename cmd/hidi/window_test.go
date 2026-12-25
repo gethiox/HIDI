@@ -8,6 +8,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"log/slog"
 	"math/rand"
 	"os"
 	"os/exec"
@@ -129,7 +130,7 @@ func openDesk(t *testing.T, change func(*gui.Options)) *desk {
 	hub := light.NewHub(light.Options{Changed: changes.Notify, Disabled: true})
 	tried := &previews{profiles: profiles, use: d.manager.SetProfiles}
 	host := controlHost(d.manager, router, logs, &changes, &seenDevices{})
-	live := newLiveSettings(o, pl.settings, d.manager, hub, new(atomic.Pointer[string]), router, logs.Logger("config"), func([]control.Code) {}, changes.Notify)
+	live := newLiveSettings(o, pl.settings, d.manager, hub, new(atomic.Pointer[string]), router, newNetwork(settings.Default(), slog.New(slog.DiscardHandler), func() {}), logs.Logger("config"), func([]control.Code) {}, changes.Notify)
 	host.Settings = live.text
 	d.live = func() string {
 		s, err := settings.Parse([]byte(live.text()))

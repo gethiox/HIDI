@@ -36,6 +36,33 @@ type Snapshot struct {
 	// RawMIDI is about the Virtual Raw MIDI ports; nil while the settings
 	// do not use them.
 	RawMIDI *RawMIDI `json:"raw_midi,omitempty"`
+	// Network is about MIDI over the network; nil while it is off.
+	Network *Network `json:"network,omitempty"`
+	// NoLocalMIDI says that the instruments have no MIDI devices on this
+	// system, as the settings ask for.
+	NoLocalMIDI bool `json:"no_local_midi,omitempty"`
+}
+
+// Network is how the session stands that sends MIDI over the network.
+type Network struct {
+	// Name is what others see it as, and Port where it is reached. Without
+	// a port it does not work, and Problem says why.
+	Name    string `json:"name"`
+	Port    int    `json:"port,omitempty"`
+	Problem string `json:"problem,omitempty"`
+	// Receivers are those connected.
+	Receivers []Receiver `json:"receivers"`
+	// Missing are the addresses of the settings that do not answer.
+	Missing []string `json:"missing,omitempty"`
+}
+
+// Receiver is a program or a device that gets MIDI over the network.
+type Receiver struct {
+	Name    string `json:"name"`
+	Address string `json:"address"`
+	// DelayMS is how long MIDI takes to get there, in milliseconds, 0
+	// until it is known.
+	DelayMS float64 `json:"delay_ms,omitempty"`
 }
 
 // RawMIDI is how the instruments come by Virtual Raw MIDI ports.
