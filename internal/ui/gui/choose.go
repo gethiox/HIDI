@@ -144,6 +144,24 @@ func bluetoothText(b *ipc.Bluetooth) (text string, problem bool) {
 	return "connected: " + strings.Join(b.Receivers, ", "), false
 }
 
+// midiVersion returns the version of MIDI in use, what there is to say about it,
+// and whether it is another one than the settings ask for.
+func midiVersion(s *ipc.Snapshot) (label, about string, problem bool) {
+	switch {
+	case s.MIDI2:
+		about = "Local MIDI devices use MIDI 2.0. Applications without MIDI 2.0 support receive MIDI 1.0."
+		if s.Network != nil || s.Bluetooth != nil {
+			about += "\n\nNetwork and Bluetooth MIDI always use MIDI 1.0."
+		}
+		return "MIDI 2.0", about, false
+	case s.MIDI2Problem != "":
+		return "MIDI 1.0", "MIDI 2.0 is enabled but unavailable. MIDI 1.0 is used instead.\n\nReason: " + s.MIDI2Problem, true
+	case s.NoLocalMIDI:
+		return "MIDI 1.0", "Network and Bluetooth MIDI always use MIDI 1.0.", false
+	}
+	return "MIDI 1.0", "Instruments use MIDI 1.0. MIDI 2.0 can be enabled in the settings.", false
+}
+
 // networkText says in a line how MIDI over the network stands, and whether
 // that is a problem.
 func networkText(n *ipc.Network) (text string, problem bool) {

@@ -43,6 +43,10 @@ type Snapshot struct {
 	// NoLocalMIDI says that the instruments have no MIDI devices on this
 	// system, as the settings ask for.
 	NoLocalMIDI bool `json:"no_local_midi,omitempty"`
+	// MIDI2 says that the MIDI devices of the instruments send MIDI 2.0.
+	// MIDI2Problem says why they do not, though the settings ask for it.
+	MIDI2        bool   `json:"midi_2,omitempty"`
+	MIDI2Problem string `json:"midi_2_problem,omitempty"`
 }
 
 // Network is how the session stands that sends MIDI over the network.

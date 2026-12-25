@@ -340,6 +340,12 @@ func describeOutputs(w io.Writer, s ipc.Snapshot) {
 	if s.NoLocalMIDI {
 		fmt.Fprintln(w, "\nLocal MIDI devices are disabled")
 	}
+	switch {
+	case s.MIDI2:
+		fmt.Fprintln(w, "\nLocal MIDI devices use MIDI 2.0")
+	case s.MIDI2Problem != "":
+		fmt.Fprintln(w, "\nLocal MIDI devices use MIDI 1.0; MIDI 2.0 is unavailable:", s.MIDI2Problem)
+	}
 	describeBluetooth(w, s.Bluetooth)
 	n := s.Network
 	switch {

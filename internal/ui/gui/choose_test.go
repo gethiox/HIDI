@@ -2,6 +2,7 @@ package gui
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/gethiox/HIDI/internal/ipc"
@@ -139,6 +140,25 @@ func TestNetworkText(t *testing.T) {
 	} {
 		if got, problem := networkText(c.n); got != c.want || problem != c.problem {
 			t.Errorf("%+v: %q, %v", c.n, got, problem)
+		}
+	}
+}
+
+func TestMIDIVersion(t *testing.T) {
+	for _, c := range []struct {
+		s              ipc.Snapshot
+		label, mention string
+		problem        bool
+	}{
+		{ipc.Snapshot{}, "MIDI 1.0", "can be enabled", false},
+		{ipc.Snapshot{NoLocalMIDI: true}, "MIDI 1.0", "Network and Bluetooth", false},
+		{ipc.Snapshot{MIDI2: true}, "MIDI 2.0", "without MIDI 2.0 support", false},
+		{ipc.Snapshot{MIDI2: true, Network: &ipc.Network{}}, "MIDI 2.0", "Network and Bluetooth", false},
+		{ipc.Snapshot{MIDI2Problem: "old kernel"}, "MIDI 1.0", "old kernel", true},
+	} {
+		label, about, problem := midiVersion(&c.s)
+		if label != c.label || !strings.Contains(about, c.mention) || problem != c.problem {
+			t.Errorf("%+v: %q, %q, %t", c.s, label, about, problem)
 		}
 	}
 }

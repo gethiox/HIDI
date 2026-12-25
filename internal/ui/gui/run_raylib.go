@@ -655,7 +655,7 @@ func (w *window) drawHeader(state *ipc.Snapshot, sw float32) {
 	}{{"output", out, colMIDIText}, {"input", in, colInputText}} {
 		number := fmt.Sprintf("%5d/s", rate.value)
 		if rx-width(w.mono, number, sizeMono)-width(w.sans, rate.label, sizeText)-4 < leftEnd {
-			break
+			return
 		}
 		ink := colFaint
 		if rate.value > 0 {
@@ -667,6 +667,19 @@ func (w *window) drawHeader(state *ipc.Snapshot, sw float32) {
 		w.text(w.sans, rate.label, rx, 27, sizeText, col(colFaint))
 		rx -= 16
 	}
+	// Before those the version of MIDI, yellow where it is not the one
+	// asked for.
+	midi, about, problem := midiVersion(state)
+	mw := width(w.sans, midi, sizeText)
+	if rx -= mw + 6; rx < leftEnd {
+		return
+	}
+	ink = colFaint
+	if problem {
+		ink = colUnsaved
+	}
+	w.text(w.sans, midi, rx, 27, sizeText, col(ink))
+	w.hint(rl.NewRectangle(rx, 22, mw, 24), about)
 }
 
 // follow keeps the window drawing while a curve has something in it:

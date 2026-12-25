@@ -26,6 +26,8 @@ type network struct {
 	// local says that the instruments have MIDI devices of their own, and
 	// midi2 that these send MIDI 2.0.
 	local, midi2 atomic.Bool
+	// midi2Problem is why they do not, though the settings ask for it.
+	midi2Problem atomic.Pointer[string]
 	log          *slog.Logger
 }
 
@@ -58,13 +60,19 @@ func newNetwork(s settings.Settings, log, bluetoothLog *slog.Logger, changed fun
 	return n
 }
 
+// checkMIDI2 is a variable for the tests, which run where there is no MIDI.
+var checkMIDI2 = backend.CheckMIDI2
+
 // setMIDI2 has the MIDI devices opened from now on send MIDI 2.0, or not, and
 // reports whether that is a change. Where the system cannot, they go on with
 // MIDI 1.0 and that is logged.
 func (n *network) setMIDI2(on bool) (changed bool) {
+	n.midi2Problem.Store(nil)
 	if on {
-		if err := backend.CheckMIDI2(); err != nil {
+		if err := checkMIDI2(); err != nil {
 			n.log.Warn("MIDI 2.0 unavailable; using MIDI 1.0", "error", err)
+			problem := err.Error()
+			n.midi2Problem.Store(&problem)
 			on = false
 		}
 	}
@@ -115,6 +123,12 @@ func (n *network) pair() error {
 // describe adds the network and Bluetooth to a snapshot.
 func (n *network) describe(s *ipc.Snapshot) {
 	s.NoLocalMIDI = !n.local.Load()
+	if !s.NoLocalMIDI {
+		s.MIDI2 = n.midi2.Load()
+		if problem := n.midi2Problem.Load(); problem != nil {
+			s.MIDI2Problem = *problem
+		}
+	}
 	if now := n.bluetooth.Status(); now.Enabled {
 		s.Bluetooth = &ipc.Bluetooth{Name: n.name, Ready: now.Ready, Problem: now.Problem, Pairing: !now.Pairing.IsZero(), Receivers: append([]string{}, now.Receivers...)}
 	}

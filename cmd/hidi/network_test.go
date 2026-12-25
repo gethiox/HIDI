@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"log/slog"
 	"slices"
 	"strings"
@@ -66,6 +67,39 @@ func TestLiveNetwork(t *testing.T) {
 	}
 }
 
+// What is shown is the version of MIDI in use, not the one asked for.
+func TestMIDI2InUse(t *testing.T) {
+	was := checkMIDI2
+	defer func() { checkMIDI2 = was }()
+	log := slog.New(slog.DiscardHandler)
+	n := newNetwork(settings.Default(), log, log, func() {})
+	for _, c := range []struct {
+		wanted, local, able bool
+		midi2               bool
+		problem             string
+	}{
+		{false, true, false, false, ""},
+		{true, true, true, true, ""},
+		{true, false, true, false, ""},
+		{true, true, false, false, "old kernel"},
+		{false, true, false, false, ""},
+	} {
+		checkMIDI2 = func() error {
+			if !c.able {
+				return errors.New("old kernel")
+			}
+			return nil
+		}
+		n.local.Store(c.local)
+		n.setMIDI2(c.wanted)
+		var now ipc.Snapshot
+		n.describe(&now)
+		if now.MIDI2 != c.midi2 || now.MIDI2Problem != c.problem {
+			t.Errorf("%+v: %t, %q", c, now.MIDI2, now.MIDI2Problem)
+		}
+	}
+}
+
 func TestDescribeOutputs(t *testing.T) {
 	for _, c := range []struct {
 		s    ipc.Snapshot
@@ -73,6 +107,8 @@ func TestDescribeOutputs(t *testing.T) {
 	}{
 		{ipc.Snapshot{}, nil},
 		{ipc.Snapshot{NoLocalMIDI: true}, []string{"Local MIDI devices are disabled"}},
+		{ipc.Snapshot{MIDI2: true}, []string{"Local MIDI devices use MIDI 2.0"}},
+		{ipc.Snapshot{MIDI2Problem: "old kernel"}, []string{"Local MIDI devices use MIDI 1.0; MIDI 2.0 is unavailable: old kernel"}},
 		{ipc.Snapshot{Network: &ipc.Network{Name: "HIDI pi", Problem: "address already in use"}}, []string{"Network MIDI is unavailable: address already in use"}},
 		{ipc.Snapshot{Network: &ipc.Network{Name: "HIDI pi", Port: 5004}}, []string{`Network MIDI "HIDI pi", port 5004`, "  no receivers connected"}},
 		{ipc.Snapshot{Network: &ipc.Network{Name: "HIDI pi", Port: 5004, Missing: []string{"mac.local"},

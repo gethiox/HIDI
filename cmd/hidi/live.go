@@ -187,6 +187,7 @@ func (l *liveSettings) apply(s settings.Settings) {
 	if s.Output.MIDI2 != l.midi2 {
 		l.midi2 = s.Output.MIDI2
 		reopen = l.network.setMIDI2(l.midi2) || reopen
+		l.changed()
 		l.log.Info("settings changed", "midi_2", l.midi2)
 	}
 	if playing := playingOf(s, l.network.midi2.Load()); playing != l.playing {

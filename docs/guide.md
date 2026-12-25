@@ -278,9 +278,11 @@ Controller numbers in the window match the profile. **Show control
 names** adds names such as `BTN_SOUTH`. Hardware that
 is several devices (a flight stick with keys) gets one card per part.
 
-At the top: the on/off switch, and **learning mode**. In learning mode an
-axis sends nothing until it moves half its range (setting: **Learning mode
-threshold**), so a DAW's MIDI learn picks up only the control you mean.
+At the top: the on/off switch, **learning mode**, the MIDI version in use
+(yellow if MIDI 2.0 is enabled but unavailable; hover for the reason), and
+how much comes in and goes out. In learning mode an axis sends nothing until
+it moves half its range (setting: **Learning mode threshold**), so a DAW's
+MIDI learn picks up only the control you mean.
 
 The status bar at the bottom shows the last log line; click or drag it up
 for the full log. On its right is what is known of new releases (with
@@ -557,9 +559,14 @@ Applications without MIDI 2.0 support work as before: the system translates
 for them. Turning it on or off makes HIDI's MIDI devices disappear for a
 moment, and an application may have to be connected again.
 
+With **MIDI 2.0** off, as HIDI comes, its devices are plain MIDI 1.0 ones. Turn
+it off if an application misses notes or controllers: some systems and
+applications do not handle MIDI 2.0 well yet.
+
 - **Linux**: needs kernel 6.5 or newer, built with MIDI 2.0 support
   (`CONFIG_SND_SEQ_UMP`), as Ubuntu's is. The kernel of Raspberry Pi OS is
-  built without it. HIDI then logs "MIDI 2.0 unavailable" and uses MIDI 1.0.
+  built without it. HIDI then uses MIDI 1.0 and shows that in the window, in
+  `hidi status` and in the log.
   PipeWire 1.4 or newer receives MIDI 2.0.
 - **Windows**: needs an application made for Windows MIDI Services. Others
   receive MIDI 1.0.
