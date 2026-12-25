@@ -67,8 +67,11 @@ sequencer. It does not need root, but your user needs access to both.
   not start, not even headless.
 - **Wayland:** the title bar may show a generic icon; the task bar shows
   HIDI's when it matches `HIDI.desktop`.
-- **No desktop:** use `linux-amd64-headless` or `linux-arm64-headless`. They
-  need no libraries. There are no 32-bit builds.
+- **No desktop:** use a build whose name ends in `-headless`. They need no
+  libraries: `linux-amd64-headless` for PCs, `linux-arm64-headless` for a
+  64-bit system on a Raspberry Pi 3, 4, 5 or Zero 2 W, and
+  `linux-armv6-headless` for a 32-bit system on any Raspberry Pi, the first
+  Zero included.
 
 ### Windows
 
@@ -364,6 +367,34 @@ types.
 From another terminal: `hidi status`, `hidi monitor`, `hidi on`/`off`/`toggle`,
 `hidi gui` (window for a running HIDI) and `hidi tray` (icon for a running
 HIDI). All commands: `hidi --help`.
+
+### Starting with the system
+
+A Raspberry Pi without a screen can start HIDI by itself with
+`hidi.service`, which is in the `-headless` archives. It is optional. Nobody
+logs in at such a machine, so the udev rule does not help there; use the
+groups instead:
+
+```bash
+sudo usermod -aG input,audio "$USER"
+```
+
+Link the program as `hidi` and install the
+service for your user from the unpacked folder:
+
+```bash
+mkdir -p ~/.local/bin ~/.config/systemd/user && ln -sf "$PWD/HIDI" ~/.local/bin/hidi && cp hidi.service ~/.config/systemd/user/
+```
+
+Let your services run without a login, and restart for the groups to apply:
+
+```bash
+systemctl --user enable hidi && loginctl enable-linger && sudo reboot
+```
+
+HIDI is then on from the start, so an attached keyboard plays and does not
+type; the toggle key (Caps Lock) turns it off. `hidi status` and
+`journalctl --user -u hidi` tell how it is doing.
 
 ## Files
 

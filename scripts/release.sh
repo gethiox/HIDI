@@ -134,13 +134,15 @@ fi
 # The Linux programs load libX11 and libffi for their window when they
 # start, and do not start without them; those built with the tag headless
 # have no window and need no library of the system, for machines without a
-# desktop. There are no 32-bit programs: the window cannot be had there,
-# and the Windows MIDI API has no 32-bit build.
+# desktop. The only 32-bit program is a headless one for the older Raspberry
+# Pis: the window cannot be had there, and the Windows MIDI API has no 32-bit
+# build.
 targets="
 linux/amd64      linux-amd64             extlib
 linux/amd64      linux-amd64-headless    headless
 linux/arm64      linux-arm64             extlib
 linux/arm64      linux-arm64-headless    headless
+linux/arm        linux-armv6-headless    headless
 windows/amd64    windows-amd64           extlib,ffi_no_embed
 windows/arm64    windows-arm64           extlib,ffi_no_embed
 "
@@ -163,7 +165,7 @@ echo "$targets" | while read -r target name buildtags; do
     # when it is started through a link.
     [ "$goos" = linux ] && [ "$buildtags" = extlib ] && kind='-r $ORIGIN'
     [ -n "$buildtags" ] && tags="-tags=$buildtags"
-    GOOS=$goos GOARCH=$goarch go build -trimpath -buildvcs=true $tags \
+    GOOS=$goos GOARCH=$goarch GOARM=6 go build -trimpath -buildvcs=true $tags \
         -ldflags "-s -w -buildid= $kind -X github.com/gethiox/HIDI/internal/buildinfo.Version=$version" \
         -o "$work/$dir/$exe" ./cmd/hidi
 
@@ -171,6 +173,8 @@ echo "$targets" | while read -r target name buildtags; do
     # was made.
     install -m 0644 LICENSE README.md "$work/$dir/"
     [ "$goos" = linux ] && install -m 0644 packaging/linux/70-HIDI.rules "$work/$dir/"
+    # For machines without a screen, a service that starts HIDI with them.
+    [ "$goos" = linux ] && [ "$buildtags" = headless ] && install -m 0644 packaging/linux/hidi.service "$work/$dir/"
     # An entry for the desktop, where there is one: it starts the HIDI
     # beside it, and HIDI then writes into it where they are. Desktops
     # start only an entry that is executable.

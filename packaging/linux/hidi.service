@@ -1,0 +1,16 @@
+# HIDI: play as soon as the machine has started, with nobody logged in, for
+# single-board computers without a screen.
+#
+# It runs as your user, with your settings. See "Starting with the system" in
+# docs/guide.md for how to install it.
+
+[Unit]
+Description=HIDI, keyboards and game controllers as MIDI instruments
+
+[Service]
+ExecStart=%h/.local/bin/hidi --headless --on
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target
