@@ -25,6 +25,7 @@ jobs:
   check:
     name: Lint and test
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/go
@@ -38,6 +39,7 @@ jobs:
   build:
     name: Build for every system
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/go
@@ -51,6 +53,7 @@ jobs:
   window:
     name: Window and fuzzing
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/go
@@ -71,6 +74,7 @@ jobs:
     # calls can reach count.
     name: Known vulnerabilities
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/go
@@ -81,6 +85,7 @@ jobs:
   test-arm:
     name: Test (Linux, ARM)
     runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/go
@@ -97,6 +102,7 @@ jobs:
           - { runner: windows-latest, name: "" }
           - { runner: windows-11-arm, name: ", ARM" }
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/go
@@ -124,6 +130,7 @@ jobs:
     # Ubuntu's generic kernel on top of the runner's own file system.
     name: Integration (Linux)
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/go
@@ -151,5 +158,4 @@ jobs:
           sudo chmod a+r /boot/vmlinuz-*
           sudo chmod a+rw /dev/kvm
       - name: Run the tests on the generic kernel
-        timeout-minutes: 25
         run: scripts/check.sh --quick vm
