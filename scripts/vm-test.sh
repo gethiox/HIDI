@@ -83,7 +83,7 @@ if [ ! -f "$work/output.log" ]; then
 	exit 1
 fi
 cat "$work/output.log"
-if [ "$ended" = 124 ]; then
+if [ "$ended" -ge 124 ]; then
 	echo "vm-test: the virtual machine hung; it said last:" >&2
 	tail -n 40 "$work/vm.log" >&2
 fi
