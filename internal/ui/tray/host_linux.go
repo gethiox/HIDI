@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"sync"
 	"sync/atomic"
 
@@ -475,4 +476,15 @@ func (m menuMethods) AboutToShow(id int32) (bool, *dbus.Error) { return false, n
 
 func (m menuMethods) AboutToShowGroup(ids []int32) ([]int32, []int32, *dbus.Error) {
 	return []int32{}, []int32{}, nil
+}
+
+// equal reports whether two views show the same.
+func (v View) equal(o View) bool {
+	return v.sameIcon(o) && v.Title == o.Title && v.sameMenu(o)
+}
+
+// sameMenu reports whether two views have the same menu.
+func (v View) sameMenu(o View) bool {
+	return v.Toggle == o.Toggle && v.Learn == o.Learn && v.Open == o.Open && v.Quit == o.Quit &&
+		slices.Equal(v.Lines, o.Lines)
 }

@@ -32,19 +32,32 @@ if [ -z "$kernel" ]; then
 fi
 
 # The guest sees the host's files read-only and gets a fresh /tmp, so the
-# binaries and the results live in a directory that is shared for writing.
-work=${HIDI_VM_DIR:-/var/tmp/hidi-vm-test}
-mkdir -p "$work"
+# binaries and the results live in a directory that is shared for writing. It
+# is gone in the end, and what the tools leave behind with it.
+work=$(mktemp -d /var/tmp/hidi-vm-XXXXXX)
+trap 'rm -rf "$work"' EXIT
+trap 'exit 130' INT TERM HUP
+mkdir "$work/tmp"
+export TMPDIR="$work/tmp"
+
+# Without /dev/kvm the machine is emulated, which is slower but works. The
+# race detector would make it slower still.
+kvm=--disable-kvm race=
+if [ -w /dev/kvm ]; then
+	kvm=
+	[ "$(go env CGO_ENABLED)" = 0 ] || race=-race
+fi
 for pkg in output/alsaseq input/evdev e2e; do
-	go test -c -o "$work/$(basename "$pkg").test" "./internal/$pkg"
+	go test $race -c -o "$work/$(basename "$pkg").test" "./internal/$pkg"
 done
-go build -o "$work/hidi" ./cmd/hidi
+go build $race -o "$work/hidi" ./cmd/hidi
 
 cat > "$work/run.sh" <<SCRIPT
 #!/bin/sh
 exec > "$work/output.log" 2>&1
 status=0
 PATH="$PATH"
+unset TMPDIR # its own /tmp
 modprobe snd-seq || status=1
 modprobe snd-virmidi midi_devs=2 || status=1
 modprobe uinput 2>/dev/null
@@ -57,16 +70,13 @@ done
 echo "tests exited with status \$status"
 SCRIPT
 chmod +x "$work/run.sh"
-rm -f "$work/output.log"
 
-# Without /dev/kvm the machine is emulated, which is slower but works.
-kvm=
-[ -w /dev/kvm ] || kvm=--disable-kvm
 # virtme-ng wants a terminal; script provides one where there is none.
 script -qec "vng --disable-microvm $kvm --cpus 2 --memory 2G --rwdir=$work --run $kernel -- $work/run.sh" /dev/null > "$work/vm.log" 2>&1 || true
 
 if [ ! -f "$work/output.log" ]; then
-	echo "vm-test: the virtual machine did not run the tests; see $work/vm.log" >&2
+	echo "vm-test: the virtual machine did not run the tests:" >&2
+	cat "$work/vm.log" >&2
 	exit 1
 fi
 cat "$work/output.log"

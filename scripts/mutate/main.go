@@ -3,6 +3,10 @@
 // It is run by hand, now and then, to find what the tests leave out; it
 // takes minutes for a package, and changes no file.
 //
+// Go would keep what it compiled for every fault, megabytes each, in its
+// cache for days. So it gets a cache of its own, which is emptied on the way
+// and removed in the end, with all that the tests leave behind.
+//
 // Not every fault it lists needs a test. Some change nothing that counts,
 // such as the size of a buffer, and what only another package or the tests
 // in the virtual machine check is listed as well.
@@ -21,14 +25,17 @@ import (
 	"go/build"
 	"go/parser"
 	"go/token"
+	"io/fs"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"runtime"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -50,15 +57,61 @@ func main() {
 		fmt.Fprintln(os.Stderr, "usage: go run ./scripts/mutate [-j jobs] directory|file.go ...")
 		os.Exit(2)
 	}
-	for _, arg := range flag.Args() {
-		if err := try(filepath.Clean(arg), *jobs); err != nil {
-			fmt.Fprintf(os.Stderr, "mutate: %s: %v\n", arg, err)
-			os.Exit(1)
+	if err := run(flag.Args(), *jobs); err != nil {
+		fmt.Fprintln(os.Stderr, "mutate:", err)
+		os.Exit(1)
+	}
+}
+
+func run(args []string, jobs int) (err error) {
+	temp, err := os.MkdirTemp("", "mutate-")
+	if err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, os.RemoveAll(temp)) }()
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	defer stop()
+	c := cache(filepath.Join(temp, "cache"))
+	tests := filepath.Join(temp, "tests")
+	if err := os.Mkdir(tests, 0o755); err != nil {
+		return err
+	}
+	os.Setenv("GOCACHE", string(c))
+	os.Setenv("TMPDIR", tests)
+	os.Setenv("TMP", tests) // Windows
+	for _, arg := range args {
+		if err := try(ctx, filepath.Clean(arg), jobs, temp, c); err != nil {
+			return fmt.Errorf("%s: %w", arg, err)
+		}
+	}
+	return nil
+}
+
+// cache is the directory of a build cache of Go.
+type cache string
+
+// files lists what is in the cache.
+func (c cache) files() map[string]bool {
+	all := map[string]bool{}
+	filepath.WalkDir(string(c), func(path string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			all[path] = true
+		}
+		return nil
+	})
+	return all
+}
+
+// only removes the rest. No Go may be running.
+func (c cache) only(keep map[string]bool) {
+	for path := range c.files() {
+		if !keep[path] {
+			os.Remove(path)
 		}
 	}
 }
 
-func try(arg string, jobs int) error {
+func try(ctx context.Context, arg string, jobs int, temp string, c cache) error {
 	dir, only := arg, ""
 	if strings.HasSuffix(arg, ".go") {
 		dir, only = filepath.Dir(arg), filepath.Base(arg)
@@ -67,15 +120,11 @@ func try(arg string, jobs int) error {
 	if err != nil {
 		return err
 	}
-	temp, err := os.MkdirTemp("", "mutate-")
-	if err != nil {
-		return err
-	}
-	defer os.RemoveAll(temp)
-
+	// Compiled first, which is not to count as time the tests take.
+	exec.CommandContext(ctx, "go", "test", "-vet=off", "-run", "^$", "./"+dir).Run()
 	profile := filepath.Join(temp, "cover")
 	start := time.Now()
-	if out, err := exec.Command("go", "test", "-count=1", "-coverprofile", profile, "./"+dir).CombinedOutput(); err != nil {
+	if out, err := exec.CommandContext(ctx, "go", "test", "-count=1", "-coverprofile", profile, "./"+dir).CombinedOutput(); err != nil {
 		return fmt.Errorf("the tests fail as they are: %v\n%s", err, out)
 	}
 	limit := 20*time.Second + 5*time.Since(start)
@@ -96,6 +145,8 @@ func try(arg string, jobs int) error {
 		mutants = append(mutants, found...)
 	}
 
+	keep := c.files()
+	var using sync.RWMutex // the cache
 	work := make(chan *mutant)
 	var workers sync.WaitGroup
 	var mu sync.Mutex
@@ -103,7 +154,9 @@ func try(arg string, jobs int) error {
 	for n := range jobs {
 		workers.Go(func() {
 			for m := range work {
-				noticed, valid := noticed(filepath.Join(temp, strconv.Itoa(n)), dir, m, limit)
+				using.RLock()
+				noticed, valid := noticed(ctx, filepath.Join(temp, strconv.Itoa(n)), dir, m, limit)
+				using.RUnlock()
 				mu.Lock()
 				if valid {
 					tried++
@@ -111,12 +164,21 @@ func try(arg string, jobs int) error {
 				} else {
 					invalid++
 				}
+				full := (tried+invalid)%100 == 0
 				mu.Unlock()
+				if full {
+					using.Lock()
+					c.only(keep)
+					using.Unlock()
+				}
 			}
 		})
 	}
 	left := 0
 	for _, m := range mutants {
+		if ctx.Err() != nil {
+			break
+		}
 		if m.covered = reached(filepath.Base(m.file), m.line); m.covered {
 			work <- m
 		} else {
@@ -125,6 +187,10 @@ func try(arg string, jobs int) error {
 	}
 	close(work)
 	workers.Wait()
+	c.only(keep)
+	if ctx.Err() != nil {
+		return errors.New("ended before it was done")
+	}
 
 	survived := 0
 	for _, m := range mutants {
@@ -166,7 +232,7 @@ func coverage(profile string) (reached func(file string, line int) bool, err err
 
 // noticed runs the tests with a fault in place. A fault that does not
 // compile is not valid.
-func noticed(temp, dir string, m *mutant, limit time.Duration) (noticed, valid bool) {
+func noticed(ctx context.Context, temp, dir string, m *mutant, limit time.Duration) (noticed, valid bool) {
 	source, err := os.ReadFile(m.file)
 	if err != nil {
 		return false, false
@@ -178,7 +244,7 @@ func noticed(temp, dir string, m *mutant, limit time.Duration) (noticed, valid b
 	replace, _ := json.Marshal(map[string]map[string]string{"Replace": {abs: faulty}})
 	os.WriteFile(overlay, replace, 0o644)
 
-	ctx, cancel := context.WithTimeout(context.Background(), limit+30*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, limit+30*time.Second)
 	defer cancel()
 	args := []string{"go", "test", "-overlay", overlay, "-vet=off", "-count=1", "-failfast", "-timeout", limit.String(), "./" + dir}
 	if runtime.GOOS != "windows" {

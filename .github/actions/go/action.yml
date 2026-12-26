@@ -1,0 +1,33 @@
+name: Go
+description: >
+  Go as go.mod names it, with a cache for each job. The one setup-go has is
+  shared by all jobs on one kind of machine: whichever is done first fills
+  it, and what the others compile is never kept.
+inputs:
+  job:
+    description: What the cache is for.
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7
+      with:
+        go-version-file: go.mod
+        cache: false
+    - id: go
+      shell: bash
+      run: |
+        {
+          echo "version=$(go env GOVERSION)"
+          echo "build=$(go env GOCACHE)"
+          echo "modules=$(go env GOMODCACHE)"
+        } >> "$GITHUB_OUTPUT"
+    # Kept until the packages HIDI uses or Go change: what takes long to
+    # compile are those and the standard library, not HIDI. Pull requests
+    # find what main kept, and keep nothing of their own then.
+    - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      with:
+        path: |
+          ${{ steps.go.outputs.build }}
+          ${{ steps.go.outputs.modules }}
+        key: go-${{ inputs.job }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.go.outputs.version }}-${{ hashFiles('go.sum', 'scripts/check.sh') }}

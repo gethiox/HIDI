@@ -2,6 +2,7 @@ package tray
 
 import (
 	"bufio"
+	"os"
 	"os/exec"
 	"strings"
 	"testing"
@@ -18,7 +19,14 @@ func sessionBus(t *testing.T) {
 	if err != nil {
 		t.Skip("dbus-daemon is not installed")
 	}
-	cmd := exec.Command(path, "--session", "--nofork", "--print-address")
+	// In a directory of its own: it does not remove its socket. t.TempDir may
+	// have too long a name for one.
+	dir, err := os.MkdirTemp("", "bus")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	cmd := exec.Command(path, "--session", "--nofork", "--address=unix:dir="+dir, "--print-address")
 	out, err := cmd.StdoutPipe()
 	if err != nil {
 		t.Fatal(err)

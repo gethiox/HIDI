@@ -2,7 +2,6 @@ package tray
 
 import (
 	"fmt"
-	"slices"
 
 	"github.com/gethiox/HIDI/internal/assets/icon"
 	"github.com/gethiox/HIDI/internal/ipc"
@@ -103,11 +102,6 @@ const (
 	OpenLabel = "Open the window"
 )
 
-// equal reports whether two views show the same.
-func (v View) equal(o View) bool {
-	return v.sameIcon(o) && v.Title == o.Title && v.sameMenu(o)
-}
-
 // meterSize is the size at which two meters are compared: the largest the
 // icon is drawn at, where they differ first.
 const meterSize = 64
@@ -116,12 +110,6 @@ const meterSize = 64
 func (v View) sameIcon(o View) bool {
 	return v.Look == o.Look && v.Metering == o.Metering &&
 		(!v.Metering || v.Meter.Rounded(meterSize) == o.Meter.Rounded(meterSize))
-}
-
-// sameMenu reports whether two views have the same menu.
-func (v View) sameMenu(o View) bool {
-	return v.Toggle == o.Toggle && v.Learn == o.Learn && v.Open == o.Open && v.Quit == o.Quit &&
-		slices.Equal(v.Lines, o.Lines)
 }
 
 // Shown reports whether the icon of a host is on screen now, as far as

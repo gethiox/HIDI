@@ -817,44 +817,46 @@ gh attestation verify HIDI-VERSION-linux-amd64.tar.gz --repo gethiox/HIDI
 
 ### Working on HIDI
 
-See [architecture](architecture.md) and the [roadmap](roadmap.md). While you
-work, these are quick:
+See [architecture](architecture.md) and the [roadmap](roadmap.md). One script
+checks everything, and CI runs the same one. Before a push:
 
 ```bash
-gofmt -l .
+scripts/check.sh --quick lint test
 ```
 
-```bash
-go vet ./...
-```
-
-```bash
-go test -race ./...
-```
-
-Before you open a pull request, run the whole lot:
+Before you open a pull request:
 
 ```bash
 scripts/check.sh
 ```
 
-It takes up to five minutes with four processors, and says in the end what
-it could not run for lack of a tool. Its parts can be run alone:
+The whole takes up to five minutes with four processors. It says in the end
+what it could not run for lack of a tool. `scripts/check.sh --quick` does all
+of it too, but plays HIDI at random for a few seconds rather than a minute, as
+CI does. Name parts to run only those:
 
-| Script | What it does | Needs |
+| Part | What it does | Needs |
 |---|---|---|
-| `scripts/vm-test.sh` | the tests with the kernel's input and MIDI interfaces, in a virtual machine: HIDI is played, killed, stopped, used at random, and heard through PipeWire and JACK, over Bluetooth and by rtpmidid | virtme-ng, QEMU, a generic kernel; PipeWire, WirePlumber, JACK 2 and a2jmidid; BlueZ and its test tools; rtpmidid |
-| `scripts/window-test.sh` | opens the window on a display nobody sees and clicks through it, then uses it at random | Xvfb, xdotool, Mesa |
-| `scripts/fuzz.sh` | feeds random data to whatever reads files, MIDI and reports of devices | – |
+| `lint` | gofmt, `go mod tidy`, go vet and staticcheck, for HIDI with the window and headless, for Linux and Windows | – |
+| `build` | builds and vets HIDI for every system there is a release for | – |
+| `test` | `go test` with the race detector | a C compiler |
+| `test-32bit` | `go test` as on older Raspberry Pis | an amd64 processor |
+| `vm` | the tests with the kernel's input and MIDI interfaces, in a virtual machine: HIDI is played, killed, stopped, used at random, and heard through PipeWire and JACK, over Bluetooth and by rtpmidid | virtme-ng, QEMU, a generic kernel; PipeWire, WirePlumber, JACK 2 and a2jmidid; BlueZ and its test tools; rtpmidid |
+| `window` | opens the window on a display nobody sees and clicks through it, then uses it at random | Xvfb, xdotool, Mesa |
+| `fuzz` | feeds random data to whatever reads files, MIDI and reports of devices | – |
+| `vulnerabilities` | looks for known faults in Go and the packages used that HIDI's own calls reach | the network |
 
-Two more are run by hand:
+`vm`, `window` and `fuzz` are scripts of their own too, `scripts/vm-test.sh`,
+`scripts/window-test.sh` and `scripts/fuzz.sh`, which take the name of a test
+or a time.
+
+Only CI runs the tests on Windows and on ARM. The tests with PipeWire, JACK,
+Bluetooth and rtpmidid run only on your machine: CI does not install those.
+
+These are run by hand:
 
 | Script | What it does | Needs |
 |---|---|---|
 | `scripts/windows-midi-test.sh` | runs HIDI on Windows and listens to it as another program does; CI runs it too | Windows 11 25H2, Git Bash |
 | `go run ./scripts/mutate DIRECTORY` | puts small faults into the code, one at a time, and lists those no test of the package notices; minutes for a package | – |
-
-`HIDI_TEST_SECONDS` says for how long the first two go on at random; they
-take a few seconds unless it is set, as in CI. CI also runs staticcheck, `go mod
-tidy`, a headless build, 32-bit tests, tests on Windows and on ARM, and looks
-for known vulnerabilities.
+| `scripts/clean.sh` | lists what killed tests and the fuzzing left on the disk, and with `--remove` removes it; with `--go-cache` also the build cache of Go, which all your Go projects share | – |
