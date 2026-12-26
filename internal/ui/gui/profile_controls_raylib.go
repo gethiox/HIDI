@@ -1159,7 +1159,7 @@ func (w *window) editHelp(e *editor, x, y, inner float32) float32 {
 		y += 20
 	}
 	if len(e.marks) > 0 {
-		sign := w.drawMark("", x+markWidth, y+1)
+		sign := w.drawMark("", x+markWidth, y-1)
 		w.text(w.sans, "Plays on a fixed MIDI channel.", sign.X+sign.Width+7, y, sizeText-1, col(colFaint))
 		y += 20
 	}
