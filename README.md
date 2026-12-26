@@ -41,6 +41,8 @@ synthesizer can use. Ultimate successor of [keyboard2000](https://github.com/get
   off and on by default.
 - **Key lighting** through [OpenRGB](https://openrgb.org): keys show what
   they play, notes that sound and the state of commands.
+- **Over the network.** HIDI can send to other computers and tablets with
+  RTP-MIDI, from a Raspberry Pi without a screen for instance.
 - **Linux and Windows 11.** On Windows HIDI uses Windows MIDI Services (preview).
 
 ## Installing

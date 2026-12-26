@@ -27,6 +27,7 @@ to be is in the pull requests and, for 2.1, in `docs/plans`.
 | Devices | Every input device is one independent instrument with its own MIDI device, which appears and disappears with the hardware. Merging several devices into one instrument is out of scope. |
 | MIDI | MIDI 1.0 messages. Values are kept at full resolution internally so that MIDI 2.0 output can be added later. HIDI has its own MIDI code and no MIDI library. |
 | Linux output | ALSA sequencer, through the kernel interface. A virtual device is the default; sending to an existing port stays possible for single-board computers, and a Virtual Raw MIDI port for programs that read raw MIDI devices only. |
+| Network output | RTP-MIDI (AppleMIDI), in one session for all instruments, beside the MIDI devices or instead of them. Sending only. On Windows no driver of its own: receiving there is up to Windows MIDI Services. |
 | Windows output | Windows MIDI Services through the `Windows.Devices.Midi2` API, with no fallback. Windows' own copy of the API is used where Windows has one; until it does, Microsoft's preview copy sits beside `HIDI.exe`. |
 | Windows input | While HIDI is on, all keyboard input is suppressed, and devices are told apart through Raw Input. Suppressing one keyboard and not another would need a driver and is left for later. |
 | Grabbing | Recognised devices do not reach the rest of the system while HIDI is on. Game controllers are the exception unless the user asks otherwise. The pointer of a keyboard and a mouse in one device is passed on. |
@@ -38,7 +39,7 @@ to be is in the pull requests and, for 2.1, in `docs/plans`.
 | Window | Draws at the monitor's refresh rate, only when something it shows has changed, with optional lower limits. It never keeps the system or the display awake. |
 | Fonts | DejaVu Sans, and DejaVu Sans Mono for the log and for every text that changes while it is watched, padded to a fixed width so that nothing around it moves. |
 | Releases | Immutable releases, reproducible builds, build provenance attestations. The programs are not signed yet (gethiox/HIDI#57). A tag with a suffix, such as `v2.0.0-beta.1`, is published as a pre-release. |
-| Linux programs | With the window for 64-bit desktops, carrying `libraylib.so.6.2.0` beside `HIDI`; `-headless` without it for machines without a desktop, which need no library of the system. No 32-bit programs. |
+| Linux programs | With the window for 64-bit desktops, carrying `libraylib.so.6.2.0` beside `HIDI`; `-headless` without it for machines without a desktop, which need no library of the system. The only 32-bit program is a headless one for the older Raspberry Pis (ARMv6). |
 | Logging | Structured, coloured log lines: time, level, component, message, and `key='value'` fields. HIDI logs little, since the interfaces show its state. |
 | OpenRGB | Supported through a server the user runs. HIDI does not bundle one. |
 
@@ -67,6 +68,12 @@ to be is in the pull requests and, for 2.1, in `docs/plans`.
   pointer goes on working while the keyboard plays.
 - Learning mode, from a key, the window or the icon: axes stand still
   until moved by a share of their way, up to 75 %.
+- No note is left sounding when HIDI ends: it stops cleanly when its terminal
+  is closed or the user signs out, and on Linux a small process ends the notes
+  of a HIDI that was killed or crashed. A HIDI that hangs ends itself and
+  gives the keyboards back.
+- HIDI runs before ordinary programs where the system lets it, so that keys
+  are not late on a busy computer.
 
 ### Profiles
 
@@ -97,6 +104,10 @@ to be is in the pull requests and, for 2.1, in `docs/plans`.
   long burst of messages is sent in parts. A restarted MIDI service is
   noticed and the devices are made anew.
 
+- Network, on Linux and Windows: RTP-MIDI to up to 16 receivers, which
+  find HIDI by its announcement or are named in the settings. Every packet
+  carries what a lost one said, so that no note hangs.
+
 ### Lights
 
 - OpenRGB: what each key plays, the state of the command keys, knobs and
@@ -117,9 +128,9 @@ to be is in the pull requests and, for 2.1, in `docs/plans`.
 - The profile page: a keyboard drawn and coloured by what its keys do,
   other keys and key combinations in rows of their own, with a builder for
   combinations; a game controller's buttons, their combinations, axes and
-  hats; drag to swap, Ctrl to copy, undo and redo; generated parts drawn hollow, "Back to the
-  rule" and "Reset"; detecting which axes rest in the middle, within a
-  distance that can be set, and reversing levers that rest at their upper
+  hats; drag to swap, Ctrl to copy, undo and redo; generated parts drawn
+  hollow, "Restore automatic mapping" and "Reset"; detecting which axes rest in
+  the middle, within a distance that can be set, and reversing levers that rest at their upper
   end; the toggles on any profile, also one without `[global]`; "Customise
   for specific device". The page runs the profile through the engine, fed
   by the device, so what lights up is what plays.
@@ -142,9 +153,10 @@ to be is in the pull requests and, for 2.1, in `docs/plans`.
 
 - `scripts/release.sh` builds every archive reproducibly; the workflow
   builds twice, compares, attests and makes a draft release. Archives for
-  Linux (amd64 and arm64, with and without the window) and
-  Windows (amd64, arm64). A udev rule, so HIDI needs no root, and a desktop
-  entry that starts the `HIDI` beside it.
+  Linux (amd64 and arm64, with and without the window, and ARMv6 without)
+  and Windows (amd64, arm64). A udev rule, so HIDI needs no root, a desktop
+  entry that starts the `HIDI` beside it, and in the headless archives a
+  systemd service.
 
 ### Virtual knobs
 
@@ -184,6 +196,11 @@ history are in `docs/plans/analog-controls.md`.
   Bluetooth keyboards that are recognised, on Linux and Windows; keyboards,
   mice and tablets no longer taken for game controllers, and pedals and
   handbrakes without a button, on Linux.
+- **Not released yet**: notes end when HIDI is killed or its terminal is
+  closed; HIDI ends itself when it hangs; it runs before ordinary programs;
+  it plays with its built-in profiles where it cannot write them, on a full
+  disk for instance; network MIDI; a program and a service for Raspberry
+  Pis without a screen, the 32-bit ones included.
 
 ## Known limits
 
@@ -218,11 +235,12 @@ Linux:
 
 Everywhere:
 
-- 64-bit only. The window needs 64-bit Linux or Windows with OpenGL 3.3;
+- Network MIDI only sends, and it has no password.
+- The window needs 64-bit Linux or Windows with OpenGL 3.3;
   on 32-bit ARM it could not be had (the ffi library HIDI calls raylib
   through has no 32-bit ARM support, raylib-go ships no library for it,
   and most GPUs of the 32-bit Raspberry Pi OS lack OpenGL 3.3), so the
-  release has no 32-bit programs at all.
+  only 32-bit program has no window.
 - Changed in the file only: which program a program change sends, the
   velocity and `touch` of a note, renaming a layout or a profile, and a
   profile from nothing; a channel offset, a key's own release and glide for
@@ -312,6 +330,9 @@ that stands still while moved. Two candidates if that starts to hurt:
 - A keyboard and a mouse in one on Linux (Logitech K400, mice of Lightspeed
   receivers), whose pointer HIDI passes on; tested with a virtual one.
 - Pedals and handbrakes without a button on Linux; tested with virtual ones.
+- Network MIDI with macOS, iOS and Windows, and between machines at all;
+  tested on one, with receivers made in software.
+- HIDI on a Raspberry Pi, and its service.
 - A precision touchpad on Windows placing an XY knob, whose reports Raw
   Input should deliver in the background.
 - The desktop entry in a full desktop session; tested with GNOME's and
