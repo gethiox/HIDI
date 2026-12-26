@@ -140,6 +140,7 @@ func observer(t *testing.T) (*net.UDPConn, face) {
 			continue
 		}
 		t.Cleanup(func() { conn.Close() })
+		prepare(conn) // to hear this network alone, and be heard by others here
 		out, err := net.ListenUDP("udp4", &net.UDPAddr{IP: i.addrs[0].AsSlice()})
 		if err != nil {
 			continue
@@ -203,7 +204,6 @@ func TestAnnounceAndLookup(t *testing.T) {
 	if told("the second one"); time.Since(began) < 500*time.Millisecond {
 		t.Error("announced twice at once")
 	}
-	prepare(conn) // to be heard by others here
 	conn.WriteToUDPAddrPort(query(t, dnsmessage.Header{}, nil, "_hidi-test._udp.local.|PTR"), group)
 	if life := told("the answer"); life != lifeLong {
 		t.Errorf("answered for %d s", life)
@@ -222,6 +222,43 @@ func TestAnnounceAndLookup(t *testing.T) {
 	defer cancel()
 	if at, err := Lookup(ctx, s.Host+".local"); err != ErrNotFound {
 		t.Errorf("still found at %v, %v", at, err)
+	}
+}
+
+// Who asks on one network is told the address HIDI has there, and not those it
+// has on others, where nobody else may get to.
+func TestAnswersWithTheAddressOfTheNetwork(t *testing.T) {
+	observer(t)
+	unique := time.Now().UnixNano()
+	s := Service{Name: fmt.Sprint("HIDI test ", unique), Type: "_hidi-test._udp", Host: fmt.Sprint("hidi-test-", unique), Port: 5004}
+	ctx, cancel := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() { defer close(done); Announce(ctx, s, slog.New(slog.DiscardHandler)) }()
+	defer func() { cancel(); <-done }()
+	if _, err := Lookup(ctx, s.Host+".local"); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(200 * time.Millisecond) // until it is on every network
+	host := s.Host + ".local."
+	for _, on := range interfaces() {
+		conn, err := net.ListenUDP("udp4", &net.UDPAddr{IP: on.addrs[0].AsSlice()})
+		if err != nil {
+			continue
+		}
+		defer conn.Close()
+		prepare(conn)
+		conn.WriteToUDPAddrPort(query(t, dnsmessage.Header{}, nil, host+"|A"), group)
+		conn.SetReadDeadline(time.Now().Add(300 * time.Millisecond))
+		buf := make([]byte, 9000)
+		for {
+			n, _, err := conn.ReadFromUDPAddrPort(buf)
+			if err != nil {
+				break
+			}
+			if a, ok := addressOf(dnsmessage.MustNewName(host), buf[:n]); ok && !slices.Contains(on.addrs, a) {
+				t.Errorf("asked on %s, which has %v, the answer is %v", on.Name, on.addrs, a)
+			}
+		}
 	}
 }
 
