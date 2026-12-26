@@ -28,6 +28,7 @@ to be is in the pull requests and, for 2.1, in `docs/plans`.
 | MIDI | MIDI 1.0 messages. Values are kept at full resolution internally so that MIDI 2.0 output can be added later. HIDI has its own MIDI code and no MIDI library. |
 | Linux output | ALSA sequencer, through the kernel interface. A virtual device is the default; sending to an existing port stays possible for single-board computers, and a Virtual Raw MIDI port for programs that read raw MIDI devices only. |
 | Network output | RTP-MIDI (AppleMIDI), in one session for all instruments, beside the MIDI devices or instead of them. Sending only. On Windows no driver of its own: receiving there is up to Windows MIDI Services. |
+| Bluetooth output | On Linux HIDI is the Bluetooth MIDI device itself, through BlueZ, for single-board computers first of all. Sending only, to one paired device at a time. |
 | Windows output | Windows MIDI Services through the `Windows.Devices.Midi2` API, with no fallback. Windows' own copy of the API is used where Windows has one; until it does, Microsoft's preview copy sits beside `HIDI.exe`. |
 | Windows input | While HIDI is on, all keyboard input is suppressed, and devices are told apart through Raw Input. Suppressing one keyboard and not another would need a driver and is left for later. |
 | Grabbing | Recognised devices do not reach the rest of the system while HIDI is on. Game controllers are the exception unless the user asks otherwise. The pointer of a keyboard and a mouse in one device is passed on. |
@@ -107,6 +108,9 @@ to be is in the pull requests and, for 2.1, in `docs/plans`.
 - Network, on Linux and Windows: RTP-MIDI to up to 16 receivers, which
   find HIDI by its announcement or are named in the settings. Every packet
   carries what a lost one said, so that no note hangs.
+- Bluetooth, on Linux: a MIDI device for phones, tablets and computers.
+  Pairing is open for three minutes after `hidi pair` or a click in the
+  settings.
 
 ### Lights
 
@@ -199,7 +203,7 @@ history are in `docs/plans/analog-controls.md`.
 - **Not released yet**: notes end when HIDI is killed or its terminal is
   closed; HIDI ends itself when it hangs; it runs before ordinary programs;
   it plays with its built-in profiles where it cannot write them, on a full
-  disk for instance; network MIDI; a program and a service for Raspberry
+  disk for instance; network MIDI; Bluetooth MIDI on Linux; a program and a service for Raspberry
   Pis without a screen, the 32-bit ones included.
 
 ## Known limits
@@ -235,7 +239,8 @@ Linux:
 
 Everywhere:
 
-- Network MIDI only sends, and it has no password.
+- Network and Bluetooth MIDI only send. Network MIDI has no password, and
+  Bluetooth MIDI serves one device at a time and needs Linux.
 - The window needs 64-bit Linux or Windows with OpenGL 3.3;
   on 32-bit ARM it could not be had (the ffi library HIDI calls raylib
   through has no 32-bit ARM support, raylib-go ships no library for it,
@@ -332,6 +337,8 @@ that stands still while moved. Two candidates if that starts to hurt:
 - Pedals and handbrakes without a button on Linux; tested with virtual ones.
 - Network MIDI with macOS, iOS and Windows, and between machines at all;
   tested on one, with receivers made in software.
+- Bluetooth MIDI with a real phone, tablet or computer; tested with
+  receivers made in software.
 - HIDI on a Raspberry Pi, and its service.
 - A precision touchpad on Windows placing an XY knob, whose reports Raw
   Input should deliver in the background.

@@ -25,6 +25,7 @@ new code belongs; update it in the same change that changes the design.
 │ Raw Input     │──▶│ tracking, velocity       │──▶│ Windows MIDI Services  │
 │ (Windows)     │   │                          │   │ existing hardware port │
 │               │   │                          │   │ network (RTP-MIDI)     │
+│               │   │                          │   │ Bluetooth (Linux)      │
 └───────────────┘   └──────────────────────────┘   └────────────────────────┘
         ▲                        ▲                             ▲
         └─────────── instrument: device lifecycle ─────────────┘
@@ -36,7 +37,7 @@ new code belongs; update it in the same change that changes the design.
 
 One *instrument* is the unit of work: one input device, one configuration, one
 engine instance and one MIDI endpoint. Instruments do not share state; what
-sends to the network is shared by all.
+sends to the network and over Bluetooth is shared by all.
 
 ## Packages
 
