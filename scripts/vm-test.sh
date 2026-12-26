@@ -62,6 +62,7 @@ modprobe snd-seq || status=1
 modprobe snd-virmidi midi_devs=2 || status=1
 modprobe uinput 2>/dev/null
 modprobe hci_vhci 2>/dev/null
+modprobe loop 2>/dev/null
 for suite in alsaseq evdev e2e; do
 	echo "=== \$suite"
 	HIDI_REQUIRE_ALSA=1 HIDI_REQUIRE_VIRMIDI=1 HIDI_REQUIRE_UINPUT=1 HIDI_E2E_BINARY="$work/hidi" HIDI_VM=1 HIDI_TEST_SECONDS="${HIDI_TEST_SECONDS:-}" \\

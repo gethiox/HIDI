@@ -39,8 +39,7 @@ func Customise(factoryFile, userDir string) (file string, made bool, err error) 
 		return "", false, err
 	}
 	// Not with the mode of the factory file, which may not be written.
-	if err := os.WriteFile(file, text, 0o644); err != nil {
-		os.Remove(file)
+	if err := writeWhole(file, text); err != nil {
 		return "", false, err
 	}
 	return file, true, nil
