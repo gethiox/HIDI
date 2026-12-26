@@ -151,4 +151,5 @@ jobs:
           sudo chmod a+r /boot/vmlinuz-*
           sudo chmod a+rw /dev/kvm
       - name: Run the tests on the generic kernel
+        timeout-minutes: 25
         run: scripts/check.sh --quick vm
