@@ -42,6 +42,40 @@ func TestGearShape(t *testing.T) {
 	}
 }
 
+// The socket is a ring, open at its corners, with five holes apart from it
+// and from one another.
+func TestSocket(t *testing.T) {
+	const size = 65
+	alpha := SocketAlpha(size)
+	if len(alpha) != size*size || alpha[0] != 0 || alpha[32*size+1] != 255 || alpha[32*size+32] != 0 {
+		t.Errorf("the drawn socket: corner %d, ring %d, middle %d", alpha[0], alpha[32*size+1], alpha[32*size+32])
+	}
+	// The parts, each found by filling it from one of its points.
+	parts := 0
+	var fill func(x, y int)
+	fill = func(x, y int) {
+		if x < 0 || y < 0 || x >= size || y >= size || alpha[y*size+x] < 128 {
+			return
+		}
+		alpha[y*size+x] = 0
+		fill(x-1, y)
+		fill(x+1, y)
+		fill(x, y-1)
+		fill(x, y+1)
+	}
+	for y := range size {
+		for x := range size {
+			if alpha[y*size+x] >= 128 {
+				parts++
+				fill(x, y)
+			}
+		}
+	}
+	if parts != 6 {
+		t.Errorf("%d parts, want the ring and five holes", parts)
+	}
+}
+
 func TestFloppy(t *testing.T) {
 	// The outline of the disk: rows 1 and 14 are drawn from column 1 to
 	// 13 or 14, and the corners of the picture are clear.
