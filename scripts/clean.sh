@@ -25,7 +25,7 @@ for arg; do
 	esac
 done
 
-if [ -n "$remove" ] && pgrep -f 'scripts/(check|vm-test|window-test|fuzz|release)\.sh|scripts/mutate' >/dev/null; then
+if [ -n "$remove" ] && pgrep -f '^([^ ]*/)?(sh|bash) ([^ ]*/)?scripts/(check|vm-test|window-test|fuzz|release)\.sh|^[^ ]*/mutate ' >/dev/null; then
 	echo "clean: one of HIDI's scripts is running; try again when it is done" >&2
 	exit 1
 fi
@@ -45,13 +45,14 @@ corpus=$(go env GOCACHE)/fuzz/$(go list -m)
 [ ! -d "$corpus" ] || found+=("$corpus")
 
 if [ ${#found[@]} -gt 0 ]; then
-	du -shc -- "${found[@]}"
+	echo "directories of HIDI's tests and scripts, $(du -shc -- "${found[@]}" | tail -n 1 | cut -f 1):"
+	printf '%s\n' "${found[@]}" | sed -E 's/[0-9]+$/*/' | sort | uniq -c
 	[ -z "$remove" ] || rm -rf -- "${found[@]}"
 else
 	echo "nothing is left of HIDI's tests and scripts"
 fi
 if [ -n "$cache" ]; then
-	du -sh -- "$(go env GOCACHE)"
+	echo "the build cache of Go: $(du -sh -- "$(go env GOCACHE)")"
 	[ -z "$remove" ] || go clean -cache
 fi
 if [ -n "$remove" ]; then
