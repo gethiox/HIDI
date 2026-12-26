@@ -66,14 +66,16 @@ modprobe loop 2>/dev/null
 for suite in alsaseq evdev e2e; do
 	echo "=== \$suite"
 	HIDI_REQUIRE_ALSA=1 HIDI_REQUIRE_VIRMIDI=1 HIDI_REQUIRE_UINPUT=1 HIDI_E2E_BINARY="$work/hidi" HIDI_VM=1 HIDI_TEST_SECONDS="${HIDI_TEST_SECONDS:-}" \\
-		"$work/\$suite.test" $* || status=1
+		"$work/\$suite.test" -test.timeout 8m $* || status=1
 done
 echo "tests exited with status \$status"
 SCRIPT
 chmod +x "$work/run.sh"
 
-# virtme-ng wants a terminal; script provides one where there is none.
-script -qec "vng --disable-microvm $kvm --cpus 2 --memory 2G --rwdir=$work --run $kernel -- $work/run.sh" /dev/null > "$work/vm.log" 2>&1 || true
+# virtme-ng wants a terminal; script provides one where there is none. A test
+# that hangs says where after its own time; a machine that hangs is ended.
+ended=0
+timeout --kill-after 10 20m script -qec "vng --disable-microvm $kvm --cpus 2 --memory 2G --rwdir=$work --run $kernel -- $work/run.sh" /dev/null > "$work/vm.log" 2>&1 || ended=$?
 
 if [ ! -f "$work/output.log" ]; then
 	echo "vm-test: the virtual machine did not run the tests:" >&2
@@ -81,4 +83,8 @@ if [ ! -f "$work/output.log" ]; then
 	exit 1
 fi
 cat "$work/output.log"
+if [ "$ended" = 124 ]; then
+	echo "vm-test: the virtual machine hung; it said last:" >&2
+	tail -n 40 "$work/vm.log" >&2
+fi
 grep -q 'tests exited with status 0' "$work/output.log"
