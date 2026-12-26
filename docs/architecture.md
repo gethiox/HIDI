@@ -24,6 +24,8 @@ new code belongs; update it in the same change that changes the design.
 │ evdev (Linux) │   │ bindings, layers, state  │   │ ALSA sequencer (Linux) │
 │ Raw Input     │──▶│ tracking, velocity       │──▶│ Windows MIDI Services  │
 │ (Windows)     │   │                          │   │ existing hardware port │
+│               │   │                          │   │ network (RTP-MIDI)     │
+│               │   │                          │   │ Bluetooth (Linux)      │
 └───────────────┘   └──────────────────────────┘   └────────────────────────┘
         ▲                        ▲                             ▲
         └─────────── instrument: device lifecycle ─────────────┘
@@ -34,7 +36,8 @@ new code belongs; update it in the same change that changes the design.
 ```
 
 One *instrument* is the unit of work: one input device, one configuration, one
-engine instance and one MIDI endpoint. Instruments do not share state.
+engine instance and one MIDI endpoint. Instruments do not share state; what
+sends to the network and over Bluetooth is shared by all.
 
 ## Packages
 
@@ -114,7 +117,8 @@ them as MIDI 1.0 bytes or as Universal MIDI Packets, of MIDI 1.0 or, with
 
 ### Outputs
 
-Each instrument writes to one output. The default on every platform is a
+Each instrument writes to one output of its own, and to those all of them
+share, see below. The default on every platform is a
 virtual MIDI endpoint created for that instrument:
 
 - Linux: an ALSA sequencer port, implemented in Go against the kernel
@@ -171,8 +175,8 @@ it is, the end of a note included. So `instrument/pace.go` shares it out:
 This comes after `axis_rate`, which thins out each axis by itself.
 
 What all instruments share, the network and Bluetooth, is an `output.Bus`. A
-bus is no endpoint: it never fails and never waits, so that a slow network holds up
-no local MIDI device. `output.WithBuses` puts an instrument's own endpoint
+bus is no endpoint: it never fails and never waits, so that a slow network
+holds up no local MIDI device. `output.WithBuses` puts an instrument's own endpoint
 and the buses together into the one endpoint the instrument sees. Without
 `local_midi` it stands for the buses alone.
 
@@ -194,7 +198,9 @@ the characteristic's value. BlueZ also offers a socket for that, but opens it
 only when a device begins to listen, and it takes a paired device that comes
 back for one that still does. BlueZ keeps everything it gets until the radio
 took it, so positions are sent at most every 8 ms, and only the last one;
-notes go at once. The tests have a BlueZ of their own on a private bus.
+notes go at once. When HIDI leaves, it disconnects the devices it served, which would else wait
+for a service that is gone. The unit tests have a made-up BlueZ on a private
+bus; `TestBluetooth` has the real one, with adapters made in software.
 
 With `midi_2` the MIDI devices send MIDI 2.0. On Linux the sequencer client then
 writes Universal MIDI Packets, and the kernel translates for clients without
