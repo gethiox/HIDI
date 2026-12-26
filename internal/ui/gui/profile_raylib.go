@@ -71,6 +71,9 @@ type editor struct {
 	// doubled are the spots that send a controller, or bend the pitch,
 	// which another control sends as well, in the frame being drawn.
 	doubled map[Spot]bool
+	// marked says that a control drawn in this frame has the mark of a fixed
+	// channel.
+	marked bool
 	// renaming is the field a name of the user's is being typed in, by its
 	// id, empty while none is; see editTitle. Where the name is for what
 	// an axis sends, renamed is that axis and the layout.

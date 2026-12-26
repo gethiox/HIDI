@@ -500,6 +500,12 @@ func TestWindowEditor(t *testing.T) {
 	}
 	d.click("Z", 1)
 	d.awaitText("KEY_Z")
+	d.scrollTo("fixed")
+	d.click("fixed", 1)
+	d.scrollTo("Number on a dark tag: plays on this fixed MIDI channel.")
+	d.press("ctrl+z")
+	d.await("the mark to go", func() bool { _, there := d.see("Number on a dark tag: plays on this fixed MIDI channel.", 1); return !there })
+	d.scrollTo("+12")
 	d.click("+12", 1)
 	plays("after the change", "C1")
 	d.press("ctrl+z")

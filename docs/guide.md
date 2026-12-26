@@ -338,7 +338,8 @@ profiles are read-only; "Customise" makes your own copy.
 - **One device only:** "Customise for specific device" makes a profile for
   that model alone.
 - **Channel:** a note, controller, pitch bend or program change plays on the
-  instrument's channel, or on a fixed one.
+  instrument's channel, or on a fixed one. A control with a fixed channel
+  shows the number of it on a small dark tag.
 - **Virtual knobs:** listed below the controls, with what they send, how
   they behave, their current value and the controls that move them.
   "Rename" gives one a name of yours, ▲ and ▼ move it in the list.
