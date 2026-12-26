@@ -24,6 +24,7 @@ new code belongs; update it in the same change that changes the design.
 │ evdev (Linux) │   │ bindings, layers, state  │   │ ALSA sequencer (Linux) │
 │ Raw Input     │──▶│ tracking, velocity       │──▶│ Windows MIDI Services  │
 │ (Windows)     │   │                          │   │ existing hardware port │
+│               │   │                          │   │ network (RTP-MIDI)     │
 └───────────────┘   └──────────────────────────┘   └────────────────────────┘
         ▲                        ▲                             ▲
         └─────────── instrument: device lifecycle ─────────────┘
@@ -34,7 +35,8 @@ new code belongs; update it in the same change that changes the design.
 ```
 
 One *instrument* is the unit of work: one input device, one configuration, one
-engine instance and one MIDI endpoint. Instruments do not share state.
+engine instance and one MIDI endpoint. Instruments do not share state; what
+sends to the network is shared by all.
 
 ## Packages
 
@@ -115,7 +117,8 @@ resolution later.
 
 ### Outputs
 
-Each instrument writes to one output. The default on every platform is a
+Each instrument writes to one output of its own, and to those all of them
+share, see below. The default on every platform is a
 virtual MIDI endpoint created for that instrument:
 
 - Linux: an ALSA sequencer port, implemented in Go against the kernel
