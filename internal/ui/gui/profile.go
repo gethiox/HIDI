@@ -549,6 +549,10 @@ func (r Role) Plays() bool {
 	return false
 }
 
+// Fixed reports whether the control plays on a channel of its own, whatever
+// the instrument's is.
+func (r Role) Fixed() bool { return r.Channel != 0 && r.Plays() }
+
 // become makes the role one of another kind: what only the old kind had
 // is dropped, how the position is read stays, and so does the channel it
 // plays on where both kinds have one.
