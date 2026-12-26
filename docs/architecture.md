@@ -26,6 +26,7 @@ new code belongs; update it in the same change that changes the design.
 │ (Windows)     │   │                          │   │ existing hardware port │
 │               │   │                          │   │ network (RTP-MIDI)     │
 │               │   │                          │   │ Bluetooth (Linux)      │
+│               │   │                          │   │ serial port (Linux)    │
 └───────────────┘   └──────────────────────────┘   └────────────────────────┘
         ▲                        ▲                             ▲
         └─────────── instrument: device lifecycle ─────────────┘
@@ -37,7 +38,7 @@ new code belongs; update it in the same change that changes the design.
 
 One *instrument* is the unit of work: one input device, one configuration, one
 engine instance and one MIDI endpoint. Instruments do not share state; what
-sends to the network and over Bluetooth is shared by all.
+sends to the network, over Bluetooth and to a serial port is shared by all.
 
 ## Packages
 
@@ -55,7 +56,7 @@ All packages live under `internal/`; HIDI does not offer a Go API.
 | `engine` | exists | Turns control events into MIDI messages for one instrument. Pure and deterministic. |
 | `config` | exists | Profiles: their format and its version, reading, validation, editing. |
 | `input` | exists | Input device interface, with one subpackage per platform: `evdev` on Linux, and on Windows `rawinput` for keyboards and most game controllers and `xinput` for Xbox controllers. |
-| `output` | exists | MIDI output backend interface and the router that connects endpoints to existing ports and gives out the raw MIDI ports, with one subpackage per transport: `alsaseq` on Linux, `winmidi` (Windows MIDI Services) on Windows, `rtpmidi` for the network on both, and `blemidi` for Bluetooth on Linux. The router, sending to existing ports, is Linux only so far. |
+| `output` | exists | MIDI output backend interface and the router that connects endpoints to existing ports and gives out the raw MIDI ports, with one subpackage per transport: `alsaseq` on Linux, `winmidi` (Windows MIDI Services) on Windows, `rtpmidi` for the network on both, and `blemidi` for Bluetooth and `serialmidi` for a serial port on Linux. The router, sending to existing ports, is Linux only so far. |
 | `mdns` | exists | Announces a service on the local network, and finds the address of a `.local` name. |
 | `instrument` | exists | Device lifecycle: matches devices to profiles, starts and stops instruments, turns them on and off, and grabs their devices. Before the engine it thins out axis input and drops the trembling of resting axes, and it shares out what a MIDI connection carries; it counts what comes in and goes out. |
 | `backend` | exists | Selects the input and output implementations for the platform. |
@@ -174,7 +175,7 @@ it is, the end of a note included. So `instrument/pace.go` shares it out:
 
 This comes after `axis_rate`, which thins out each axis by itself.
 
-What all instruments share, the network and Bluetooth, is an `output.Bus`. A
+What all instruments share, the network, Bluetooth and the serial port, is an `output.Bus`. A
 bus is no endpoint: it never fails and never waits, so that a slow network
 holds up no local MIDI device. `output.WithBuses` puts an instrument's own endpoint
 and the buses together into the one endpoint the instrument sees. Without
@@ -201,6 +202,19 @@ took it, so positions are sent at most every 8 ms, and only the last one;
 notes go at once. When HIDI leaves, it disconnects the devices it served, which would else wait
 for a service that is gone. The unit tests have a made-up BlueZ on a private
 bus; `TestBluetooth` has the real one, with adapters made in software.
+
+`output/serialmidi` is the bus for a serial port: the bytes of MIDI 1.0, or
+Universal MIDI Packets in frames, which the package's documentation describes.
+What waits for the line is kept in HIDI and not in the buffers of the system,
+which get a millisecond of it at a time: a newer position takes the place of
+an older one, and a note overtakes positions that wait for longer than two
+milliseconds. `firmware/pico` is the other end for a Raspberry Pi Pico;
+`TestFirmware` builds the part of it that reads the line for the computer and
+gives it what HIDI sends.
+
+A bus carries MIDI 1.0 unless it is an `output.FineBus` that says otherwise.
+As long as anything carries MIDI 2.0 the engine sends fine values, and
+`output.WithBuses` spares the others the changes MIDI 1.0 cannot tell.
 
 With `midi_2` the MIDI devices send MIDI 2.0. On Linux the sequencer client then
 writes Universal MIDI Packets, and the kernel translates for clients without

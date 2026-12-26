@@ -40,24 +40,6 @@ func appendPacket(dst []byte, msgs []stamped) (packet []byte, rest []stamped) {
 	return dst, nil
 }
 
-// continuous reports whether a message is a position on the way to another
-// one, which a newer one makes pointless.
-func continuous(m midi.Message) bool {
-	switch m.Kind {
-	case midi.KindPitchBend, midi.KindChannelPressure, midi.KindPolyPressure:
-		return true
-	case midi.KindControlChange:
-		// Not bank select, data entry and the parameter numbers, where the
-		// order counts, nor the switches and the channel mode messages.
-		switch c := m.Index; {
-		case c == 0, c == 6, c == 32, c == 38, c >= 64 && c < 70, c >= 96 && c <= 101, c >= 120:
-			return false
-		}
-		return true
-	}
-	return false
-}
-
 // thin leaves out the positions that are followed by a newer one with nothing
 // but positions in between: a radio connection that is behind does not have to
 // pass on each of them.
@@ -70,7 +52,7 @@ func thin(msgs []stamped) []stamped {
 	keep := len(msgs)
 	for i := len(msgs) - 1; i >= 0; i-- {
 		m := msgs[i]
-		if continuous(m.Message) {
+		if m.Continuous() {
 			k := key{m.Kind, m.Channel, m.Index}
 			if seen[k] {
 				continue

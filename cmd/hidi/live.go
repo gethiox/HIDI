@@ -17,6 +17,7 @@ import (
 	"github.com/gethiox/HIDI/internal/logging"
 	"github.com/gethiox/HIDI/internal/output"
 	"github.com/gethiox/HIDI/internal/output/rtpmidi"
+	"github.com/gethiox/HIDI/internal/output/serialmidi"
 	"github.com/gethiox/HIDI/internal/settings"
 )
 
@@ -78,6 +79,7 @@ type liveSettings struct {
 	remote  rtpmidi.Config
 	// bluetooth says that the instruments send over Bluetooth.
 	bluetooth bool
+	serial    serialmidi.Config
 }
 
 func newLiveSettings(o runOptions, s settings.Settings, manager *instrument.Manager, hub *light.Hub, address *atomic.Pointer[string], router *output.Router, network *network, log *slog.Logger, showToggle func([]control.Code), changed func()) *liveSettings {
@@ -90,17 +92,18 @@ func newLiveSettings(o runOptions, s settings.Settings, manager *instrument.Mana
 		connect: o.connect,
 		rawMode: o.rawMode,
 		learn:   s.Input.LearnThreshold,
-		playing: playingOf(s, network.midi2.Load()),
+		playing: playingOf(s, network.fine()),
 		local:   s.Output.LocalMIDI,
 		midi2:   s.Output.MIDI2,
 		remote:  networkOf(s),
 
 		bluetooth: s.Output.BluetoothMIDI,
+		serial:    serialOf(s),
 	}
 }
 
 // playingOf is how every instrument plays beside its profile, by the
-// settings. fine says that the MIDI devices send MIDI 2.0.
+// settings. fine says that MIDI 2.0 is sent.
 func playingOf(s settings.Settings, fine bool) instrument.Playing {
 	return instrument.Playing{
 		FineValues:   fine,
@@ -190,7 +193,21 @@ func (l *liveSettings) apply(s settings.Settings) {
 		l.changed()
 		l.log.Info("settings changed", "midi_2", l.midi2)
 	}
-	if playing := playingOf(s, l.network.midi2.Load()); playing != l.playing {
+	serial := serialOf(s)
+	if s.Output.LocalMIDI != l.local || s.Output.NetworkMIDI != l.remote.Enabled || s.Output.BluetoothMIDI != l.bluetooth || serial.Enabled != l.serial.Enabled {
+		warnSilent(s, l.log)
+	}
+	if s.Output.LocalMIDI != l.local {
+		l.local = s.Output.LocalMIDI
+		l.network.local.Store(l.local)
+		l.log.Info("settings changed", "local_midi", l.local)
+	}
+	if serial != l.serial {
+		l.serial = serial
+		l.network.serial.Set(serial)
+		l.log.Info("settings changed", "serial_midi", serial.Enabled, "serial_port", serial.Port, "serial_baud", serial.Speed(), "serial_midi_2", serial.MIDI2)
+	}
+	if playing := playingOf(s, l.network.fine()); playing != l.playing {
 		l.playing = playing
 		l.manager.SetPlaying(playing)
 		l.log.Info("settings changed", "hysteresis", s.Input.Hysteresis, "velocity_step", s.Input.VelocityStep,
@@ -223,14 +240,6 @@ func (l *liveSettings) apply(s settings.Settings) {
 		l.log.Info("settings changed", "connect", strings.Join(l.connect, ", "))
 	}
 	remote := networkOf(s)
-	if s.Output.LocalMIDI != l.local || remote.Enabled != l.remote.Enabled || s.Output.BluetoothMIDI != l.bluetooth {
-		warnSilent(s, l.log)
-	}
-	if s.Output.LocalMIDI != l.local {
-		l.local = s.Output.LocalMIDI
-		l.network.local.Store(l.local)
-		l.log.Info("settings changed", "local_midi", l.local)
-	}
 	if reopen {
 		l.manager.ReopenOutputs()
 		l.changed()

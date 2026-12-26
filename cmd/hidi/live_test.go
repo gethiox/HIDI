@@ -25,7 +25,7 @@ func TestLiveSettings(t *testing.T) {
 	var listed atomic.Int32
 	router := output.NewRouter(func() ([]output.Port, error) { listed.Add(1); return nil, nil }, output.MatchPorts(nil), nil)
 	changes := 0
-	live := newLiveSettings(o, file, manager, hub, &address, router, newNetwork(file, slog.New(slog.DiscardHandler), slog.New(slog.DiscardHandler), func() {}), slog.New(slog.NewTextHandler(io.Discard, nil)),
+	live := newLiveSettings(o, file, manager, hub, &address, router, newNetwork(file, func(string) *slog.Logger { return slog.New(slog.DiscardHandler) }, func() {}), slog.New(slog.NewTextHandler(io.Discard, nil)),
 		func([]control.Code) {}, func() { changes++ })
 
 	// The window turns the lights on and names another server.
@@ -114,7 +114,7 @@ func TestLiveRawMIDI(t *testing.T) {
 		router.SetRawMode(o.rawMode)
 		var address atomic.Pointer[string]
 		live := newLiveSettings(o, settings.Default(), instrument.NewManager(instrument.Options{}), light.NewHub(light.Options{Disabled: true}), &address, router,
-			newNetwork(settings.Default(), slog.New(slog.DiscardHandler), slog.New(slog.DiscardHandler), func() {}), slog.New(slog.DiscardHandler), func([]control.Code) {}, func() {})
+			newNetwork(settings.Default(), func(string) *slog.Logger { return slog.New(slog.DiscardHandler) }, func() {}), slog.New(slog.DiscardHandler), func([]control.Code) {}, func() {})
 		for _, c := range []struct {
 			s    settings.Settings
 			want output.RawMode

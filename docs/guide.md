@@ -16,6 +16,7 @@ The details behind the [README](../README.md). The file formats are in the
 - [Hardware MIDI interfaces](#hardware-midi-interfaces)
 - [Network MIDI](#network-midi)
 - [Bluetooth MIDI](#bluetooth-midi)
+- [Serial MIDI](#serial-midi)
 - [MIDI 2.0](#midi-20)
 - [DAWs under Linux](#daws-under-linux)
 - [Key lighting](#key-lighting)
@@ -546,6 +547,95 @@ MinConnectionInterval=9
 MaxConnectionInterval=12
 ```
 
+## Serial MIDI
+
+On Linux, HIDI can send MIDI to a serial port, such as the one on the pins of a
+Raspberry Pi. There it reaches a synthesizer through a MIDI cable, or a
+microcontroller that appears as a USB MIDI device on a computer: a Raspberry Pi
+Zero cannot be that itself while a keyboard is plugged into it.
+
+Turn on **Serial MIDI** under **MIDI** in the settings, or in `settings.toml`:
+
+```toml
+[output]
+serial_midi = true
+```
+
+All instruments share the port. Give them different MIDI channels to tell them
+apart. The port, its speed and the MIDI version can be changed below the switch,
+or with `serial_port`, `serial_baud` and `serial_midi_2`.
+
+On a Raspberry Pi, turn the serial port on first: in `sudo raspi-config`, under
+**Interface Options**, **Serial Port**, answer no to the login shell and yes to
+the hardware, and restart. The port sends on GPIO 14, pin 8 of the header.
+
+**To a synthesizer.** Leave the version at 1.0 and the speed at automatic. The
+pin must not be wired to a MIDI socket directly: use a MIDI output for 3.3 V, on
+a HAT for instance. A MIDI cable takes one millisecond for a note, so give
+fast sticks and levers to few instruments at once. HIDI sends notes first.
+
+**To a microcontroller, MIDI 1.0.** The port carries plain MIDI bytes, so any
+firmware that passes serial MIDI on to USB will do. If it can be told to use a
+higher speed than 31250 baud, set the same one in HIDI.
+
+**To a microcontroller, MIDI 2.0.** HIDI's own firmware for the Raspberry Pi
+Pico and Pico 2 takes MIDI 2.0 at 1000000 baud, a tenth of a millisecond for a
+note, and passes it on as a USB MIDI 2.0 device. A computer without MIDI 2.0
+gets MIDI 1.0 from it. The kernel of the Raspberry Pi needs no MIDI 2.0 support
+for this. The firmware is new: it has run in an emulator, but not on a board
+yet.
+
+Connect two wires and choose version 2.0 in HIDI. The Pico gets its power from
+the computer it is plugged into, so connect nothing else:
+
+| Raspberry Pi | Pico |
+|---|---|
+| pin 8 (GPIO 14, TXD) | pin 2 (GP1) |
+| pin 6 (ground) | pin 3 (ground) |
+
+To build it, install CMake and the Arm compiler, and get the Pico SDK and
+TinyUSB:
+
+```bash
+sudo apt install cmake build-essential gcc-arm-none-eabi libnewlib-arm-none-eabi libstdc++-arm-none-eabi-newlib
+```
+
+```bash
+git clone --depth 1 -b 2.3.1 https://github.com/raspberrypi/pico-sdk ~/pico-sdk
+```
+
+```bash
+git clone --depth 1 -b 0.21.0 https://github.com/hathach/tinyusb ~/tinyusb
+```
+
+Then, in HIDI's source, with `pico` in place of `pico2` for the first Pico:
+
+```bash
+PICO_SDK_PATH=~/pico-sdk PICO_TINYUSB_PATH=~/tinyusb cmake -S firmware/pico -B build/pico -DPICO_BOARD=pico2
+```
+
+```bash
+cmake --build build/pico
+```
+
+Hold the button of the Pico while plugging it in, and copy
+`build/pico/hidi-serial.uf2` to the drive that appears. The LED is on while the
+Pico hears HIDI.
+
+Good to know:
+
+- `hidi status` and the settings show whether the port could be opened. HIDI
+  only sends, so it cannot tell whether anything is connected.
+- When HIDI may not open the port, add your user to the group it names, usually
+  `dialout`: `sudo usermod -aG dialout $USER`, and log in again.
+- While nothing is played, HIDI sends Active Sensing, so that a synthesizer that
+  knows it ends its notes when the cable is pulled. The firmware does the same.
+- Other microcontrollers can be used too. The format of MIDI 2.0 on the line is
+  described in
+  [`doc.go`](../internal/output/serialmidi/doc.go), and
+  [`receiver.h`](../firmware/pico/receiver.h) reads it with nothing of the Pico
+  in it.
+
 ## MIDI 2.0
 
 MIDI 1.0 divides the travel of a stick, a trigger or a virtual knob into 128
@@ -573,7 +663,8 @@ applications do not handle MIDI 2.0 well yet.
   PipeWire 1.4 or newer receives MIDI 2.0.
 - **Windows**: needs an application made for Windows MIDI Services. Others
   receive MIDI 1.0.
-- Network MIDI and Bluetooth MIDI always send MIDI 1.0.
+- Network MIDI and Bluetooth MIDI always send MIDI 1.0. Serial MIDI has a switch
+  of its own (see [Serial MIDI](#serial-midi)).
 - Notes keep HIDI's velocities from 1 to 127.
 - HIDI announces its devices as MIDI 2.0 ones but does not negotiate with other
   devices (MIDI-CI).

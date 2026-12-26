@@ -2,30 +2,42 @@ package output
 
 import (
 	"errors"
+	"slices"
 	"sync"
 
 	"github.com/gethiox/HIDI/internal/midi"
 )
 
 // Bus is an output that all instruments share, such as the network. They are
-// told apart by their MIDI channels there. A bus carries MIDI 1.0.
+// told apart by their MIDI channels there. A bus carries MIDI 1.0, unless it is
+// a [FineBus].
 type Bus interface {
 	// Send passes messages on. It must not wait for anything: the
 	// instrument plays on its own MIDI device at the same time.
 	Send(msgs []midi.Message)
 }
 
+// FineBus is a bus that can carry MIDI 2.0.
+type FineBus interface {
+	Bus
+	// Fine reports whether it does at the moment.
+	Fine() bool
+}
+
 // WithBuses returns an endpoint that sends to e and to every bus. Without a
 // MIDI device of its own, e being nil, an instrument sends to the buses only.
+// fine says that e carries MIDI 2.0. What does not is spared the changes that
+// MIDI 1.0 cannot tell.
 //
 // Closing the endpoint ends the notes it left sounding on the buses. On a MIDI
 // device they end with the device, but a bus goes on.
-func WithBuses(e Endpoint, buses ...Bus) Endpoint {
-	return &shared{own: e, buses: buses, sounding: map[[2]uint8]bool{}, last: map[midi.Message]uint32{}, closed: make(chan struct{})}
+func WithBuses(e Endpoint, fine bool, buses ...Bus) Endpoint {
+	return &shared{own: e, fine: fine, buses: buses, sounding: map[[2]uint8]bool{}, last: map[midi.Message]uint32{}, closed: make(chan struct{})}
 }
 
 type shared struct {
 	own   Endpoint // nil for none
+	fine  bool     // own carries MIDI 2.0
 	buses []Bus
 
 	mu       sync.Mutex
@@ -58,13 +70,26 @@ func (s *shared) Send(msgs []midi.Message) error {
 			s.out = append(s.out, m)
 		}
 	}
-	if len(s.out) > 0 {
-		for _, b := range s.buses {
-			b.Send(s.out)
+	coarse := s.out
+	if len(coarse) == len(msgs) {
+		coarse = msgs
+	}
+	for _, b := range s.buses {
+		if f, ok := b.(FineBus); ok && f.Fine() {
+			b.Send(msgs)
+		} else if len(coarse) > 0 {
+			b.Send(coarse)
 		}
 	}
+	switch {
+	case s.own == nil:
+		s.mu.Unlock()
+		return nil
+	case !s.fine && len(coarse) < len(msgs):
+		msgs = slices.Clone(coarse) // s.out is used again without the lock
+	}
 	s.mu.Unlock()
-	if s.own == nil {
+	if len(msgs) == 0 {
 		return nil
 	}
 	return s.own.Send(msgs)

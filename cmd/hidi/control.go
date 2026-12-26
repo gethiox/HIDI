@@ -347,6 +347,7 @@ func describeOutputs(w io.Writer, s ipc.Snapshot) {
 		fmt.Fprintln(w, "\nLocal MIDI devices use MIDI 1.0; MIDI 2.0 is unavailable:", s.MIDI2Problem)
 	}
 	describeBluetooth(w, s.Bluetooth)
+	describeSerial(w, s.Serial)
 	n := s.Network
 	switch {
 	case n == nil:
@@ -389,6 +390,21 @@ func describeBluetooth(w io.Writer, b *ipc.Bluetooth) {
 	if len(b.Receivers) == 0 {
 		fmt.Fprintln(w, "  no receivers connected")
 	}
+}
+
+func describeSerial(w io.Writer, p *ipc.Serial) {
+	switch {
+	case p == nil:
+		return
+	case !p.Ready:
+		fmt.Fprintln(w, "\nSerial MIDI is unavailable:", cmp.Or(p.Problem, "starting"))
+		return
+	}
+	version := "1.0"
+	if p.MIDI2 {
+		version = "2.0"
+	}
+	fmt.Fprintf(w, "\nSerial MIDI on %s: MIDI %s, %d baud\n", p.Port, version, p.Baud)
 }
 
 // controlError explains why the running HIDI could not be reached.

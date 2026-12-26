@@ -20,7 +20,7 @@ import (
 func TestLiveNetwork(t *testing.T) {
 	log := slog.New(slog.DiscardHandler)
 	s := settings.Default()
-	n := newNetwork(s, log, log, func() {})
+	n := newNetwork(s, func(string) *slog.Logger { return log }, func() {})
 	router := output.NewRouter(func() ([]output.Port, error) { return nil, nil }, output.MatchPorts(nil), nil)
 	var address atomic.Pointer[string]
 	live := newLiveSettings(runOptions{given: map[string]bool{}}, s, instrument.NewManager(instrument.Options{}), light.NewHub(light.Options{Disabled: true}), &address, router, n,
@@ -54,6 +54,21 @@ func TestLiveNetwork(t *testing.T) {
 	if err := n.pair(); err != nil {
 		t.Error(err)
 	}
+	if now.Serial != nil || n.fine() {
+		t.Errorf("the serial port is used: %+v", now.Serial)
+	}
+	s.Output.SerialMIDI, s.Output.SerialMIDI2, s.Output.SerialPort = true, true, "/dev/ttyACM0"
+	live.try(s)
+	now = ipc.Snapshot{}
+	n.describe(&now)
+	if now.Serial == nil || *now.Serial != (ipc.Serial{Port: "/dev/ttyACM0", Baud: 1_000_000, MIDI2: true}) || !live.playing.FineValues {
+		t.Errorf("with the serial port: %+v", now.Serial)
+	}
+	s.Output.SerialMIDI = false
+	live.try(s)
+	if live.playing.FineValues {
+		t.Error("fine values though nothing carries MIDI 2.0")
+	}
 	now = ipc.Snapshot{}
 	n.describe(&now)
 	if !now.Bluetooth.Pairing {
@@ -72,7 +87,7 @@ func TestMIDI2InUse(t *testing.T) {
 	was := checkMIDI2
 	defer func() { checkMIDI2 = was }()
 	log := slog.New(slog.DiscardHandler)
-	n := newNetwork(settings.Default(), log, log, func() {})
+	n := newNetwork(settings.Default(), func(string) *slog.Logger { return log }, func() {})
 	for _, c := range []struct {
 		wanted, local, able bool
 		midi2               bool
@@ -114,6 +129,8 @@ func TestDescribeOutputs(t *testing.T) {
 		{ipc.Snapshot{Network: &ipc.Network{Name: "HIDI pi", Port: 5004, Missing: []string{"mac.local"},
 			Receivers: []ipc.Receiver{{Name: "iPad", Address: "10.0.0.5:5004", DelayMS: 2.25}, {Name: "Mac", Address: "10.0.0.6:5004"}}}},
 			[]string{`Network MIDI "HIDI pi", port 5004`, "  connected: iPad (10.0.0.5:5004), 2.2 ms", "  connected: Mac (10.0.0.6:5004)", "  unavailable: mac.local"}},
+		{ipc.Snapshot{Serial: &ipc.Serial{Problem: "/dev/serial0 is not a serial port"}}, []string{"Serial MIDI is unavailable: /dev/serial0 is not a serial port"}},
+		{ipc.Snapshot{Serial: &ipc.Serial{Port: "/dev/serial0", Baud: 31250, Ready: true}}, []string{"Serial MIDI on /dev/serial0: MIDI 1.0, 31250 baud"}},
 		{ipc.Snapshot{Bluetooth: &ipc.Bluetooth{Name: "HIDI pi", Problem: "no Bluetooth adapter found"}}, []string{"Bluetooth MIDI is unavailable: no Bluetooth adapter found"}},
 		{ipc.Snapshot{Bluetooth: &ipc.Bluetooth{Name: "HIDI pi", Ready: true, Pairing: true}}, []string{`Bluetooth MIDI "HIDI pi"`, "  pairing allowed", "  no receivers connected"}},
 		{ipc.Snapshot{Bluetooth: &ipc.Bluetooth{Name: "HIDI pi", Ready: true, Receivers: []string{"Pixel"}}}, []string{`Bluetooth MIDI "HIDI pi"`, "  connected: Pixel"}},

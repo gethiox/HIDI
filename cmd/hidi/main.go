@@ -403,20 +403,21 @@ func cmdRun(ctx context.Context, args []string, stderr io.Writer, app bool) int 
 		log.Warn("notes may keep sounding if HIDI is killed; failed to start the helper process", "error", err)
 	}
 	go router.Run(ctx, time.Second)
-	remote := newNetwork(pl.settings, logs.Logger("network"), logs.Logger("bluetooth"), changes.Notify)
+	remote := newNetwork(pl.settings, logs.Logger, changes.Notify)
 	endNetwork := remote.start()
 	defer endNetwork()
 	openEndpoint := func(name string) (output.Endpoint, error) {
 		if !remote.local.Load() {
-			return output.WithBuses(nil, remote.session, remote.bluetooth), nil
+			return remote.with(nil, false), nil
 		}
 		// Two-way MIDI devices, so that the notes other programs send
 		// show on the keys when the lights are on.
-		e, err := backend.OpenDuplexEndpoint(name, remote.midi2.Load())
+		fine := remote.midi2.Load()
+		e, err := backend.OpenDuplexEndpoint(name, fine)
 		if err != nil {
 			return nil, err
 		}
-		return output.WithBuses(router.Add(strings.TrimPrefix(name, instrument.EndpointPrefix), e), remote.session, remote.bluetooth), nil
+		return remote.with(router.Add(strings.TrimPrefix(name, instrument.EndpointPrefix), e), fine), nil
 	}
 	if len(o.connect) > 0 {
 		log.Info("additional MIDI outputs enabled", "ports", strings.Join(o.connect, ", "))
@@ -437,7 +438,7 @@ func cmdRun(ctx context.Context, args []string, stderr io.Writer, app bool) int 
 		SavePrefs:      prefs.save,
 		Allow:          allowed(pl.settings.Devices),
 		LearnThreshold: float64(pl.settings.Input.LearnThreshold) / 100,
-		Playing:        playingOf(pl.settings, remote.midi2.Load()),
+		Playing:        playingOf(pl.settings, remote.fine()),
 		Profiles:       profiles,
 		OpenEndpoint:   openEndpoint,
 		Logger:         logs.Logger("instrument"),

@@ -144,22 +144,61 @@ func bluetoothText(b *ipc.Bluetooth) (text string, problem bool) {
 	return "connected: " + strings.Join(b.Receivers, ", "), false
 }
 
+// serialPorts are the serial ports to choose from: those that exist, and the
+// chosen one if it does not.
+func serialPorts(chosen string, exist []string) []string {
+	if slices.Contains(exist, chosen) {
+		return exist
+	}
+	return append([]string{chosen}, exist...)
+}
+
+// serialName is a serial port as the window writes it, without the directory.
+func serialName(port string) string { return port[strings.LastIndexByte(port, '/')+1:] }
+
+// serialText says in a line how the serial port stands, and whether that is a
+// problem.
+func serialText(p *ipc.Serial) (text string, problem bool) {
+	version := "MIDI 1.0"
+	if p.MIDI2 {
+		version = "MIDI 2.0"
+	}
+	switch {
+	case p.Problem != "":
+		return p.Problem, true
+	case !p.Ready:
+		return "starting", false
+	}
+	return fmt.Sprintf("sending %s at %d baud", version, p.Baud), false
+}
+
 // midiVersion returns the version of MIDI in use, what there is to say about it,
 // and whether it is another one than the settings ask for.
 func midiVersion(s *ipc.Snapshot) (label, about string, problem bool) {
-	switch {
-	case s.MIDI2:
-		about = "Local MIDI devices use MIDI 2.0. Applications without MIDI 2.0 support receive MIDI 1.0."
-		if s.Network != nil || s.Bluetooth != nil {
-			about += "\n\nNetwork and Bluetooth MIDI always use MIDI 1.0."
-		}
-		return "MIDI 2.0", about, false
-	case s.MIDI2Problem != "":
-		return "MIDI 1.0", "MIDI 2.0 is enabled but unavailable. MIDI 1.0 is used instead.\n\nReason: " + s.MIDI2Problem, true
-	case s.NoLocalMIDI:
-		return "MIDI 1.0", "Network and Bluetooth MIDI always use MIDI 1.0.", false
+	others := ""
+	if s.Network != nil || s.Bluetooth != nil || s.NoLocalMIDI && s.Serial == nil {
+		others = "\n\nNetwork and Bluetooth MIDI always use MIDI 1.0."
 	}
-	return "MIDI 1.0", "Instruments use MIDI 1.0. MIDI 2.0 can be enabled in the settings.", false
+	serial2 := s.Serial != nil && s.Serial.MIDI2
+	switch {
+	case serial2:
+		others += "\n\nSerial MIDI uses MIDI 2.0."
+	case s.Serial != nil:
+		others += "\n\nSerial MIDI uses MIDI 1.0."
+	}
+	switch {
+	case s.NoLocalMIDI && serial2:
+		return "MIDI 2.0", strings.TrimSpace(others), false
+	case s.NoLocalMIDI:
+		return "MIDI 1.0", strings.TrimSpace(others), false
+	case s.MIDI2:
+		return "MIDI 2.0", "Local MIDI devices use MIDI 2.0. Applications without MIDI 2.0 support receive MIDI 1.0." + others, false
+	case s.MIDI2Problem != "":
+		return "MIDI 1.0", "MIDI 2.0 is enabled but unavailable. MIDI 1.0 is used instead.\n\nReason: " + s.MIDI2Problem + others, true
+	case serial2:
+		return "MIDI 1.0", "Local MIDI devices use MIDI 1.0. MIDI 2.0 can be enabled in the settings." + others, false
+	}
+	return "MIDI 1.0", "Instruments use MIDI 1.0. MIDI 2.0 can be enabled in the settings." + others, false
 }
 
 // networkText says in a line how MIDI over the network stands, and whether

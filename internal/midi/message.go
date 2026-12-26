@@ -132,3 +132,21 @@ func (m Message) String() string {
 	}
 	return fmt.Sprintf("%s ch=%d", m.Kind, ch)
 }
+
+// Continuous reports whether the message is a position on the way to another
+// one, which a newer one makes pointless.
+func (m Message) Continuous() bool {
+	switch m.Kind {
+	case KindPitchBend, KindChannelPressure, KindPolyPressure:
+		return true
+	case KindControlChange:
+		// Not bank select, data entry and the parameter numbers, where the
+		// order counts, nor the switches and the channel mode messages.
+		switch c := m.Index; {
+		case c == 0, c == 6, c == 32, c == 38, c >= 64 && c < 70, c >= 96 && c <= 101, c >= 120:
+			return false
+		}
+		return true
+	}
+	return false
+}

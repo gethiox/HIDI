@@ -12,16 +12,19 @@ import (
 	"github.com/gethiox/HIDI/internal/backend"
 	"github.com/gethiox/HIDI/internal/ipc"
 	"github.com/gethiox/HIDI/internal/mdns"
+	"github.com/gethiox/HIDI/internal/output"
 	"github.com/gethiox/HIDI/internal/output/blemidi"
 	"github.com/gethiox/HIDI/internal/output/rtpmidi"
+	"github.com/gethiox/HIDI/internal/output/serialmidi"
 	"github.com/gethiox/HIDI/internal/settings"
 )
 
 // network is where the instruments send besides, or in place of, their own
-// MIDI devices: over the network and over Bluetooth.
+// MIDI devices: over the network, over Bluetooth and over a serial port.
 type network struct {
 	session   *rtpmidi.Session
 	bluetooth *blemidi.Session
+	serial    *serialmidi.Session
 	name      string // what others see on both
 	// local says that the instruments have MIDI devices of their own, and
 	// midi2 that these send MIDI 2.0.
@@ -31,8 +34,10 @@ type network struct {
 	log          *slog.Logger
 }
 
-// newNetwork returns the network side as the settings have it.
-func newNetwork(s settings.Settings, log, bluetoothLog *slog.Logger, changed func()) *network {
+// newNetwork returns the network side as the settings have it. logger gives
+// each part a log by its name.
+func newNetwork(s settings.Settings, logger func(string) *slog.Logger, changed func()) *network {
+	log := logger("network")
 	host, _ := os.Hostname()
 	// Several machines of one user may run HIDI, so the name tells them
 	// apart. The host of the announcement is not the machine's own name:
@@ -54,8 +59,10 @@ func newNetwork(s settings.Settings, log, bluetoothLog *slog.Logger, changed fun
 		Logger:  log,
 	})
 	n.session.Set(networkOf(s))
-	n.bluetooth = blemidi.New(blemidi.Options{Name: name, Changed: changed, Logger: bluetoothLog})
+	n.bluetooth = blemidi.New(blemidi.Options{Name: name, Changed: changed, Logger: logger("bluetooth")})
 	n.bluetooth.Set(s.Output.BluetoothMIDI)
+	n.serial = serialmidi.New(serialmidi.Options{Changed: changed, Logger: logger("serial")})
+	n.serial.Set(serialOf(s))
 	warnSilent(s, log)
 	return n
 }
@@ -81,8 +88,8 @@ func (n *network) setMIDI2(on bool) (changed bool) {
 
 // warnSilent says so where the settings leave the instruments nowhere to send.
 func warnSilent(s settings.Settings, log *slog.Logger) {
-	if !s.Output.LocalMIDI && !s.Output.NetworkMIDI && !s.Output.BluetoothMIDI {
-		log.Warn("no MIDI output enabled; set local_midi, network_midi or bluetooth_midi to true")
+	if !s.Output.LocalMIDI && !s.Output.NetworkMIDI && !s.Output.BluetoothMIDI && !s.Output.SerialMIDI {
+		log.Warn("no MIDI output enabled; set local_midi, network_midi, bluetooth_midi or serial_midi to true")
 	}
 }
 
@@ -90,6 +97,22 @@ func warnSilent(s settings.Settings, log *slog.Logger) {
 func networkOf(s settings.Settings) rtpmidi.Config {
 	return rtpmidi.Config{Enabled: s.Output.NetworkMIDI, Connect: s.Output.NetworkConnect}
 }
+
+// serialOf is what the settings say about the serial port.
+func serialOf(s settings.Settings) serialmidi.Config {
+	return serialmidi.Config{Enabled: s.Output.SerialMIDI, Port: s.Output.SerialPort, Baud: s.Output.SerialBaud, MIDI2: s.Output.SerialMIDI2}
+}
+
+// with returns the endpoint of an instrument that sends to e, its own MIDI
+// device, if it has one, and to whatever all share. fine says that e carries
+// MIDI 2.0.
+func (n *network) with(e output.Endpoint, fine bool) output.Endpoint {
+	return output.WithBuses(e, fine, n.session, n.bluetooth, n.serial)
+}
+
+// fine reports whether anything carries MIDI 2.0, for which the instruments
+// send smaller changes.
+func (n *network) fine() bool { return n.local.Load() && n.midi2.Load() || n.serial.Fine() }
 
 // start begins the sessions. They go on until the returned function is called,
 // which is to be after the instruments sent their last.
@@ -101,6 +124,7 @@ func (n *network) start() (end func()) {
 		var sessions sync.WaitGroup
 		sessions.Go(func() { n.session.Run(ctx) })
 		sessions.Go(func() { n.bluetooth.Run(ctx) })
+		sessions.Go(func() { n.serial.Run(ctx) })
 		sessions.Wait()
 	}()
 	return sync.OnceFunc(func() {
@@ -120,7 +144,7 @@ func (n *network) pair() error {
 	return nil
 }
 
-// describe adds the network and Bluetooth to a snapshot.
+// describe adds the network, Bluetooth and the serial port to a snapshot.
 func (n *network) describe(s *ipc.Snapshot) {
 	s.NoLocalMIDI = !n.local.Load()
 	if !s.NoLocalMIDI {
@@ -131,6 +155,9 @@ func (n *network) describe(s *ipc.Snapshot) {
 	}
 	if now := n.bluetooth.Status(); now.Enabled {
 		s.Bluetooth = &ipc.Bluetooth{Name: n.name, Ready: now.Ready, Problem: now.Problem, Pairing: !now.Pairing.IsZero(), Receivers: append([]string{}, now.Receivers...)}
+	}
+	if now := n.serial.Status(); now.Enabled {
+		s.Serial = &ipc.Serial{Port: now.Port, Baud: now.Speed(), MIDI2: now.MIDI2, Ready: now.Ready, Problem: now.Problem}
 	}
 	now := n.session.Status()
 	if !now.Enabled {

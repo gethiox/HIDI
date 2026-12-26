@@ -20,6 +20,7 @@ import (
 	"github.com/gethiox/HIDI/internal/ipc"
 	"github.com/gethiox/HIDI/internal/light"
 	"github.com/gethiox/HIDI/internal/output"
+	"github.com/gethiox/HIDI/internal/output/serialmidi"
 	"github.com/gethiox/HIDI/internal/settings"
 )
 
@@ -45,6 +46,8 @@ type settingsView struct {
 	// be listed.
 	ports    []output.Port
 	portsErr string
+	// serial are the serial ports that exist.
+	serial []string
 	// colour is the name of the colour of the lights that is being
 	// changed, and slide the slider that is held: 1, 2 or 3 for red,
 	// green and blue, 0 for none.
@@ -78,6 +81,15 @@ func (v *settingsView) refresh(p settings.Paths, list func() ([]output.Port, err
 			}
 		}
 	}
+	defer func() {
+		v.serial = serialmidi.Ports()
+		// Another one may be named in the file.
+		if port := v.edit.shown.Output.SerialPort; !slices.Contains(v.serial, port) {
+			if _, err := os.Stat(port); err == nil {
+				v.serial = append([]string{port}, v.serial...)
+			}
+		}
+	}()
 	v.exists = p.Root != "" && settings.Managed(p)
 	v.problem, v.profiles, v.broken = "", nil, nil
 	if !v.exists {
@@ -362,6 +374,12 @@ func (sh *sheet) choicesTo(vx float32, chosen int, values []int, label func(int)
 // for a number that is not among them: the field shows the number in
 // use, and one typed there, within spec, is taken with Enter.
 func (sh *sheet) choicesOrTyped(name string, vx float32, value *int, values []int, label func(int) string, spec numberSpec) {
+	sh.choicesOrTypedAs(name, vx, value, *value, values, label, spec)
+}
+
+// choicesOrTypedAs is choicesOrTyped whose field shows another number than the
+// value, for one that stands for something else.
+func (sh *sheet) choicesOrTypedAs(name string, vx float32, value *int, shown int, values []int, label func(int) string, spec numberSpec) {
 	picked, hit, end := sh.choicesTo(vx, *value, values, label)
 	if hit {
 		*value = picked
@@ -375,7 +393,7 @@ func (sh *sheet) choicesOrTyped(name string, vx float32, value *int, values []in
 	end += 8
 	w.text(w.sans, "custom", end, sh.y+2, sizeText-1, col(ink))
 	end += width(w.sans, "custom", sizeText-1) + 8
-	if typed, ok, _ := w.numberField("settings "+name, float64(*value), spec, !sh.editable, end, sh.y-2); ok && int(typed) != *value {
+	if typed, ok, _ := w.numberField("settings "+name, float64(shown), spec, !sh.editable, end, sh.y-2); ok && int(typed) != shown {
 		*value = int(typed)
 		sh.changed()
 	}
@@ -685,8 +703,62 @@ func (sh *sheet) bluetooth(state *ipc.Snapshot) {
 	sh.y += 38
 }
 
+// serial draws what there is to choose about the serial port, while one is
+// used, and how it stands.
+func (sh *sheet) serial(state *ipc.Snapshot) {
+	if !sh.s.Output.SerialMIDI || !serialmidi.Supported {
+		return
+	}
+	w := sh.window
+	vx := sh.row("Serial port", "")
+	items := newFlow(vx, sh.right, sh.y, chipH+6, 6)
+	for _, port := range serialPorts(sh.s.Output.SerialPort, w.settings.serial) {
+		label := serialName(port)
+		if !slices.Contains(w.settings.serial, port) {
+			label += " (unavailable)"
+		}
+		on := port == sh.s.Output.SerialPort
+		label = fit(w.sans, label, sizeText, sh.right-vx-40)
+		px, py := items.put(w.chipWidth(label))
+		if w.chip(label, on, px, py) && sh.editable && !on {
+			sh.s.Output.SerialPort = port
+			sh.changed()
+		}
+	}
+	sh.y = max(items.y+chipH+22, sh.y+46)
+
+	vx = sh.row("Serial MIDI version", "2.0: only for a microcontroller that expects it")
+	version := 1
+	if sh.s.Output.SerialMIDI2 {
+		version = 2
+	}
+	if picked, hit := sh.choices(vx, version, []int{1, 2}, func(n int) string { return fmt.Sprintf("%d.0", n) }); hit {
+		sh.s.Output.SerialMIDI2 = picked == 2
+		sh.changed()
+	}
+	sh.y += 46
+
+	inUse := serialmidi.Config{Baud: sh.s.Output.SerialBaud, MIDI2: sh.s.Output.SerialMIDI2}.Speed()
+	vx = sh.row("Serial speed", "in baud; MIDI cables require 31250")
+	speed := func(n int) string {
+		if n == 0 {
+			return "automatic"
+		}
+		return fmt.Sprint(n)
+	}
+	sh.choicesOrTypedAs("serial speed", vx, &sh.s.Output.SerialBaud, inUse, []int{0, 31250, 115200, 1_000_000}, speed,
+		numberSpec{lo: settings.MinSerialBaud, hi: settings.MaxSerialBaud, whole: true})
+	sh.y += 46
+
+	if state != nil && state.Serial != nil {
+		text, problem := serialText(state.Serial)
+		sh.status("Serial status", text, problem, 0)
+		sh.y += 38
+	}
+}
+
 // midi draws where the instruments send: to MIDI devices of their own, to
-// the network, to Bluetooth devices, and to the ports that exist, or that the
+// the network, to Bluetooth devices, to a serial port, and to the ports that exist, or that the
 // settings name though they do not. A click on a port adds or removes it.
 func (sh *sheet) midi(state *ipc.Snapshot) {
 	w, v := sh.window, &sh.window.settings
@@ -696,8 +768,10 @@ func (sh *sheet) midi(state *ipc.Snapshot) {
 		toggleItem{"MIDI 2.0", "full resolution on local devices, for apps that support it", &sh.s.Output.MIDI2, ""},
 		toggleItem{"Network MIDI", "RTP-MIDI (AppleMIDI); no password, use in trusted networks", &sh.s.Output.NetworkMIDI, ""},
 		toggleItem{"Bluetooth MIDI", "for phones, tablets and computers; Linux only", &sh.s.Output.BluetoothMIDI, "linux"},
+		toggleItem{"Serial MIDI", "for a synthesizer or a microcontroller; Linux only", &sh.s.Output.SerialMIDI, "linux"},
 	)
 	sh.bluetooth(state)
+	sh.serial(state)
 	sh.network(state)
 	vx := sh.row("Extra MIDI outputs", "")
 	ports := newFlow(vx, sh.right, sh.y, chipH+6, 6)

@@ -132,7 +132,7 @@ func (s *Session) Send(msgs []midi.Message) {
 	if heard {
 		for _, m := range msgs {
 			s.queue = append(s.queue, stamped{m, at})
-			urgent = urgent || !continuous(m)
+			urgent = urgent || !m.Continuous()
 			switch key := [2]uint8{m.Channel, m.Index}; m.Kind {
 			case midi.KindNoteOn:
 				s.sounding[key] = true

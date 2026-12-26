@@ -32,7 +32,7 @@ func (e *ownEndpoint) Receive(out []midi.Message) ([]midi.Message, error) {
 
 func TestWithBuses(t *testing.T) {
 	own, bus := &ownEndpoint{line: NewLine(), heard: make(chan []midi.Message, 1)}, &noting{}
-	e := WithBuses(own, bus)
+	e := WithBuses(own, true, bus)
 	if e.(Shared).Line() != own.line || e.(Checker).Check() != nil {
 		t.Error("the endpoint does not stand for its own device")
 	}
@@ -64,7 +64,7 @@ func TestWithBuses(t *testing.T) {
 // Without a device of its own an instrument sends to the buses all the same.
 func TestBusesAlone(t *testing.T) {
 	bus := &noting{}
-	e := WithBuses(nil, bus)
+	e := WithBuses(nil, false, bus)
 	if err := e.Send([]midi.Message{midi.NoteOn(0, 60, midi.From7(1))}); err != nil || len(bus.got) != 1 {
 		t.Errorf("%q, %v", bus.got, err)
 	}
@@ -91,7 +91,7 @@ func TestBusesAlone(t *testing.T) {
 // is heard for every step.
 func TestFineValuesAndBuses(t *testing.T) {
 	own, bus := &ownEndpoint{}, &noting{}
-	e := WithBuses(own, bus)
+	e := WithBuses(own, true, bus)
 	at := midi.From7(20)
 	for _, m := range []midi.Message{
 		midi.ControlChange(0, 1, at), midi.ControlChange(0, 1, at+1), midi.ControlChange(0, 1, at+2),
@@ -107,5 +107,28 @@ func TestFineValuesAndBuses(t *testing.T) {
 	}
 	if len(own.got) != 12 || len(bus.got) != 9 {
 		t.Errorf("%d messages reached the device, want 12, and %d the bus, want 9:\n%q", len(own.got), len(bus.got), bus.got)
+	}
+}
+
+// fineBus is a bus that carries MIDI 2.0, which the others are spared.
+type fineBus struct{ noting }
+
+func (*fineBus) Fine() bool { return true }
+
+func TestFineBus(t *testing.T) {
+	own, coarse, fine := &ownEndpoint{}, &noting{}, &fineBus{}
+	e := WithBuses(own, false, coarse, fine)
+	at := midi.From7(20)
+	for _, msgs := range [][]midi.Message{
+		{midi.ControlChange(0, 1, at)},
+		{midi.ControlChange(0, 1, at+1)},
+		{midi.ControlChange(0, 1, at+2), midi.NoteOn(0, 60, at)},
+	} {
+		if err := e.Send(msgs); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if len(own.got) != 2 || !slices.Equal(own.got, coarse.got) || len(fine.got) != 4 {
+		t.Errorf("the MIDI 1.0 device got %q, the MIDI 1.0 bus %q and the MIDI 2.0 one %q", own.got, coarse.got, fine.got)
 	}
 }

@@ -131,7 +131,7 @@ func openDesk(t *testing.T, change func(*gui.Options)) *desk {
 	hub := light.NewHub(light.Options{Changed: changes.Notify, Disabled: true})
 	tried := &previews{profiles: profiles, use: d.manager.SetProfiles}
 	host := controlHost(d.manager, router, logs, &changes, &seenDevices{})
-	remote := newNetwork(pl.settings, slog.New(slog.DiscardHandler), slog.New(slog.DiscardHandler), changes.Notify)
+	remote := newNetwork(pl.settings, func(string) *slog.Logger { return slog.New(slog.DiscardHandler) }, changes.Notify)
 	t.Cleanup(remote.start())
 	snapshot := host.Snapshot
 	host.Snapshot = func() ipc.Snapshot {
@@ -443,6 +443,7 @@ func TestWindowSettings(t *testing.T) {
 	}
 
 	d.network()
+	d.serial()
 
 	// Larger, everything is further apart.
 	small, _ := d.see("Window", 1)
@@ -475,6 +476,22 @@ func (d *desk) network() {
 	d.scrollTo("General")
 }
 
+// serial sends to a serial port, and has it send MIDI 2.0.
+func (d *desk) serial() {
+	d.t.Helper()
+	d.scrollTo("Serial MIDI")
+	d.flip("Serial MIDI")
+	d.scrollTo("Serial status") // no port here has the name
+	d.await("the port to be missed", func() bool { return strings.Contains(d.shown(), "/dev/serial0") })
+	before := d.live()
+	d.click("2.0", 1)
+	d.await("the other version", func() bool { return d.live() != before })
+	d.awaitText("1000000")
+	d.flip("Serial MIDI")
+	d.await("the port to be left alone", func() bool { return !strings.Contains(d.shown(), "Serial status") })
+	d.scrollTo("General")
+}
+
 // A profile is copied, a key is given another note, which is played at
 // once, undone and done again, and saved.
 func TestWindowEditor(t *testing.T) {
@@ -504,7 +521,10 @@ func TestWindowEditor(t *testing.T) {
 	d.click("fixed", 1)
 	d.scrollTo("Number on a dark tag: plays on this fixed MIDI channel.")
 	d.press("ctrl+z")
-	d.await("the mark to go", func() bool { _, there := d.see("Number on a dark tag: plays on this fixed MIDI channel.", 1); return !there })
+	d.await("the mark to go", func() bool {
+		_, there := d.see("Number on a dark tag: plays on this fixed MIDI channel.", 1)
+		return !there
+	})
 	d.scrollTo("+12")
 	d.click("+12", 1)
 	plays("after the change", "C1")

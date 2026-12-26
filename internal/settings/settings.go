@@ -171,6 +171,15 @@ const (
 	turnTimeOf  = 1000
 )
 
+// DefaultSerialPort is the serial port on the pins of a Raspberry Pi.
+const DefaultSerialPort = "/dev/serial0"
+
+// The speeds a serial port can be set to.
+const (
+	MinSerialBaud = 9600
+	MaxSerialBaud = 4_000_000
+)
+
 // Output says where the instruments send.
 type Output struct {
 	// LocalMIDI gives every instrument a MIDI device of its own on this
@@ -184,6 +193,12 @@ type Output struct {
 	NetworkConnect []string
 	// BluetoothMIDI makes HIDI a Bluetooth MIDI device others connect to.
 	BluetoothMIDI bool
+	// SerialMIDI sends to the serial port SerialPort, at SerialBaud, 0 for
+	// the usual speed, and with SerialMIDI2 as MIDI 2.0.
+	SerialMIDI  bool
+	SerialPort  string
+	SerialBaud  int
+	SerialMIDI2 bool
 	// Connect names existing MIDI ports every instrument also sends to.
 	Connect []string
 	// RawMIDI gives every instrument a Virtual Raw MIDI port of its own
@@ -250,7 +265,7 @@ func Default() Settings {
 			VelocityStep:   16,
 		},
 		Knobs:   Knobs{StepSize: knobStepOf, TurnTime: turnTimeOf, PointerTravel: travelOf, LockPointer: true, RightButtonReleases: true},
-		Output:  Output{LocalMIDI: true, RawMIDIPorts: RawAutomatic, ResetPitchBend: true},
+		Output:  Output{LocalMIDI: true, SerialPort: DefaultSerialPort, RawMIDIPorts: RawAutomatic, ResetPitchBend: true},
 		Devices: Devices{Mode: Blacklist},
 		Lights:  Lights{Colours: light.DefaultColours()},
 		Window:  Window{Scale: 100, ShowAtStart: true, BackgroundFPS: 60, RememberPlace: true},
@@ -292,6 +307,10 @@ type file struct {
 		NetworkMIDI      *bool     `toml:"network_midi"`
 		NetworkConnect   *[]string `toml:"network_connect"`
 		BluetoothMIDI    *bool     `toml:"bluetooth_midi"`
+		SerialMIDI       *bool     `toml:"serial_midi"`
+		SerialPort       *string   `toml:"serial_port"`
+		SerialBaud       *int      `toml:"serial_baud"`
+		SerialMIDI2      *bool     `toml:"serial_midi_2"`
 		Connect          *[]string `toml:"connect"`
 		RawMIDI          *bool     `toml:"raw_midi"`
 		RawMIDIPorts     *string   `toml:"raw_midi_ports"`
@@ -376,6 +395,14 @@ func Parse(data []byte) (Settings, error) {
 	set(&s.Output.NetworkConnect, f.Output.NetworkConnect)
 	set(&s.Output.MIDI2, f.Output.MIDI2)
 	set(&s.Output.BluetoothMIDI, f.Output.BluetoothMIDI)
+	set(&s.Output.SerialMIDI, f.Output.SerialMIDI)
+	set(&s.Output.SerialPort, f.Output.SerialPort)
+	set(&s.Output.SerialMIDI2, f.Output.SerialMIDI2)
+	set(&s.Output.SerialBaud, f.Output.SerialBaud)
+	if baud := s.Output.SerialBaud; baud != 0 && (baud < MinSerialBaud || baud > MaxSerialBaud) {
+		problems = append(problems, fmt.Sprintf("output.serial_baud must be 0 (automatic) or between %d and %d, not %d", MinSerialBaud, MaxSerialBaud, baud))
+		s.Output.SerialBaud = 0
+	}
 	set(&s.Output.Connect, f.Output.Connect)
 	set(&s.Output.RawMIDI, f.Output.RawMIDI)
 	set(&s.Output.RawMIDIPorts, f.Output.RawMIDIPorts)
@@ -477,6 +504,9 @@ func (s Settings) Check() []string {
 		if _, _, err := rtpmidi.SplitAddress(address); err != nil {
 			problems = append(problems, fmt.Sprintf("output.network_connect: %v; use a host name or an IP address, optionally with a port, e.g. \"studio.local\" or \"192.168.1.20:5004\"", err))
 		}
+	}
+	if !strings.HasPrefix(s.Output.SerialPort, "/") {
+		problems = append(problems, fmt.Sprintf("output.serial_port: invalid port %q; use the path of a serial port, e.g. %q", s.Output.SerialPort, DefaultSerialPort))
 	}
 	host, port, err := net.SplitHostPort(s.Lights.Endpoint())
 	if n, perr := strconv.Atoi(port); err != nil || host == "" || perr != nil || n < 1 || n > 65535 {
@@ -607,7 +637,7 @@ by_model = %s
 
 [output]
 # Create a MIDI device on this system for every instrument. If false,
-# instruments only send to the network and over Bluetooth.
+# instruments only send to the network, over Bluetooth and to the serial port.
 local_midi = %t
 
 # Send MIDI 2.0 messages on these devices: controllers and pitch bend in full
@@ -630,6 +660,23 @@ network_connect = %s
 # devices can pair for three minutes after "hidi pair" or a click on "Pair new
 # device" in the settings window. Linux only.
 bluetooth_midi = %t
+
+# Send to a serial port: to the MIDI input of a synthesizer, or to a
+# microcontroller, for example one that passes it on over USB. All instruments
+# share the port. Linux only.
+serial_midi = %t
+
+# The serial port. "/dev/serial0" is the one on the pins of a Raspberry Pi; USB
+# adapters and boards are listed in /dev/serial/by-id.
+serial_port = %s
+
+# Speed of the serial port in baud. 0 selects it automatically: 31250 for MIDI
+# 1.0, as MIDI cables require, and 1000000 for MIDI 2.0.
+serial_baud = %d
+
+# Send MIDI 2.0 to the serial port, in full resolution. Only for a
+# microcontroller that expects it (see "Serial MIDI" in the guide).
+serial_midi_2 = %t
 
 # Additional MIDI outputs for all instruments: part of the port name, or the
 # port ID as listed by "hidi ports".
@@ -689,6 +736,7 @@ remember_place = %t
 		s.Knobs.StepSize, s.Knobs.TurnTime, s.Knobs.PointerTravel, s.Knobs.LockPointer, s.Knobs.AnchorPointer, s.Knobs.RightButtonReleases,
 		tomlString(s.Devices.Mode), list(s.Devices.List), list(s.Devices.ByModel),
 		s.Output.LocalMIDI, s.Output.MIDI2, s.Output.NetworkMIDI, list(s.Output.NetworkConnect), s.Output.BluetoothMIDI,
+		s.Output.SerialMIDI, tomlString(s.Output.SerialPort), s.Output.SerialBaud, s.Output.SerialMIDI2,
 		list(s.Output.Connect), s.Output.RawMIDI, tomlString(s.Output.RawMIDIPorts), s.Output.ResetPitchBend, s.Output.ResetControllers, s.Lights.OpenRGB, tomlString(s.Lights.Address), colours.String(),
 		s.Window.ShowAtStart, s.Window.FPS, s.Window.BackgroundFPS, s.Window.Scale,
 		s.Window.CheckUpdates, s.Window.ControlNames, s.Window.RememberPlace)

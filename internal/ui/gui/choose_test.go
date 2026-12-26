@@ -144,6 +144,29 @@ func TestNetworkText(t *testing.T) {
 	}
 }
 
+func TestSerialText(t *testing.T) {
+	for _, c := range []struct {
+		p       ipc.Serial
+		want    string
+		problem bool
+	}{
+		{ipc.Serial{}, "starting", false},
+		{ipc.Serial{Problem: "/dev/serial0 is not a serial port"}, "/dev/serial0 is not a serial port", true},
+		{ipc.Serial{Ready: true, Baud: 31250}, "sending MIDI 1.0 at 31250 baud", false},
+		{ipc.Serial{Ready: true, Baud: 1000000, MIDI2: true}, "sending MIDI 2.0 at 1000000 baud", false},
+	} {
+		if got, problem := serialText(&c.p); got != c.want || problem != c.problem {
+			t.Errorf("%+v: %q, %v", c.p, got, problem)
+		}
+	}
+	if got := serialPorts("/dev/a", []string{"/dev/b", "/dev/a"}); len(got) != 2 {
+		t.Errorf("the ports to choose from: %q", got)
+	}
+	if got := serialPorts("/dev/serial0", []string{"/dev/b"}); len(got) != 2 || serialName(got[0]) != "serial0" {
+		t.Errorf("the ports to choose from: %q", got)
+	}
+}
+
 func TestMIDIVersion(t *testing.T) {
 	for _, c := range []struct {
 		s              ipc.Snapshot
@@ -154,6 +177,9 @@ func TestMIDIVersion(t *testing.T) {
 		{ipc.Snapshot{NoLocalMIDI: true}, "MIDI 1.0", "Network and Bluetooth", false},
 		{ipc.Snapshot{MIDI2: true}, "MIDI 2.0", "without MIDI 2.0 support", false},
 		{ipc.Snapshot{MIDI2: true, Network: &ipc.Network{}}, "MIDI 2.0", "Network and Bluetooth", false},
+		{ipc.Snapshot{NoLocalMIDI: true, Serial: &ipc.Serial{MIDI2: true}}, "MIDI 2.0", "Serial MIDI uses MIDI 2.0", false},
+		{ipc.Snapshot{NoLocalMIDI: true, Serial: &ipc.Serial{}}, "MIDI 1.0", "Serial MIDI uses MIDI 1.0", false},
+		{ipc.Snapshot{Serial: &ipc.Serial{MIDI2: true}}, "MIDI 1.0", "Serial MIDI uses MIDI 2.0", false},
 		{ipc.Snapshot{MIDI2Problem: "old kernel"}, "MIDI 1.0", "old kernel", true},
 	} {
 		label, about, problem := midiVersion(&c.s)

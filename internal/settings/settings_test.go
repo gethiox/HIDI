@@ -727,7 +727,7 @@ func TestRawMIDIPorts(t *testing.T) {
 
 func TestNetwork(t *testing.T) {
 	s, err := Parse([]byte("schema = 1\n"))
-	if err != nil || !s.Output.LocalMIDI || s.Output.NetworkMIDI || len(s.Output.NetworkConnect) > 0 || s.Output.BluetoothMIDI || s.Output.MIDI2 {
+	if err != nil || !s.Output.LocalMIDI || s.Output.NetworkMIDI || len(s.Output.NetworkConnect) > 0 || s.Output.BluetoothMIDI || s.Output.MIDI2 || s.Output.SerialMIDI || s.Output.SerialMIDI2 || s.Output.SerialPort != DefaultSerialPort || s.Output.SerialBaud != 0 {
 		t.Fatalf("%+v, %v", s.Output, err)
 	}
 	s, err = Parse([]byte("schema = 1\n[output]\nlocal_midi = false\nmidi_2 = true\nnetwork_midi = true\nnetwork_connect = [\"studio.local\", \"10.0.0.5:5010\"]\nbluetooth_midi = true\n"))
@@ -740,5 +740,23 @@ func TestNetwork(t *testing.T) {
 	_, err = Parse([]byte("schema = 1\n[output]\nnetwork_connect = [\"mac:midi\"]\n"))
 	if err == nil || !strings.Contains(err.Error(), "output.network_connect: invalid port in address \"mac:midi\"") {
 		t.Errorf("a bad address: %v", err)
+	}
+}
+
+func TestSerial(t *testing.T) {
+	s, err := Parse([]byte("schema = 1\n[output]\nserial_midi = true\nserial_port = \"/dev/ttyACM0\"\nserial_baud = 115200\nserial_midi_2 = true\n"))
+	if err != nil || !s.Output.SerialMIDI || s.Output.SerialPort != "/dev/ttyACM0" || s.Output.SerialBaud != 115200 || !s.Output.SerialMIDI2 {
+		t.Fatalf("%+v, %v", s.Output, err)
+	}
+	if back, err := Parse(s.Text()); err != nil || string(back.Text()) != string(s.Text()) {
+		t.Errorf("written and read: %+v, %v", back.Output, err)
+	}
+	for bad, want := range map[string]string{
+		"serial_baud = 300":         "output.serial_baud must be 0 (automatic) or between 9600 and 4000000, not 300",
+		"serial_port = \"ttyACM0\"": "output.serial_port: invalid port \"ttyACM0\"",
+	} {
+		if _, err := Parse([]byte("schema = 1\n[output]\n" + bad + "\n")); err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v", bad, err)
+		}
 	}
 }

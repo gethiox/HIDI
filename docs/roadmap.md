@@ -32,6 +32,7 @@ to be is in the pull requests and, for 2.1, in `docs/plans`.
 | Linux output | ALSA sequencer, through the kernel interface. A virtual device is the default; sending to an existing port stays possible for single-board computers, and a Virtual Raw MIDI port for programs that read raw MIDI devices only. |
 | Network output | RTP-MIDI (AppleMIDI), in one session for all instruments, beside the MIDI devices or instead of them. Sending only. On Windows no driver of its own: receiving there is up to Windows MIDI Services. |
 | Bluetooth output | On Linux HIDI is the Bluetooth MIDI device itself, through BlueZ, for single-board computers first of all. Sending only, to one paired device at a time. |
+| Serial output | On Linux, to a serial port: MIDI 1.0 for synthesizers and for microcontrollers that pass it on by USB, or MIDI 2.0 for microcontrollers only, in frames of HIDI's own. Sending only, one port for all instruments. The firmware for the Raspberry Pi Pico is a small one to build oneself; releases do not contain it. |
 | Windows output | Windows MIDI Services through the `Windows.Devices.Midi2` API, with no fallback. Windows' own copy of the API is used where Windows has one; until it does, Microsoft's preview copy sits beside `HIDI.exe`. |
 | Windows input | While HIDI is on, all keyboard input is suppressed, and devices are told apart through Raw Input. Suppressing one keyboard and not another would need a driver and is left for later. |
 | Grabbing | Recognised devices do not reach the rest of the system while HIDI is on. Game controllers are the exception unless the user asks otherwise. The pointer of a keyboard and a mouse in one device is passed on. |
@@ -117,6 +118,9 @@ to be is in the pull requests and, for 2.1, in `docs/plans`.
 - Bluetooth, on Linux: a MIDI device for phones, tablets and computers.
   Pairing is open for three minutes after `hidi pair` or a click in the
   settings.
+- A serial port, on Linux: MIDI 1.0 at the speed of a MIDI cable or a higher
+  one, and MIDI 2.0 for a microcontroller, with a firmware for the
+  Raspberry Pi Pico that is a USB MIDI 2.0 device.
 
 ### Lights
 
@@ -210,7 +214,7 @@ history are in `docs/plans/analog-controls.md`.
 - **Not released yet**: notes end when HIDI is killed or its terminal is
   closed; HIDI ends itself when it hangs; it runs before ordinary programs;
   it plays with its built-in profiles where it cannot write them, on a full
-  disk for instance; network MIDI; Bluetooth MIDI on Linux; MIDI 2.0; fixed channels shown in the profile
+  disk for instance; network MIDI; Bluetooth MIDI and serial MIDI on Linux; MIDI 2.0; fixed channels shown in the profile
   editor; a program and a service for Raspberry
   Pis without a screen, the 32-bit ones included.
 
@@ -249,6 +253,7 @@ Everywhere:
 
 - Network and Bluetooth MIDI only send, and MIDI 1.0 only. Network MIDI has no password, and
   Bluetooth MIDI serves one device at a time and needs Linux.
+- Serial MIDI only sends, to one port, and needs Linux.
 - The window needs 64-bit Linux or Windows with OpenGL 3.3;
   on 32-bit ARM it could not be had (the ffi library HIDI calls raylib
   through has no 32-bit ARM support, raylib-go ships no library for it,
@@ -349,6 +354,8 @@ that stands still while moved. Two candidates if that starts to hurt:
   Linux.
 - Bluetooth MIDI with a real phone, tablet or computer; tested with
   a second BlueZ and adapters made in software.
+- Serial MIDI with a real port, synthesizer or microcontroller; tested with a
+  pseudo terminal. The firmware for the Pico ran in an emulator of the first one only.
 - HIDI on a Raspberry Pi, and its service.
 - A precision touchpad on Windows placing an XY knob, whose reports Raw
   Input should deliver in the background.

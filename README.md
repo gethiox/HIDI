@@ -45,6 +45,8 @@ synthesizer can use. Ultimate successor of [keyboard2000](https://github.com/get
 - **Wireless.** HIDI can send to other computers and tablets over the network
   (RTP-MIDI), and on Linux to phones too as a Bluetooth MIDI device, from a
   Raspberry Pi without a screen for instance.
+- **Serial port** on Linux: straight to a synthesizer, or through a
+  microcontroller to USB.
 - **Linux and Windows 11.** On Windows HIDI uses Windows MIDI Services (preview).
 
 ## Installing

@@ -40,6 +40,8 @@ type Snapshot struct {
 	Network *Network `json:"network,omitempty"`
 	// Bluetooth is about MIDI over Bluetooth; nil while it is off.
 	Bluetooth *Bluetooth `json:"bluetooth,omitempty"`
+	// Serial is about MIDI over a serial port; nil while it is off.
+	Serial *Serial `json:"serial,omitempty"`
 	// NoLocalMIDI says that the instruments have no MIDI devices on this
 	// system, as the settings ask for.
 	NoLocalMIDI bool `json:"no_local_midi,omitempty"`
@@ -82,6 +84,17 @@ type Bluetooth struct {
 	Pairing bool `json:"pairing,omitempty"`
 	// Receivers are the names of the devices connected.
 	Receivers []string `json:"receivers"`
+}
+
+// Serial is how the serial port stands that HIDI sends MIDI to.
+type Serial struct {
+	Port string `json:"port"`
+	Baud int    `json:"baud"`
+	// MIDI2 says that it carries MIDI 2.0.
+	MIDI2 bool `json:"midi_2,omitempty"`
+	// Ready says that the port is open. Otherwise Problem says why not.
+	Ready   bool   `json:"ready,omitempty"`
+	Problem string `json:"problem,omitempty"`
 }
 
 // RawMIDI is how the instruments come by Virtual Raw MIDI ports.

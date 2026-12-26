@@ -607,7 +607,8 @@ func (k *kit) numberWidth() float32 { return width(k.mono, "+000.0", sizeMono) +
 // locked field shows the number only. It returns the number taken, and
 // where the field and its unit end.
 func (k *kit) numberField(name string, value float64, spec numberSpec, locked bool, x, y float32) (typed float64, ok bool, right float32) {
-	r := rl.NewRectangle(x, y, k.numberWidth(), 24)
+	// The width is the same for all but the longest numbers.
+	r := rl.NewRectangle(x, y, max(k.numberWidth(), width(k.mono, spec.format(spec.hi), sizeMono)+24), 24)
 	text := spec.format(value)
 	look := fieldLook{rules: spec.rules(), locked: locked, valid: func(s string) bool { _, ok := spec.parse(s); return ok }}
 	if math.IsNaN(value) {

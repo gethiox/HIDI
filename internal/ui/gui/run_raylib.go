@@ -678,7 +678,7 @@ func (w *window) drawHeader(state *ipc.Snapshot, sw float32) {
 	switch {
 	case problem:
 		ink = colUnsaved
-	case state.MIDI2:
+	case midi == "MIDI 2.0":
 		ink = colInputText
 	}
 	w.text(w.sans, midi, rx, 27, sizeText, col(ink))
