@@ -65,6 +65,7 @@ var (
 	colInputText  = RGB{0xa5, 0xe8, 0xc0} // a number of what comes in, while it is not zero
 	colMIDIText   = RGB{0xf2, 0xdc, 0x8c} // a number of what goes out, while it is not zero
 	colUnsaved    = RGB{0xf2, 0xc9, 0x4c} // changes that wait to be saved
+	colFixed      = RGB{0xf5, 0x8a, 0x3c} // the mark of a control with a fixed MIDI channel
 	colInvalid    = RGB{0xe5, 0x5b, 0x5b} // what is typed and cannot be taken
 	colIdleDown   = RGB{0x9a, 0xa1, 0xac} // a control that is down while HIDI is off
 	colKeyInk     = RGB{0xb9, 0xc0, 0xcc} // the lettering of a key that does something
@@ -136,9 +137,11 @@ type window struct {
 	// glow is the picture of a light under a key, cog that of the gear
 	// and icons HIDI's icon while off, on, and in the other half of the
 	// blinking of learning mode.
-	glow  rl.Texture2D
-	cog   rl.Texture2D
-	icons [3]rl.Texture2D
+	glow rl.Texture2D
+	cog  rl.Texture2D
+	// socket is the picture of a MIDI socket on the marks of fixed channels.
+	socket socketPicture
+	icons  [3]rl.Texture2D
 	// signs are the logo of OpenRGB in its looks, by icon.RGBLook.
 	signs [4]rl.Texture2D
 	// version is the version of this HIDI and newest what is known of
@@ -254,6 +257,7 @@ func Run(ctx context.Context, hidi Controller, opts Options) error {
 	defer rl.UnloadTexture(w.glow)
 	w.cog = loadGear()
 	defer rl.UnloadTexture(w.cog)
+	defer w.socket.free()
 	for i, colours := range []icon.Colours{icon.Off, icon.On, icon.Learning} {
 		w.icons[i] = loadIcon(colours)
 		defer rl.UnloadTexture(w.icons[i])

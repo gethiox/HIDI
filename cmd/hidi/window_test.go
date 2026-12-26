@@ -519,10 +519,14 @@ func TestWindowEditor(t *testing.T) {
 	d.awaitText("KEY_Z")
 	d.scrollTo("fixed")
 	d.click("fixed", 1)
-	d.scrollTo("Number on a dark tag: plays on this fixed MIDI channel.")
+	d.scrollTo("Plays on a fixed MIDI channel.")
+	d.scrollTo("Z")
+	key, _ := d.see("Z", 1)
+	d.act("mousemove --window %s %d %d", d.id, int(key.X)+4, int(key.Y)+8)
+	d.awaitText("Fixed MIDI channel: 1")
 	d.press("ctrl+z")
 	d.await("the mark to go", func() bool {
-		_, there := d.see("Number on a dark tag: plays on this fixed MIDI channel.", 1)
+		_, there := d.see("Fixed MIDI channel: 1", 1)
 		return !there
 	})
 	d.scrollTo("+12")
