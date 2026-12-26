@@ -165,8 +165,10 @@ func TestBluetooth(t *testing.T) {
 		eventually(t, "HIDI to be found again", look)
 		return false
 	}
-	if !paired() && !paired() && !paired() && !paired() {
-		t.Fatal("not paired")
+	for try := 1; !paired(); try++ {
+		if try == 4 {
+			t.Fatal("not paired")
+		}
 	}
 	if !p.is(phoneOfHIDI, "Device1.Paired") {
 		t.Error("HIDI allows no more pairing, though nobody was paired")

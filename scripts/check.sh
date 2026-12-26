@@ -4,9 +4,10 @@
 # random for a minute, in a virtual machine and through its window, and is
 # fed random data.
 #
-# It takes up to five minutes on a machine with four processors. What needs a
-# tool that is not installed is left out, and named in the end; see
-# scripts/vm-test.sh and scripts/window-test.sh for what they need.
+# It takes up to five minutes on a machine with four processors, and a minute
+# or so more where the virtual machines cannot use KVM. What needs a tool that
+# is not installed is left out, and named in the end; see scripts/vm-test.sh
+# and scripts/window-test.sh for what they need.
 #
 # Usage: scripts/check.sh
 set -u
@@ -49,10 +50,10 @@ wait
 part test go test -race ./...
 
 if command -v vng > /dev/null && ls /boot/vmlinuz-*-generic > /dev/null 2>&1; then
-	others='^Test(PipeWire|JACK|Bluetooth|RTPMIDID)$' # with programs of others
-	part vm-1 vm 1 '^Test([A-K]|R|S[a-s])' "$others" &
+	others='^Test(PipeWire|JACK|Bluetooth)$' # these take long
+	part vm-1 vm 1 '^Test([A-K]|R[a-z]|S[a-s])' "$others" &
 	sleep 3 # two at the very same moment get in each other's way
-	part vm-2 vm 2 '^Test([L-Q]|S[t-z]|[T-Z])' "$others" &
+	part vm-2 vm 2 '^Test([L-Q]|R[A-Z]|S[t-z]|[T-Z])' "$others" &
 	sleep 3
 	part vm-3 vm 3 "$others" &
 else
