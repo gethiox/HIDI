@@ -67,6 +67,12 @@ to be is in the pull requests and, for 2.1, in `docs/plans`.
   pointer goes on working while the keyboard plays.
 - Learning mode, from a key, the window or the icon: axes stand still
   until moved by a share of their way, up to 75 %.
+- No note is left sounding when HIDI ends: it stops cleanly when its terminal
+  is closed or the user signs out, and on Linux a small process ends the notes
+  of a HIDI that was killed or crashed. A HIDI that hangs ends itself and
+  gives the keyboards back.
+- HIDI runs before ordinary programs where the system lets it, so that keys
+  are not late on a busy computer.
 
 ### Profiles
 
@@ -117,9 +123,9 @@ to be is in the pull requests and, for 2.1, in `docs/plans`.
 - The profile page: a keyboard drawn and coloured by what its keys do,
   other keys and key combinations in rows of their own, with a builder for
   combinations; a game controller's buttons, their combinations, axes and
-  hats; drag to swap, Ctrl to copy, undo and redo; generated parts drawn hollow, "Back to the
-  rule" and "Reset"; detecting which axes rest in the middle, within a
-  distance that can be set, and reversing levers that rest at their upper
+  hats; drag to swap, Ctrl to copy, undo and redo; generated parts drawn
+  hollow, "Restore automatic mapping" and "Reset"; detecting which axes rest in
+  the middle, within a distance that can be set, and reversing levers that rest at their upper
   end; the toggles on any profile, also one without `[global]`; "Customise
   for specific device". The page runs the profile through the engine, fed
   by the device, so what lights up is what plays.
@@ -184,6 +190,10 @@ history are in `docs/plans/analog-controls.md`.
   Bluetooth keyboards that are recognised, on Linux and Windows; keyboards,
   mice and tablets no longer taken for game controllers, and pedals and
   handbrakes without a button, on Linux.
+- **Not released yet**: notes end when HIDI is killed or its terminal is
+  closed; HIDI ends itself when it hangs; it runs before ordinary programs;
+  it plays with its built-in profiles where it cannot write them, on a full
+  disk for instance.
 
 ## Known limits
 
