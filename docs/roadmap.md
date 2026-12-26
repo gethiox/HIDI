@@ -12,7 +12,10 @@ to be is in the pull requests and, for 2.1, in `docs/plans`.
 - A commit is written as a pull request would be: one area that can be
   tried in one go, or one topic of fixes. Its message says what it
   contains, why, what was tried, and what could not be tried. Before
-  anything is pushed, the checks that CI runs pass.
+  anything is pushed, `scripts/check.sh --quick` passes, which is what CI
+  runs, and before a pull request `scripts/check.sh`.
+- General upkeep that belongs to no feature, of the scripts and of the
+  window, is on a maintenance branch.
 - Pictures of an interface that changed go to the maintainer with the
   change.
 - Nothing is written on GitHub beyond the pull requests themselves, and to
@@ -136,7 +139,8 @@ to be is in the pull requests and, for 2.1, in `docs/plans`.
   other keys and key combinations in rows of their own, with a builder for
   combinations; a game controller's buttons, their combinations, axes and
   hats; drag to swap, Ctrl to copy, undo and redo; generated parts drawn
-  hollow, "Restore automatic mapping" and "Reset"; detecting which axes rest in
+  hollow, "Restore automatic mapping" and "Reset"; the number of the channel
+  on every control that has a fixed one; detecting which axes rest in
   the middle, within a distance that can be set, and reversing levers that rest at their upper
   end; the toggles on any profile, also one without `[global]`; "Customise
   for specific device". The page runs the profile through the engine, fed
@@ -206,7 +210,8 @@ history are in `docs/plans/analog-controls.md`.
 - **Not released yet**: notes end when HIDI is killed or its terminal is
   closed; HIDI ends itself when it hangs; it runs before ordinary programs;
   it plays with its built-in profiles where it cannot write them, on a full
-  disk for instance; network MIDI; Bluetooth MIDI on Linux; MIDI 2.0; a program and a service for Raspberry
+  disk for instance; network MIDI; Bluetooth MIDI on Linux; MIDI 2.0; fixed channels shown in the profile
+  editor; a program and a service for Raspberry
   Pis without a screen, the 32-bit ones included.
 
 ## Known limits

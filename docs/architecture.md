@@ -67,7 +67,7 @@ All packages live under `internal/`; HIDI does not offer a Go API.
 | `blink` | exists | The blinking of learning mode, by the clock alone, so that the icon, the window and a keyboard's lights blink together. |
 | `crashlog` | exists | Keeps what the Go runtime prints when HIDI dies in a file, so that the next start can say where it is. |
 | `priority` | exists | Has the system run HIDI before ordinary programs, where it may. |
-| `e2e` | exists | The end-to-end tests on Linux: the real program, keyboards made in software, and a MIDI receiver. HIDI is played, stopped, killed, used at random and timed. No code of its own. |
+| `e2e` | exists | The end-to-end tests on Linux: the real program, keyboards made in software, and a MIDI receiver. HIDI is played, stopped, killed, used at random and timed, and the power of its disk is cut. No code of its own. |
 
 ### Dependency rules
 
