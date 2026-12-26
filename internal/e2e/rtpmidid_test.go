@@ -96,8 +96,7 @@ func TestRTPMIDID(t *testing.T) {
 
 			// rtpmidid has a port for HIDI, and where it is to connect does
 			// so once somebody listens there.
-			port := sourceWith(t, "rtpmidid: HIDI")
-			got := hear(t, port)
+			got := hear(t, "rtpmidid: HIDI")
 			h.status("the connection", "connected: ")
 			key := func(code uint16, down bool) {
 				t.Helper()

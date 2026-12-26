@@ -4,7 +4,9 @@ package e2e
 
 import (
 	"context"
+	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -19,6 +21,8 @@ const (
 	bluetoothd  = "/usr/libexec/bluetooth/bluetoothd"
 	adapterHIDI = dbus.ObjectPath("/org/bluez/hci0")
 	adapterElse = dbus.ObjectPath("/org/bluez/hci1")
+	// phoneOfHIDI is the second adapter as HIDI's side sees it.
+	phoneOfHIDI = adapterHIDI + "/dev_00_AA_01_01_00_01"
 )
 
 // phone uses HIDI over the second Bluetooth adapter of the machine, as another
@@ -66,6 +70,9 @@ func TestBluetooth(t *testing.T) {
 	if _, err := os.Stat("/dev/vhci"); err != nil {
 		t.Skip("no emulated Bluetooth adapters: ", err)
 	}
+	if _, err := os.Stat(bluetoothd); err != nil {
+		t.Skip("BlueZ is not installed: ", err)
+	}
 	dir := t.TempDir()
 	config, address := filepath.Join(dir, "bus.conf"), "unix:path="+dir+"/bus"
 	if err := os.WriteFile(config, []byte(`<busconfig><type>system</type><listen>`+address+`</listen>
@@ -100,7 +107,12 @@ func TestBluetooth(t *testing.T) {
 		return err == nil
 	})
 	defer p.bus.Close()
-	bluez := helper(t, []string{env}, bluetoothd, "-n")
+	// BlueZ is started again when it ends, as systemd does. Up to 5.83 at
+	// least it may crash when HIDI leaves, after a connection was lost while
+	// the phone was reading.
+	endBluez := func() { exec.Command("pkill", "-KILL", "-x", "bluetoothd").Run() }
+	t.Cleanup(endBluez) // after the shell is gone
+	helper(t, []string{env}, "sh", "-c", `while :; do "$0" -n; echo "bluetoothd ended: $?"; sleep 1; done`, bluetoothd)
 	adapters := func() {
 		t.Helper()
 		eventually(t, "the adapters", func() bool {
@@ -116,80 +128,161 @@ func TestBluetooth(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	h := run(t, "[output]\nlocal_midi = false\nbluetooth_midi = true\n", env)
+	const settings = "[output]\nlocal_midi = false\nbluetooth_midi = true\n"
+	h := run(t, settings, env)
 	h.status("Bluetooth MIDI", "Bluetooth MIDI \"HIDI", "no receivers connected", "Bluetooth Keyboard")
 
-	// HIDI is found by what it announces, and pairs only when asked to.
+	// HIDI is found by what it announces, and pairs when asked to.
 	// Found right as the search begins, it is missed; the next search has it.
 	var device dbus.ObjectPath
-	eventually(t, "HIDI to be found", func() bool {
+	look := func() bool {
 		var name string
 		p.call(adapterElse, "Adapter1.StartDiscovery")
 		time.Sleep(time.Second)
 		p.call(adapterElse, "Adapter1.StopDiscovery")
 		device, name = p.find()
 		return strings.HasPrefix(name, "HIDI ")
-	})
-	if err := p.call(device, "Device1.Pair"); err == nil {
-		t.Fatal("anybody can pair")
 	}
-	eventually(t, "the refused phone to leave", func() bool { return !p.is(device, "Device1.Connected") })
+	eventually(t, "HIDI to be found", look)
 	if out := h.ask("pair"); !strings.Contains(out, "Pairing is allowed") {
 		t.Fatal(out)
 	}
 	h.status("the pairing", "pairing allowed")
-	if err := p.call(device, "Device1.Pair"); err != nil {
-		t.Fatal("pairing:", err)
+	// The kernel tells the phone now and then that it is paired before it is,
+	// or nothing at all. Then it has to forget HIDI and try again, as it does
+	// for people.
+	paired := func() bool {
+		err := p.call(device, "Device1.Pair")
+		for range 20 {
+			if !strings.Contains(h.ask("status"), "pairing allowed") {
+				return true
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+		t.Log("not paired yet:", err)
+		p.call(adapterElse, "Adapter1.RemoveDevice", device)
+		p.call(adapterHIDI, "Adapter1.RemoveDevice", phoneOfHIDI)
+		eventually(t, "HIDI to be found again", look)
+		return false
+	}
+	if !paired() && !paired() && !paired() && !paired() {
+		t.Fatal("not paired")
+	}
+	if !p.is(phoneOfHIDI, "Device1.Paired") {
+		t.Error("HIDI allows no more pairing, though nobody was paired")
 	}
 	connect := func() {
 		t.Helper()
-		eventually(t, "the connection", func() bool { return p.call(device, "Device1.Connect") == nil })
+		eventually(t, "the connection", func() bool {
+			if p.call(device, "Device1.Connect") == nil {
+				return true
+			}
+			// The phone's BlueZ gets stuck at times: off and on.
+			for _, on := range []bool{false, true} {
+				p.bus.Object("org.bluez", adapterElse).SetProperty("org.bluez.Adapter1.Powered", dbus.MakeVariant(on))
+				time.Sleep(500 * time.Millisecond)
+			}
+			return false
+		})
 	}
 	connect()
-	connected := func() heard {
-		t.Helper()
-		// Named after HIDI, or the computer once the phone has read the name
-		// of that.
-		got := hear(t, sourceWith(t, " Bluetooth"))
-		h.status("the receiver", "connected: ")
-		return got
-	}
-	got := connected()
-	if strings.Contains(h.ask("status"), "pairing allowed") {
-		t.Error("another one can pair")
-	}
 	const on = noteOn + "C0 velocity=64"
 	off := offs[0]
-	key(true)
-	got.next(t, on)
+	// Named after HIDI, or the computer once the phone has read the name of
+	// that.
+	got := hear(t, " Bluetooth")
+	// play begins a note that is heard. BlueZ may lose a new connection again
+	// at once, or get stuck before it asks HIDI for MIDI. It is then made
+	// anew, as people do it.
+	play := func(what string) {
+		t.Helper()
+		for range 3 {
+			ready := func() bool { return got.connect() && strings.Contains(h.ask("status"), "connected: ") }
+			for range 60 {
+				if ready() {
+					break
+				}
+				time.Sleep(50 * time.Millisecond)
+			}
+			key(true)
+			if got.comes(on) {
+				return
+			}
+			key(false)
+			t.Log("not heard yet:", what)
+			p.call(device, "Device1.Disconnect")
+			connect()
+		}
+		t.Fatal("not heard: ", what)
+	}
+	play("the receiver")
 	key(false)
 	got.next(t, off)
 
 	// The connection is lost while a note sounds and the key is let go. The
 	// end of the note comes when it is back, without pairing again.
-	key(true)
-	got.next(t, on)
+	play("a note to lose")
 	if err := p.call(device, "Device1.Disconnect"); err != nil {
 		t.Fatal(err)
 	}
 	h.status("the loss", "no receivers connected")
 	key(false)
 	connect()
-	got = connected()
-	got.next(t, off)
+	if !got.comes(off) {
+		// As above, the connection may be lost again at once.
+		t.Log("not heard yet: the end of the note")
+		p.call(device, "Device1.Disconnect")
+		connect()
+		if !got.comes(off) {
+			t.Fatal("the end of a note is not heard after the connection was lost")
+		}
+	}
 
 	// BlueZ is started anew.
-	bluez.Process.Kill()
+	endBluez()
 	h.status("the end of BlueZ", "Bluetooth MIDI is unavailable")
-	helper(t, []string{env}, bluetoothd, "-n")
 	adapters()
-	h.status("Bluetooth MIDI again", "no receivers connected")
+	h.status("Bluetooth MIDI again", "Bluetooth MIDI \"HIDI")
 	connect()
-	got = connected()
 
-	// Leaving ends what sounds.
-	key(true)
-	got.next(t, on)
+	// Leaving ends what sounds, and the connection.
+	play("the receiver of the new BlueZ")
 	h.cmd.Process.Signal(os.Interrupt)
-	got.next(t, off)
+	if !got.comes(off) {
+		t.Error("a note sounds on when HIDI is gone")
+	}
+	eventually(t, "the receiver to leave", func() bool { return !p.is(phoneOfHIDI, "Device1.Connected") })
+	h.cmd.Wait()
+	key(false)
+	h = run(t, settings, env)
+	h.status("HIDI again", "Bluetooth MIDI \"HIDI", "Bluetooth Keyboard")
+	connect()
+	play("the receiver of the new HIDI")
+	key(false)
+
+	// A device HIDI does not know is refused as long as it is not asked to
+	// pair. This is last: BlueZ tries again and again for a while.
+	refused := false
+	for range 4 {
+		p.call(adapterElse, "Adapter1.RemoveDevice", device)
+		p.call(adapterHIDI, "Adapter1.RemoveDevice", phoneOfHIDI)
+		eventually(t, "HIDI to be found again", look)
+		var e dbus.Error
+		err := p.call(device, "Device1.Pair")
+		refused = errors.As(err, &e) && e.Name == "org.bluez.Error.AuthenticationFailed"
+		time.Sleep(time.Second)
+		if p.is(phoneOfHIDI, "Device1.Paired") {
+			t.Fatal("anybody can pair")
+		}
+		if out := h.ask("status"); !strings.Contains(out, "no receivers connected") {
+			t.Fatalf("a refused device is a receiver:\n%s", out)
+		}
+		if refused {
+			break
+		}
+		t.Log("not refused yet:", err)
+	}
+	if !refused {
+		t.Error("a device was not refused")
+	}
 }

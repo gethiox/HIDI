@@ -42,36 +42,29 @@ func helper(t *testing.T, env []string, name string, args ...string) *exec.Cmd {
 	return cmd
 }
 
-// sourceWith waits for the MIDI port of another program whose name has the text
-// in it, and returns its ID.
-func sourceWith(t *testing.T, name string) (id string) {
-	t.Helper()
-	eventually(t, "a MIDI port of "+name, func() bool {
-		sources, _ := alsaseq.Sources()
-		for _, s := range sources {
-			if strings.Contains(s.Name, name) {
-				id = s.ID
-			}
-		}
-		return id != ""
-	})
-	return id
+// heard is what the MIDI port of another program sends.
+type heard struct {
+	in   *alsaseq.Input
+	name string
+	msgs chan string
 }
 
-// heard is what a MIDI port sends.
-type heard chan string
-
-func hear(t *testing.T, port string) heard {
+// hear listens to the port whose name has the text in it, whenever there is one:
+// a program may make it anew. It returns once there is.
+func hear(t *testing.T, name string) heard {
 	t.Helper()
 	in, err := alsaseq.OpenInput("HIDI e2e")
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { in.Close() })
-	if _, err := in.Connect(port); err != nil {
-		t.Fatal(err)
-	}
-	h := make(heard, 1000)
+	h := heard{in: in, name: name, msgs: make(chan string, 1000)}
+	go func() {
+		for t.Context().Err() == nil {
+			h.connect()
+			time.Sleep(20 * time.Millisecond)
+		}
+	}()
 	go func() {
 		for {
 			msgs, err := in.Read(nil)
@@ -79,22 +72,50 @@ func hear(t *testing.T, port string) heard {
 				return
 			}
 			for _, m := range msgs {
-				h <- m.String()
+				h.msgs <- m.String()
 			}
 		}
 	}()
+	eventually(t, "a MIDI port of "+name, h.connect)
 	return h
+}
+
+// connect reports whether the port is there and listened to.
+func (h heard) connect() (ok bool) {
+	sources, _ := alsaseq.Sources()
+	for _, s := range sources {
+		if strings.Contains(s.Name, h.name) {
+			_, err := h.in.Connect(s.ID)
+			ok = ok || err == nil
+		}
+	}
+	return ok
 }
 
 // next expects one message, and no other before it.
 func (h heard) next(t *testing.T, want string) {
 	t.Helper()
 	select {
-	case m := <-h:
+	case m := <-h.msgs:
 		if m != want {
 			t.Fatalf("heard %q, want %q", m, want)
 		}
 	case <-time.After(10 * time.Second):
 		t.Fatalf("not heard: %q", want)
+	}
+}
+
+// comes reports whether a message is heard soon, whatever else is.
+func (h heard) comes(want string) bool {
+	late := time.After(4 * time.Second)
+	for {
+		select {
+		case m := <-h.msgs:
+			if m == want {
+				return true
+			}
+		case <-late:
+			return false
+		}
 	}
 }

@@ -44,6 +44,7 @@ cat > "$work/run.sh" <<SCRIPT
 #!/bin/sh
 exec > "$work/output.log" 2>&1
 status=0
+PATH="$PATH"
 modprobe snd-seq || status=1
 modprobe snd-virmidi midi_devs=2 || status=1
 modprobe uinput 2>/dev/null

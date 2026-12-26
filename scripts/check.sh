@@ -49,19 +49,16 @@ wait
 part test go test -race ./...
 
 if command -v vng > /dev/null && ls /boot/vmlinuz-*-generic > /dev/null 2>&1; then
-	servers='^Test(PipeWire|JACK)$'
-	part vm-1 vm 1 '^Test([A-K]|R|S[a-s])' "$servers" &
+	others='^Test(PipeWire|JACK|Bluetooth|RTPMIDID)$' # with programs of others
+	part vm-1 vm 1 '^Test([A-K]|R|S[a-s])' "$others" &
 	sleep 3 # two at the very same moment get in each other's way
-	part vm-2 vm 2 '^Test([L-Q]|S[t-z]|[T-Z])' "$servers" &
-	if command -v wireplumber > /dev/null && command -v pw-jack > /dev/null && command -v jackd > /dev/null && command -v a2jmidid > /dev/null; then
-		sleep 3
-		part vm-3 vm 3 "$servers" &
-	else
-		missing+=("the tests with PipeWire and JACK")
-	fi
+	part vm-2 vm 2 '^Test([L-Q]|S[t-z]|[T-Z])' "$others" &
+	sleep 3
+	part vm-3 vm 3 "$others" &
 else
 	missing+=("the tests in a virtual machine")
 fi
+command -v wireplumber > /dev/null && command -v pw-jack > /dev/null && command -v jackd > /dev/null && command -v a2jmidid > /dev/null || missing+=("the tests with PipeWire and JACK")
 command -v btvirt > /dev/null && [ -x /usr/libexec/bluetooth/bluetoothd ] || missing+=("the test with Bluetooth")
 command -v rtpmidid > /dev/null || missing+=("the test with rtpmidid")
 if command -v xvfb-run > /dev/null && command -v xdotool > /dev/null; then
