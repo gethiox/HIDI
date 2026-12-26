@@ -414,6 +414,9 @@ func export(conn *dbus.Conn, path dbus.ObjectPath, ifaces map[string]values) {
 // before BlueZ is told that the service is gone.
 const lastWords = 100 * time.Millisecond
 
+// unregister has HIDI go as a device that is turned off does: those who take
+// MIDI are disconnected. One that stayed connected would find the MIDI again
+// when HIDI is back, but not all listen to it then, BlueZ for one.
 func (d *device) unregister() {
 	d.allowPairing(false)
 	ctx, done := context.WithTimeout(context.Background(), 2*time.Second)
@@ -421,6 +424,14 @@ func (d *device) unregister() {
 	bus := d.conn.Object(bluez, d.adapter)
 	bus.CallWithContext(ctx, adManager+".UnregisterAdvertisement", 0, adPath)
 	bus.CallWithContext(ctx, gattManager+".UnregisterApplication", 0, appPath)
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for path, r := range d.known {
+		if r.connected && r.ours {
+			// This takes BlueZ two seconds, longer than HIDI has to stop.
+			d.conn.Object(bluez, path).Go(deviceIface+".Disconnect", dbus.FlagNoReplyExpected, nil)
+		}
+	}
 }
 
 // notify sends a packet to every device that listens.

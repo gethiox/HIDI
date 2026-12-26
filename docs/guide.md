@@ -526,6 +526,8 @@ Good to know:
 - All instruments share the connection. Give them different MIDI channels to
   tell them apart.
 - `hidi status` shows who is connected.
+- When HIDI stops or Bluetooth MIDI is turned off, the device is disconnected.
+  Connect it again once HIDI is back, if it does not do so by itself.
 - If a device has forgotten HIDI and cannot pair again, HIDI's computer still
   knows it. Remove it there with `bluetoothctl remove` and its address, which
   `bluetoothctl devices` lists, and pair again.

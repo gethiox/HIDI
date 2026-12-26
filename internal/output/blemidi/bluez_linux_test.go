@@ -23,6 +23,7 @@ import (
 const (
 	testAdapter = dbus.ObjectPath("/org/bluez/hci0")
 	testPhone   = testAdapter + "/dev_F0_F1_F2_F3_F4_01"
+	testHeadset = testAdapter + "/dev_F0_F1_F2_F3_F4_02"
 )
 
 // fakeBluez answers as BlueZ does, as far as HIDI asks.
@@ -36,8 +37,9 @@ type fakeBluez struct {
 	hidi    string // the name of HIDI on the bus
 	agent   bool
 	sent    []string
-	refuse  string // the method that fails
-	turned  bool   // the adapter was turned on
+	refuse  string            // the method that fails
+	turned  bool              // the adapter was turned on
+	left    []dbus.ObjectPath // the devices HIDI disconnected
 }
 
 // newBus starts a private bus and returns the address of it.
@@ -75,8 +77,8 @@ func newFakeBluez(t *testing.T, address string, adapter map[string]values, phone
 	if adapter != nil {
 		f.all[testAdapter] = adapter
 	}
-	for _, phone := range phones {
-		f.all[testPhone] = phone
+	for i, phone := range phones {
+		f.all[[]dbus.ObjectPath{testPhone, testHeadset}[i]] = phone
 	}
 	conn.ExportMethodTable(map[string]any{"GetManagedObjects": func() (objects, *dbus.Error) { return f.all, nil }}, "/", objectManager)
 	conn.ExportMethodTable(map[string]any{
@@ -105,6 +107,14 @@ func newFakeBluez(t *testing.T, address string, adapter map[string]values, phone
 			return f.answer("Set")
 		},
 	}, testAdapter, propertiesIface)
+	for _, path := range []dbus.ObjectPath{testPhone, testHeadset} {
+		conn.ExportMethodTable(map[string]any{"Disconnect": func() *dbus.Error {
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			f.left = append(f.left, path)
+			return nil
+		}}, path, deviceIface)
+	}
 	allow := func(on bool) *dbus.Error {
 		f.mu.Lock()
 		defer f.mu.Unlock()
@@ -413,6 +423,29 @@ func TestAdapters(t *testing.T) {
 		if got, err := chooseAdapter(objects{"/org/bluez/hci0": c.first, "/org/bluez/hci1": c.second}); got != c.want || err != nil {
 			t.Errorf("chose %s, %v, want %s", got, err, c.want)
 		}
+	}
+}
+
+// When HIDI goes, so do those who take MIDI, and nobody else.
+func TestLeaves(t *testing.T) {
+	address := newBus(t)
+	phone := map[string]values{deviceIface: {"Alias": dbus.MakeVariant("Phone"), "Paired": dbus.MakeVariant(true), "Connected": dbus.MakeVariant(true)}}
+	f := newFakeBluez(t, address, goodAdapter(), phone, phone)
+	s := begin(t, address)
+	await(t, "the service", func() bool { return s.Status().Ready })
+	left := func() []dbus.ObjectPath {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		return slices.Clone(f.left)
+	}
+	if err := f.ask(charPath, charIface+".ReadValue", values{"device": dbus.MakeVariant(testPhone)}).Err; err != nil {
+		t.Fatal(err)
+	}
+	await(t, "the receiver", func() bool { return len(s.Status().Receivers) == 1 })
+	s.Set(false)
+	await(t, "the end", func() bool { return len(left()) > 0 && !s.Status().Ready })
+	if got := left(); !slices.Equal(got, []dbus.ObjectPath{testPhone}) {
+		t.Errorf("disconnected %v", got)
 	}
 }
 
