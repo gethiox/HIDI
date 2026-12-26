@@ -43,6 +43,8 @@ at all: HIDI then runs with what it comes with.
 On its first start HIDI creates the directory and fills it: the
 settings with their defaults, and the profiles HIDI comes with in
 `profiles/factory`. From then on the directory is what counts.
+Where the factory profiles cannot be written, on a full disk for instance,
+HIDI plays with those inside it.
 
 - `profiles/factory` is HIDI's: every start makes it exactly what this HIDI
   comes with, so a newer HIDI brings its improved profiles along. The files
