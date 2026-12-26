@@ -198,7 +198,9 @@ the characteristic's value. BlueZ also offers a socket for that, but opens it
 only when a device begins to listen, and it takes a paired device that comes
 back for one that still does. BlueZ keeps everything it gets until the radio
 took it, so positions are sent at most every 8 ms, and only the last one;
-notes go at once. The tests have a BlueZ of their own on a private bus.
+notes go at once. When HIDI leaves, it disconnects the devices it served, which would else wait
+for a service that is gone. The unit tests have a made-up BlueZ on a private
+bus; `TestBluetooth` has the real one, with adapters made in software.
 
 With `midi_2` the MIDI devices send MIDI 2.0. On Linux the sequencer client then
 writes Universal MIDI Packets, and the kernel translates for clients without

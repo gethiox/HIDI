@@ -339,11 +339,11 @@ that stands still while moved. Two candidates if that starts to hurt:
   receivers), whose pointer HIDI passes on; tested with a virtual one.
 - Pedals and handbrakes without a button on Linux; tested with virtual ones.
 - Network MIDI with macOS, iOS and Windows, and between machines at all;
-  tested on one, with receivers made in software.
+  tested on one, with receivers made in software and with rtpmidid.
 - MIDI 2.0 with a program that uses it on Windows, and with real ones on
   Linux.
 - Bluetooth MIDI with a real phone, tablet or computer; tested with
-  receivers made in software.
+  a second BlueZ and adapters made in software.
 - HIDI on a Raspberry Pi, and its service.
 - A precision touchpad on Windows placing an XY knob, whose reports Raw
   Input should deliver in the background.
