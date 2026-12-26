@@ -391,8 +391,16 @@ func TestPrepareWritesAMissingRecord(t *testing.T) {
 	if err := os.Remove(p.record()); err != nil {
 		t.Fatal(err)
 	}
-	// And something a write left behind when HIDI was ended in it.
-	if err := os.WriteFile(filepath.Join(p.Root, ".tmp-123"), nil, 0o600); err != nil {
+	// And something a write left behind when HIDI was ended in it. It is
+	// removed once no HIDI can be writing it any more.
+	old, recent := filepath.Join(p.User, ".tmp-1"), filepath.Join(p.Root, ".tmp-123")
+	for _, file := range []string{old, recent} {
+		if err := os.WriteFile(file, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	yesterday := time.Now().Add(-24 * time.Hour)
+	if err := os.Chtimes(old, yesterday, yesterday); err != nil {
 		t.Fatal(err)
 	}
 	report, err := Prepare(p, profiles)
@@ -401,6 +409,12 @@ func TestPrepareWritesAMissingRecord(t *testing.T) {
 	}
 	if !Managed(p) {
 		t.Error("the record was not written again")
+	}
+	if _, err := os.Stat(old); !errors.Is(err, fs.ErrNotExist) {
+		t.Error("an old unfinished file is still there: ", err)
+	}
+	if _, err := os.Stat(recent); err != nil {
+		t.Error("a file that may be being written is gone: ", err)
 	}
 }
 

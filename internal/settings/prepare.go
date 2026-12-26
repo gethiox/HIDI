@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 )
 
 // Report says what [Prepare] found and did.
@@ -137,6 +138,7 @@ func Prepare(p Paths, profiles map[string][]byte) (Report, error) {
 			return report, err
 		}
 	}
+	removeUnfinished(p)
 	changed := false
 	// save writes the record of what HIDI wrote. A directory that is
 	// HIDI's without one, brought along from another machine for
@@ -251,6 +253,22 @@ func unknown(p Paths, entries []os.DirEntry) string {
 		}
 	}
 	return ""
+}
+
+// removeUnfinished removes what is left of writes HIDI was ended in the
+// middle of. A new one may be another HIDI's that is writing now.
+func removeUnfinished(p Paths) {
+	for _, dir := range []string{p.Root, p.Profiles, p.Factory, p.User, p.State} {
+		entries, _ := os.ReadDir(dir)
+		for _, entry := range entries {
+			if !strings.HasPrefix(entry.Name(), ".tmp-") || entry.IsDir() {
+				continue
+			}
+			if info, err := entry.Info(); err == nil && time.Since(info.ModTime()) > time.Hour {
+				os.Remove(filepath.Join(dir, entry.Name()))
+			}
+		}
+	}
 }
 
 // WriteNote writes one of HIDI's notes in its state directory, which is
