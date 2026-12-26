@@ -145,8 +145,7 @@ jobs:
           # Not onto /, where lib is a link the packages would replace.
           for package in *.deb; do dpkg --extract "$package" kernel; done
           sudo cp kernel/boot/vmlinuz-* /boot/
-          sudo mkdir -p /lib/modules
-          sudo cp -r "kernel/lib/modules/$release" /lib/modules/
+          sudo cp -r "$(find kernel -type d -path "*/lib/modules/$release")" /lib/modules/
           sudo depmod "$release"
           # For everybody to read and use, as on a machine of one's own.
           sudo chmod a+r /boot/vmlinuz-*
