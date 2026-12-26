@@ -509,7 +509,7 @@ func TestWindowEditor(t *testing.T) {
 	d.awaitText("Fixed MIDI channel: 1")
 	d.press("ctrl+z")
 	d.await("the mark to go", func() bool {
-		_, there := d.see("Plays on a fixed MIDI channel.", 1)
+		_, there := d.see("Fixed MIDI channel: 1", 1)
 		return !there
 	})
 	d.scrollTo("+12")
