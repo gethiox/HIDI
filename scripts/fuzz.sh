@@ -2,13 +2,16 @@
 # Feeds what HIDI reads from outside, files, reports of devices and MIDI,
 # with random data: every fuzz test there is, several at a time.
 #
-# Usage: scripts/fuzz.sh [seconds for each, 10 unless given]
+# Usage: scripts/fuzz.sh [seconds for each]
+# Unless given, that is a quarter of HIDI_TEST_SECONDS, and at least 5.
 set -eu
 
 cd "$(dirname "$0")/.."
-seconds=${1:-10}
+seconds=${1:-$((${HIDI_TEST_SECONDS:-5} / 4))}
+[ "$seconds" -ge 5 ] || seconds=5
 logs=$(mktemp -d)
 trap 'rm -rf "$logs"' EXIT
+trap 'exit 130' INT TERM HUP
 
 # Compiled before the clock runs. Go's search for a shorter input with the
 # same coverage would take nearly all of the time, hence -fuzzminimizetime.

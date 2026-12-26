@@ -114,8 +114,10 @@ func TestKeysFreeAndGrabbed(t *testing.T) {
 		t.Error("the release of a key pressed before the grab is swallowed")
 	}
 	raw(d, scanS, false)
-	if !hook(scanA, 0, true) || !hook(scanA, 0, true) || !hook(scanA, 0, false) {
-		t.Error("a key of a grabbed keyboard reaches other programs")
+	for _, down := range []bool{true, true, false} { // held, it repeats
+		if !hook(scanA, 0, down) {
+			t.Error("a key of a grabbed keyboard reaches other programs")
+		}
 	}
 	check(t, "grabbed", got(d), "31 down, 31 up, 30 down, 30 up")
 
