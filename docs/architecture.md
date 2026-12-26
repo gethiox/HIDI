@@ -175,8 +175,8 @@ it is, the end of a note included. So `instrument/pace.go` shares it out:
 This comes after `axis_rate`, which thins out each axis by itself.
 
 What all instruments share, the network and Bluetooth, is an `output.Bus`. A
-bus is no endpoint: it never fails and never waits, so that a slow network holds up
-no local MIDI device. `output.WithBuses` puts an instrument's own endpoint
+bus is no endpoint: it never fails and never waits, so that a slow network
+holds up no local MIDI device. `output.WithBuses` puts an instrument's own endpoint
 and the buses together into the one endpoint the instrument sees. Without
 `local_midi` it stands for the buses alone.
 

@@ -105,6 +105,9 @@ to be is in the pull requests and, for 2.1, in `docs/plans`.
   long burst of messages is sent in parts. A restarted MIDI service is
   noticed and the devices are made anew.
 
+- MIDI 2.0 on HIDI's own MIDI devices, as an option: controllers and the
+  pitch bend in full resolution, which the system translates for programs
+  without MIDI 2.0. The window and `hidi status` show the version in use.
 - Network, on Linux and Windows: RTP-MIDI to up to 16 receivers, which
   find HIDI by its announcement or are named in the settings. Every packet
   carries what a lost one said, so that no note hangs.
@@ -203,7 +206,7 @@ history are in `docs/plans/analog-controls.md`.
 - **Not released yet**: notes end when HIDI is killed or its terminal is
   closed; HIDI ends itself when it hangs; it runs before ordinary programs;
   it plays with its built-in profiles where it cannot write them, on a full
-  disk for instance; network MIDI; Bluetooth MIDI on Linux; a program and a service for Raspberry
+  disk for instance; network MIDI; Bluetooth MIDI on Linux; MIDI 2.0; a program and a service for Raspberry
   Pis without a screen, the 32-bit ones included.
 
 ## Known limits
@@ -239,7 +242,7 @@ Linux:
 
 Everywhere:
 
-- Network and Bluetooth MIDI only send. Network MIDI has no password, and
+- Network and Bluetooth MIDI only send, and MIDI 1.0 only. Network MIDI has no password, and
   Bluetooth MIDI serves one device at a time and needs Linux.
 - The window needs 64-bit Linux or Windows with OpenGL 3.3;
   on 32-bit ARM it could not be had (the ffi library HIDI calls raylib
@@ -337,6 +340,8 @@ that stands still while moved. Two candidates if that starts to hurt:
 - Pedals and handbrakes without a button on Linux; tested with virtual ones.
 - Network MIDI with macOS, iOS and Windows, and between machines at all;
   tested on one, with receivers made in software.
+- MIDI 2.0 with a program that uses it on Windows, and with real ones on
+  Linux.
 - Bluetooth MIDI with a real phone, tablet or computer; tested with
   receivers made in software.
 - HIDI on a Raspberry Pi, and its service.
