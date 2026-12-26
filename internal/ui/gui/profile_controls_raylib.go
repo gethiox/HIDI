@@ -248,32 +248,8 @@ func (w *window) spotChip(e *editor, at Spot, text string, now live, x, y float3
 	}
 	w.pointAt(e, at, chip, 0.4)
 	w.text(w.mono, text, x+7, y+3, sizeMono, ink)
-	w.channelMark(e, role, x+cw-4, y+3, markSize)
+	e.mark(role, chip)
 	return cw
-}
-
-// markSize is the size of the lettering of a channel mark on a chip.
-const markSize = sizeMono - 2
-
-// channelMark marks a control that plays on a fixed channel with the number
-// of it, on a small dark tag whose upper right corner is given. Dots mean
-// something else in the window: that something is not saved, or wrong.
-func (w *window) channelMark(e *editor, role Role, right, y, size float32) {
-	if !role.Fixed() {
-		return
-	}
-	e.marked = true
-	tw := w.markWidth(role, size)
-	rl.DrawRectangleRounded(rl.NewRectangle(right-tw, y, tw, size+3), 0.3, 4, col(colBar))
-	w.text(w.mono, strconv.Itoa(int(role.Channel)), right-tw+3, y+1, size, col(colText))
-}
-
-// markWidth is the width of the channel mark of a role; 0 without one.
-func (w *window) markWidth(role Role, size float32) float32 {
-	if !role.Fixed() {
-		return 0
-	}
-	return width(w.mono, strconv.Itoa(int(role.Channel)), size) + 6
 }
 
 // putSpot draws a spot as a chip at the next place in a row, with its name
@@ -286,11 +262,11 @@ func (w *window) putSpot(e *editor, row *flow, device *ipc.Instrument, at Spot, 
 	w.spotChip(e, at, text, now, cx, cy)
 }
 
-// spotWidth is the width of the chip of a spot: its text with the mark of
-// a fixed channel, and for one that fills by the value it sends, room for
-// that to show.
+// spotWidth is the width of the chip of a spot: its text, room beside it
+// for the mark of a fixed channel, and for one that fills by the value it
+// sends, room for that to show.
 func (w *window) spotWidth(role Role, text string) float32 {
-	cw := w.chipWidth(text) + w.markWidth(role, markSize)
+	cw := w.chipWidth(text) + w.markRoom(role)
 	if role.Kind == RoleController || role.Kind == RoleBend {
 		return max(cw, fillChip)
 	}
@@ -352,7 +328,7 @@ func (w *window) editKeyboard(e *editor, now live, x, y, inner float32) float32 
 			}
 			w.text(w.mono, string(label), rect.X+3, rect.Y+rect.Height-small-4, small+1, col(colText))
 		}
-		w.channelMark(e, role, rect.X+rect.Width-2, rect.Y+2, small)
+		e.mark(role, rect)
 	}
 	y += unit*KeyboardUnitsH + 6
 
@@ -720,7 +696,7 @@ func (w *window) axisLine(e *editor, device *ipc.Instrument, now live, code cont
 	put := func(at Spot, sign string) {
 		role := e.doc.RoleAt(e.layout, at)
 		text := target(sign, role)
-		if mark := w.markWidth(role, markSize); w.chipWidth(text)+mark > end-cx {
+		if mark := w.markRoom(role); w.chipWidth(text)+mark > end-cx {
 			text = fit(w.mono, text, sizeMono, end-cx-w.chipWidth("")-mark)
 		}
 		if text == "" || cx+w.spotWidth(role, text) > end {
@@ -1170,9 +1146,9 @@ var mouseHelp = []string{
 }
 
 // editHelp draws mouseHelp below a line across the page, after what the
-// yellow rings and the channel marks mean where there are any. Notes that come and go are said
-// here, below every button, so that none moves from under the pointer as
-// they do.
+// yellow rings and the channel marks mean where there are any. Notes that
+// come and go are said here, below every button, so that none moves from
+// under the pointer as they do.
 func (w *window) editHelp(e *editor, x, y, inner float32) float32 {
 	y += 8
 	rl.DrawRectangleRec(rl.NewRectangle(x, y, inner, 1), col(colPanelEdge))
@@ -1182,10 +1158,10 @@ func (w *window) editHelp(e *editor, x, y, inner float32) float32 {
 		w.text(w.sans, fit(w.sans, line, sizeText-1, inner), x, y, sizeText-1, col(colUnsaved))
 		y += 20
 	}
-	if e.marked {
-		w.text(w.sans, fit(w.sans, "Number on a dark tag: plays on this fixed MIDI channel.", sizeText-1, inner), x, y, sizeText-1, col(colFaint))
+	if len(e.marks) > 0 {
+		sign := w.drawMark("", x+markWidth, y+1)
+		w.text(w.sans, "Plays on a fixed MIDI channel.", sign.X+sign.Width+7, y, sizeText-1, col(colFaint))
 		y += 20
-		e.marked = false
 	}
 	for _, line := range mouseHelp {
 		for _, l := range Wrap(line, inner, func(s string) float32 { return width(w.sans, s, sizeText-1) }) {

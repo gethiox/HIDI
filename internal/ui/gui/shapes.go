@@ -46,7 +46,32 @@ func inGear(x, y float64) bool {
 
 // GearAlpha draws the gear size pixels wide and high and returns how much
 // of every pixel it covers, from 0 to 255, row after row.
-func GearAlpha(size int) []uint8 {
+func GearAlpha(size int) []uint8 { return alphaOf(size, inGear) }
+
+// inSocket reports whether a point is on the picture of a MIDI socket: a
+// ring with five holes in a half circle. It reaches from -1 to 1 both ways.
+func inSocket(x, y float64) bool {
+	// Drawn 11 pixels wide, as at the usual size of the window, the ring is
+	// one pixel wide and every hole is one pixel, with others in between.
+	const ring, hole, circle, below = 0.82, 0.13, 0.545, 0.18
+	if r := math.Hypot(x, y); r > ring {
+		return r <= 1
+	}
+	for i := range 5 {
+		sin, cos := math.Sincos(math.Pi * (1 + float64(i)/4))
+		if math.Hypot(x-cos*circle, y-sin*circle-below) <= hole {
+			return true
+		}
+	}
+	return false
+}
+
+// SocketAlpha draws the MIDI socket, as GearAlpha does the gear.
+func SocketAlpha(size int) []uint8 { return alphaOf(size, inSocket) }
+
+// alphaOf draws a shape that reaches from -1 to 1 both ways, size pixels
+// wide and high, and returns how much of every pixel it covers.
+func alphaOf(size int, in func(x, y float64) bool) []uint8 {
 	const samples = 4
 	out := make([]uint8, size*size)
 	for py := range size {
@@ -56,7 +81,7 @@ func GearAlpha(size int) []uint8 {
 				for sx := range samples {
 					x := (float64(px)+(float64(sx)+0.5)/samples)/float64(size)*2 - 1
 					y := (float64(py)+(float64(sy)+0.5)/samples)/float64(size)*2 - 1
-					if inGear(x, y) {
+					if in(x, y) {
 						hit++
 					}
 				}

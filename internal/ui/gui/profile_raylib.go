@@ -71,9 +71,8 @@ type editor struct {
 	// doubled are the spots that send a controller, or bend the pitch,
 	// which another control sends as well, in the frame being drawn.
 	doubled map[Spot]bool
-	// marked says that a control drawn in this frame has the mark of a fixed
-	// channel.
-	marked bool
+	// marks are the marks of fixed channels in the frame being drawn.
+	marks []channelMark
 	// renaming is the field a name of the user's is being typed in, by its
 	// id, empty while none is; see editTitle. Where the name is for what
 	// an axis sends, renamed is that axis and the layout.
@@ -528,7 +527,7 @@ func (w *window) drawEditor(state *ipc.Snapshot, area rl.Rectangle) {
 	y = w.editLayouts(e, device, x, y, right)
 
 	// The controls: a keyboard as a keyboard, anything else as a list.
-	e.overAny = false
+	e.overAny, e.marks = false, e.marks[:0]
 	now := liveOf(device)
 	e.shadow.Follow(doc, e.layout, float64(w.settings.edit.shown.Input.Hysteresis)/100, device)
 	if doc.Profile.Match.Type == control.DeviceKeyboard {
@@ -536,6 +535,7 @@ func (w *window) drawEditor(state *ipc.Snapshot, area rl.Rectangle) {
 	} else {
 		y = w.editControls(e, device, now, x, y, right-x)
 	}
+	w.drawMarks(e)
 	// Above everything else on the page, also what is drawn below.
 	defer w.carry(e, device)
 	y += 14
