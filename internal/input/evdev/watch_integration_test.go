@@ -123,6 +123,8 @@ func TestWatcherMergesNodes(t *testing.T) {
 	withHat := map[uint16]axisRange{0: {min: 0, max: 255}, 0x10: {min: -1, max: 1}}
 	pad := createVirtualDevice(t, virtualSpec{name: "HIDI test pad", phys: "hidi-merge/input0", keys: []uint16{0x130}, axes: withHat})
 	touch := createVirtualDevice(t, virtualSpec{name: "HIDI test pad Touchpad", phys: "hidi-merge/input1", keys: []uint16{0x110}, axes: stick})
+	pad.emit(evAbs, 0, 255)
+	touch.emit(evAbs, 0, 255)
 	w := startWatcher(t)
 
 	d := awaitDevice(t, w, "HIDI test pad")
@@ -156,16 +158,16 @@ func TestWatcherMergesNodes(t *testing.T) {
 		ev := awaitEvent(t, d)
 		state[control.Input{Code: ev.Code, Part: ev.Part}] = ev.Value
 	}
-	want := map[control.Input]float64{{Code: control.Axis(0)}: 0, {Code: control.Axis(0x10)}: 0.5, {Code: control.Axis(0), Part: "Touchpad"}: 0}
+	want := map[control.Input]float64{{Code: control.Axis(0)}: 1, {Code: control.Axis(0x10)}: 0.5, {Code: control.Axis(0), Part: "Touchpad"}: 1}
 	if !maps.Equal(state, want) {
 		t.Errorf("the device starts with %v, want %v", state, want)
 	}
 
-	pad.emit(evAbs, 0, 255)
-	if ev := awaitEvent(t, d); ev.Code != control.Axis(0) || ev.Value != 1 || ev.Part != "" {
-		t.Errorf("stick event = %+v, want ABS_X = 1 on the main part", ev)
+	pad.emit(evAbs, 0, 0)
+	if ev := awaitEvent(t, d); ev.Code != control.Axis(0) || ev.Value != 0 || ev.Part != "" {
+		t.Errorf("stick event = %+v, want ABS_X = 0 on the main part", ev)
 	}
-	touch.emit(evAbs, 0, 255)
+	touch.emit(evAbs, 0, 0)
 	if ev := awaitEvent(t, d); ev.Code != control.Axis(0) || ev.Part != "Touchpad" {
 		t.Errorf("touchpad event = %+v, want ABS_X on part Touchpad", ev)
 	}
@@ -514,6 +516,7 @@ func TestDeviceShare(t *testing.T) {
 func TestWatcherSplitsKinds(t *testing.T) {
 	stick := createVirtualDevice(t, virtualSpec{name: "HIDI test stick", phys: "hidi-split/input0", keys: []uint16{0x120, 0x121}, axes: map[uint16]axisRange{0: {min: 0, max: 255}}})
 	keys := createVirtualDevice(t, virtualSpec{name: "HIDI test stick Keyboard", phys: "hidi-split/input1", keys: typingNums(40)})
+	stick.emit(evAbs, 0, 255)
 	w := startWatcher(t)
 
 	pad := awaitDevice(t, w, "HIDI test stick")
@@ -533,7 +536,7 @@ func TestWatcherSplitsKinds(t *testing.T) {
 		}
 	}
 	// The axis says where it stands first.
-	if ev := awaitEvent(t, pad); ev.Code != control.Axis(0) {
+	if ev := awaitEvent(t, pad); ev.Code != control.Axis(0) || ev.Value != 1 {
 		t.Errorf("first event of the game controller: %+v", ev)
 	}
 	keys.emit(evKey, 30, 1)

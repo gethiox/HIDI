@@ -289,6 +289,24 @@ func TestRightButtonLetsGo(t *testing.T) {
 	eventually(t, "the toggle to let go", func() bool { return !mouse.isGrabbed() })
 }
 
+// Without the setting the right button lets go of nothing.
+func TestRightButtonLetsGoOfNothing(t *testing.T) {
+	r := newRigWith(t, Options{Playing: Playing{Travel: 1000}}, knobProfile(t))
+	kbd := newFakeDevice("Knob Keyboard", control.DeviceKeyboard)
+	e := r.plug(kbd)
+	mouse := newFakeDevice("Mouse", control.DeviceMouse)
+	r.devices <- mouse
+	kbd.set(control.Key(30), 1)
+	eventually(t, "the mouse to be held", mouse.isGrabbed)
+	mouse.set(btnRight, 1)
+	mouse.set(btnRight, 0)
+	mouse.set(control.Relative(1), -500)
+	r.expectSent(e, "ControlChange ch=1 controller=74 value=64")
+	if !mouse.isGrabbed() {
+		t.Error("the mouse was let go of")
+	}
+}
+
 // A knob the right button let go of is reported as held no longer at once,
 // as when its key lets go of it, though nothing is sent and no key follows.
 func TestRightButtonReportsLetGo(t *testing.T) {

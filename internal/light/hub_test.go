@@ -527,6 +527,25 @@ func TestPreviewWithoutServer(t *testing.T) {
 	}
 }
 
+// A lamp that only shows says that it changed once it did, or a window that
+// looked a moment before, when HIDI was turned off, would go on showing the
+// lights of a HIDI that is on.
+func TestPreviewSaysThatItChanged(t *testing.T) {
+	var rests []RGB
+	var lamp *Lamp
+	hub := NewHub(Options{Disabled: true, Changed: func() {
+		_, rest := lamp.Preview()
+		rests = append(rests, rest)
+	}})
+	lamp = hub.Preview(control.DeviceInfo{Name: "Some Keyboard", Type: control.DeviceKeyboard})
+	lamp.Show(Scene{Active: true})
+	lamp.Show(Scene{Active: false})
+	c := DefaultColours()
+	if want := []RGB{c.Unbound, c.Idle}; !slices.Equal(rests, want) {
+		t.Errorf("told of the lights %v, want %v", rests, want)
+	}
+}
+
 // The key of learning mode blinks on the keyboard while the mode is on,
 // in the halves of package blink, and stays dim while it is off.
 func TestHubBlinksTheLearningKey(t *testing.T) {

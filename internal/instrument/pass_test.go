@@ -214,6 +214,27 @@ func TestLightsShowHeldToggleWhileOff(t *testing.T) {
 	}
 }
 
+// The threshold of learning mode changes while it is on.
+func TestSetLearnThreshold(t *testing.T) {
+	r := newRigWith(t, Options{LearnThreshold: 0.8})
+	pad := newFakeDevice("Test Pad", control.DeviceGamepad)
+	e := r.plug(pad)
+	trigger := control.Axis(2)
+	pad.set(trigger, 0.1)
+	eventually(t, "the trigger to send", func() bool { return strings.Contains(sentText(e), "ControlChange") })
+	before := sentText(e)
+	r.manager.SetLearning(true)
+	eventually(t, "the instrument to learn", func() bool { st := r.manager.Status(); return len(st) == 1 && st[0].State.Learning })
+	pad.set(trigger, 0.6)
+	pad.drain(t)
+	if sent := sentText(e); sent != before {
+		t.Fatalf("sent within the threshold: %s", sent)
+	}
+	r.manager.SetLearnThreshold(0.3)
+	pad.set(trigger, 0.61)
+	eventually(t, "the same place to be far enough", func() bool { return sentText(e) != before })
+}
+
 // Learning mode is one for all instruments: the learn key of one turns it
 // on for every one, and axes then stand still until they are moved far.
 func TestLearningMode(t *testing.T) {
