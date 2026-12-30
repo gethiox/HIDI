@@ -82,6 +82,20 @@ func TestMix(t *testing.T) {
 	}
 }
 
+func TestFrameLimit(t *testing.T) {
+	for _, tt := range []struct {
+		limit, background int
+		focused           bool
+		want              int
+	}{
+		{0, 0, false, 0}, {120, 0, false, 120}, {120, 30, true, 120}, {120, 30, false, 30}, {0, 30, false, 30}, {0, 30, true, 0}, {15, 30, false, 15},
+	} {
+		if got := FrameLimit(tt.limit, tt.background, tt.focused); got != tt.want {
+			t.Errorf("FrameLimit(%d, %d, %v) = %d, want %d", tt.limit, tt.background, tt.focused, got, tt.want)
+		}
+	}
+}
+
 func TestFrameRate(t *testing.T) {
 	for _, tt := range []struct {
 		refresh, limit int

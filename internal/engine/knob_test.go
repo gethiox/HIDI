@@ -680,6 +680,18 @@ func TestKnobListedBesideAControlOfItsController(t *testing.T) {
 	}
 }
 
+// A press of a stepping key moves a knob by the step of the settings.
+func TestKnobStepSize(t *testing.T) {
+	r := newRig(t, knobProfile([]Knob{{Name: "k", X: KnobAxis{Controller: 1}}}, key(keyUp, KnobAction{Knob: "k", Role: KnobStep})))
+	r.press(keyUp, cc(1, 8./127))
+	r.release(keyUp, "")
+	r.e.SetPace(Pace{Step: 1. / 127})
+	r.press(keyUp, cc(1, 9./127))
+	r.release(keyUp, "")
+	r.e.SetPace(Pace{Step: 20. / 127})
+	r.press(keyUp, cc(1, 29./127))
+}
+
 // Anchored, the pointer takes back what it moved a knob past an end before
 // the knob turns again, for as long as a key grips it; not anchored, the
 // knob turns back at once.

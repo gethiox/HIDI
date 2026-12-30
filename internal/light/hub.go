@@ -366,6 +366,12 @@ func (l *Lamp) Show(s Scene) {
 		l.scene, l.dirty = s, true
 	}
 	l.mu.Unlock()
+	if l.preview {
+		// The hub's rounds know nothing of this lamp, and nobody else
+		// says that it shows something else now.
+		l.hub.opts.Changed()
+		return
+	}
 	l.hub.poke()
 }
 
