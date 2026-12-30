@@ -31,6 +31,7 @@ import (
 	"github.com/gethiox/HIDI/internal/output"
 	"github.com/gethiox/HIDI/internal/settings"
 	"github.com/gethiox/HIDI/internal/ui/gui"
+	"github.com/gethiox/HIDI/internal/update"
 )
 
 // The tests below open HIDI's window and use it as a user does: the
@@ -331,6 +332,22 @@ func (d *desk) flip(text string) {
 	d.clickAt(x.X-30, x.Y+x.Height/2)
 }
 
+// scrollTo turns the wheel until the page shows a text: down, and then up.
+func (d *desk) scrollTo(text string) {
+	d.t.Helper()
+	d.do("mousemove --window %s 480 400", d.id)
+	for _, button := range []int{5, 4} {
+		for range 40 {
+			if _, ok := d.see(text, 1); ok {
+				time.Sleep(500 * time.Millisecond) // until the page has come to rest
+				return
+			}
+			d.act("click %d", button)
+		}
+	}
+	d.t.Fatalf("the page does not show %q", text)
+}
+
 func (d *desk) press(key string) {
 	d.t.Helper()
 	d.act("keydown %s", key)
@@ -384,7 +401,18 @@ func TestWindowMain(t *testing.T) {
 // The settings are followed as they are changed, and written when they are
 // saved.
 func TestWindowSettings(t *testing.T) {
-	d := openDesk(t, func(o *gui.Options) { o.ShowSettings = true })
+	var looked atomic.Int32
+	d := openDesk(t, func(o *gui.Options) {
+		o.ShowSettings, o.ShowAll = true, true
+		o.CheckUpdate = func(context.Context) (update.Result, error) {
+			looked.Add(1)
+			return update.Result{Current: "v2.0.0", Newest: "v9.0.0", Newer: true}, nil
+		}
+		if err := (gui.State{Size: &gui.Size{W: 1100, H: 820}}).Save(o.Paths.Window()); err != nil {
+			t.Error(err)
+		}
+	})
+	d.place(1100, 820)
 	saved := func() string {
 		text, err := os.ReadFile(d.paths.Settings)
 		if err != nil {
@@ -416,10 +444,46 @@ func TestWindowSettings(t *testing.T) {
 		t.Error("what was saved is not what HIDI goes by")
 	}
 
+	// These are the window's own.
+	d.scrollTo("Check for updates")
+	if looked.Load() != 0 {
+		t.Error("looked for updates without being asked to")
+	}
+	d.flip("Check for updates")
+	d.awaitText("update available: v9.0.0")
+	d.flip("Check for updates")
+	d.await("no word of updates", func() bool { return !strings.Contains(d.shown(), "update available") })
+	d.flip("Show control names")
+	d.clickAt(1100-26, 26) // the gear
+	d.scrollTo("0 · BTN_SOUTH")
+	d.clickAt(1100-26, 26)
+	d.scrollTo("Show control names")
+	d.flip("Show control names")
+	noted := func() gui.Size { return *gui.LoadState(d.paths.Window()).Size }
+	d.do("windowsize --sync %s 1080 860", d.id)
+	d.await("the new size to be noted", func() bool { return noted() == gui.Size{W: 1080, H: 860} })
+	d.flip("Remember window position and size")
+	d.do("windowsize --sync %s 1100 840", d.id)
+	d.place(1100, 840)
+	time.Sleep(1200 * time.Millisecond) // it looks once a second
+	d.act("mousemove --window %s 480 6", d.id)
+	if got := noted(); got.W != 1080 {
+		t.Errorf("%v was noted though it is not to be remembered", got)
+	}
+
 	// Larger, everything is further apart.
 	small, _ := d.see("Window", 1)
 	d.click("150%", 1)
 	d.await("a larger interface", func() bool { x, ok := d.see("Window", 1); return ok && x.Width > small.Width*1.3 })
+}
+
+// place waits until the window has a size.
+func (d *desk) place(w, h int) {
+	d.t.Helper()
+	d.await(fmt.Sprintf("a window of %d by %d", w, h), func() bool {
+		out, err := exec.Command("xdotool", "getwindowgeometry", d.id).Output()
+		return err == nil && strings.Contains(string(out), fmt.Sprintf("Geometry: %dx%d", w, h))
+	})
 }
 
 // A profile is copied, a key is given another note, which is played at
