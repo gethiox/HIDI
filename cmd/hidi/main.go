@@ -535,7 +535,7 @@ func cmdRun(ctx context.Context, args []string, stderr io.Writer, app bool) int 
 		d := desktop{show: o.showWindow || pl.settings.Window.ShowAtStart, host: host, log: logs.Logger("desktop"), quit: quit}
 		d.failed = func() { nothingToShow.Store(true) }
 		if server != nil {
-			d.windowArgs = o.windowArgs()
+			d.windowArgs, d.socket = o.windowArgs(), o.socket
 		}
 		go func() {
 			defer close(desktopDone)
