@@ -413,7 +413,7 @@ func TestWindowMain(t *testing.T) {
 func TestWindowSettings(t *testing.T) {
 	var looked atomic.Int32
 	d := openDesk(t, func(o *gui.Options) {
-		o.ShowSettings, o.ShowAll = true, true
+		o.ShowSettings = true
 		o.CheckUpdate = func(context.Context) (update.Result, error) {
 			looked.Add(1)
 			return update.Result{Current: "v2.0.0", Newest: "v9.0.0", Newer: true}, nil
@@ -468,7 +468,8 @@ func TestWindowSettings(t *testing.T) {
 	d.await("no word of updates", func() bool { return !strings.Contains(d.shown(), "update available") })
 	d.flip("Show control names")
 	d.clickAt(1100-26, 26) // the gear
-	d.scrollTo("0 · BTN_SOUTH")
+	d.click("input", 4)    // the second card's switch; the first of each is its rate
+	d.awaitText("0 · BTN_SOUTH")
 	d.clickAt(1100-26, 26)
 	d.scrollTo("Show control names")
 	d.flip("Show control names")
