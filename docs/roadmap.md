@@ -206,8 +206,10 @@ history are in `docs/plans/analog-controls.md`.
 - **Not released yet**: notes end when HIDI is killed or its terminal is
   closed; HIDI ends itself when it hangs; it runs before ordinary programs;
   it plays with its built-in profiles where it cannot write them, on a full
-  disk for instance; network MIDI; Bluetooth MIDI on Linux; MIDI 2.0; a program and a service for Raspberry
-  Pis without a screen, the 32-bit ones included.
+  disk for instance; network MIDI; Bluetooth MIDI on Linux; MIDI 2.0; a
+  program and a service for Raspberry Pis without a screen, the 32-bit ones
+  included. On Linux a stick nobody has moved yet no longer bends the pitch
+  when HIDI is turned on, and simulated lights go off in the window at once.
 
 ## Known limits
 

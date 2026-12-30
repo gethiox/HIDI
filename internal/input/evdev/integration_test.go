@@ -426,3 +426,21 @@ func TestNodeResyncReportsMissedRelease(t *testing.T) {
 		t.Errorf("received %v, want KEY 31 down", got)
 	}
 }
+
+// A controller nobody has touched since it was plugged in says nothing of
+// where its stick stands, though the kernel has a number for it. See
+// TestStateBeforeTheFirstReport.
+func TestUntouchedStickIsNotAtItsEnd(t *testing.T) {
+	d := newVirtualDevice(t, []uint16{0x130}, map[uint16]axisRange{0: {0, 255}, 1: {0, 255}})
+	n := openNode(t, d.path)
+	if got := n.State(nil); len(got) != 0 {
+		t.Fatalf("State = %v, want nothing", got)
+	}
+	r := startReader(n)
+	d.emit(evAbs, 0, 128)
+	for _, want := range []control.Event{{Code: control.Axis(0), Value: 128. / 255}, {Code: control.Axis(1), Value: 0}} {
+		if got := r.next(t); got.Code != want.Code || got.Value != want.Value {
+			t.Errorf("received %v = %v, want %v = %v", got.Code, got.Value, want.Code, want.Value)
+		}
+	}
+}
