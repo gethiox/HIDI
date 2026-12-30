@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -92,6 +93,9 @@ type axisRange struct {
 // negative width otherwise, and pass for a hat.
 func (r axisRange) hat() bool { return int64(r.max)-int64(r.min) <= 2 }
 
+// inside reports whether 0 is inside the range rather than at an end of it.
+func (r axisRange) inside() bool { return r.min < 0 && r.max > 0 }
+
 // Node is an open event device. Read must not be called from several
 // goroutines at once. Grab, Release and Close may be called from another
 // goroutine while a Read is in progress; Close interrupts it.
@@ -105,6 +109,10 @@ type Node struct {
 	// what changed after the kernel dropped events.
 	keysDown [keyCount / 8]byte
 	absValue map[uint16]int32
+	// silent says that the device has reported none of its axes yet, as
+	// far as [Node.State] can tell, and first that the report being read
+	// is the first to do so.
+	silent, first bool
 	// dropped is set from a SYN_DROPPED event to the end of what was read
 	// with it, where the state is read back from the device.
 	dropped bool
@@ -471,6 +479,16 @@ func (n *Node) translate(raw []byte, dst []control.Event) []control.Event {
 			n.dropped = true
 		case synReport:
 			n.move(evSyn, synReport, 0)
+			if n.first {
+				// The report tells where every axis stands, and the
+				// kernel passes on only those that are not at 0.
+				n.first = false
+				for _, axis := range n.info.Axes {
+					if n.absValue[axis.Num] == 0 && !n.ranges[axis.Num].inside() {
+						dst = append(dst, axisEvent(axis.Num, 0, n.ranges[axis.Num], eventTime(raw)))
+					}
+				}
+			}
 		}
 	case evKey:
 		if value == 2 || code >= keyCount { // 2 is key repeat
@@ -495,6 +513,9 @@ func (n *Node) translate(raw []byte, dst []control.Event) []control.Event {
 		if !known {
 			return dst
 		}
+		if n.silent {
+			n.silent, n.first = false, true
+		}
 		n.absValue[code] = value
 		dst = append(dst, axisEvent(code, value, r, eventTime(raw)))
 	}
@@ -507,6 +528,12 @@ func (n *Node) translate(raw []byte, dst []control.Event) []control.Event {
 // or a held button only once it moves. What the kernel reports after that
 // follows on from it. Keys of a keyboard are left out: one held as HIDI
 // starts is most likely the one that started it, and it would play.
+//
+// The kernel has every axis at 0 until the device reports it, which many
+// controllers do only once something on them is moved. For a stick that
+// counts from 0 to 255 that is one end of its travel, and would bend the
+// pitch all the way. So where all axes are at 0, those that end there are
+// left out until the device reports.
 func (n *Node) State(dst []control.Event) []control.Event {
 	n.mu.Lock()
 	defer n.mu.Unlock()
@@ -516,7 +543,11 @@ func (n *Node) State(dst []control.Event) []control.Event {
 			dst = append(dst, keyEvent(key.Num, true, now))
 		}
 	}
+	n.silent = !slices.ContainsFunc(n.info.Axes, func(a control.Code) bool { return n.absValue[a.Num] != 0 })
 	for _, axis := range n.info.Axes {
+		if n.silent && !n.ranges[axis.Num].inside() {
+			continue
+		}
 		dst = append(dst, axisEvent(axis.Num, n.absValue[axis.Num], n.ranges[axis.Num], now))
 	}
 	return dst
