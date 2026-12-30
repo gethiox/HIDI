@@ -21,9 +21,10 @@ import (
 
 // windowProcess is the window of the application.
 type windowProcess struct {
-	ctx  context.Context
-	args []string // of "hidi gui"
-	log  *slog.Logger
+	ctx    context.Context
+	args   []string // of "hidi gui"
+	socket string   // the control socket
+	log    *slog.Logger
 
 	mu      sync.Mutex
 	running bool
@@ -45,7 +46,8 @@ var startWindow = func(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	cmd := exec.CommandContext(ctx, exe, append([]string{"gui"}, args...)...)
+	// A window opened by another start of HIDI is as good as this one.
+	cmd := exec.CommandContext(ctx, exe, append([]string{"gui", "--wait"}, args...)...)
 	prepareWindow(cmd)
 	// Why a window could not be opened is said by the window.
 	cmd.Stderr = os.Stderr
@@ -53,12 +55,40 @@ var startWindow = func(ctx context.Context, args []string) error {
 	return cmd.Run()
 }
 
-// open opens the window unless it is open, and returns a channel that is
-// closed when it has closed.
+// showWindow brings the window that is open to the front; tests replace it.
+var showWindow = ipc.ShowWindow
+
+// forward brings the window to the front, or opens it anew if it closed
+// meanwhile.
+func (w *windowProcess) forward(done <-chan struct{}) {
+	ctx, cancel := context.WithCancel(w.ctx)
+	defer cancel()
+	go func() {
+		select {
+		case <-done:
+			cancel()
+		case <-ctx.Done():
+		}
+	}()
+	err := showWindow(ctx, w.socket, ipc.WindowRequest{})
+	if err == nil || w.ctx.Err() != nil {
+		return
+	}
+	select {
+	case <-done:
+		w.open()
+	default:
+		w.log.Warn("window could not be brought to the front", "error", err)
+	}
+}
+
+// open opens the window, or brings it to the front if it is open, and
+// returns a channel that is closed when it has closed.
 func (w *windowProcess) open() <-chan struct{} {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	if w.running {
+		go w.forward(w.done)
 		return w.done
 	}
 	w.running, w.done = true, make(chan struct{})
@@ -145,6 +175,7 @@ type desktop struct {
 	// windowArgs are the options of the window, or nil if there cannot
 	// be one: it needs the control socket.
 	windowArgs []string
+	socket     string // the control socket
 	// show opens the window at once.
 	show bool
 	host ipc.Host
@@ -169,7 +200,7 @@ func (d desktop) fail(w *windowProcess) {
 // for an icon, the window is opened instead, and closing it ends HIDI:
 // nothing else would show that HIDI runs, or offer a way to end it.
 func (d desktop) run(ctx context.Context) {
-	window := &windowProcess{ctx: ctx, args: d.windowArgs, log: d.log}
+	window := &windowProcess{ctx: ctx, args: d.windowArgs, socket: d.socket, log: d.log}
 	host, err := newTrayHost()
 	if err == nil {
 		defer host.Close()

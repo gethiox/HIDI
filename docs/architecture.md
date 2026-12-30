@@ -544,9 +544,29 @@ socket, so closing a window never stops the instruments.
 The window is a process of its own for two reasons: whatever a graphics
 driver does stays away from the instruments, and a closed window gives all
 its memory back. Started while HIDI runs, `hidi` finds the socket answered
-and opens the window of the HIDI that runs. Where the desktop shows no
+and is the window of the HIDI that runs. Where the desktop shows no
 icons, the window is opened in place of the icon, and closing it ends HIDI
 unless the icon has appeared meanwhile.
+
+There is one window at a time, whoever opens it: the icon, `hidi` started
+again or `hidi gui`. Its process holds a lock for as long as it lives, on the
+second byte of the lock file beside the control socket, and listens on a
+socket next to it, `control-window.sock`. A process that finds the lock held
+does not open a window: it asks the open one to come to the front, over that
+socket, and ends. The system lets go of the lock with the process, so a crash
+leaves nothing in the way, and it does not matter whether HIDI runs. If the
+window is just closing, the other opens its own once that is done; if it does
+not answer for ten seconds, the other gives up and says so. `ClaimWindow` in
+the `ipc` package is all of this. With `--wait`, as HIDI starts its window,
+the command goes on until the window that is open has closed, whoever opened
+it, since without an icon that ends HIDI.
+
+Bringing a window to the front is up to the desktop. On Windows the process
+the user has just started may do it and passes that right on to the window's.
+On X11 the window sends the request a task bar would, and moves to the
+workspace the user is on. A window on Wayland can neither do that nor see
+that it is minimized: if it does not get the keyboard within a moment, it is
+hidden and shown again, which the compositor treats as a window that opens.
 On Windows a release is built as a program without a console
 (`-H windowsgui`), so that a double click opens no console window. Such a
 program starts with nowhere to write; `findConsole` joins the console of

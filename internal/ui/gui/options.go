@@ -88,6 +88,9 @@ type Options struct {
 	// EditProfile, if set, is a profile file the window opens with, ready
 	// to be changed.
 	EditProfile string
+	// Claim is the right to be the window of this HIDI, through which
+	// another start of HIDI has the window come forward. It may be nil.
+	Claim *ipc.Window
 	// Drawn, if set, is told of every frame: the texts that can be seen,
 	// in the order they were drawn. It is for tests, which find in it what
 	// to click on and what came of it.

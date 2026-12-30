@@ -32,8 +32,10 @@ func (f *fakeTray) Close() error                { return nil }
 // fakeWindows replaces the starting of the window. Every window stays
 // open until the test closes it or HIDI ends.
 type fakeWindows struct {
-	opened atomic.Int32
-	close  chan struct{}
+	opened  atomic.Int32
+	forward atomic.Int32 // how often it was brought to the front
+	closing atomic.Bool  // it no longer answers
+	close   chan struct{}
 }
 
 func (f *fakeWindows) install(t *testing.T) {
@@ -46,7 +48,16 @@ func (f *fakeWindows) install(t *testing.T) {
 		}
 		return nil
 	}
-	t.Cleanup(func() { startWindow = old })
+	oldShow := showWindow
+	showWindow = func(ctx context.Context, socket string, _ ipc.WindowRequest) error {
+		f.forward.Add(1)
+		if f.closing.Load() { // it has gone by the time it is asked
+			<-ctx.Done()
+			return ctx.Err()
+		}
+		return nil
+	}
+	t.Cleanup(func() { startWindow, showWindow = old, oldShow })
 }
 
 func testDesktop(t *testing.T, host tray.Host, hostErr error, show bool) (d desktop, quit <-chan struct{}, done <-chan struct{}) {
@@ -116,6 +127,7 @@ func TestDesktopWithTray(t *testing.T) {
 	eventually(t, "the window", func() bool { return windows.opened.Load() == 1 })
 	host.actions <- tray.ActionOpen // it is open already
 	host.actions <- tray.ActionToggle
+	eventually(t, "the window to come forward", func() bool { return windows.forward.Load() == 1 })
 	if n := windows.opened.Load(); n != 1 {
 		t.Errorf("%d windows are open, want 1", n)
 	}
@@ -128,6 +140,12 @@ func TestDesktopWithTray(t *testing.T) {
 		}
 		return windows.opened.Load() == 2
 	})
+	// Asked for while it closes, it opens anew.
+	windows.closing.Store(true)
+	host.actions <- tray.ActionOpen
+	eventually(t, "the window to be asked", func() bool { return windows.forward.Load() >= 2 })
+	windows.close <- struct{}{}
+	eventually(t, "the window once more", func() bool { return windows.opened.Load() == 3 })
 	host.actions <- tray.ActionQuit
 	within(t, "HIDI to be ended", quit)
 	within(t, "the desktop to finish", done)

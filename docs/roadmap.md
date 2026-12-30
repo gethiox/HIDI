@@ -214,7 +214,8 @@ history are in `docs/plans/analog-controls.md`.
   channels shown in the profile editor; a program and a service for
   Raspberry Pis without a screen, the 32-bit ones included. On Linux a stick
   nobody has moved yet no longer bends the pitch when HIDI is turned on, and
-  simulated lights go off in the window at once.
+  simulated lights go off in the window at once. HIDI has one window:
+  opened again, it comes to the front.
 
 ## Known limits
 

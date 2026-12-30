@@ -100,11 +100,11 @@ sequencer. It does not need root, but your user needs access to both.
 Run `hidi`. The window opens and the tray icon appears. HIDI starts off:
 your keyboard types until you turn HIDI on. Closing the window keeps HIDI
 running in the tray. Starting `hidi` again opens the window of the running
-one.
+one, or brings it to the front: HIDI has one window at a time.
 
 Tray icon:
 
-- Click: open the window.
+- Click: open the window, or bring it to the front.
 - Middle click: turn HIDI on or off.
 - Menu: whether HIDI is on and how many instruments it has, then on/off,
   learning mode and "Quit HIDI".
