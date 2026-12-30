@@ -96,6 +96,15 @@ func FrameRate(refresh, limit int, synced bool) int {
 	return int(float64(refresh)/(n-0.5) + 0.5)
 }
 
+// FrameLimit returns the limit in force, 0 for none: that of a window that
+// is not in use, background, where it is lower.
+func FrameLimit(limit, background int, focused bool) int {
+	if background > 0 && !focused && (limit == 0 || background < limit) {
+		return background
+	}
+	return limit
+}
+
 // TrailX is where value n of a trail of count values is drawn, in an
 // area that begins at x and is width wide. One value at each end lies
 // outside the area: the oldest on its way out, and the newest on its way

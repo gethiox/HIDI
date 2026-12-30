@@ -3,7 +3,9 @@
 package evdev
 
 import (
+	"fmt"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -214,5 +216,54 @@ func TestEventTime(t *testing.T) {
 	}
 	if got, want := eventTime(raw), time.Unix(1700000000, 250000000); !got.Equal(want) {
 		t.Errorf("eventTime = %v, want %v", got, want)
+	}
+}
+
+// A controller that has reported nothing has all its axes at 0 for the
+// kernel, which for a stick that counts from 0 is one end of its travel:
+// that is not taken for where the stick stands. The first report says where
+// all of them stand, those at 0 too.
+func TestStateBeforeTheFirstReport(t *testing.T) {
+	const stickX, stickY, trigger, hat = 0, 1, 2, 0x10
+	ranges := map[uint16]axisRange{stickX: {0, 255}, stickY: {0, 255}, trigger: {0, 255}, hat: {-1, 1}}
+	open := func(values map[uint16]int32) *Node {
+		n := testNode()
+		n.ranges = ranges
+		for _, a := range []uint16{stickX, stickY, trigger, hat} {
+			n.info.Axes = append(n.info.Axes, control.Axis(a))
+			n.absValue[a] = values[a]
+		}
+		return n
+	}
+	text := func(events []control.Event) string {
+		var out []string
+		for _, ev := range events {
+			out = append(out, fmt.Sprintf("%v=%.2f", ev.Code, ev.Value))
+		}
+		return strings.Join(out, " ")
+	}
+
+	n := open(nil)
+	if got, want := text(n.State(nil)), "ABS_HAT0X=0.50"; got != want {
+		t.Errorf("before the first report: %q, want %q", got, want)
+	}
+	var got []control.Event
+	for _, raw := range [][]byte{
+		rawEvent(evAbs, stickX, 128), rawEvent(evAbs, stickY, 128), rawEvent(evSyn, synReport, 0),
+		rawEvent(evAbs, stickX, 130), rawEvent(evSyn, synReport, 0),
+	} {
+		got = n.translate(raw, got)
+	}
+	if got, want := text(got), "ABS_X=0.50 ABS_Y=0.50 ABS_Z=0.00 ABS_X=0.51"; got != want {
+		t.Errorf("the first two reports: %q, want %q", got, want)
+	}
+
+	// One that has reported is where the kernel says, also at an end.
+	n = open(map[uint16]int32{stickX: 128, stickY: 0})
+	if got, want := text(n.State(nil)), "ABS_X=0.50 ABS_Y=0.00 ABS_Z=0.00 ABS_HAT0X=0.50"; got != want {
+		t.Errorf("after a report: %q, want %q", got, want)
+	}
+	if got := text(n.translate(rawEvent(evSyn, synReport, 0), nil)); got != "" {
+		t.Errorf("an empty report said %q", got)
 	}
 }
