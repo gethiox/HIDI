@@ -82,6 +82,7 @@ type desk struct {
 	pad     controlledDevice
 	synth   sentNotes
 	id      string // of the window, for xdotool
+	socket  string // the control socket
 	xdo     io.Writer
 	xdoOut  *bufio.Reader
 	closed  chan error // what the window ended with
@@ -199,6 +200,12 @@ func openDesk(t *testing.T, change func(*gui.Options)) *desk {
 	if change != nil {
 		change(&opts)
 	}
+	d.socket = socket
+	claim, err := ipc.ClaimWindow(ctx, socket, ipc.WindowRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	opts.Claim = claim
 	window, closeWindow := context.WithCancel(ctx)
 	windowDone := make(chan struct{})
 	go func() {
@@ -228,6 +235,7 @@ func openDesk(t *testing.T, change func(*gui.Options)) *desk {
 		xdo.Wait()
 		closeWindow()
 		<-windowDone
+		claim.Close()
 		cancel()
 		running.Wait()
 	})
@@ -535,6 +543,35 @@ func (d *desk) serial() {
 	d.awaitText("1000000")
 	d.flip("Serial MIDI")
 	d.await("the port to be left alone", func() bool { return !strings.Contains(d.shown(), "Serial status") })
+}
+
+// HIDI's window opened once more, as a program of its own, is the window
+// that is open: it gets the keyboard back, and shows what was asked for.
+func TestWindowOpenedAgain(t *testing.T) {
+	d := openDesk(t, nil)
+	focus := func() string {
+		out, _ := exec.Command("xdotool", "getwindowfocus").Output()
+		return strings.TrimSpace(string(out))
+	}
+	d.await("the keyboard", func() bool { return focus() == d.id })
+	out, err := exec.Command("xdotool", "search", "--maxdepth", "0", ".*").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := strings.TrimSpace(string(out))
+	again := func(args ...string) {
+		t.Helper()
+		d.do("windowfocus %s", root)
+		d.await("the keyboard to be elsewhere", func() bool { return focus() != d.id })
+		out, err := hidi(t.Context(), append([]string{"gui", "--socket", d.socket, "--config", d.paths.Root}, args...)...).CombinedOutput()
+		if err != nil || !strings.Contains(string(out), "already open") {
+			t.Fatalf("the window opened again: %v\n%s", err, out)
+		}
+		d.await("the keyboard back", func() bool { return focus() == d.id })
+	}
+	again()
+	again("--settings")
+	d.awaitText("Reset controllers when turned off")
 }
 
 // place waits until the window has a size.

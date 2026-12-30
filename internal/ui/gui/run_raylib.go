@@ -96,6 +96,7 @@ type window struct {
 	toggling    chan struct{}
 	// positionAt is when the window last looked where it is.
 	positionAt time.Time
+	forward    forwarding
 	// commands are what the buttons of the cards ask devices to do, in
 	// order; see [window.command].
 	commands chan deviceCommand
@@ -175,8 +176,9 @@ func Run(ctx context.Context, hidi Controller, opts Options) error {
 	// library that opens the window does not keep the system or the
 	// display awake.
 	// The window opens hidden, to be shown where it was left, if that is
-	// still on a monitor.
-	rl.SetConfigFlags(rl.FlagVsyncHint | rl.FlagWindowResizable | rl.FlagWindowHighdpi | rl.FlagMsaa4xHint | rl.FlagWindowHidden)
+	// still on a monitor. Minimized, it goes on running, to hear that it is
+	// to come forward or that HIDI ends; it draws nothing meanwhile.
+	rl.SetConfigFlags(rl.FlagVsyncHint | rl.FlagWindowResizable | rl.FlagWindowHighdpi | rl.FlagMsaa4xHint | rl.FlagWindowHidden | rl.FlagWindowAlwaysRun)
 	rl.InitWindow(windowW, windowH, "HIDI")
 	if !rl.IsWindowReady() {
 		return fmt.Errorf("failed to open the window; a display with OpenGL 3.3 is required")
@@ -313,8 +315,18 @@ func Run(ctx context.Context, hidi Controller, opts Options) error {
 	var seen uint64
 	settle := 0
 	focused := true
+	defer opts.Claim.Closing()
 	for !rl.WindowShouldClose() && ctx.Err() == nil {
 		pace.frame()
+		asked := false
+		select {
+		case call := <-opts.Claim.Calls():
+			w.carryOut(call.WindowRequest)
+			call.Done()
+			asked = true
+		default:
+		}
+		w.forward.follow()
 		w.notePosition(false)
 		// The window is drawn anew only when something it shows may have
 		// changed: HIDI's state or log, or something the user did. A
@@ -324,14 +336,18 @@ func Run(ctx context.Context, hidi Controller, opts Options) error {
 		version := model.Version()
 		// While the settings are open the gear turns, and the page follows
 		// the files on disk.
-		if version != seen || w.gear.open || w.menu != nil || w.dragging || w.moving || userActive() || rl.IsWindowResized() || rl.IsWindowFocused() != focused {
+		if asked || version != seen || w.gear.open || w.menu != nil || w.dragging || w.moving || userActive() || rl.IsWindowResized() || rl.IsWindowFocused() != focused {
 			seen, focused, settle = version, rl.IsWindowFocused(), 3
 		}
 		shoot := opts.Screenshot != "" && time.Since(started) > screenshotDelay
 		if shoot {
 			settle = 1 // the picture is taken of a frame drawn now
 		}
-		if settle == 0 {
+		away := rl.IsWindowMinimized() || rl.IsWindowHidden()
+		if away {
+			settle = 3 // for when it is back
+		}
+		if settle == 0 || away && !shoot {
 			// Nothing to draw: look at the pointer and the keys, and
 			// sleep. The sleep is the system's, which costs nothing; the
 			// library's own waits by spinning for part of the time. It is

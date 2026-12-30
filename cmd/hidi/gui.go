@@ -2,10 +2,12 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/spf13/pflag"
@@ -19,7 +21,8 @@ import (
 
 // cmdGui opens HIDI's window until it is closed or the command is
 // interrupted. The window is a client of the running HIDI and does not
-// start or stop it.
+// start or stop it. A HIDI has one window at a time: where it is open, it
+// comes to the front, and the command is done.
 func cmdGui(ctx context.Context, args []string, stderr io.Writer) int {
 	fs := pflag.NewFlagSet("gui", pflag.ContinueOnError)
 	socket := socketFlag(fs)
@@ -31,6 +34,7 @@ func cmdGui(ctx context.Context, args []string, stderr io.Writer) int {
 	fs.BoolVar(&opts.ShowSettings, "settings", false, "open the window with the settings page")
 	fs.BoolVar(&opts.ShowAll, "show-all", false, "show the input and output of every instrument (overrides settings)")
 	fs.StringVar(&opts.EditProfile, "edit", "", "open the window with this profile `file` in the editor")
+	wait := fs.Bool("wait", false, "if the window is already open, return when it closes")
 	root := configFlag(fs)
 	if ok, code := parseFlags(fs, args, stderr); !ok {
 		return code
@@ -64,6 +68,33 @@ func cmdGui(ctx context.Context, args []string, stderr io.Writer) int {
 	if opts.FPS < 0 || opts.BackgroundFPS < 0 || opts.LogHeight < 0 {
 		fmt.Fprintln(stderr, "hidi gui: --fps, --background-fps and --log-height cannot be negative")
 		return 2
+	}
+	if opts.EditProfile != "" {
+		if path, err := filepath.Abs(opts.EditProfile); err == nil {
+			opts.EditProfile = path // the window that is open is somewhere else
+		}
+	}
+	// A picture is taken of a window that closes by itself.
+	if opts.Screenshot == "" && *socket != "" {
+		claim, err := ipc.ClaimWindow(ctx, *socket, ipc.WindowRequest{Settings: opts.ShowSettings, Edit: opts.EditProfile})
+		switch {
+		case errors.Is(err, ipc.ErrWindowOpen) && *wait:
+			ipc.AwaitWindowClosed(ctx, *socket)
+			return 0
+		case errors.Is(err, ipc.ErrWindowOpen):
+			fmt.Fprintln(stderr, "hidi gui: the window is already open; it has been brought to the front")
+			return 0
+		case err != nil && ctx.Err() != nil:
+			return 0
+		case err != nil:
+			fmt.Fprintf(stderr, "hidi gui: %v\n", err)
+			return 1
+		}
+		defer claim.Close()
+		if claim.Unreachable != nil {
+			fmt.Fprintf(stderr, "hidi gui: starting HIDI again will not bring this window to the front: %v\n", claim.Unreachable)
+		}
+		opts.Claim = claim
 	}
 	// The window draws moving axes, so it asks for HIDI's state as often
 	// as its monitor shows a picture.
