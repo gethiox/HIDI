@@ -347,12 +347,17 @@ func (d *desk) scrollTo(text string) {
 	d.t.Helper()
 	d.do("mousemove --window %s 480 400", d.id)
 	for _, button := range []int{5, 4} {
-		for range 40 {
+		// Not moved by a few turns in a row, the page is at its end.
+		for still := 0; still < 3; still++ {
 			if _, ok := d.see(text, 1); ok {
 				time.Sleep(500 * time.Millisecond) // until the page has come to rest
 				return
 			}
-			d.act("click %d", button)
+			before := d.shown()
+			d.act("click --repeat 3 --delay 1 %d", button)
+			if d.shown() != before {
+				still = 0
+			}
 		}
 	}
 	d.t.Fatalf("the page does not show %q", text)
@@ -418,11 +423,11 @@ func TestWindowSettings(t *testing.T) {
 			looked.Add(1)
 			return update.Result{Current: "v2.0.0", Newest: "v9.0.0", Newer: true}, nil
 		}
-		if err := (gui.State{Size: &gui.Size{W: 1100, H: 820}}).Save(o.Paths.Window()); err != nil {
+		if err := (gui.State{Size: &gui.Size{W: 1100, H: 600}}).Save(o.Paths.Window()); err != nil {
 			t.Error(err)
 		}
 	})
-	d.place(1100, 820)
+	d.place(1100, 600)
 	saved := func() string {
 		text, err := os.ReadFile(d.paths.Settings)
 		if err != nil {
@@ -473,11 +478,11 @@ func TestWindowSettings(t *testing.T) {
 	d.scrollTo("Show control names")
 	d.flip("Show control names")
 	noted := func() gui.Size { return *gui.LoadState(d.paths.Window()).Size }
-	d.do("windowsize --sync %s 1080 860", d.id)
-	d.await("the new size to be noted", func() bool { return noted() == gui.Size{W: 1080, H: 860} })
+	d.do("windowsize --sync %s 1080 620", d.id)
+	d.await("the new size to be noted", func() bool { return noted() == gui.Size{W: 1080, H: 620} })
 	d.flip("Remember window position and size")
-	d.do("windowsize --sync %s 1100 840", d.id)
-	d.place(1100, 840)
+	d.do("windowsize --sync %s 1100 610", d.id)
+	d.place(1100, 610)
 	time.Sleep(1200 * time.Millisecond) // it looks once a second
 	d.act("mousemove --window %s 480 6", d.id)
 	if got := noted(); got.W != 1080 {
@@ -485,9 +490,11 @@ func TestWindowSettings(t *testing.T) {
 	}
 
 	// Larger, everything is further apart.
-	small, _ := d.see("Window", 1)
+	d.scrollTo("150%")
+	d.awaitText("off")
+	small, _ := d.see("off", 1) // beside the switch at the top
 	d.click("150%", 1)
-	d.await("a larger interface", func() bool { x, ok := d.see("Window", 1); return ok && x.Width > small.Width*1.3 })
+	d.await("a larger interface", func() bool { x, ok := d.see("off", 1); return ok && x.Width > small.Width*1.3 })
 }
 
 // network adds a receiver on the settings page, has HIDI connect to it, and
@@ -512,7 +519,6 @@ func (d *desk) network() {
 	d.click(address, 1)
 	d.await("the end of the connection", func() bool { return strings.Contains(d.shown(), "no receivers connected") })
 	d.flip("Network MIDI")
-	d.scrollTo("General")
 }
 
 // place waits until the window has a size.
