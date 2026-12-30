@@ -476,16 +476,6 @@ type pacer struct {
 
 func newPacer(limit, background int) *pacer { return &pacer{limit: limit, background: background} }
 
-// want returns the limit in force: the one for a window that is not in
-// use where that is lower.
-func (p *pacer) want() int {
-	limit := p.limit
-	if p.background > 0 && !rl.IsWindowFocused() && (limit == 0 || p.background < limit) {
-		limit = p.background
-	}
-	return limit
-}
-
 func (p *pacer) frame() {
 	// The window may have been moved to another monitor.
 	if now := time.Now(); now.Sub(p.checked) > time.Second {
@@ -498,7 +488,7 @@ func (p *pacer) frame() {
 			p.refresh, p.unsynced, p.fast = refresh, false, 0
 		}
 	}
-	if want := int32(FrameRate(int(p.refresh), p.want(), !p.unsynced)); want != p.target {
+	if want := int32(FrameRate(int(p.refresh), FrameLimit(p.limit, p.background, rl.IsWindowFocused()), !p.unsynced)); want != p.target {
 		p.target = want
 		rl.SetTargetFPS(want)
 	}
@@ -509,7 +499,7 @@ func (p *pacer) frame() {
 // monitor: a limited frame that does comes no sooner than the monitor's
 // pictures allow.
 func (p *pacer) shown(now time.Time) {
-	limit := p.want()
+	limit := FrameLimit(p.limit, p.background, rl.IsWindowFocused())
 	if !p.last.IsZero() && !p.unsynced && limit > 0 && int32(limit) < p.refresh {
 		every := time.Second / time.Duration(limit)
 		if now.Sub(p.last) < every*8/10 {
