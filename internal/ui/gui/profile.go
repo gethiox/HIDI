@@ -16,6 +16,7 @@ import (
 	"github.com/gethiox/HIDI/internal/config"
 	"github.com/gethiox/HIDI/internal/control"
 	"github.com/gethiox/HIDI/internal/engine"
+	"github.com/gethiox/HIDI/internal/ipc"
 	"github.com/gethiox/HIDI/internal/midi"
 )
 
@@ -38,6 +39,9 @@ type ProfileDoc struct {
 	// there are changes here that are not saved: saving would write over
 	// what they did.
 	Elsewhere bool
+	// outdated says that the changes were begun on a file that was not what
+	// it is now, by a window before this one.
+	outdated bool
 	// ReadOnly says that the profile is shown and not changed: it is one
 	// of those HIDI comes with, which HIDI keeps as they are.
 	ReadOnly bool
@@ -140,15 +144,21 @@ func (d *ProfileDoc) Save() error {
 	if err := writeWhole(d.Path, d.text); err != nil {
 		return err
 	}
-	d.saved, d.was, d.Elsewhere = d.text, d.Profile, false
+	d.saved, d.was, d.Elsewhere, d.outdated = d.text, d.Profile, false, false
 	return nil
 }
 
 // Revert goes back to the profile as it is saved, and forgets the changes
-// that led away from it: there is nothing to take back afterwards.
-func (d *ProfileDoc) Revert() {
-	d.undo, d.redo = nil, nil
+// that led away from it: there is nothing to take back afterwards. It
+// reports false, and changes nothing, where the file has mistakes and there
+// is no profile to go back to.
+func (d *ProfileDoc) Revert() bool {
+	if _, err := config.Parse(d.saved); err != nil {
+		return false
+	}
+	d.undo, d.redo, d.Elsewhere, d.outdated = nil, nil, false, false
 	d.show(d.saved)
+	return true
 }
 
 // OpenProfile reads a profile file for changing.
@@ -163,6 +173,27 @@ func OpenProfile(path string) (*ProfileDoc, error) {
 	}
 	p.Source = path
 	return &ProfileDoc{Path: path, Profile: p, text: text, saved: text, was: p}, nil
+}
+
+// ResumeProfile opens a profile file with the changes an earlier window did
+// not save, as HIDI kept them. The file may have mistakes by now.
+func ResumeProfile(u ipc.UnsavedProfile) (*ProfileDoc, error) {
+	saved, err := os.ReadFile(u.File)
+	if err != nil {
+		return nil, err
+	}
+	p, err := config.Parse([]byte(u.Text))
+	if err != nil {
+		return nil, err
+	}
+	p.Source = u.File
+	d := &ProfileDoc{Path: u.File, Profile: p, text: []byte(u.Text), saved: saved, Elsewhere: u.FileChanged, outdated: u.FileChanged}
+	if was, err := config.Parse(saved); err == nil {
+		was.Source = u.File
+		d.was = was
+	}
+	d.settle()
+	return d, nil
 }
 
 // Layouts returns the names of the profile's layouts, in order.
@@ -1419,12 +1450,16 @@ func (d *ProfileDoc) Reload() (bool, error) {
 	if bytes.Equal(fresh, d.saved) {
 		// As the window last knew it: whatever other hands did, they
 		// took it back, and saving writes over nothing of theirs.
-		d.Elsewhere = false
+		d.Elsewhere = d.Dirty() && d.outdated
+		return false, nil
+	}
+	if d.Dirty() && bytes.Equal(fresh, d.text) {
+		// Somebody else saved the very same; HIDI goes by the file again.
+		d.saved, d.was, d.Elsewhere, d.outdated = d.text, d.Profile, false, false
 		return false, nil
 	}
 	if d.Dirty() {
-		// Our own save is not other hands.
-		d.Elsewhere = !bytes.Equal(fresh, d.text)
+		d.Elsewhere = true
 		return false, nil
 	}
 	p, err := config.Parse(fresh)

@@ -203,6 +203,12 @@ func handle(ctx context.Context, conn net.Conn, host Host) {
 			return
 		}
 		out.Encode(response{Settings: host.Settings()})
+	case "unsaved":
+		if host.Unsaved == nil {
+			out.Encode(response{Error: notSupported})
+			return
+		}
+		out.Encode(response{Unsaved: host.Unsaved()})
 	case "reload":
 		if host.Reload == nil {
 			out.Encode(response{Error: notSupported})

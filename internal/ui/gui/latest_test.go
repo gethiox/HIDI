@@ -6,6 +6,26 @@ import (
 	"time"
 )
 
+// What was given last is handed over before wait returns, however slow that
+// is: the window closes then.
+func TestLatestWait(t *testing.T) {
+	var last int
+	l := latest[string, int]{hand: func(_ string, value int) {
+		time.Sleep(5 * time.Millisecond)
+		last = value
+	}}
+	for i := range 100 {
+		l.put("a", i)
+		if i%7 == 0 {
+			time.Sleep(time.Millisecond)
+		}
+	}
+	l.wait()
+	if last != 99 {
+		t.Errorf("the last one handed over is %d", last)
+	}
+}
+
 func TestLatest(t *testing.T) {
 	var (
 		mu      sync.Mutex
@@ -47,6 +67,8 @@ func TestLatest(t *testing.T) {
 	if got["a"][0] != 1 || got["a"][1] != 50 || got["b"][0] != 7 {
 		t.Errorf("handed over: %v", got)
 	}
+	// Everything was handed over once wait returns.
+	l.wait()
 	// And it starts again after it has run dry.
 	l.put("c", 3)
 	select {

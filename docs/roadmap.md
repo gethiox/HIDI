@@ -135,7 +135,8 @@ to be is in the pull requests and, for 2.1, in `docs/plans`.
   by the device, so what lights up is what plays.
 - The log in a bar at the bottom, with a level filter. A check for newer
   releases, when turned on. Warnings for unsaved settings and profiles,
-  and on Windows while two or more keyboards are treated as one.
+  and on Windows while two or more keyboards are treated as one. What is
+  not saved outlasts the window, until HIDI ends.
 - It opens where it was, at the size it had, unless told not to.
 - The icon in the tray, on Linux (StatusNotifierItem), also on a panel
   that starts after HIDI, and on Windows. It shows the knobs that keys
@@ -200,7 +201,8 @@ history are in `docs/plans/analog-controls.md`.
   disk for instance; fixed channels shown in the profile editor. On Linux a
   stick nobody has moved yet no longer bends the pitch when HIDI is turned
   on, and simulated lights go off in the window at once. HIDI has one window:
-  opened again, it comes to the front.
+  opened again, it comes to the front. Profile changes that are not saved
+  outlast the window, as those of the settings do.
 
 ## Known limits
 
@@ -245,8 +247,6 @@ Everywhere:
   profile from nothing; a channel offset, a key's own release and glide for
   a knob, and a key's latch, value and glide for a controller.
 - A combination cannot be left to the system.
-- A profile tried and not saved stays in use if the window ends without a
-  word, until its file changes or HIDI starts again.
 - Two keyboards with lights are written one after the other.
 - No start at login. The check for updates is the window's.
 - In a window close to its smallest width, the end of a card's line is cut,

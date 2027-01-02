@@ -124,7 +124,11 @@ type window struct {
 	// files: what was changed in one and not saved is still there when
 	// its page is opened again.
 	docs map[string]*editor
-	// profiles hands HIDI the profiles that are tried and not saved, by
+	// unsavedHeld is what the window knows of the changes HIDI keeps.
+	unsavedHeld heldChanges
+	// requests are those on their way to HIDI, but for the ones below.
+	requests sync.WaitGroup
+	// profiles hands HIDI the profiles that are changed and not saved, by
 	// their files, and tried the settings that are.
 	profiles latest[string, string]
 	tried    latest[struct{}, string]
@@ -183,6 +187,14 @@ func Run(ctx context.Context, hidi Controller, opts Options) error {
 	if !rl.IsWindowReady() {
 		return fmt.Errorf("failed to open the window; a display with OpenGL 3.3 is required")
 	}
+	// Once the window has gone from the screen, HIDI gets what was done last:
+	// the next window asks it for what was not saved.
+	var w *window
+	defer func() {
+		if w != nil {
+			w.finishRequests()
+		}
+	}()
 	defer rl.CloseWindow()
 	shown := LoadState(opts.Paths.Window())
 	remember := remembersPlace(opts.Paths)
@@ -225,18 +237,14 @@ func Run(ctx context.Context, hidi Controller, opts Options) error {
 	}
 	go Follow(ctx, hidi, model)
 
-	w := &window{hidi: hidi, model: model, opts: opts, ctx: ctx, toggling: make(chan struct{}, 1), commands: make(chan deviceCommand, 32)}
+	w = &window{hidi: hidi, model: model, opts: opts, ctx: ctx, toggling: make(chan struct{}, 1), commands: make(chan deviceCommand, 32)}
 	go w.sendCommands()
 	w.scale, w.onDrawn = 1, opts.Drawn
 	w.profiles.hand = func(file, text string) {
-		ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
-		defer cancel()
-		hidi.Preview(ctx, file, text) // no HIDI, nothing to play with
+		w.request(func(ctx context.Context) { hidi.Preview(ctx, file, text) })
 	}
 	w.tried.hand = func(_ struct{}, text string) {
-		ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
-		defer cancel()
-		hidi.TrySettings(ctx, text) // no HIDI, nothing to follow
+		w.request(func(ctx context.Context) { hidi.TrySettings(ctx, text) })
 	}
 	if opts.Scale >= settings.MinScale && opts.Scale <= settings.MaxScale {
 		w.scale = float32(opts.Scale) / 100
@@ -244,17 +252,6 @@ func Run(ctx context.Context, hidi Controller, opts Options) error {
 	w.wantScale = w.scale
 	w.loadFonts()
 	defer w.unloadFonts()
-	// What was tried and not saved ends with the window: the files count
-	// again.
-	defer func() {
-		for path, e := range w.docs {
-			if e.doc.Dirty() {
-				ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-				hidi.Preview(ctx, path, "")
-				cancel()
-			}
-		}
-	}()
 	w.glow = loadGlow()
 	defer rl.UnloadTexture(w.glow)
 	w.cog = loadGear()
@@ -282,15 +279,11 @@ func Run(ctx context.Context, hidi Controller, opts Options) error {
 	w.settings.refresh(opts.Paths, opts.Ports, time.Now(), true)
 	w.shown = shown
 	defer w.notePosition(true) // before the window closes
-	if w.settings.exists {
-		ask, cancel := context.WithTimeout(ctx, 500*time.Millisecond)
-		if text, err := hidi.Settings(ask); err == nil && text != "" {
-			if s, err := settings.Parse([]byte(text)); err == nil {
-				w.settings.edit.shown = clone(s)
-			}
-		}
-		cancel()
+	ask, cancel := context.WithTimeout(ctx, 500*time.Millisecond)
+	if kept, err := askUnsaved(ask, hidi); err == nil {
+		w.takeUnsaved(kept)
 	}
+	cancel()
 
 	w.savedHeight = 220
 	if opts.LogHeight > 0 {
@@ -327,6 +320,7 @@ func Run(ctx context.Context, hidi Controller, opts Options) error {
 		default:
 		}
 		w.forward.follow()
+		w.followHIDI(model.Snapshot() != nil)
 		w.notePosition(false)
 		// The window is drawn anew only when something it shows may have
 		// changed: HIDI's state or log, or something the user did. A
@@ -750,11 +744,7 @@ func (w *window) switchHIDI() {
 // window wrote or removed one: by itself HIDI notices within a second or
 // two, which is long to wait for a click to show.
 func (w *window) reload() {
-	go func() {
-		ctx, cancel := context.WithTimeout(w.ctx, 2*time.Second)
-		defer cancel()
-		w.hidi.Reload(ctx)
-	}()
+	w.requests.Go(func() { w.request(func(ctx context.Context) { w.hidi.Reload(ctx) }) })
 }
 
 // ask asks HIDI for something without making the drawing wait for the
@@ -767,12 +757,10 @@ func (w *window) ask(what func(context.Context)) {
 	default:
 		return // the last request is still on its way
 	}
-	go func() {
+	w.requests.Go(func() {
 		defer func() { <-w.toggling }()
-		ctx, cancel := context.WithTimeout(w.ctx, 2*time.Second)
-		defer cancel()
-		what(ctx)
-	}()
+		w.request(what)
+	})
 }
 
 func (w *window) drawInstruments(state *ipc.Snapshot, area rl.Rectangle) {
@@ -1202,28 +1190,24 @@ func (w *window) stepPush(glyph string, r rl.Rectangle, on bool) bool {
 type deviceCommand struct{ instrument, command string }
 
 // command asks HIDI to have an instrument, named by its MIDI device, carry
-// out a command. The commands
-// go in the order they were asked for, one after another; while too many
-// wait, as when HIDI does not answer, more are dropped.
+// out a command. The commands go in the order they were asked for, one after
+// another; while too many wait, as when HIDI does not answer, more are
+// dropped.
 func (w *window) command(instrument, command string) {
+	w.requests.Add(1)
 	select {
 	case w.commands <- deviceCommand{instrument, command}:
 	default:
+		w.requests.Done()
 	}
 }
 
-// sendCommands hands the commands the cards ask for to HIDI until the
-// window closes.
+// sendCommands hands the commands the cards ask for to HIDI until there can
+// be no more.
 func (w *window) sendCommands() {
-	for {
-		select {
-		case <-w.ctx.Done():
-			return
-		case c := <-w.commands:
-			ctx, cancel := context.WithTimeout(w.ctx, 2*time.Second)
-			w.hidi.DeviceCommand(ctx, c.instrument, c.command)
-			cancel()
-		}
+	for c := range w.commands {
+		w.request(func(ctx context.Context) { w.hidi.DeviceCommand(ctx, c.instrument, c.command) })
+		w.requests.Done()
 	}
 }
 
@@ -2010,7 +1994,7 @@ func (w *window) warningsNow() []warning {
 		out = append(out, warning{
 			kind:  "profiles",
 			label: label,
-			about: "Unsaved profile changes: " + strings.Join(names, ", ") + ". They will be lost when the window closes.\n\nClick to open " + names[0] + ", then save or revert.",
+			about: "Unsaved profile changes: " + strings.Join(names, ", ") + ". They will be lost when HIDI restarts.\n\nClick to open " + names[0] + ", then save or revert.",
 			click: func() { w.editProfile(first, "") },
 		})
 	}

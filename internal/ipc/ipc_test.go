@@ -54,6 +54,14 @@ func (h *fakeHost) host() Host {
 			h.mu.Unlock()
 			h.changes.Notify()
 		},
+		Unsaved: func() []UnsavedProfile {
+			h.mu.Lock()
+			defer h.mu.Unlock()
+			if h.previewed[1] == "" {
+				return nil
+			}
+			return []UnsavedProfile{{File: h.previewed[0], Text: h.previewed[1], FileChanged: true}}
+		},
 		Settings: func() string { return "schema = 1\n# as HIDI has them\n" },
 		TrySettings: func(text string) error {
 			if text == "broken" {
@@ -535,6 +543,11 @@ func TestPreview(t *testing.T) {
 	if got[0] != "/profiles/keyboard.toml" || got[1] != long {
 		t.Errorf("the host got file %q and %d bytes of text, want %d", got[0], len(got[1]), len(long))
 	}
+	// It is handed out again, whole.
+	back, err := client.Unsaved(ctx)
+	if err != nil || len(back) != 1 || back[0] != (UnsavedProfile{File: got[0], Text: long, FileChanged: true}) {
+		t.Errorf("handed back: %d profiles, %v", len(back), err)
+	}
 	if err := client.Preview(ctx, "/profiles/keyboard.toml", "broken"); err == nil || !strings.Contains(err.Error(), "this is no profile") {
 		t.Errorf("a text that is no profile: %v", err)
 	}
@@ -547,6 +560,51 @@ func TestPreview(t *testing.T) {
 	h.mu.Unlock()
 	if got[1] != "" {
 		t.Errorf("after ending, the host still has %d bytes", len(got[1]))
+	}
+	if back, err := client.Unsaved(ctx); err != nil || len(back) != 0 {
+		t.Errorf("after ending, handed back: %v, %v", back, err)
+	}
+}
+
+// A window that dies in the middle of handing something over changes nothing:
+// half a profile and half of the settings are nobody's.
+func TestHalfARequest(t *testing.T) {
+	h, client, socket := start(t)
+	profile, _ := json.Marshal(map[string]string{"file": "/p/a.toml", "text": strings.Repeat("# a line\n", 20000)})
+	for _, whole := range []string{
+		previewHead + "," + string(profile[1:]),
+		settingsHead + `,"text":"schema = 1"}`,
+		`{"op":"off"}`,
+	} {
+		// Up to the last byte but the end of the line.
+		for _, n := range []int{1, len(whole) / 3, maxRequest, len(whole) - 1, len(whole)} {
+			conn, err := net.Dial("unix", socket)
+			if err != nil {
+				t.Fatal(err)
+			}
+			conn.Write([]byte(whole[:min(n, len(whole))]))
+			conn.Close()
+		}
+	}
+	if _, err := client.Status(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(100 * time.Millisecond) // for what the server still has to read
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.previewed[0] != "" || h.simulated != "" || !h.active {
+		t.Errorf("half a request did something: %q, %q, on %v", h.previewed[0], h.simulated, h.active)
+	}
+}
+
+// What HIDI refuses can be told from a HIDI that is not there.
+func TestRefused(t *testing.T) {
+	_, client, _ := start(t)
+	if err := client.Preview(t.Context(), "/p/a.toml", "broken"); !errors.Is(err, ErrRefused) {
+		t.Errorf("refused: %v", err)
+	}
+	if _, err := NewClient(filepath.Join(t.TempDir(), "nobody")).Unsaved(t.Context()); err == nil || errors.Is(err, ErrRefused) {
+		t.Errorf("nobody there: %v", err)
 	}
 }
 

@@ -81,11 +81,18 @@ type desk struct {
 	synth   sentNotes
 	id      string // of the window, for xdotool
 	socket  string // the control socket
-	xdo     io.Writer
-	xdoOut  *bufio.Reader
-	closed  chan error // what the window ended with
-	texts   atomic.Pointer[[]gui.Text]
-	frames  atomic.Int64
+	opts    gui.Options
+	// unsaved is what HIDI keeps that was changed and not saved.
+	unsaved func() []ipc.UnsavedProfile
+	// slow is how long HIDI takes for a change.
+	slow atomic.Int64
+	// stop ends HIDI, and shut the window.
+	stop, shut func()
+	xdo        io.Writer
+	xdoOut     *bufio.Reader
+	closed     chan error // what the window ended with
+	texts      atomic.Pointer[[]gui.Text]
+	frames     atomic.Int64
 }
 
 func openDesk(t *testing.T, change func(*gui.Options)) *desk {
@@ -93,7 +100,7 @@ func openDesk(t *testing.T, change func(*gui.Options)) *desk {
 	if os.Getenv("HIDI_WINDOW_TESTS") == "" {
 		t.Skip("HIDI_WINDOW_TESTS is not set")
 	}
-	d := &desk{t: t, closed: make(chan error, 1)}
+	d := &desk{t: t, closed: make(chan error, 1), shut: func() {}}
 	dir := t.TempDir()
 	t.Setenv("XDG_STATE_HOME", filepath.Join(dir, "state"))
 	files, err := config.BuiltinFiles()
@@ -104,105 +111,15 @@ func openDesk(t *testing.T, change func(*gui.Options)) *desk {
 	if _, err := settings.Prepare(d.paths, files); err != nil {
 		t.Fatal(err)
 	}
-	pl := findPlace(d.paths.Root, "", true)
-	d.paths = pl.paths
-	profiles, _, err := pl.load()
-	if err != nil {
-		t.Fatal(err)
-	}
+	d.paths = findPlace(d.paths.Root, "", true).paths
+	d.socket = filepath.Join(dir, "s")
+	d.startHIDI()
 
-	// HIDI, put together as cmdRun does.
-	ctx, cancel := context.WithCancel(context.Background())
-	logs := logging.New(logging.Options{Output: io.Discard})
-	router := output.NewRouter(func() ([]output.Port, error) { return []output.Port{{ID: "20:0", Name: "USB Synth"}}, nil }, output.MatchPorts(nil), nil)
-	o, _, ok := parseRunOptions([]string{"--config", d.paths.Root}, io.Discard, true)
-	if !ok {
-		t.Fatal("no options")
-	}
-	var changes ipc.Notifier
-	d.manager = instrument.NewManager(instrument.Options{
-		Profiles: profiles, Logger: logs.Logger("instrument"), Changed: changes.Notify, StartInactive: true, Toggle: o.toggle,
-		Grab: grabPolicy(true, true), Allow: allowed(pl.settings.Devices), Playing: playingOf(pl.settings),
-		OpenEndpoint: func(name string) (output.Endpoint, error) {
-			return router.Add(strings.TrimPrefix(name, instrument.EndpointPrefix), &d.synth), nil
-		},
-	})
-	router.FollowRaw(d.manager.RawWishes, changes.Notify)
-	hub := light.NewHub(light.Options{Changed: changes.Notify, Disabled: true})
-	tried := &previews{profiles: profiles, use: d.manager.SetProfiles}
-	host := controlHost(d.manager, router, logs, &changes, &seenDevices{})
-	live := newLiveSettings(o, pl.settings, d.manager, hub, new(atomic.Pointer[string]), router, logs.Logger("config"), func([]control.Code) {}, changes.Notify)
-	host.Settings = live.text
-	d.live = func() string {
-		s, err := settings.Parse([]byte(live.text()))
-		if err != nil {
-			t.Errorf("the settings in use are wrong: %v", err)
-		}
-		return fmt.Sprintf("%+v", s)
-	}
-	host.TrySettings = func(text string) error {
-		s, err := settings.Parse([]byte(text))
-		if err == nil {
-			live.try(s)
-		}
-		return err
-	}
-	host.Preview = func(file, text string) error { _, err := tried.set(file, text); return err }
-	look := make(chan struct{}, 1)
-	host.Reload = func() {
-		select {
-		case look <- struct{}{}:
-		default:
-		}
-	}
-	socket := filepath.Join(dir, "s")
-	server, err := ipc.Listen(socket)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var running sync.WaitGroup
-	devices := make(chan input.Device)
-	running.Go(func() { d.manager.Run(ctx, devices) })
-	running.Go(func() { server.Serve(ctx, host) })
-	running.Go(func() {
-		config.Watch(ctx, d.paths.Profiles, time.Second, look, pl.load, func(p []*config.Profile, _ []config.Problem) { tried.loaded(p) })
-	})
-	d.kbd = controlledDevice{stillDevice: stillDevice{control.DeviceInfo{Name: "Test Keyboard", Type: control.DeviceKeyboard, Location: "a",
-		Hardware: control.HardwareID{Vendor: 1, Product: 1}}, make(chan control.Event, 64), new(sync.Once)}}
-	for n := uint16(1); n < 120; n++ {
-		d.kbd.has = append(d.kbd.has, control.Input{Code: control.Key(n)})
-	}
-	d.pad = controlledDevice{stillDevice: stillDevice{control.DeviceInfo{Name: "Test Pad", Type: control.DeviceGamepad, Location: "b",
-		Hardware: control.HardwareID{Vendor: 1, Product: 2}}, make(chan control.Event, 64), new(sync.Once)}}
-	for _, name := range []string{"BTN_SOUTH", "BTN_EAST", "BTN_NORTH", "BTN_WEST", "BTN_TL", "BTN_TR", "BTN_SELECT", "BTN_START", "ABS_X", "ABS_Y", "ABS_RX", "ABS_RY", "ABS_Z", "ABS_RZ"} {
-		code, err := control.ParseCode(name)
-		if err != nil {
-			t.Fatal(err)
-		}
-		d.pad.has = append(d.pad.has, control.Input{Code: code})
-	}
-	devices <- d.kbd
-	devices <- d.pad
-
-	// The window.
-	opts := gui.Options{Paths: d.paths, Version: "test", Ports: func() ([]output.Port, error) { return []output.Port{{ID: "20:0", Name: "USB Synth"}}, nil },
+	d.opts = gui.Options{Paths: d.paths, Version: "test", Ports: func() ([]output.Port, error) { return []output.Port{{ID: "20:0", Name: "USB Synth"}}, nil },
 		Drawn: func(texts []gui.Text) { d.texts.Store(&texts); d.frames.Add(1) }}
 	if change != nil {
-		change(&opts)
+		change(&d.opts)
 	}
-	d.socket = socket
-	claim, err := ipc.ClaimWindow(ctx, socket, ipc.WindowRequest{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	opts.Claim = claim
-	window, closeWindow := context.WithCancel(ctx)
-	windowDone := make(chan struct{})
-	go func() {
-		defer close(windowDone)
-		d.closed <- gui.Run(window, ipc.NewClient(socket), opts)
-	}()
-
 	xdo := exec.Command("xdotool", "-")
 	xdoIn, err := xdo.StdinPipe()
 	if err != nil {
@@ -223,12 +140,133 @@ func openDesk(t *testing.T, change func(*gui.Options)) *desk {
 		}
 		xdoIn.Close()
 		xdo.Wait()
-		closeWindow()
-		<-windowDone
-		claim.Close()
+		d.shut()
+		d.stop()
+	})
+	d.openWindow()
+	return d
+}
+
+// startHIDI starts HIDI, put together as cmdRun does.
+func (d *desk) startHIDI() {
+	d.t.Helper()
+	t := d.t
+	pl := findPlace(d.paths.Root, "", true)
+	profiles, _, err := pl.load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	logs := logging.New(logging.Options{Output: io.Discard})
+	router := output.NewRouter(func() ([]output.Port, error) { return []output.Port{{ID: "20:0", Name: "USB Synth"}}, nil }, output.MatchPorts(nil), nil)
+	o, _, ok := parseRunOptions([]string{"--config", d.paths.Root}, io.Discard, true)
+	if !ok {
+		t.Fatal("no options")
+	}
+	var changes ipc.Notifier
+	d.manager = instrument.NewManager(instrument.Options{
+		Profiles: profiles, Logger: logs.Logger("instrument"), Changed: changes.Notify, StartInactive: true, Toggle: o.toggle,
+		Grab: grabPolicy(true, true), Allow: allowed(pl.settings.Devices), Playing: playingOf(pl.settings),
+		OpenEndpoint: func(name string) (output.Endpoint, error) {
+			return router.Add(strings.TrimPrefix(name, instrument.EndpointPrefix), &d.synth), nil
+		},
+	})
+	router.FollowRaw(d.manager.RawWishes, changes.Notify)
+	hub := light.NewHub(light.Options{Changed: changes.Notify, Disabled: true})
+	loadAll := func() []*config.Profile { all, _, _ := pl.loadAll(); return all }
+	tried := &previews{profiles: loadAll(), load: loadAll, use: d.manager.SetProfiles}
+	host := controlHost(d.manager, router, logs, &changes, &seenDevices{})
+	live := newLiveSettings(o, pl.settings, d.manager, hub, new(atomic.Pointer[string]), router, logs.Logger("config"), func([]control.Code) {}, changes.Notify)
+	host.Settings = live.text
+	d.live = func() string {
+		s, err := settings.Parse([]byte(live.text()))
+		if err != nil {
+			t.Errorf("the settings in use are wrong: %v", err)
+		}
+		return fmt.Sprintf("%+v", s)
+	}
+	host.TrySettings = func(text string) error {
+		time.Sleep(time.Duration(d.slow.Load()))
+		s, err := settings.Parse([]byte(text))
+		if err == nil {
+			live.try(s)
+		}
+		return err
+	}
+	host.Preview = func(file, text string) error {
+		time.Sleep(time.Duration(d.slow.Load()))
+		_, err := tried.set(file, text)
+		return err
+	}
+	host.Unsaved = func() []ipc.UnsavedProfile {
+		time.Sleep(time.Duration(d.slow.Load()))
+		return tried.unsaved()
+	}
+	d.unsaved = tried.unsaved
+	look := make(chan struct{}, 1)
+	host.Reload = func() {
+		select {
+		case look <- struct{}{}:
+		default:
+		}
+	}
+	server, err := ipc.Listen(d.socket)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var running sync.WaitGroup
+	devices := make(chan input.Device)
+	running.Go(func() { d.manager.Run(ctx, devices) })
+	running.Go(func() { server.Serve(ctx, host) })
+	running.Go(func() {
+		config.Watch(ctx, d.paths.Profiles, time.Second, look, pl.loadAll, func(p []*config.Profile, _ []config.Problem) { tried.loaded(p) })
+	})
+	d.kbd = controlledDevice{stillDevice: stillDevice{control.DeviceInfo{Name: "Test Keyboard", Type: control.DeviceKeyboard, Location: "a",
+		Hardware: control.HardwareID{Vendor: 1, Product: 1}}, make(chan control.Event, 64), new(sync.Once)}}
+	for n := uint16(1); n < 120; n++ {
+		d.kbd.has = append(d.kbd.has, control.Input{Code: control.Key(n)})
+	}
+	d.pad = controlledDevice{stillDevice: stillDevice{control.DeviceInfo{Name: "Test Pad", Type: control.DeviceGamepad, Location: "b",
+		Hardware: control.HardwareID{Vendor: 1, Product: 2}}, make(chan control.Event, 64), new(sync.Once)}}
+	for _, name := range []string{"BTN_SOUTH", "BTN_EAST", "BTN_NORTH", "BTN_WEST", "BTN_TL", "BTN_TR", "BTN_SELECT", "BTN_START", "ABS_X", "ABS_Y", "ABS_RX", "ABS_RY", "ABS_Z", "ABS_RZ"} {
+		code, err := control.ParseCode(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		d.pad.has = append(d.pad.has, control.Input{Code: code})
+	}
+	devices <- d.kbd
+	devices <- d.pad
+	d.stop = func() {
 		cancel()
 		running.Wait()
-	})
+	}
+}
+
+// openWindow opens the window, which must not be open.
+func (d *desk) openWindow() {
+	d.t.Helper()
+	t := d.t
+	claim, err := ipc.ClaimWindow(context.Background(), d.socket, ipc.WindowRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	opts := d.opts
+	opts.Claim = claim
+	window, closeWindow := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	d.texts.Store(nil)
+	d.frames.Store(0)
+	go func() {
+		defer close(done)
+		d.closed <- gui.Run(window, ipc.NewClient(d.socket), opts)
+	}()
+	d.shut = func() {
+		closeWindow()
+		<-done
+		claim.Close()
+		d.shut = func() {}
+	}
 	d.await("the window", func() bool { return d.frames.Load() > 0 })
 	id, err := exec.Command("xdotool", "search", "--sync", "--onlyvisible", "--name", "^HIDI$").Output()
 	if err != nil {
@@ -236,7 +274,21 @@ func openDesk(t *testing.T, change func(*gui.Options)) *desk {
 	}
 	d.id = strings.TrimSpace(string(id))
 	d.do("windowfocus %s", d.id)
-	return d
+}
+
+// awaitClosed waits until the window, which was told to, has closed. HIDI
+// has everything by then.
+func (d *desk) awaitClosed() {
+	d.t.Helper()
+	select {
+	case err := <-d.closed:
+		if err != nil {
+			d.t.Errorf("the window ended with %v", err)
+		}
+	case <-time.After(10 * time.Second):
+		d.t.Fatal("the window does not close")
+	}
+	d.shut()
 }
 
 // do hands commands to xdotool and waits until they are carried out.
@@ -379,6 +431,17 @@ func (d *desk) keyboard() ipc.Instrument {
 func (d *desk) play(key uint16) {
 	d.kbd.events <- control.Event{Code: control.Key(key), Value: 1, Time: time.Now()}
 	d.kbd.events <- control.Event{Code: control.Key(key), Time: time.Now()}
+}
+
+// plays waits until the key Z plays a note.
+func (d *desk) plays(when, note string) {
+	d.t.Helper()
+	d.await(note+" "+when, func() bool {
+		d.synth.forget()
+		d.play(keyZ)
+		time.Sleep(20 * time.Millisecond)
+		return d.synth.has("NoteOn ch=1 note=" + note + " ")
+	})
 }
 
 const keyZ = 44 // C0 in the factory profile
@@ -536,15 +599,7 @@ func (d *desk) place(w, h int) {
 func TestWindowEditor(t *testing.T) {
 	d := openDesk(t, nil)
 	d.flip("off")
-	plays := func(when, note string) {
-		t.Helper()
-		d.await(note+" "+when, func() bool {
-			d.synth.forget()
-			d.play(keyZ)
-			time.Sleep(20 * time.Millisecond)
-			return d.synth.has("NoteOn ch=1 note=" + note + " ")
-		})
-	}
+	plays := d.plays
 	plays("before", "C0")
 	d.click("Edit profile", 1)
 	d.click("Customise Default", 1)

@@ -282,6 +282,9 @@ for the full log. On its right is what is known of new releases (with
 settings, unsaved profiles, and on Windows "2 keyboards treated as one". A new
 warning joins the others on their left.
 
+What you changed and did not save stays in use when you close the window, and
+is there, still unsaved, when you open it again. It is lost when HIDI ends.
+
 The window opens where it was closed, at the same size (setting:
 **Remember window position and size**).
 

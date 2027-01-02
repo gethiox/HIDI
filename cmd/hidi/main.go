@@ -319,7 +319,8 @@ func cmdRun(ctx context.Context, args []string, stderr io.Writer, app bool) int 
 	for _, problem := range pl.problems {
 		configLog.Warn(problem)
 	}
-	profiles, problems, err := pl.load()
+	allProfiles, problems, err := pl.loadAll()
+	profiles := config.Enabled(allProfiles)
 	if err != nil {
 		configLog.Error("failed to load built-in profiles", "error", err)
 		return 1
@@ -477,7 +478,8 @@ func cmdRun(ctx context.Context, args []string, stderr io.Writer, app bool) int 
 	served := make(chan struct{})
 	// Profiles the window tries before they are saved take the place of
 	// their files.
-	tried := &previews{profiles: profiles, use: manager.SetProfiles}
+	tried := &previews{profiles: allProfiles, use: manager.SetProfiles}
+	tried.load = func() []*config.Profile { all, _, _ := pl.loadAll(); return all }
 	host := controlHost(manager, router, logs, &changes, &seenDevices{})
 	withLights := host.Snapshot
 	host.Snapshot = func() ipc.Snapshot {
@@ -508,6 +510,7 @@ func cmdRun(ctx context.Context, args []string, stderr io.Writer, app bool) int 
 			}
 		}
 	}
+	host.Unsaved = tried.unsaved
 	host.Preview = func(file, text string) error {
 		if _, err := tried.set(file, text); err != nil {
 			return err
@@ -543,8 +546,8 @@ func cmdRun(ctx context.Context, args []string, stderr io.Writer, app bool) int 
 		}()
 	}
 	if pl.profiles != "" {
-		go config.Watch(ctx, pl.profiles, time.Second, look, pl.load, func(profiles []*config.Profile, problems []config.Problem) {
-			configLog.Info("profiles changed; reloading", "profiles", len(profiles))
+		go config.Watch(ctx, pl.profiles, time.Second, look, pl.loadAll, func(profiles []*config.Profile, problems []config.Problem) {
+			configLog.Info("profiles changed; reloading", "profiles", len(config.Enabled(profiles)))
 			reportProblems(problems)
 			tried.loaded(profiles) // and in use
 		})

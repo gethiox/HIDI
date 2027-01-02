@@ -3,6 +3,7 @@
 package gui
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -111,19 +112,32 @@ func (w *window) editProfile(path, device string) {
 	}
 	doc, err := OpenProfile(path)
 	if err != nil {
-		// Said on the settings sheet, which is opened for it: the page
-		// that would say it does not open.
-		w.settings.message = fmt.Sprintf("%s cannot be edited here: %v", path, strings.ReplaceAll(err.Error(), "\n", " "))
-		w.gear.set(true, time.Now())
-		w.settings.refresh(w.opts.Paths, w.opts.Ports, time.Now(), true)
+		w.cannotEdit(path, err)
 		return
 	}
-	doc.ReadOnly = IsFactory(path, w.opts.Paths)
-	w.edit = &editor{doc: doc, layout: doc.DefaultLayout(), held: map[string]bool{}, device: device}
+	w.edit = w.addDoc(doc)
+	w.edit.device = device
+}
+
+// addDoc keeps a profile that is open for changing, and the state of its
+// page.
+func (w *window) addDoc(doc *ProfileDoc) *editor {
+	doc.ReadOnly = IsFactory(doc.Path, w.opts.Paths)
 	if w.docs == nil {
 		w.docs = map[string]*editor{}
 	}
-	w.docs[path] = w.edit
+	e := &editor{doc: doc, layout: doc.DefaultLayout(), held: map[string]bool{}}
+	w.docs[doc.Path] = e
+	return e
+}
+
+// cannotEdit says on the settings sheet, which is opened for it, why a page
+// does not open. The file goes by its name alone, since the line is cut where
+// it is too long, and the reason is at its end.
+func (w *window) cannotEdit(path string, err error) {
+	w.settings.message = fmt.Sprintf("%s cannot be edited here: %v", filepath.Base(path), strings.ReplaceAll(err.Error(), "\n", " "))
+	w.gear.set(true, time.Now())
+	w.settings.refresh(w.opts.Paths, w.opts.Ports, time.Now(), true)
 }
 
 // offerOwn draws the button that gives a device a profile for itself
@@ -216,8 +230,8 @@ func (e *editor) try(err error) {
 	}
 }
 
-// preview gives the running HIDI the profile as it is shown, to play
-// with, if it differs from the file; otherwise the file counts again.
+// preview gives the running HIDI the profile as it is shown, to play with
+// and to keep, if it differs from the file; otherwise the file counts again.
 // The asking is done beside the drawing, the newest text for each file
 // last.
 func (w *window) preview(doc *ProfileDoc) {
@@ -268,6 +282,9 @@ func (w *window) drawEditor(state *ipc.Snapshot, area rl.Rectangle) {
 		}
 		if e.saved {
 			e.saved = false
+			// HIDI knows what was saved also where the last change did not
+			// reach it: it is the same as the file, which counts again.
+			w.profiles.put(doc.Path, string(doc.Text()))
 			w.reload()
 		}
 	}()
@@ -363,7 +380,15 @@ func (w *window) drawEditor(state *ipc.Snapshot, area rl.Rectangle) {
 	revertW := w.buttonWidth("Revert")
 	tools -= revertW + 8
 	if hit, _ := w.dimButton("Revert", doc.Dirty(), tools, y); hit {
-		doc.Revert()
+		if !doc.Revert() {
+			// The file counts again, with its mistakes: there is no
+			// profile to show.
+			w.profiles.put(doc.Path, "")
+			delete(w.docs, doc.Path)
+			w.edit = nil
+			w.cannotEdit(doc.Path, errors.New("the file is invalid"))
+			return
+		}
 		e.try(nil)
 	}
 	redoW := w.buttonWidth("Redo")

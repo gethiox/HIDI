@@ -356,6 +356,13 @@ the file: a change that is taken back by hand, a key dragged away and back
 for one, leaves nothing to save. "Revert" puts the page back to what the
 file says and forgets the steps that could be undone.
 
+The running HIDI holds what was changed and not saved, and plays by it, until
+it is saved or reverted, the file is deleted, or HIDI ends. Closing the window
+changes nothing: opened again, it shows the changes as they were, though what
+could be undone is forgotten. If the file is changed meanwhile, HIDI keeps to
+what the page shows, and the page says so: saving writes over the file,
+"Revert" takes it over.
+
 The `--profiles DIR` option reads profiles from another directory instead of
 HIDI's own. Those are used beside the profiles inside HIDI, not in place of
 them, and win over them. `hidi profiles --export --profiles DIR` writes the

@@ -37,8 +37,10 @@ type Controller interface {
 	// would.
 	DeviceCommand(ctx context.Context, id, command string) error
 	// Preview makes HIDI use text in place of a profile file until the
-	// file changes; an empty text ends that.
+	// file says the same; an empty text ends that. Unsaved returns the
+	// profiles HIDI uses so.
 	Preview(ctx context.Context, file, text string) error
+	Unsaved(ctx context.Context) ([]ipc.UnsavedProfile, error)
 	// Reload asks HIDI to look at its profile files now, after the
 	// window wrote one.
 	Reload(ctx context.Context) error

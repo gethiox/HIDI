@@ -412,6 +412,78 @@ func TestProfileDocUndoAndSave(t *testing.T) {
 	}
 }
 
+// The changes an earlier window did not save are shown by the next one as
+// they were, and can be saved, taken back and gone on with.
+func TestResumeProfile(t *testing.T) {
+	const (
+		saved = "schema = 1\nname = \"Mine\"\n[[layout]]\nname = \"L\"\n[layout.bindings]\nKEY_Q = \"C3\" # the first\n"
+		mine  = "schema = 1\nname = \"Mine\"\n[[layout]]\nname = \"L\"\n[layout.bindings]\nKEY_Q = \"D3\" # the first\n"
+		other = "schema = 1\nname = \"Mine\"\n[[layout]]\nname = \"L\"\n[layout.bindings]\nKEY_Q = \"E3\" # the first\n"
+	)
+	path := filepath.Join(t.TempDir(), "mine.toml")
+	resume := func(disk string, changed bool) *ProfileDoc {
+		t.Helper()
+		if err := os.WriteFile(path, []byte(disk), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		doc, err := ResumeProfile(ipc.UnsavedProfile{File: path, Text: mine, FileChanged: changed})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := doc.Reload(); err != nil {
+			t.Fatal(err)
+		}
+		if string(doc.Text()) != mine || !doc.Dirty() || doc.Elsewhere != changed || doc.CanUndo() || doc.Profile.Source != path {
+			t.Fatalf("resumed: unsaved %v, file changed %v, undo %v\n%s", doc.Dirty(), doc.Elsewhere, doc.CanUndo(), doc.Text())
+		}
+		return doc
+	}
+	onDisk := func() string { text, _ := os.ReadFile(path); return string(text) }
+
+	doc := resume(saved, false)
+	if !doc.Revert() || doc.Dirty() || string(doc.Text()) != saved || onDisk() != saved {
+		t.Errorf("taken back: %s", doc.Text())
+	}
+	doc = resume(saved, false)
+	if err := doc.Save(); err != nil || doc.Dirty() || onDisk() != mine {
+		t.Errorf("saved: %v\n%s", err, onDisk())
+	}
+	// The file was changed between the two windows: the warning stays until
+	// the changes are saved or taken back.
+	doc = resume(other, true)
+	if err := doc.SetDefault("octave", 1); err != nil || !doc.Elsewhere {
+		t.Errorf("changed further: %v, file changed %v", err, doc.Elsewhere)
+	}
+	if !doc.Revert() || doc.Elsewhere || string(doc.Text()) != other {
+		t.Errorf("taken back to the changed file: %s", doc.Text())
+	}
+	if doc.Reload(); doc.Elsewhere {
+		t.Error("the warning is back though nothing waits to be saved")
+	}
+	// The file has mistakes now: there is nothing to go back to, but saving
+	// mends it.
+	doc = resume("no profile", true)
+	if doc.Revert() || string(doc.Text()) != mine {
+		t.Errorf("taken back to a broken file: %s", doc.Text())
+	}
+	if err := doc.Save(); err != nil || onDisk() != mine || doc.Elsewhere {
+		t.Errorf("saved over a broken file: %v", err)
+	}
+	// Somebody else wrote the very same.
+	doc = resume(saved, false)
+	os.WriteFile(path, []byte(mine), 0o644)
+	if _, err := doc.Reload(); err != nil || doc.Dirty() || doc.Elsewhere {
+		t.Errorf("the same by other hands: %v, unsaved %v", err, doc.Dirty())
+	}
+	// What cannot be shown is refused.
+	if _, err := ResumeProfile(ipc.UnsavedProfile{File: path, Text: "no profile"}); err == nil {
+		t.Error("text that is no profile was taken")
+	}
+	if _, err := ResumeProfile(ipc.UnsavedProfile{File: path + "x", Text: mine}); err == nil {
+		t.Error("a file that is gone was taken")
+	}
+}
+
 // Layouts are added, removed, put in another order, and one is chosen to
 // start with.
 func TestProfileDocLayouts(t *testing.T) {

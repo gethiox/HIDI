@@ -317,6 +317,16 @@ type request struct {
 	Port int `json:"port,omitempty"`
 }
 
+// UnsavedProfile is a profile that was changed in the window and not saved.
+// HIDI holds it, so that it outlasts the window.
+type UnsavedProfile struct {
+	File string `json:"file"`
+	Text string `json:"text"`
+	// FileChanged says that the file is not what it was when the changes
+	// began: saving writes over what somebody else did.
+	FileChanged bool `json:"file_changed,omitempty"`
+}
+
 // previewHead is how a preview request begins, byte for byte: such a
 // request may be longer than any other, and the server tells by this.
 const previewHead = `{"op":"preview"`
@@ -329,9 +339,11 @@ const settingsHead = `{"op":"settings"`
 type response struct {
 	Snapshot *Snapshot `json:"snapshot,omitempty"`
 	// Settings, for "current_settings", are the settings HIDI goes by.
-	Settings string   `json:"settings,omitempty"`
-	Log      *LogLine `json:"log,omitempty"`
-	Error    string   `json:"error,omitempty"`
+	Settings string `json:"settings,omitempty"`
+	// Unsaved, for "unsaved", are the profiles that wait to be saved.
+	Unsaved []UnsavedProfile `json:"unsaved,omitempty"`
+	Log     *LogLine         `json:"log,omitempty"`
+	Error   string           `json:"error,omitempty"`
 }
 
 // Host is what the server needs from the running HIDI.
@@ -383,9 +395,11 @@ type Host struct {
 	LogLines func(from, to int) []LogLine
 	LogTotal func() int
 	// Preview makes HIDI use text in place of a profile file, without
-	// the file being written, until the file changes on disk or Preview
-	// is called with an empty text. Nil for a host that cannot.
+	// the file being written, until the file says the same or is deleted,
+	// or Preview is called with an empty text. Unsaved returns what was
+	// handed over so and is in use. Nil for a host that cannot.
 	Preview func(file, text string) error
+	Unsaved func() []UnsavedProfile
 }
 
 // Notifier tells any number of listeners that something changed, without

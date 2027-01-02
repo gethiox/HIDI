@@ -57,6 +57,10 @@ func (c *Client) ask(ctx context.Context, op string) (Snapshot, error) {
 	return c.send(ctx, request{Op: op})
 }
 
+// ErrRefused is what a request fails with that reached HIDI, where HIDI does
+// not do it, or does not know it: it may be an older one that still runs.
+var ErrRefused = errors.New("HIDI returned an error")
+
 // send makes one request and returns the state HIDI answers with.
 func (c *Client) send(ctx context.Context, req request) (Snapshot, error) {
 	resp, err := c.exchange(ctx, func(w io.Writer) error { return json.NewEncoder(w).Encode(req) })
@@ -99,19 +103,27 @@ func (c *Client) exchange(ctx context.Context, write func(io.Writer) error) (res
 		return response{}, fmt.Errorf("reading response from HIDI: %w", err)
 	}
 	if resp.Error != "" {
-		return response{}, errors.New("HIDI returned an error: " + resp.Error)
+		return response{}, fmt.Errorf("%w: %s", ErrRefused, resp.Error)
 	}
 	return resp, nil
 }
 
 // Preview makes the running HIDI use text in place of a profile file,
 // without the file being written: for trying a change before it is saved.
-// It lasts until the file changes on disk; an empty text ends it at once.
+// It lasts until the file says the same or is deleted, or HIDI ends; an empty
+// text ends it at once.
 func (c *Client) Preview(ctx context.Context, file, text string) error {
 	return c.long(ctx, previewHead, struct {
 		File string `json:"file"`
 		Text string `json:"text"`
 	}{file, text})
+}
+
+// Unsaved returns the profiles the running HIDI uses in place of their
+// files, as [Client.Preview] gave them.
+func (c *Client) Unsaved(ctx context.Context) ([]UnsavedProfile, error) {
+	resp, err := c.exchange(ctx, func(w io.Writer) error { return json.NewEncoder(w).Encode(request{Op: "unsaved"}) })
+	return resp.Unsaved, err
 }
 
 // TrySettings makes HIDI behave by settings, written as the settings file

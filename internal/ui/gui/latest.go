@@ -14,7 +14,11 @@ type latest[K comparable, V any] struct {
 	mu      sync.Mutex
 	waiting map[K]V
 	busy    bool
+	work    sync.WaitGroup
 }
+
+// wait returns when everything that was given has been handed over.
+func (l *latest[K, V]) wait() { l.work.Wait() }
 
 // put gives a value. It returns at once.
 func (l *latest[K, V]) put(key K, value V) {
@@ -25,11 +29,15 @@ func (l *latest[K, V]) put(key K, value V) {
 	l.waiting[key] = value
 	idle := !l.busy
 	l.busy = true
+	if idle {
+		l.work.Add(1)
+	}
 	l.mu.Unlock()
 	if !idle {
 		return // the one at work takes it along
 	}
 	go func() {
+		defer l.work.Done()
 		for {
 			l.mu.Lock()
 			var (

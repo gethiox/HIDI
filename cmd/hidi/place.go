@@ -113,14 +113,19 @@ func findPlace(root, profiles string, prepare bool) place {
 	return pl
 }
 
-// load reads the profiles: those of HIDI's own directory alone, or the
-// built-in ones with those of the directory named beside them.
+// load reads the profiles to use: all but those of the user's that are
+// turned off.
 func (pl place) load() ([]*config.Profile, []config.Problem, error) {
+	profiles, problems, err := pl.loadAll()
+	return config.Enabled(profiles), problems, err
+}
+
+// loadAll reads the profiles: those of HIDI's own directory alone, or the
+// built-in ones with those of the directory named beside them.
+func (pl place) loadAll() ([]*config.Profile, []config.Problem, error) {
 	if pl.managed {
-		// The factory profiles and the user's, those of the user's that
-		// are turned off left out.
 		profiles, problems := config.LoadKinds(pl.paths.Factory, pl.paths.User)
-		return config.Enabled(profiles), problems, nil
+		return profiles, problems, nil
 	}
 	return config.Load(pl.profiles)
 }

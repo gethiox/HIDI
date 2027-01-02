@@ -417,6 +417,19 @@ takes over the player's state and what was sent (`Engine.Handover`). A device th
 only twice a second, so that a profile added later can still claim it without
 HIDI following every movement of a mouse.
 
+What is changed in the window and not saved is HIDI's to keep: the window
+hands over the whole text with every change, and holds nothing HIDI does not
+have but the steps to undo. Settings replace the ones in use
+(`liveSettings`); a profile stands in for its file (`previews`), whatever
+happens to the file, until the file says the same, is deleted, or the window
+takes the change back. So saving is writing the file: HIDI lets go of the
+change when it sees that the two are equal, and the old profile is never in
+use in between. A window that opens asks HIDI for what it keeps, and one that
+finds HIDI started anew hands over what it shows as not saved. Nothing of it is
+written to disk. When the window closes, its process goes on until HIDI has
+answered the last request, for three seconds at the most; a request that did
+not arrive whole is not carried out.
+
 ### Logging
 
 Every component logs through `log/slog` to one `logging.Log`, which writes
