@@ -317,7 +317,7 @@ func (c *Client) KeepsUpdates() bool { return c.server >= 6 }
 // description cannot be read. Neither ends the connection, nor keeps the
 // others from being lit.
 func (c *Client) Controllers() ([]Controller, error) {
-	answers, err := c.Describe(0)
+	answers, err := c.Describe(time.Time{})
 	if err != nil {
 		return nil, err
 	}
@@ -341,10 +341,9 @@ type Answer struct {
 // that of a server that does not say.
 func (c *Client) Protocol() int { return int(c.server) }
 
-// Describe asks the server about every controller there is. Once limit has
-// passed, if it is not 0, it asks about no more of them.
-func (c *Client) Describe(limit time.Duration) ([]Answer, error) {
-	began := time.Now()
+// Describe asks the server about every controller there is, and about no more
+// of them once it is later than until, if that is set.
+func (c *Client) Describe(until time.Time) ([]Answer, error) {
 	reply, err := c.ask(0, packetControllerCount, nil, answerWait)
 	if err != nil {
 		return nil, err
@@ -360,7 +359,7 @@ func (c *Client) Describe(limit time.Duration) ([]Answer, error) {
 	for i := range count {
 		a := &answers[i]
 		a.Index = int(i)
-		if limit > 0 && time.Since(began) > limit {
+		if !until.IsZero() && time.Now().After(until) {
 			a.Err = errors.New("not requested; the OpenRGB server is too slow")
 			continue
 		}

@@ -98,7 +98,7 @@ func askOpenRGB(address string, devices []input.Examined) *report.OpenRGB {
 	}
 	defer client.Close()
 	out.Protocol = client.Protocol()
-	answers, err := client.Describe(10 * time.Second)
+	answers, err := client.Describe(time.Now().Add(10 * time.Second))
 	if err != nil {
 		out.Err = err
 		return out

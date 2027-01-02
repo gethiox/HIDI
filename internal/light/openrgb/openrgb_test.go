@@ -327,7 +327,7 @@ func TestSlowServer(t *testing.T) {
 		t.Fatalf("Controllers with one unreadable: %+v, %v", controllers, err)
 	}
 	// For a report it is there, with what went wrong.
-	answers, err := c.Describe(time.Minute)
+	answers, err := c.Describe(time.Now().Add(time.Minute))
 	if err != nil || len(answers) != 2 || answers[0].Err == nil || answers[1].Err != nil {
 		t.Fatalf("Describe with one unreadable: %+v, %v", answers, err)
 	}
@@ -337,7 +337,7 @@ func TestSlowServer(t *testing.T) {
 	s.mu.Lock()
 	asked := s.asked
 	s.mu.Unlock()
-	if answers, err := c.Describe(1); err != nil || len(answers) != 2 || answers[1].Index != 1 || answers[1].Err == nil {
+	if answers, err := c.Describe(time.Now().Add(-time.Second)); err != nil || len(answers) != 2 || answers[1].Index != 1 || answers[1].Err == nil {
 		t.Errorf("Describe without time: %+v, %v", answers, err)
 	}
 	s.mu.Lock()
