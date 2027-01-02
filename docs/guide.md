@@ -60,13 +60,10 @@ sequencer. It does not need root, but your user needs access to both.
   menu there. After moving the folder or unpacking a new version, start HIDI
   from there once and copy the file again.
 
-- **Libraries:** the build with a window needs glibc, `libffi.so.8`
-  (`libffi8` on Debian and Ubuntu, `libffi` on Fedora and Arch) and
-  `libraylib.so.6.2.0` from the archive. Without them, HIDI does not start,
-  not even headless. The window also needs `libEGL.so.1` and
-  `libxkbcommon.so.0`, with `libX11`, `libXext`, `libXrandr`, `libXi` and
-  `libXcursor` on X11, or `libwayland-client`, `-cursor` and `-egl` on
-  Wayland. Nearly every desktop has them.
+- **Libraries:** the build with a window needs glibc, `libX11.so.6`,
+  `libffi.so.8` (`libffi8` on Debian and Ubuntu, `libffi` on Fedora and
+  Arch) and `libraylib.so.6.2.0` from the archive. Without them, HIDI does
+  not start, not even headless.
 - **Wayland:** the title bar may show a generic icon; the task bar shows
   HIDI's when it matches `HIDI.desktop`.
 - **No desktop:** use `linux-amd64-headless` or `linux-arm64-headless`. They

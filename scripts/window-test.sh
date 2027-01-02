@@ -4,7 +4,7 @@
 #
 # Needs: Xvfb, xdotool and Mesa's software OpenGL. On Ubuntu:
 #
-#   apt-get install xvfb xdotool libgl1-mesa-dri libegl1 libxkbcommon0 libxcursor1 libxi6 libxrandr2
+#   apt-get install xvfb xdotool libgl1-mesa-dri
 #
 # Usage: scripts/window-test.sh [go test flags, such as -run TestWindowMain]
 # HIDI_TEST_SECONDS says how long the window is used at random; 5 seconds

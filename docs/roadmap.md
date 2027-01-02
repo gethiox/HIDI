@@ -221,7 +221,7 @@ Windows:
   clears the hang.
 - The window stands still while it is moved or resized. A change to
   raylib's Win32 backend that fixes this is on the maintainer's forks
-  (`win32-modal-loop-frames`), and not in raylib-go 0.63.1.
+  (`win32-modal-loop-frames`), and not in raylib-go 0.63.0.
 - The Steam Controller of 2015 and the Steam Deck's controls are read only
   through Steam.
 - Keys typed into a program that runs as administrator may not reach HIDI
