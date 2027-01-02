@@ -4,6 +4,9 @@ package gui
 
 import rl "github.com/gen2brain/raylib-go/raylib"
 
+// hasDisplay reports whether there is a desktop to open a window on.
+func hasDisplay() bool { return true }
+
 // raise asks Windows to bring the window to the front, which it does for a
 // window whose process was given the right to: see package ipc.
 func raise() bool {

@@ -4,6 +4,7 @@ package gui
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"path/filepath"
@@ -169,6 +170,9 @@ func colA(c RGB, alpha uint8) rl.Color { return rl.NewColor(c.R, c.G, c.B, alpha
 // Run opens the window and returns when it is closed or ctx is cancelled.
 // It must be called from the program's main goroutine.
 func Run(ctx context.Context, hidi Controller, opts Options) error {
+	if !hasDisplay() {
+		return errors.New("failed to open the window; no desktop is running here")
+	}
 	// The windowing system wants all its calls from one thread.
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()

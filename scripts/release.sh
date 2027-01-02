@@ -131,7 +131,7 @@ if [ -z "$raylib_dir" ] || [ -z "$ffi_dir" ]; then
 fi
 
 # system/architecture, the name it has in a file name, and build tags.
-# The Linux programs load libX11 and libffi for their window when they
+# The Linux programs load raylib and libffi for their window when they
 # start, and do not start without them; those built with the tag headless
 # have no window and need no library of the system, for machines without a
 # desktop. There are no 32-bit programs: the window cannot be had there,
@@ -182,19 +182,16 @@ echo "$targets" | while read -r target name buildtags; do
         chmod 0644 "$work/$dir/libraylib.so.6.2.0"
     fi
     if [ "$buildtags" = extlib ] || [ "$goos" = windows ]; then
-        # The notices of raylib, of its Go bindings and of GLFW, which
-        # the library holds: raylib's own is in its header.
+        # The notices of raylib and of its Go bindings: raylib's own is in
+        # its header.
         {
-            echo "The raylib library beside HIDI is raylib, with GLFW, as raylib-go ships it."
+            echo "The raylib library beside HIDI is raylib, as raylib-go ships it."
             echo
             echo "== raylib =="
             sed -n '/LICENSE: zlib/,/source distribution/p' "$raylib_dir/raylib.h" | sed 's/^\* \{0,3\}//'
             echo
             echo "== raylib-go =="
             cat "$raylib_dir/LICENSE"
-            echo
-            echo "== GLFW =="
-            cat "$raylib_dir/external/glfw/LICENSE.md"
         } >"$work/$dir/raylib-LICENSE.txt"
         chmod 0644 "$work/$dir/raylib-LICENSE.txt"
     fi

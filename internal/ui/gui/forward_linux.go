@@ -3,6 +3,8 @@
 package gui
 
 import (
+	"os"
+
 	"github.com/ebitengine/purego"
 	rl "github.com/gen2brain/raylib-go/raylib"
 )
@@ -31,15 +33,22 @@ const (
 	x11FromUser      = 2             // the "source indication" of a task bar or pager
 )
 
-// x11Window returns the window for X11, or 0 on Wayland. The library gives
-// a pointer to a window's number on the one, which has 32 bits, and on the
-// other one to a structure that begins with an address.
+// x11Window returns the window's number for X11, or 0 on Wayland, where the
+// library gives an address instead. It opens the window there wherever it
+// finds the variable set, and says nowhere that it did.
 func x11Window() uint64 {
-	handle := (*uint64)(rl.GetWindowHandle())
-	if handle == nil || *handle >= 1<<32 {
+	if _, wayland := os.LookupEnv("WAYLAND_DISPLAY"); wayland {
 		return 0
 	}
-	return *handle
+	return uint64(uintptr(rl.GetWindowHandle()))
+}
+
+// hasDisplay reports whether there is a desktop to open a window on. Without
+// one the library would take over the screen of the text console.
+func hasDisplay() bool {
+	_, wayland := os.LookupEnv("WAYLAND_DISPLAY")
+	_, x11 := os.LookupEnv("DISPLAY")
+	return wayland || x11
 }
 
 // raise asks the desktop to bring the window to the front, and reports
