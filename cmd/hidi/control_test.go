@@ -77,6 +77,12 @@ func serveFake(t *testing.T) (socket string, state *ipc.Snapshot, mu *sync.Mutex
 		},
 		LogTotal: func() int { return 1 },
 	}
+	serve(t, server, host)
+	return socket, state, mu, changes
+}
+
+// serve runs a control server until the test ends.
+func serve(t *testing.T, server *ipc.Server, host ipc.Host) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() {
@@ -87,7 +93,6 @@ func serveFake(t *testing.T) (socket string, state *ipc.Snapshot, mu *sync.Mutex
 		cancel()
 		<-done
 	})
-	return socket, state, mu, changes
 }
 
 func TestControlCommands(t *testing.T) {

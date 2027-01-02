@@ -57,6 +57,15 @@ func (p Paths) RawMIDI() string {
 	return filepath.Join(p.State, rawMIDIName)
 }
 
+// Reports is the directory the device reports are kept in; empty where
+// nothing is kept.
+func (p Paths) Reports() string {
+	if p.State == "" {
+		return ""
+	}
+	return filepath.Join(p.State, reportsName)
+}
+
 // Window is the file in which the window notes how it was left; empty
 // where nothing is kept.
 func (p Paths) Window() string {

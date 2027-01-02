@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"time"
 
+	"github.com/gethiox/HIDI/internal/input"
 	"github.com/gethiox/HIDI/internal/output"
 )
 
@@ -18,6 +19,13 @@ var errUnsupported = fmt.Errorf("HIDI does not support %s yet", runtime.GOOS)
 func Devices(problem func(what string, err error)) (*Source, error) {
 	return nil, errUnsupported
 }
+
+// Examine looks at every input device there is. It is not implemented for
+// this platform yet.
+func Examine() ([]input.Examined, error) { return nil, errUnsupported }
+
+// System names the system, for a report.
+func System() string { return runtime.GOOS }
 
 // Ports lists the existing MIDI ports an instrument can be connected to. It
 // is not implemented for this platform yet.

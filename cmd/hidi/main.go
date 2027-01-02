@@ -56,6 +56,8 @@ Commands:
   config    show where HIDI keeps its settings and profiles
   profiles  list the profiles, check them, or write the built-in ones out
   doctor    check system requirements
+  report    save a report on the devices and settings, to share when asking for
+            help
   version   print version information
   help      show this help
 
@@ -166,6 +168,8 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return cmdPorts(args[1:], stdout, stderr)
 	case "doctor":
 		return cmdDoctor(ctx, args[1:], stdout, stderr)
+	case "report":
+		return cmdReport(ctx, args[1:], stdout, stderr)
 	case "config":
 		return cmdConfig(args[1:], stdout, stderr)
 	case "profiles":

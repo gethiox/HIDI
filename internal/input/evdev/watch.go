@@ -242,9 +242,24 @@ func (w *Watcher) run(changes <-chan change) {
 	}
 }
 
-// formDevices groups nodes by the hardware they belong to and returns one
-// device for each group, in a stable order.
+// formDevices makes devices of nodes and begins to read them.
 func formDevices(pending map[string]*Node, udev string) []*Device {
+	var devices []*Device
+	for _, f := range groupNodes(pending, udev) {
+		devices = append(devices, newDevice(f.nodes, f.name))
+	}
+	return devices
+}
+
+// formed is the nodes that make a device, in order, and its name.
+type formed struct {
+	nodes []*Node
+	name  string
+}
+
+// groupNodes groups nodes by the hardware they belong to and returns one
+// device for each group and kind, in a stable order.
+func groupNodes(pending map[string]*Node, udev string) []formed {
 	groups := map[groupKey][]*Node{}
 	var order []groupKey
 	infos := make([]Info, 0, len(pending))
@@ -268,7 +283,7 @@ func formDevices(pending map[string]*Node, udev string) []*Device {
 		groups[key] = append(groups[key], nodes[info.Path])
 	}
 
-	devices := make([]*Device, 0, len(order))
+	devices := make([]formed, 0, len(order))
 	for _, key := range order {
 		nodes := groups[key]
 		infos := make([]Info, len(nodes))
@@ -292,7 +307,7 @@ func formDevices(pending map[string]*Node, udev string) []*Device {
 			if strings.HasPrefix(name, hardware) {
 				name = hardware
 			}
-			devices = append(devices, newDevice(sub, name))
+			devices = append(devices, formed{sub, name})
 		}
 	}
 	return devices

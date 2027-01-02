@@ -41,6 +41,25 @@ func TestStructSizes(t *testing.T) {
 	}
 }
 
+// Whatever the machine has is described, also beside a watcher.
+func TestExamine(t *testing.T) {
+	w, err := Watch(Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer w.Close()
+	devices, err := Examine(false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range devices {
+		t.Logf("%+v", d)
+		if d.Why == "" || len(d.Interfaces) == 0 {
+			t.Errorf("%q has no reason or no interface", d.Name)
+		}
+	}
+}
+
 // The watcher must start and stop cleanly, also on a machine without a
 // keyboard, and only one may run at a time.
 func TestWatchAndClose(t *testing.T) {

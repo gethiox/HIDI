@@ -61,6 +61,7 @@ All packages live under `internal/`; HIDI does not offer a Go API.
 | `ipc` | exists | Local control protocol between the running HIDI and its clients. |
 | `ui` | exists | The interfaces of the desktop. `ui/tray` is the icon in the notification area and `ui/gui` the window. The terminal views live in `cmd/hidi`. |
 | `blink` | exists | The blinking of learning mode, by the clock alone, so that the icon, the window and a keyboard's lights blink together. |
+| `report` | exists | The text of a device report, from what the backends, the settings and the running HIDI tell, without what identifies the user. |
 | `crashlog` | exists | Keeps what the Go runtime prints when HIDI dies in a file, so that the next start can say where it is. |
 | `priority` | exists | Has the system run HIDI before ordinary programs, where it may. |
 | `e2e` | exists | The end-to-end tests on Linux: the real program, keyboards made in software, and a MIDI receiver. HIDI is played, stopped, killed, used at random and timed, and the power of its disk is cut. No code of its own. |
@@ -699,7 +700,7 @@ HIDI writes in its own directories and nowhere else, as released:
 | What | Windows | Linux |
 |---|---|---|
 | Settings and profiles | `%AppData%\HIDI` | `~/.config/HIDI` |
-| HIDI's own notes (`written.json`, `window.json`, `devices.json`, `rawmidi.json`), crash reports, the control socket | `%LocalAppData%\HIDI` | `~/.local/state/HIDI`; the socket in `$XDG_RUNTIME_DIR/HIDI` |
+| HIDI's own notes (`written.json`, `window.json`, `devices.json`, `rawmidi.json`), crash and device reports, the control socket | `%LocalAppData%\HIDI` | `~/.local/state/HIDI`; the socket in `$XDG_RUNTIME_DIR/HIDI` |
 
 A directory named with `--config` keeps its notes in `.state` inside it.
 The two usual directories are claimed when HIDI starts, the one of the

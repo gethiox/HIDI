@@ -26,10 +26,9 @@ var (
 
 // Constants from winuser.h for the pointer.
 const (
-	wmApp        = 0x8000
-	pmNoRemove   = 0
-	rimTypeMouse = 0
-	usageMouse   = 0x02
+	wmApp      = 0x8000
+	pmNoRemove = 0
+	usageMouse = 0x02
 	// The messages that ask the pointer's thread to follow or not, and
 	// to keep the pointer where it is or not.
 	wmFollow    = wmApp + 1

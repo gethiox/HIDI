@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -30,6 +31,26 @@ func Devices(problem func(what string, err error)) (*Source, error) {
 		forward(source, w.Devices(), devices)
 	}()
 	return source, nil
+}
+
+// Examine looks at every input device there is and says what HIDI makes of
+// it.
+func Examine() ([]input.Examined, error) { return evdev.Examine() }
+
+// System names the system and its version, for a report.
+func System() string {
+	name := "Linux"
+	if release, err := os.ReadFile("/etc/os-release"); err == nil {
+		for line := range strings.Lines(string(release)) {
+			if value, ok := strings.CutPrefix(strings.TrimSpace(line), "PRETTY_NAME="); ok {
+				name = strings.Trim(value, `"'`)
+			}
+		}
+	}
+	if kernel, err := os.ReadFile("/proc/sys/kernel/osrelease"); err == nil {
+		name += ", kernel " + strings.TrimSpace(string(kernel))
+	}
+	return name
 }
 
 // Ports lists the existing MIDI ports an instrument can be connected to.

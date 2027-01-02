@@ -22,7 +22,8 @@ which Virtual Raw MIDI port each instrument had last (`rawmidi.json`), and
 how the window was left (`window.json`): its place, its size and whether it
 was maximized, which instruments show their input and output, whether
 "Auto select on activity" is off, and whether the warning about keyboards
-treated as one was hidden. That is state, not something you set, and it stays
+treated as one was hidden. The [device reports](guide.md#device-report) are
+kept there too, in `reports`. That is state, not something you set, and it stays
 on the machine:
 
 | System | Directory |

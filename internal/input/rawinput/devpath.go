@@ -21,6 +21,13 @@ type identity struct {
 // device, written in capitals.
 var bluetoothID = regexp.MustCompile(`_VID&(?:[0-9A-F]{4}|[0-9A-F]{2})([0-9A-F]{4})_PID&([0-9A-F]{4})`)
 
+// bluetoothPath reports whether the path is that of a Bluetooth device: it
+// begins with the service the device offers.
+func bluetoothPath(path string) bool {
+	path = strings.ToUpper(path)
+	return strings.Contains(path, "{00001124-") || strings.Contains(path, "{00001812-")
+}
+
 // parsePath reads a device interface path as Raw Input reports it, such as
 //
 //	\\?\HID#VID_046D&PID_C31C&MI_00#7&2a1b3c4d&0&0000#{884b96c3-...}

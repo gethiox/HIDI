@@ -74,8 +74,6 @@ const (
 	ridiDeviceName    = 0x20000007
 	ridiDeviceInfo    = 0x2000000b
 	ridiPreparsedData = 0x20000005
-	rimTypeKeyboard   = 1
-	rimTypeHID        = 2
 	ridevInputSink    = 0x00000100 // receive input without being the active window
 	ridevDevNotify    = 0x00002000 // be told when devices come and go
 	usagePageDesktop  = 0x01
@@ -566,6 +564,11 @@ func keyboardHook(code int32, wParam, lParam uintptr) uintptr {
 // that are present; add tells the game controllers among the latter. ok is
 // false when Windows gave no list, which is not the same as an empty one.
 func deviceHandles() (handles []uintptr, ok bool) {
+	return listHandles(func(typ uint32) bool { return typ == rimTypeKeyboard || typ == rimTypeHID })
+}
+
+// listHandles lists the interfaces of the types that are wanted.
+func listHandles(wanted func(typ uint32) bool) (handles []uintptr, ok bool) {
 	size := unsafe.Sizeof(rawInputDeviceList{})
 	// A device that arrives between the question for the number and the
 	// one for the list makes the list too short for Windows, which then
@@ -584,7 +587,7 @@ func deviceHandles() (handles []uintptr, ok bool) {
 			continue
 		}
 		for _, entry := range list[:min(int(n), len(list))] {
-			if entry.typ == rimTypeKeyboard || entry.typ == rimTypeHID {
+			if wanted(entry.typ) {
 				handles = append(handles, entry.device)
 			}
 		}
@@ -623,6 +626,25 @@ func openToAsk(path string) (windows.Handle, error) {
 type hidAttributes struct {
 	size                     uint32
 	vendor, product, version uint16
+}
+
+// identify tells what an interface belongs to: its maker and product, and the
+// piece of hardware.
+func identify(info ridDeviceInfo, path string) identity {
+	id := parsePath(path)
+	if id.vendor == 0 {
+		if info.typ == rimTypeHID && !isConsumerControl(info.usagePage, info.usage) {
+			id.vendor, id.product = uint16(info.vendor), uint16(info.product)
+		} else {
+			id.vendor, id.product = productID(path)
+		}
+	}
+	// The interfaces of one piece of hardware share its container; where
+	// Windows names none, what the path says has to do.
+	if c := Container(path); c != "" {
+		id.group = c
+	}
+	return id
 }
 
 // productID asks the device for its vendor and product, for one whose path
@@ -886,39 +908,21 @@ func (w *Watcher) take(handle uintptr) verdict {
 	if !ok {
 		return useless
 	}
-	var controller, steam, media bool
-	switch {
-	case info.typ == rimTypeKeyboard:
-	case info.typ == rimTypeHID && isConsumerControl(info.usagePage, info.usage):
-		media = true
-	case info.typ == rimTypeHID && isGameController(info.usagePage, info.usage):
-		controller = true
-	case info.typ == rimTypeHID && isSteamInterface(info.usagePage, info.usage, uint16(info.vendor), uint16(info.product)):
-		controller, steam = true, true
-	default:
+	what := kindOf(info.typ, info.usagePage, info.usage, info.vendor, info.product)
+	if what == kindOther || what == kindMouse {
 		return useless
 	}
+	steam, media := what == kindSteam, what == kindMedia
+	controller := steam || what == kindController
 	path := devicePath(handle)
 	if path == "" {
 		return useless
 	}
-	id := parsePath(path)
-	if id.vendor == 0 {
-		if controller {
-			id.vendor, id.product = uint16(info.vendor), uint16(info.product)
-		} else {
-			id.vendor, id.product = productID(path)
-		}
-	}
+	id := identify(info, path)
 	if !controller && isSteamController(id.vendor, id.product) {
 		// The keyboard a Steam Controller pretends to be while nobody
 		// reads it. HIDI reads the controller itself.
 		return useless
-	}
-	// The interfaces of one piece of hardware share its container; where
-	// Windows names none, what the path says has to do.
-	if c := Container(path); c != "" {
-		id.group = c
 	}
 	kind, typ, group := "Keyboard", control.DeviceKeyboard, id.group
 	// deliver takes the reports of an interface that is read from the

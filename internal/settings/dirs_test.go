@@ -37,6 +37,9 @@ func TestClaimState(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	if err := os.Mkdir(Paths{State: dir}.Reports(), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	if to, err := ClaimState(dir); to != "" || err != nil {
 		t.Fatalf("HIDI's own files: moved to %q, %v", to, err)
 	}

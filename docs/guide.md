@@ -528,12 +528,33 @@ Windows MIDI Services was found.
 |---|---|
 | A device plays the wrong things | `hidi devices` shows which profile it uses. |
 | Some keys do not sound when several are held | [Key rollover](#key-rollover) of the keyboard. |
-| A device is missing, or taken for another kind | `hidi devices` shows what HIDI takes each device for. Please report a wrong one, with its name and model. |
+| A device is missing, or taken for another kind | `hidi devices` shows what HIDI takes each device for. Please report a wrong one, with its model and a [device report](#device-report). |
 | A profile is ignored | `hidi profiles` lists what is wrong with it. |
 | Nothing in the DAW (Linux) | `aconnect -l` lists HIDI's MIDI ports. |
 | Keys sound late while the computer is busy (Linux) | Allow your user real-time priority, as for other audio programs: with your distribution's `realtime` or `audio` group, or an `rtprio` limit in `/etc/security/limits.d/`. `hidi --headless -v` logs "process priority raised" when HIDI has it. |
 | HIDI crashed | The next start names a crash report file; attach it to your bug report. |
 | More detail | `hidi --headless -v` logs ignored devices, `--log-midi` every MIDI message. |
+
+### Device report
+
+```bash
+hidi report
+```
+
+saves a text file to attach to a question or a bug report, and says where it
+is. HIDI does not have to run,
+and nothing is sent anywhere. The report has:
+
+- the versions of HIDI and the system;
+- every input device, whether HIDI uses it and why not, what HIDI takes it
+  for and why, its profile, and its buttons and axes;
+- the settings in use.
+
+**Check a report before you share it.** It may contain personal information,
+such as the name you gave a Bluetooth device. HIDI leaves out serial numbers,
+Bluetooth addresses, the name of your home directory, the contents of
+profiles, and the address of an OpenRGB server on another computer. Windows
+tells less about devices than Linux, so a report from there has less in it.
 
 ### Key rollover
 

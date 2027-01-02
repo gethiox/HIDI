@@ -40,6 +40,7 @@ const (
 	// The socket of the window, as package ipc names it.
 	windowSocketName = "control-window.sock"
 	crashName        = "crash.log" // package crashlog: the report of a crash
+	reportsName      = "reports"   // the directory of the device reports
 )
 
 // ofState reports whether an entry of a state directory is one HIDI 2
@@ -47,7 +48,7 @@ const (
 func ofState(e fs.DirEntry) bool {
 	name := e.Name()
 	if e.IsDir() {
-		return false
+		return name == reportsName
 	}
 	switch {
 	case name == recordName, name == windowName, name == devicesName, name == rawMIDIName, name == socketName, name == socketName+".lock", name == windowSocketName, name == crashName:

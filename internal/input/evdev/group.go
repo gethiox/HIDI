@@ -165,7 +165,7 @@ func pedals(info Info) bool {
 
 // gameController reports whether a node is a game controller: it has a
 // button of one, and is not a keyboard or a mouse that has such buttons
-// by accident.
+// by accident. It says why, or why not if the node looks like one.
 //
 // The kernel numbers the buttons of a device on from the first of its kind,
 // so those of a mouse with more than sixteen run into the buttons of a
@@ -175,9 +175,12 @@ func pedals(info Info) bool {
 // and Chicony's keyboards do, and one key of Sony's laptops has one. What
 // tells such a keyboard from a game controller that has keys as well, as
 // many have media keys and some all there are, is that it has no stick.
-func gameController(info Info) bool {
-	if info.NoGame || graphicsTablet(info) {
-		return false
+func gameController(info Info) (is bool, why string) {
+	if info.NoGame {
+		return false, "udev says it is not a game controller"
+	}
+	if graphicsTablet(info) {
+		return false, "the pen or the buttons of a graphics tablet"
 	}
 	has := func(code uint16) bool { return slices.Contains(info.Keys, control.Key(code)) }
 	manyMouse, manyMacro := has(btnMouseEnd-1), has(keyMacroLast)
@@ -191,7 +194,7 @@ func gameController(info Info) bool {
 		}
 	}
 	if buttons == 0 {
-		return false
+		return false, ""
 	}
 	axes := 0 // of a stick, a pedal, a wheel or a hat
 	for _, axis := range info.Axes {
@@ -199,11 +202,12 @@ func gameController(info Info) bool {
 			axes++
 		}
 	}
+	why = fmt.Sprintf("game controller buttons: %d, axes: %d", buttons, axes)
 	if touch := has(btnLeft) || has(btnToolFinger) || has(btnTouch); axes >= 2 && !touch {
-		return true
+		return true, why
 	}
 	if buttons == 1 && axes == 0 && keyboardKeys > 0 {
-		return false
+		return false, "only one game controller button, no axes, and keyboard keys"
 	}
 	common := 0
 	for _, code := range commonKeys {
@@ -211,7 +215,10 @@ func gameController(info Info) bool {
 			common++
 		}
 	}
-	return common < minCommonKeys && !typesText(info)
+	if common >= minCommonKeys || typesText(info) {
+		return false, why + ", but the keys of a keyboard"
+	}
+	return true, why
 }
 
 // typesText reports whether a node has a key for every letter.
@@ -233,23 +240,36 @@ func typesText(info Info) bool {
 // that is a pointer as well, real or made by a program that combines the
 // two, has the letters.
 func nodeType(info Info) control.DeviceType {
+	t, _ := judge(info)
+	return t
+}
+
+// judge is nodeType, and says what made it decide.
+func judge(info Info) (t control.DeviceType, why string) {
 	keyboardKeys := 0
 	for _, key := range info.Keys {
 		if key.Num < keyTyping {
 			keyboardKeys++
 		}
 	}
+	game, why := gameController(info)
 	switch {
-	case gameController(info):
-		return control.DeviceGamepad
+	case game:
+		return control.DeviceGamepad, why
 	case info.Relative && slices.Contains(info.Keys, control.Key(btnLeft)) && !typesText(info):
-		return control.DeviceMouse
+		return control.DeviceMouse, "moves the pointer and has a left button"
 	case graphicsTablet(info) && slices.Contains(info.Axes, control.Axis(absPressure)):
-		return control.DeviceUnknown // which may declare all keys there are
+		return control.DeviceUnknown, "a graphics tablet" // which may declare all keys there are
 	case keyboardKeys >= minKeyboardKeys:
-		return control.DeviceKeyboard
+		return control.DeviceKeyboard, fmt.Sprintf("keyboard keys: %d", keyboardKeys)
+	case why != "":
+		return control.DeviceUnknown, why
+	case touchpad(info):
+		return control.DeviceUnknown, "a touchpad"
+	case pedals(info):
+		return control.DeviceUnknown, "USB device with axes of a game controller and nothing else"
 	}
-	return control.DeviceUnknown
+	return control.DeviceUnknown, fmt.Sprintf("no game controller buttons, and %d keyboard keys of at least %d", keyboardKeys, minKeyboardKeys)
 }
 
 // deviceType classifies a device from its nodes, which must be sorted. The

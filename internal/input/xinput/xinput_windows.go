@@ -130,6 +130,12 @@ type Watcher struct {
 	close   sync.Once
 }
 
+// Available reports whether the system offers XInput.
+func Available() bool {
+	_, err := load()
+	return err == nil
+}
+
 // Watch starts watching for controllers.
 func Watch() (*Watcher, error) {
 	lib, err := load()

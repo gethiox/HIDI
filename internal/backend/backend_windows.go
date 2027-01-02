@@ -7,6 +7,8 @@ import (
 	"sync"
 	"time"
 
+	"golang.org/x/sys/windows"
+
 	"github.com/gethiox/HIDI/internal/input"
 	"github.com/gethiox/HIDI/internal/input/rawinput"
 	"github.com/gethiox/HIDI/internal/input/xinput"
@@ -62,6 +64,18 @@ func Devices(problem func(what string, err error)) (*Source, error) {
 		close(devices)
 	}()
 	return source, nil
+}
+
+// Examine looks at every input device there is and says what HIDI makes of
+// it.
+func Examine() ([]input.Examined, error) {
+	return rawinput.Examine(xinput.Available())
+}
+
+// System names the system and its version, for a report.
+func System() string {
+	major, minor, build := windows.RtlGetNtVersionNumbers()
+	return fmt.Sprintf("Windows %d.%d, build %d", major, minor, build)
 }
 
 // Ports lists the existing MIDI ports an instrument can be connected to. It

@@ -202,7 +202,8 @@ history are in `docs/plans/analog-controls.md`.
   stick nobody has moved yet no longer bends the pitch when HIDI is turned
   on, and simulated lights go off in the window at once. HIDI has one window:
   opened again, it comes to the front. Profile changes that are not saved
-  outlast the window, as those of the settings do.
+  outlast the window, as those of the settings do. `hidi report`
+  saves a report about the input devices to share.
 
 ## Known limits
 
@@ -265,10 +266,8 @@ Next:
   and glide of keys, renaming, new profiles.
 - MIDI ports chosen per instrument instead of `--connect` for all, as raw
   MIDI ports are already.
-- "Copy device details": a button that copies what a device reports, for a
-  report on GitHub about one that is not recognised, without its serial
-  number and Bluetooth address. Such reports would also be the test data
-  for Windows, which has none yet.
+- Test data of real devices for Windows, which has none yet, from device
+  reports.
 - Choosing what a device is where HIDI gets it wrong: a keyboard, a game
   controller, or nothing HIDI should use.
 

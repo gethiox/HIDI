@@ -109,7 +109,7 @@ the − and + buttons in the window.
 | Linux: no input devices detected | Install the udev rule above. `hidi devices` lists what HIDI sees. |
 | Linux: DAW lists no HIDI device | Many DAWs read "real" MIDI devices only. See [DAWs under Linux](docs/guide.md#daws-under-linux). |
 | Linux: a controller has fewer buttons or hats than on Windows | Linux supports 80 buttons and one hat. See [workarounds](docs/guide.md#many-buttons-and-hats-on-linux). |
-| Anything else | `hidi doctor` checks the system step by step. |
+| Anything else | `hidi doctor` checks the system step by step. To ask for help, attach a [device report](docs/guide.md#device-report). |
 
 Commands: `hidi --help`. Options: `hidi --headless --help`.
 
