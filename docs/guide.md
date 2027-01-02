@@ -612,7 +612,7 @@ device of their own. Play that forwarded device in HIDI instead.
 
 ## Building from source
 
-Go 1.27 or later, no C toolchain:
+Go 1.27.5 or later, no C toolchain:
 
 ```bash
 CGO_ENABLED=0 go build -o HIDI ./cmd/hidi

@@ -57,9 +57,9 @@ fi
 epoch=$(git log -1 --format=%ct)
 export SOURCE_DATE_EPOCH=$epoch TZ=UTC LC_ALL=C
 export CGO_ENABLED=0 GOFLAGS=-mod=readonly
-# The toolchain go.mod names, whatever Go the builder has installed, and
+# The Go that go.mod names, whatever Go the builder has installed, and
 # none of the builder's own choices for the processors built for.
-export GOTOOLCHAIN=$(sed -n 's/^toolchain //p' go.mod)
+export GOTOOLCHAIN=$(sed -n 's/^go /go/p' go.mod)
 unset GOAMD64 GOARM64 GOEXPERIMENT
 
 rm -rf "$out"

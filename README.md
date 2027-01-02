@@ -119,7 +119,7 @@ Commands: `hidi --help`. Options: `hidi --headless --help`.
 CGO_ENABLED=0 go build -o HIDI ./cmd/hidi
 ```
 
-Go 1.27 or later, no C toolchain. See the
+Go 1.27.5 or later, no C toolchain. See the
 [guide](docs/guide.md#building-from-source) for release builds.
 
 ## License
