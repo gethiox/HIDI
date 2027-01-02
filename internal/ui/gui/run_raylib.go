@@ -128,6 +128,8 @@ type window struct {
 	unsavedHeld heldChanges
 	// requests are those on their way to HIDI, but for the ones below.
 	requests sync.WaitGroup
+	// report is the report made from the settings page.
+	report reporting
 	// profiles hands HIDI the profiles that are changed and not saved, by
 	// their files, and tried the settings that are.
 	profiles latest[string, string]

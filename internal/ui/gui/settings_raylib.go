@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	rl "github.com/gen2brain/raylib-go/raylib"
@@ -19,6 +20,7 @@ import (
 	"github.com/gethiox/HIDI/internal/ipc"
 	"github.com/gethiox/HIDI/internal/light"
 	"github.com/gethiox/HIDI/internal/output"
+	"github.com/gethiox/HIDI/internal/report"
 	"github.com/gethiox/HIDI/internal/settings"
 )
 
@@ -444,6 +446,7 @@ func (w *window) drawSettings(state *ipc.Snapshot, area rl.Rectangle) {
 	sh.midi()
 	sh.lights(state)
 	sh.profiles()
+	sh.diagnostics()
 }
 
 // general draws what turns HIDI on and off, and when.
@@ -866,6 +869,85 @@ func (sh *sheet) profiles() {
 		}
 		sh.y += 8
 	}
+}
+
+// reporting is a report that is being made, or the last one.
+type reporting struct {
+	mu   sync.Mutex
+	busy bool
+	said string // what became of the last one
+	bad  bool
+}
+
+// diagnostics draws what there is for finding out why something does not
+// work: a report to share.
+func (sh *sheet) diagnostics() {
+	w, r := sh.window, &sh.window.report
+	sh.section("Diagnostics")
+	measure := func(s string) float32 { return width(w.sans, s, sizeText) }
+	for _, part := range []struct {
+		text string
+		ink  RGB
+	}{
+		{"A report lists the input devices, how HIDI recognises them, and the settings in use. Attach it when reporting a problem.", colFaint},
+		{report.Notice, colText},
+	} {
+		for _, line := range Wrap(part.text, sh.right-sh.x, measure) {
+			w.text(w.sans, line, sh.x, sh.y, sizeText, col(part.ink))
+			sh.y += 18
+		}
+	}
+	sh.y += 8
+	r.mu.Lock()
+	busy, said, bad := r.busy, r.said, r.bad
+	r.mu.Unlock()
+	hit, end := w.dimButton("Generate report", !busy && w.opts.Report != nil, sh.x, sh.y)
+	if hit {
+		w.makeReport()
+	}
+	dir := w.opts.Paths.Reports()
+	there := false
+	if info, err := os.Stat(dir); dir != "" && err == nil {
+		there = info.IsDir()
+	}
+	if open, _ := w.dimButton("Open folder", there, end+6, sh.y); open {
+		w.open(dir)
+	}
+	sh.y += 34
+	ink := col(colText)
+	switch {
+	case busy:
+		said = "Generating…"
+	case bad:
+		ink = col(AnsiColour(91))
+	}
+	// There is a line also while nothing is said, so that the page keeps its
+	// length. A path goes on in the next one wherever it has to.
+	for _, line := range WrapAnywhere(said, sh.right-sh.x, measure) {
+		w.text(w.sans, line, sh.x, sh.y, sizeText, ink)
+		sh.y += 18
+	}
+}
+
+// makeReport has a report made beside the drawing, and shows its file.
+func (w *window) makeReport() {
+	r := &w.report
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.busy = true
+	go func() {
+		file, err := w.opts.Report(w.ctx)
+		r.mu.Lock()
+		r.busy, r.bad, r.said = false, err != nil, "Saved at: "+file
+		if err != nil {
+			r.said = "Failed: " + strings.ReplaceAll(err.Error(), "\n", " ")
+		}
+		r.mu.Unlock()
+		w.model.Touch()
+		if err == nil && w.ctx.Err() == nil {
+			showInFolder(file) // where there is no file manager, the path has to do
+		}
+	}()
 }
 
 // deleteProfile asks whether a profile of the user's is to be removed,

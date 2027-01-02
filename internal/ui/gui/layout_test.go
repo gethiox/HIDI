@@ -1,6 +1,9 @@
 package gui
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
 
 func TestFlow(t *testing.T) {
 	f := newFlow(10, 110, 5, 20, 6)
@@ -41,6 +44,22 @@ func TestWrap(t *testing.T) {
 	}
 	if got := Wrap("", 9, measure); len(got) != 1 || got[0] != "" {
 		t.Errorf("nothing wraps to %q", got)
+	}
+}
+
+// What is wider than the room is broken where it has to be, between whole
+// characters, and nothing of it is lost.
+func TestWrapAnywhere(t *testing.T) {
+	measure := func(s string) float32 { return float32(len([]rune(s))) }
+	got := WrapAnywhere("Saved at: /home/zoë/reports.txt", 9, measure)
+	if want := []string{"Saved at:", "/home/zoë", "/reports.", "txt"}; !slices.Equal(got, want) {
+		t.Errorf("lines: %q, want %q", got, want)
+	}
+	if got := WrapAnywhere("", 9, measure); !slices.Equal(got, []string{""}) {
+		t.Errorf("nothing wraps to %q", got)
+	}
+	if got := WrapAnywhere("abc", 0, measure); !slices.Equal(got, []string{"abc"}) {
+		t.Errorf("without room: %q", got)
 	}
 }
 

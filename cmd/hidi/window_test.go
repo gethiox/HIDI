@@ -6,6 +6,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"math/rand"
@@ -554,6 +555,35 @@ func TestWindowSettings(t *testing.T) {
 	small, _ := d.see("off", 1) // beside the switch at the top
 	d.click("150%", 1)
 	d.await("a larger interface", func() bool { x, ok := d.see("off", 1); return ok && x.Width > small.Width*1.3 })
+}
+
+// A report is made from the settings page. The button waits for it, and the
+// page says where it is, or what went wrong.
+func TestWindowReport(t *testing.T) {
+	type answer struct {
+		file string
+		err  error
+	}
+	answers := make(chan answer)
+	d := openDesk(t, func(o *gui.Options) {
+		o.ShowSettings = true
+		o.Report = func(context.Context) (string, error) { a := <-answers; return a.file, a.err }
+	})
+	t.Setenv("PATH", "") // no file manager
+	d.scrollTo("Generate report")
+	d.click("Generate report", 1)
+	d.awaitText("Generating…")
+	d.click("Generate report", 1) // does nothing meanwhile
+	answers <- answer{err: errors.New("the disk is full")}
+	d.awaitText("Failed: the disk is full")
+	d.click("Generate report", 1)
+	answers <- answer{file: "/tmp/report.txt"}
+	d.awaitText("Saved at: /tmp/report.txt")
+	select {
+	case answers <- answer{}:
+		t.Error("a click while a report was made asked for another one")
+	case <-time.After(100 * time.Millisecond):
+	}
 }
 
 // HIDI's window opened once more, as a program of its own, is the window

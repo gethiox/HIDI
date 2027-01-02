@@ -80,6 +80,9 @@ type Options struct {
 	// ShowAll draws the input and the notes of every instrument,
 	// whatever the settings say. It is for pictures.
 	ShowAll bool
+	// Report saves a report about the devices and settings and returns its
+	// file.
+	Report func(context.Context) (file string, err error)
 	// Version is the version of this HIDI, and CheckUpdate, if set, asks
 	// for the newest release. The window asks only while the settings
 	// say that it may.

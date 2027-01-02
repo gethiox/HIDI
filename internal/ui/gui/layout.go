@@ -58,6 +58,30 @@ func Wrap(text string, room float32, measure func(string) float32) []string {
 	return lines
 }
 
+// WrapAnywhere is [Wrap] for a text with words that may be wider than the
+// room, such as a path: those are broken wherever they have to be.
+func WrapAnywhere(text string, room float32, measure func(string) float32) []string {
+	var lines []string
+	for _, line := range Wrap(text, room, measure) {
+		for measure(line) > room {
+			cut := 0
+			for i := range line {
+				if i > 0 && measure(line[:i]) > room {
+					break
+				}
+				cut = i
+			}
+			if cut == 0 {
+				break // not even one character fits
+			}
+			lines = append(lines, line[:cut])
+			line = line[cut:]
+		}
+		lines = append(lines, line)
+	}
+	return lines
+}
+
 // Around returns where a box of the given size goes beside an object, so
 // that it covers none of it and stays inside an area of the given size:
 // below the object where there is room, above where not, then to its

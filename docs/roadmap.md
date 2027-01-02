@@ -202,8 +202,9 @@ history are in `docs/plans/analog-controls.md`.
   stick nobody has moved yet no longer bends the pitch when HIDI is turned
   on, and simulated lights go off in the window at once. HIDI has one window:
   opened again, it comes to the front. Profile changes that are not saved
-  outlast the window, as those of the settings do. `hidi report`
-  saves a report about the input devices to share.
+  outlast the window, as those of the settings do. `hidi report`, or
+  Diagnostics in the settings, saves a report about the input devices to
+  share.
 
 ## Known limits
 

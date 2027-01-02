@@ -99,6 +99,7 @@ func cmdGui(ctx context.Context, args []string, stderr io.Writer) int {
 	// The window draws moving axes, so it asks for HIDI's state as often
 	// as its monitor shows a picture.
 	client := ipc.NewClient(*socket)
+	opts.Report = func(ctx context.Context) (string, error) { return saveReport(ctx, findPlace(*root, "", false), client) }
 	opts.SnapshotPace = func(every time.Duration) { client.SnapshotEvery = every }
 	if err := gui.Run(ctx, client, opts); err != nil {
 		fmt.Fprintf(stderr, "hidi gui: %v\n", err)

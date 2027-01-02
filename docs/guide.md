@@ -537,12 +537,14 @@ Windows MIDI Services was found.
 
 ### Device report
 
+**Settings → Diagnostics → Generate report**, or:
+
 ```bash
 hidi report
 ```
 
 saves a text file to attach to a question or a bug report, and says where it
-is. HIDI does not have to run,
+is. The window also shows it in the file manager. HIDI does not have to run,
 and nothing is sent anywhere. The report has:
 
 - the versions of HIDI and the system;
