@@ -681,9 +681,8 @@ func TestHubConnection(t *testing.T) {
 		c, why := hub.Connection()
 		return c == ConnectionUp && why == ""
 	})
-	if changes.Load() == before {
-		t.Error("reaching the server was not told")
-	}
+	// It is told right after it can be asked for.
+	eventually(t, "the news of the server reached", func() bool { return changes.Load() > before })
 	hub.SetEnabled(false)
 	eventually(t, "the hub turned off", func() bool {
 		c, why := hub.Connection()
