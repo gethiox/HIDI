@@ -61,6 +61,9 @@ type Controller struct {
 	// Type is the kind of hardware; [TypeKeyboard] for a keyboard.
 	Type int
 	Name string
+	// Vendor, Description and Version, of the firmware, are as OpenRGB has
+	// them, each often empty.
+	Vendor, Description, Version string
 	// Location says how OpenRGB reaches the hardware, such as
 	// "HID: /dev/hidraw3".
 	Location string
@@ -314,6 +317,34 @@ func (c *Client) KeepsUpdates() bool { return c.server >= 6 }
 // description cannot be read. Neither ends the connection, nor keeps the
 // others from being lit.
 func (c *Client) Controllers() ([]Controller, error) {
+	answers, err := c.Describe(0)
+	if err != nil {
+		return nil, err
+	}
+	controllers := make([]Controller, 0, len(answers))
+	for _, a := range answers {
+		if a.Err == nil {
+			controllers = append(controllers, a.Controller)
+		}
+	}
+	return controllers, nil
+}
+
+// Answer is what the server said of one controller. With Err, which says what
+// went wrong, only the index is known.
+type Answer struct {
+	Controller
+	Err error
+}
+
+// Protocol returns the version of the protocol the server speaks; 0 is also
+// that of a server that does not say.
+func (c *Client) Protocol() int { return int(c.server) }
+
+// Describe asks the server about every controller there is. Once limit has
+// passed, if it is not 0, it asks about no more of them.
+func (c *Client) Describe(limit time.Duration) ([]Answer, error) {
+	began := time.Now()
 	reply, err := c.ask(0, packetControllerCount, nil, answerWait)
 	if err != nil {
 		return nil, err
@@ -325,23 +356,26 @@ func (c *Client) Controllers() ([]Controller, error) {
 	if count > 1024 {
 		return nil, fmt.Errorf("invalid number of controllers reported by the OpenRGB server: %d", count)
 	}
-	controllers := make([]Controller, 0, count)
+	answers := make([]Answer, count)
 	for i := range count {
+		a := &answers[i]
+		a.Index = int(i)
+		if limit > 0 && time.Since(began) > limit {
+			a.Err = errors.New("not requested; the OpenRGB server is too slow")
+			continue
+		}
 		reply, err := c.ask(i, packetControllerData, c.describe, answerWait)
 		if errors.Is(err, ErrNoAnswer) {
+			a.Err = err
 			continue
 		}
 		if err != nil {
 			return nil, err
 		}
-		ctl, err := parseController(reply, c.version)
-		if err != nil {
-			continue // not a keyboard HIDI could light, whatever it is
-		}
-		ctl.Index = int(i)
-		controllers = append(controllers, ctl)
+		a.Controller, a.Err = parseController(reply, c.version)
+		a.Index = int(i)
 	}
-	return controllers, nil
+	return answers, nil
 }
 
 // SetCustomMode puts a controller into the mode in which each light takes
@@ -426,10 +460,10 @@ func parseController(data []byte, version uint32) (Controller, error) {
 	r.u32() // the size of the whole description
 	ctl := Controller{Type: int(int32(r.u32())), Name: r.text()}
 	if version >= 1 {
-		r.text() // vendor
+		ctl.Vendor = r.text()
 	}
-	r.text() // description
-	r.text() // version
+	ctl.Description = r.text()
+	ctl.Version = r.text()
 	r.text() // serial
 	ctl.Location = r.text()
 

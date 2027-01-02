@@ -18,7 +18,7 @@ func sample() Report {
 		Interfaces: []input.ExaminedInterface{{
 			Node: "event5", Name: "Wireless Controller", Type: control.DeviceGamepad, Why: "game controller buttons: 2, axes: 1",
 			Keys:     []control.Code{control.Key(1), control.Key(2), control.Key(3), control.Key(0x130), control.Key(0x131)},
-			Axes:     []input.ExaminedAxis{{Code: control.Axis(0), Ranged: true, Max: 255, Placed: true, At: 128}, {Code: control.Axis(1)}},
+			Axes:     []input.ExaminedAxis{{Code: control.Axis(0), Ranged: true, Max: 255, Placed: true, At: 128}, {Code: control.Axis(1)}, {Code: control.Axis(2), Ranged: true, Max: 9}},
 			Relative: []control.Code{control.Relative(0)},
 			Notes:    []string{"udev: ID_INPUT=1"},
 		}},
@@ -62,7 +62,7 @@ Devices
    Interface 1: event5, Wireless Controller, game controller (game controller buttons: 2, axes: 1)
       Buttons: BTN_SOUTH, BTN_EAST
       Codes of the 5 keys and buttons: 1-3,130-131
-      Axes: ABS_X 0 to 255 at 128, ABS_Y
+      Axes: ABS_X 0 to 255 at 128, ABS_Y (unknown range and position), ABS_Z 0 to 9 (unknown position)
       Relative axes: REL_X
       udev: ID_INPUT=1
 

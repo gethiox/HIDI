@@ -326,6 +326,25 @@ func TestSlowServer(t *testing.T) {
 	if err != nil || len(controllers) != 1 || controllers[0].Index != 1 {
 		t.Fatalf("Controllers with one unreadable: %+v, %v", controllers, err)
 	}
+	// For a report it is there, with what went wrong.
+	answers, err := c.Describe(time.Minute)
+	if err != nil || len(answers) != 2 || answers[0].Err == nil || answers[1].Err != nil {
+		t.Fatalf("Describe with one unreadable: %+v, %v", answers, err)
+	}
+	if got := answers[1]; got.Index != 1 || got.Vendor != "Vendor" || got.Description != "A keyboard" || got.Version != "1.0" {
+		t.Errorf("Describe: %+v", got)
+	}
+	s.mu.Lock()
+	asked := s.asked
+	s.mu.Unlock()
+	if answers, err := c.Describe(1); err != nil || len(answers) != 2 || answers[1].Index != 1 || answers[1].Err == nil {
+		t.Errorf("Describe without time: %+v, %v", answers, err)
+	}
+	s.mu.Lock()
+	if s.asked != asked {
+		t.Error("Describe asked on when its time was up")
+	}
+	s.mu.Unlock()
 
 	// A connection that is lost is an error of its own, at once.
 	s.listener.Close()

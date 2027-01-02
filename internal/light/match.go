@@ -32,34 +32,51 @@ var (
 // which container, if not nil, tells the piece of hardware it belongs to;
 // see [Options].
 func Matches(location string, info control.DeviceInfo, container func(path string) string) bool {
+	h, ok := Locate(location, container)
+	if !ok || h.Vendor != info.Hardware.Vendor || h.Product != info.Hardware.Product {
+		return false
+	}
+	// Two keyboards of one model differ in their place, as far as both sides
+	// are known by the same kind of it.
+	if h.Place == "" || info.Location == "" || guid(h.Place) != guid(info.Location) {
+		return true
+	}
+	return strings.EqualFold(h.Place, info.Location)
+}
+
+// Hardware is what a location of OpenRGB turns out to be.
+type Hardware struct {
+	Vendor, Product uint16
+	// Place is where it is, in the form an input device has its location in:
+	// the port on Linux, the container on Windows. It is empty where the
+	// system does not tell.
+	Place string
+}
+
+// Locate looks up the hardware at a location of OpenRGB; false means that the
+// location does not lead to any. container is as in [Matches].
+func Locate(location string, container func(path string) string) (Hardware, bool) {
 	if m := hidrawNode.FindStringSubmatch(location); m != nil {
 		data, err := os.ReadFile(filepath.Join(hidrawRoot, m[1], "device", "uevent"))
 		if err != nil {
-			return false
+			return Hardware{}, false
 		}
 		vendor, product, port := parseUevent(string(data))
-		if vendor != info.Hardware.Vendor || product != info.Hardware.Product {
-			return false
-		}
-		// Two keyboards of one model differ in their port.
-		return port == "" || info.Location == "" || port == info.Location
+		return Hardware{vendor, product, port}, true
 	}
 	v, p := vendorPart.FindStringSubmatch(location), productID.FindStringSubmatch(location)
-	if v == nil || p == nil {
-		return false
+	if v == nil || p == nil || hex(v[1]) == 0 {
+		return Hardware{}, false
 	}
-	if hex(v[1]) != info.Hardware.Vendor || hex(p[1]) != info.Hardware.Product || info.Hardware.Vendor == 0 {
-		return false
+	h := Hardware{Vendor: hex(v[1]), Product: hex(p[1])}
+	if path := windowsPath.FindString(location); path != "" && container != nil {
+		h.Place = container(path)
 	}
-	// Two keyboards of one model are two pieces of hardware, as far as
-	// both sides are known by theirs: the input device is by a GUID.
-	if path := windowsPath.FindString(location); path != "" && container != nil && strings.HasPrefix(info.Location, "{") {
-		if c := container(path); c != "" {
-			return strings.EqualFold(c, info.Location)
-		}
-	}
-	return true
+	return h, true
 }
+
+// guid reports whether a place is a container of Windows.
+func guid(place string) bool { return strings.HasPrefix(place, "{") }
 
 func hex(s string) uint16 {
 	v, _ := strconv.ParseUint(s, 16, 16)

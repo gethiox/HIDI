@@ -34,6 +34,7 @@ func Examine(skipXInput bool) ([]input.Examined, error) {
 			Name:       strings.TrimSpace(productName(path)),
 			Hardware:   control.HardwareID{Vendor: id.vendor, Product: id.product},
 			Connection: connection(id, path),
+			Location:   id.group,
 		}
 		if info.typ == rimTypeHID {
 			part.Notes = append(part.Notes, fmt.Sprintf("usage: %04x:%04x", info.usagePage, info.usage))

@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/spf13/pflag"
@@ -17,6 +18,8 @@ import (
 	"github.com/gethiox/HIDI/internal/control"
 	"github.com/gethiox/HIDI/internal/input"
 	"github.com/gethiox/HIDI/internal/ipc"
+	"github.com/gethiox/HIDI/internal/light"
+	"github.com/gethiox/HIDI/internal/light/openrgb"
 	"github.com/gethiox/HIDI/internal/logging"
 	"github.com/gethiox/HIDI/internal/report"
 	"github.com/gethiox/HIDI/internal/settings"
@@ -55,6 +58,9 @@ func saveReport(ctx context.Context, pl place, hidi *ipc.Client) (string, error)
 	devices, err := backend.Examine()
 	r := makeReport(ctx, pl, hidi, devices)
 	r.DevicesErr, r.System = err, backend.System()
+	if r.Settings.Lights.OpenRGB {
+		r.OpenRGB = askOpenRGB(r.Settings.Lights.Endpoint(), devices)
+	}
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", err
 	}
@@ -78,6 +84,56 @@ func saveReport(ctx context.Context, pl place, hidi *ipc.Client) (string, error)
 			return "", err
 		}
 		return file, nil
+	}
+}
+
+// askOpenRGB asks the OpenRGB server about its devices, and finds the
+// keyboards each belongs to as the lights do.
+func askOpenRGB(address string, devices []input.Examined) *report.OpenRGB {
+	out := &report.OpenRGB{}
+	client, err := openrgb.Connect(address, "HIDI report")
+	if err != nil {
+		out.Err = err
+		return out
+	}
+	defer client.Close()
+	out.Protocol = client.Protocol()
+	answers, err := client.Describe(10 * time.Second)
+	if err != nil {
+		out.Err = err
+		return out
+	}
+	tieLights(out, answers, devices)
+	return out
+}
+
+// tieLights adds what the server answered to the report.
+func tieLights(out *report.OpenRGB, answers []openrgb.Answer, devices []input.Examined) {
+	keyboards := slices.DeleteFunc(slices.Clone(devices), func(d input.Examined) bool {
+		return d.Type != control.DeviceKeyboard || d.Skipped || d.Err != nil
+	})
+	lit := map[int]bool{}
+	for _, answer := range answers {
+		l := report.Lights{Answer: answer}
+		if h, ok := light.Locate(answer.Location, backend.Container); ok {
+			l.Hardware = &h
+		}
+		for i, k := range keyboards {
+			switch {
+			case l.Hardware == nil || l.Hardware.Vendor != k.Hardware.Vendor || l.Hardware.Product != k.Hardware.Product:
+			case !light.Matches(answer.Location, control.DeviceInfo{Hardware: k.Hardware, Location: k.Location}, backend.Container):
+				l.Elsewhere = append(l.Elsewhere, k.Name)
+			default:
+				l.Keyboards = append(l.Keyboards, k.Name)
+				lit[i] = lit[i] || answer.Type == openrgb.TypeKeyboard
+			}
+		}
+		out.Lights = append(out.Lights, l)
+	}
+	for i, k := range keyboards {
+		if !lit[i] {
+			out.Unlit = append(out.Unlit, k)
+		}
 	}
 }
 

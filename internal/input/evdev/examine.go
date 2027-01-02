@@ -91,7 +91,7 @@ func described(nodes []*Node, name, udev string) input.Examined {
 		infos[i] = n.Info()
 	}
 	device := describeDevice(infos)
-	d := input.Examined{Name: name, Hardware: device.Hardware, Serial: device.Serial, Connection: busName(device.Hardware.Bus), Type: device.Type}
+	d := input.Examined{Name: name, Hardware: device.Hardware, Serial: device.Serial, Location: device.Location, Connection: busName(device.Hardware.Bus), Type: device.Type}
 	for i, info := range infos {
 		t, why := judge(info)
 		// The first node of a kind decides; where none is of a kind, what

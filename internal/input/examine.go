@@ -14,6 +14,9 @@ type Examined struct {
 	// Serial is the unique identifier of the device, often its Bluetooth
 	// address, for finding its profile: it is not to be in a report.
 	Serial string
+	// Location is where the device is connected, as [control.DeviceInfo] has
+	// it, for finding its lights.
+	Location string
 	// Connection says how the device is connected, such as "USB"; empty
 	// where that is not known.
 	Connection string

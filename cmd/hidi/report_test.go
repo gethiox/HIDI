@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"errors"
+	"net"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	"github.com/gethiox/HIDI/internal/control"
 	"github.com/gethiox/HIDI/internal/input"
 	"github.com/gethiox/HIDI/internal/ipc"
+	"github.com/gethiox/HIDI/internal/light/openrgb"
 	"github.com/gethiox/HIDI/internal/report"
 	"github.com/gethiox/HIDI/internal/settings"
 )
@@ -114,5 +116,54 @@ func TestReportCommand(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	if code := run(t.Context(), []string{"report", "--config", root, "--socket", filepath.Join(root, "none.sock")}, &stdout, &stderr); code != 1 || stdout.Len() > 0 || !strings.Contains(stderr.String(), "hidi report: ") {
 		t.Errorf("exit code %d, %q, %q", code, stdout.String(), stderr.String())
+	}
+}
+
+// Each device of OpenRGB comes with the keyboards it is, by model and, for
+// two of a model, by where they are connected.
+func TestTieLights(t *testing.T) {
+	model := control.HardwareID{Vendor: 0x05ac, Product: 0x024f}
+	devices := []input.Examined{
+		{Name: "Keys", Type: control.DeviceKeyboard, Hardware: model},
+		{Name: "Other", Type: control.DeviceKeyboard, Hardware: control.HardwareID{Vendor: 1, Product: 2}},
+		{Name: "Pointer", Type: control.DeviceMouse, Hardware: model},
+		{Name: "Passing", Type: control.DeviceKeyboard, Hardware: model, Skipped: true},
+	}
+	out := &report.OpenRGB{}
+	tieLights(out, []openrgb.Answer{
+		{Controller: openrgb.Controller{Type: openrgb.TypeKeyboard, Name: "Lit", Location: "HID: vid_05ac&pid_024f"}},
+		{Controller: openrgb.Controller{Type: 6, Name: "Not a keyboard", Location: "HID: vid_0001&pid_0002"}},
+		{Controller: openrgb.Controller{Type: 1, Name: "Memory", Location: "I2C: 0x50"}},
+		{Err: openrgb.ErrNoAnswer},
+	}, devices)
+	if len(out.Lights) != 4 || strings.Join(out.Lights[0].Keyboards, "|") != "Keys" || out.Lights[2].Hardware != nil {
+		t.Errorf("the lights are %+v", out.Lights)
+	}
+	if len(out.Unlit) != 1 || out.Unlit[0].Name != "Other" {
+		t.Errorf("without lights: %+v", out.Unlit)
+	}
+}
+
+// The command asks the server the settings name, if they turn OpenRGB on. A
+// server that does not answer is in the report, and does not keep it from
+// being made.
+func TestReportOpenRGB(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Skipf("no network here: %v", err)
+	}
+	address := l.Addr().String()
+	l.Close()
+	for _, on := range []bool{false, true} {
+		pl := findPlace(t.TempDir(), "", true)
+		pl.settings.Lights.OpenRGB, pl.settings.Lights.Address = on, address
+		file, err := saveReport(t.Context(), pl, ipc.NewClient(filepath.Join(t.TempDir(), "none.sock")))
+		if err != nil {
+			t.Fatal(err)
+		}
+		text, _ := os.ReadFile(file)
+		if got := strings.Contains(string(text), "Failed to ask the server: "); got != on {
+			t.Errorf("OpenRGB %v: the report is\n%s", on, text)
+		}
 	}
 }

@@ -203,8 +203,8 @@ history are in `docs/plans/analog-controls.md`.
   on, and simulated lights go off in the window at once. HIDI has one window:
   opened again, it comes to the front. Profile changes that are not saved
   outlast the window, as those of the settings do. `hidi report`, or
-  Diagnostics in the settings, saves a report about the input devices to
-  share. Nothing on a card is cut off in a narrow window.
+  Diagnostics in the settings, saves a report about the input devices and
+  OpenRGB to share. Nothing on a card is cut off in a narrow window.
 
 ## Known limits
 

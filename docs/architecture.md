@@ -216,8 +216,9 @@ then (the keyboards may have other numbers now) and every 30 seconds,
 others every 3 seconds while a keyboard has none: asking stops the lights
 for as long as the server takes to describe its devices. What the hub last sent is
 also what the window draws as the glow of the keys. OpenRGB says where it reaches a keyboard, not which
-input device that is, so the two are matched by model and, on Linux, by the
-port the system reports for both.
+input device that is, so the two are matched by model and, as far as the
+system tells it for both, by the port (Linux) or the container (Windows) the
+device is in, never by name. A device report says what was matched to what.
 
 What is done with one keyboard's lights is the user's choice, kept with
 the devices that are turned off (`instrument.Prefs.Lights`): lit, as HIDI

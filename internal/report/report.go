@@ -33,6 +33,8 @@ type Report struct {
 	Devices               []Device
 	// DevicesErr is why the devices cannot be listed.
 	DevicesErr error
+	// OpenRGB is what the OpenRGB server tells; nil while it is not used.
+	OpenRGB *OpenRGB
 	// Settings are those in use, and SettingsNote says more of where they
 	// are from.
 	Settings     settings.Settings
@@ -72,6 +74,10 @@ func (r Report) Text() []byte {
 	for i, d := range devices {
 		fmt.Fprintf(&b, "\n%d. ", i+1)
 		d.write(&b)
+	}
+
+	if r.OpenRGB != nil {
+		r.OpenRGB.write(&b)
 	}
 
 	heading := "Settings"
@@ -186,11 +192,13 @@ func lines(p input.ExaminedInterface) []string {
 	}
 	for _, axis := range p.Axes {
 		text := axis.Code.String()
-		if axis.Ranged {
-			text += fmt.Sprintf(" %d to %d", axis.Min, axis.Max)
-		}
-		if axis.Placed {
-			text += fmt.Sprintf(" at %d", axis.At)
+		switch {
+		case axis.Ranged && axis.Placed:
+			text += fmt.Sprintf(" %d to %d at %d", axis.Min, axis.Max, axis.At)
+		case axis.Ranged:
+			text += fmt.Sprintf(" %d to %d (unknown position)", axis.Min, axis.Max)
+		default:
+			text += " (unknown range and position)"
 		}
 		axes = append(axes, text)
 	}

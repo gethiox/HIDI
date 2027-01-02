@@ -550,12 +550,15 @@ and nothing is sent anywhere. The report has:
 - the versions of HIDI and the system;
 - every input device, whether HIDI uses it and why not, what HIDI takes it
   for and why, its profile, and its buttons and axes;
+- with key lighting turned on, the devices of the OpenRGB server, and which
+  keyboard each belongs to;
 - the settings in use.
 
 **Check a report before you share it.** It may contain personal information,
 such as the name you gave a Bluetooth device. HIDI leaves out serial numbers,
 Bluetooth addresses, the name of your home directory, the contents of
-profiles, and the address of an OpenRGB server on another computer. Windows
+profiles, the address of an OpenRGB server on another computer, and the
+network addresses of lamps. Windows
 tells less about devices than Linux, so a report from there has less in it.
 
 ### Key rollover
