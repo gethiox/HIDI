@@ -33,6 +33,7 @@ const (
 	barH             = 30 // the status bar with the last log line
 	filterH          = 34 // the strip with the level filter, when the log is open
 	cardTop          = 70 // name and numbers of an instrument
+	cardRow          = 32 // a second row of the numbers
 	pianoH           = 44
 	cardGap          = 12
 	keyUnit          = 24 // the most an ordinary key of the drawn keyboard measures
@@ -857,10 +858,10 @@ func (w *window) drawProfileLegend(x, y float32) {
 	}
 }
 
-// cardHeight is the height of an instrument's card: its two lines, and
-// below them what the user asked to see of it.
+// cardHeight is the height of an instrument's card: its name and
+// numbers, and below them what the user asked to see of it.
 func (w *window) cardHeight(in ipc.Instrument, inner float32) float32 {
-	h := float32(cardTop)
+	h := w.cardLine(in, inner).top()
 	if w.isShown(w.shown.ShowInput, EntryKey(in)) {
 		h += w.inputHeight(in, inner) + 10
 	}
@@ -870,15 +871,64 @@ func (w *window) cardHeight(in ipc.Instrument, inner float32) float32 {
 	return h
 }
 
+// cardLine is the line of an instrument's state on its card: what the buttons
+// step, then what is only shown. Where it does not fit, the labels are
+// shortened and the notes left out; where that does not fit either, there is a
+// second row, from the layout on.
+type cardLine struct {
+	steps         []stepField
+	fields        []statusField
+	short, second bool
+}
+
+// switchRoom is what the device's switch takes of a card's lines.
+const switchRoom = 36 + 12
+
+// cardLine lays out the line in a card of the inner width.
+func (w *window) cardLine(in ipc.Instrument, inner float32) cardLine {
+	playing := w.active && !in.Off
+	steps := []stepField{
+		{statusField{"octave", "oct", fmt.Sprintf("%+3d", in.Octave), nil, false}, "octave_down", "octave_up", 0, playing},
+		{statusField{"transpose", "tr", fmt.Sprintf("%+4d", in.Transpose), nil, false}, "transpose_down", "transpose_up", 0, playing},
+		{statusField{"channel", "ch", fmt.Sprintf("%2d", in.Channel), nil, false}, "channel_down", "channel_up", 0, playing},
+		{statusField{"velocity", "vel", fmt.Sprintf("%3d", in.Velocity), nil, false}, "velocity_down", "velocity_up", 0, playing},
+		{statusField{"layout", "", in.Layout, nil, false}, "layout_previous", "layout_next", w.layoutRoom(in), playing && len(in.Layouts) != 1},
+	}
+	fields := []statusField{
+		{"notes", "", fmt.Sprintf("%2d", in.Sounding), nil, true},
+		{"input", "in", fmt.Sprintf("%4d/s", in.InputRate), tint(in.InputRate, &colInputText), false},
+		{"output", "out", fmt.Sprintf("%4d/s", in.MIDIRate), tint(in.MIDIRate, &colMIDIText), false},
+		{"chord", "chord", in.Chord, nil, false},
+	}
+	room := inner - switchRoom
+	line := cardLine{steps: steps, fields: fields}
+	line.short = w.stepsWidth(steps, false)+w.statusWidth(fields, false) > room
+	// A chord, which comes and goes as it is played, does not change the
+	// height of the card.
+	line.second = line.short && w.stepsWidth(steps, true)+w.statusWidth(fields[:len(fields)-1], true) > room
+	return line
+}
+
+func (l cardLine) height() float32 {
+	if l.second {
+		return 30 + cardRow
+	}
+	return 30
+}
+
+// top is the height of a card's name and numbers.
+func (l cardLine) top() float32 { return cardTop - 30 + l.height() }
+
 func (w *window) isShown(list []string, name string) bool {
 	return w.opts.ShowAll || slices.Contains(list, name)
 }
 
 func (w *window) drawCard(in ipc.Instrument, r rl.Rectangle) {
 	rl.DrawRectangleRounded(r, 16/r.Height, 8, col(colPanel))
-	// Behind the two lines of the card, how busy the instrument was.
-	w.clip(rl.NewRectangle(r.X+1, r.Y+1, r.Width-2, cardTop-2))
-	w.drawTrails(in, rl.NewRectangle(r.X, r.Y+6, r.Width, cardTop-12))
+	// Behind the name and numbers, how busy the instrument was.
+	line := w.cardLine(in, r.Width-2*cardPad)
+	w.clip(rl.NewRectangle(r.X+1, r.Y+1, r.Width-2, line.top()-2))
+	w.drawTrails(in, rl.NewRectangle(r.X, r.Y+6, r.Width, line.top()-12))
 	w.unclip()
 	rl.DrawRectangleRoundedLinesEx(r, 16/r.Height, 8, w.hair(), col(colPanelEdge))
 	x, y := r.X+cardPad, r.Y+12
@@ -895,7 +945,7 @@ func (w *window) drawCard(in ipc.Instrument, r rl.Rectangle) {
 		id := in.ID
 		w.ask(func(ctx context.Context) { w.hidi.ToggleDevice(ctx, id) })
 	}
-	x += own.Width + 12
+	x += switchRoom
 
 	// In the corner of the card: the way to the instrument's profile,
 	// and the switches for what is drawn of the instrument.
@@ -974,44 +1024,30 @@ func (w *window) drawCard(in ipc.Instrument, r rl.Rectangle) {
 	// The numbers are set in the fixed-width font with a fixed number of
 	// places, so that nothing moves sideways when one of them changes.
 	// What can be changed from here is in a frame of its own, with the
-	// buttons that step it, which act while the device plays. Where the
-	// line does not fit, the labels are shortened and the notes left
-	// out; where even that does not fit, the card's edge cuts it.
+	// buttons that step it, which act while the device plays.
 	y += 30
-	playing := w.active && !in.Off
-	steps := []stepField{
-		{statusField{"octave", "oct", fmt.Sprintf("%+3d", in.Octave), nil, false}, "octave_down", "octave_up", 0, playing},
-		{statusField{"transpose", "tr", fmt.Sprintf("%+4d", in.Transpose), nil, false}, "transpose_down", "transpose_up", 0, playing},
-		{statusField{"channel", "ch", fmt.Sprintf("%2d", in.Channel), nil, false}, "channel_down", "channel_up", 0, playing},
-		{statusField{"velocity", "vel", fmt.Sprintf("%3d", in.Velocity), nil, false}, "velocity_down", "velocity_up", 0, playing},
-		{statusField{"layout", "", in.Layout, nil, false}, "layout_previous", "layout_next", w.layoutRoom(in), playing && len(in.Layouts) != 1},
-	}
-	fields := []statusField{
-		{"notes", "", fmt.Sprintf("%2d", in.Sounding), nil, true},
-		{"input", "in", fmt.Sprintf("%4d/s", in.InputRate), tint(in.InputRate, &colInputText), false},
-		{"output", "out", fmt.Sprintf("%4d/s", in.MIDIRate), tint(in.MIDIRate, &colMIDIText), false},
-		{"chord", "chord", in.Chord, nil, false},
-	}
-	room = r.X + r.Width - cardPad - x
-	short := w.stepsWidth(steps, false)+w.statusWidth(fields, false) > room
-	w.clip(rl.NewRectangle(r.X, y-6, r.Width-cardPad+6, 32))
-	for _, s := range steps {
-		down, up, end := w.stepGroup(s, short, x, y)
+	left, end := x, r.X+r.Width-cardPad
+	w.clip(rl.NewRectangle(r.X, y-6, r.Width-cardPad+6, line.height()+2))
+	for i, s := range line.steps {
+		if line.second && i == len(line.steps)-1 {
+			x, y = left, y+cardRow // the layout begins the second row
+		}
+		down, up, after := w.stepGroup(s, line.short, x, y)
 		switch {
 		case down:
 			w.command(in.MIDIName, s.down)
 		case up:
 			w.command(in.MIDIName, s.up)
 		}
-		x = end + stepGap
+		x = after + stepGap
 	}
 	x += 6
-	for _, field := range fields {
+	for _, field := range line.fields {
 		label, gap := field.label, float32(16)
-		if short {
+		if line.short {
 			label, gap = field.short, 10
 		}
-		if field.value == "" || short && field.long {
+		if field.value == "" || line.short && field.long {
 			continue // no chord remembered; the notes in the short form
 		}
 		if label != "" {
@@ -1022,14 +1058,19 @@ func (w *window) drawCard(in ipc.Instrument, r rl.Rectangle) {
 		if field.busy != nil {
 			ink = *field.busy
 		}
-		w.text(w.mono, field.value, x, y+1, sizeMono, col(ink))
-		x += width(w.mono, field.value, sizeMono) + gap
+		// Only a long chord can be wider than what is left.
+		value := fit(w.mono, field.value, sizeMono, end-x)
+		w.text(w.mono, value, x, y+1, sizeMono, col(ink))
+		if value != field.value {
+			w.hint(rl.NewRectangle(x, y-2, end-x, 20), field.value)
+		}
+		x += width(w.mono, value, sizeMono) + gap
 	}
 	w.unclip()
 
 	// What the device itself reports, then what is played because of it.
 	inner := r.Width - 2*cardPad
-	y = r.Y + cardTop
+	y = r.Y + line.top()
 	if showInput {
 		w.drawInput(in, r.X+cardPad, y, inner)
 		y += w.inputHeight(in, inner) + 10

@@ -475,6 +475,32 @@ func TestWindowMain(t *testing.T) {
 	d.await("HIDI to be off", func() bool { return !d.manager.Active() })
 }
 
+// Nothing of a card is cut off, and all its buttons can be clicked, however
+// narrow the window is.
+func TestWindowNarrow(t *testing.T) {
+	d := openDesk(t, nil)
+	d.flip("off")
+	d.await("HIDI to be on", d.manager.Active)
+	for _, wide := range []int{920, 840, 760, 680, 600} {
+		d.act("windowsize %s %d 780", d.id, wide)
+		d.place(wide, 780)
+		d.await(fmt.Sprintf("the cards of a window %d wide", wide), func() bool {
+			right := float32(0) // where "Edit profile" ends, and so the card's content
+			if edit, ok := d.see("Edit profile", 1); ok {
+				right = edit.X + edit.Width
+			}
+			rate, ok := d.see("0/s", 4) // after the two of the page, the last one of the card
+			last, all := d.see("+", 5)
+			return ok && all && right <= float32(wide) && rate.X+rate.Width <= right && last.X+last.Width <= right
+		})
+		before := d.keyboard().Layout
+		d.click("+", 5)
+		d.await("the next layout", func() bool { return d.keyboard().Layout != before })
+		d.click("−", 5)
+		d.await("the layout before", func() bool { return d.keyboard().Layout == before })
+	}
+}
+
 // The settings are followed as they are changed, and written when they are
 // saved.
 func TestWindowSettings(t *testing.T) {

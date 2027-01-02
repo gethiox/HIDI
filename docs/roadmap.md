@@ -204,7 +204,7 @@ history are in `docs/plans/analog-controls.md`.
   opened again, it comes to the front. Profile changes that are not saved
   outlast the window, as those of the settings do. `hidi report`, or
   Diagnostics in the settings, saves a report about the input devices to
-  share.
+  share. Nothing on a card is cut off in a narrow window.
 
 ## Known limits
 
@@ -251,8 +251,6 @@ Everywhere:
 - A combination cannot be left to the system.
 - Two keyboards with lights are written one after the other.
 - No start at login. The check for updates is the window's.
-- In a window close to its smallest width, the end of a card's line is cut,
-  the + of the layout with it.
 
 ## Ideas for later
 

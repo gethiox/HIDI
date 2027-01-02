@@ -256,7 +256,7 @@ Each device has a card:
   buttons, the number of notes playing, input and output rates, and the
   remembered chord. The buttons work while the device plays; those of the
   layout stop at the first and the last. In a narrow window the labels are
-  shortened. A graph behind the card shows the last 12 seconds of input
+  shortened, and the layout and the rates go to a second row. A graph behind the card shows the last 12 seconds of input
   (green) and MIDI output (yellow).
 - **show input / output:** draws the device (a full keyboard, or every
   button and axis of a controller) and what it sends: notes, controllers,
