@@ -51,7 +51,9 @@ func (s *syncBuffer) String() string {
 // eventually waits for something another process brings about.
 func eventually(t *testing.T, what string, cond func() bool) {
 	t.Helper()
-	deadline := time.Now().Add(10 * time.Second)
+	// Long, for virtual machines without KVM on a busy computer, where HIDI
+	// alone may take ten seconds to start.
+	deadline := time.Now().Add(30 * time.Second)
 	for !cond() {
 		if time.Now().After(deadline) {
 			t.Fatalf("timed out waiting for %s", what)
